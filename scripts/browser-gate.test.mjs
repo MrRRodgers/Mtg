@@ -24,7 +24,7 @@ test("each class of path gets its tier, and an unknown path gets the full suite"
       "brand-new-directory/file", "new-root-file.json", "clientele/x", ".gitattributes"],
     smoke: ["crates/engine/src/lib.rs", "Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml",
       "rust-toolchain", "scripts/build-wasm.sh", "protocol/baseline.json", "data/bracket_lists.json"],
-    none: ["docs/AI-CONTRIBUTOR.md", "README.md", "scripts/pr_review.py", "scripts/browser-gate.test.mjs",
+    none: ["docs/AI-CONTRIBUTOR.md", "README.md", "community-decks/example.dck", "scripts/pr_review.py", "scripts/browser-gate.test.mjs",
       "lobby-worker/src/index.ts", ".github/workflows/deploy.yml", ".github/workflows/browser-tests.yml",
       ".github/actions/binaryen/action.yml", ".claude/skills/x/SKILL.md", "Dockerfile", "deploy/x"],
   };
