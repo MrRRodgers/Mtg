@@ -42,6 +42,25 @@ jobs:
           node-version: 24
       - name: Compile Phase into browser WebAssembly
         run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Reduce mobile download size (strip optional debug names only)
+        shell: bash
+        run: |
+          cat > /tmp/jaws-strip-wasm-names.mjs <<'JS'
+          import fs from 'node:fs';
+          function stripNames(bytes) {
+           const header=Buffer.from([0,97,115,109,1,0,0,0]);
+           if(!bytes.subarray(0,8).equals(header)) throw new Error('Not a WebAssembly binary');
+           const chunks=[bytes.subarray(0,8)]; let offset=8,removed=0;
+           function readU32(i,limit=bytes.length){let value=0,shift=0; for(let k=0;k<5;k++){if(i>=limit)throw new Error('Truncated LEB128');const x=bytes[i++];if(k===4&&(x&0xf0))throw new Error('Invalid u32');value+=(x&127)*2**shift;if(!(x&128))return [value,i];shift+=7;}throw new Error('Invalid u32');}
+           while(offset<bytes.length){const start=offset,id=bytes[offset++];const [size,body]=readU32(offset);const end=body+size;if(end>bytes.length)throw new Error('Truncated section');let keep=true;
+            if(id===0){const [len,nameStart]=readU32(body,end);if(nameStart+len>end)throw new Error('Truncated custom section name');if(bytes.toString('utf8',nameStart,nameStart+len)==='name'){keep=false;removed+=end-start;}}
+            if(keep)chunks.push(bytes.subarray(start,end)); offset=end;
+           }
+           return {out:Buffer.concat(chunks),removed};
+          }
+          for(const file of process.argv.slice(2)){const input=fs.readFileSync(file);const {out,removed}=stripNames(input);if(!WebAssembly.validate(out))throw new Error('WASM validation failed: '+file);if(out.length+removed!==input.length)throw new Error('Unexpected size');fs.writeFileSync(file+'.tmp',out);fs.renameSync(file+'.tmp',file);console.log(`${file}: ${input.length} → ${out.length} bytes (${removed} debug-name bytes removed)`);}
+          JS
+          node /tmp/jaws-strip-wasm-names.mjs client/src/wasm/*_bg.wasm
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jaws-browser-wasm
