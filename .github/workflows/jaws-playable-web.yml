@@ -1,0 +1,137 @@
+name: Jaws playable browser build
+
+on:
+  push:
+    branches: [jaws-commander-practice]
+    paths:
+      - 'client/**'
+      - 'crates/**'
+      - 'scripts/build-wasm.sh'
+      - 'data-files.json'
+      - '.github/workflows/jaws-playable-web.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: jaws-playable-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    name: Build actual Phase rules-engine WASM
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b # v2.87.4
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Compile Phase into browser WebAssembly
+        run: ./scripts/build-wasm.sh release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
+
+  web:
+    name: Package phone-friendly Phase web app
+    needs: [wasm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Resolve pinned source card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          meta=$(curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-meta.json)
+          filename=$(printf '%s' "$meta" | jq -er '.data_filename | select(test("^card-data-[0-9a-f]{16}\\.json$"))')
+          echo "CARD_DATA_URL=https://data.phase-rs.dev/$filename" >> "$GITHUB_ENV"
+          echo "Using official Phase card data: $filename"
+      - name: Install and build the actual web app
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Package with GitHub Pages SPA fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s client/dist/index.html
+          find client/dist -name '*engine_wasm_bg*.wasm' -print
+          cp client/dist/index.html client/dist/404.html
+          touch client/dist/.nojekyll
+          echo "Jaws Phase browser build from ${GITHUB_SHA}" > client/dist/jaws-build.txt
+          du -sh client/dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jaws-playable-web
+          path: client/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  pages:
+    name: Publish Jaws web app to GitHub Pages
+    needs: [web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Check Pages is enabled
+        id: configure
+        continue-on-error: true
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Pages requires one-time repository enablement
+        if: steps.configure.outcome == 'failure'
+        run: |
+          echo "::warning::GitHub Pages is not configured. The finished site is still available as the jaws-playable-web Actions artifact."
+          echo "::warning::In repository Settings > Pages, select Source: GitHub Actions to enable automatic deployment."
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.configure.outcome == 'success'
+        with:
+          name: jaws-playable-web
+          path: site
+      - name: Upload Pages bundle
+        if: steps.configure.outcome == 'success'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - name: Deploy
+        if: steps.configure.outcome == 'success'
+        id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
