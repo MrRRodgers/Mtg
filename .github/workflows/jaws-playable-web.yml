@@ -17,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   wasm:
@@ -29,18 +30,65 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reuse only the already verified engine from our own prior successful build,
+      # and only if the entire non-client source tree plus WASM binding inputs
+      # are unchanged. If the artifact expires or any engine source differs,
+      # compile the actual engine as normal.
+      - name: Check whether the verified browser engine can be reused
+        id: wasm_source
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=194a976fb3be7741a69d388222a9393cf70a1b43
+          eligible=false
+          if git fetch --no-tags --depth=1 origin "$baseline" &&
+             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' &&
+             git diff --quiet "$baseline" HEAD -- client/src/wasm; then
+            eligible=true
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+      - name: Restore verified engine and binding artifacts (if unchanged)
+        id: restore_wasm
+        if: steps.wasm_source.outputs.eligible == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          run-id: 52178288050
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/verified-commander-wasm
+      - name: Check restored binding files
+        id: reuse_wasm
+        shell: bash
+        env:
+          RESTORE_OK: ${{ steps.restore_wasm.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          reused=false
+          src="$RUNNER_TEMP/verified-commander-wasm"
+          if [[ "$RESTORE_OK" == "true" &&
+                -s "$src/engine_wasm.js" && -s "$src/engine_wasm_bg.wasm" &&
+                -s "$src/draft_wasm.js" && -s "$src/draft_wasm_bg.wasm" ]]; then
+            mkdir -p client/src/wasm
+            cp -a "$src/." client/src/wasm/
+            reused=true
+          fi
+          echo "reused=$reused" >> "$GITHUB_OUTPUT"
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        if: steps.reuse_wasm.outputs.reused != 'true'
         with:
           targets: wasm32-unknown-unknown
           cache-shared-key: rust-jaws-wasm
           rustflags: ""
       - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b # v2.87.4
+        if: steps.reuse_wasm.outputs.reused != 'true'
         with:
           tool: wasm-bindgen-cli@0.2.121
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
       - name: Compile Phase into browser WebAssembly
+        if: steps.reuse_wasm.outputs.reused != 'true'
         run: ./scripts/build-wasm.sh wasm-e2e
       - name: Reduce mobile download size (strip optional debug names only)
         shell: bash
@@ -98,12 +146,21 @@ jobs:
       - name: Install and build the actual web app
         working-directory: client
         env:
+          NODE_OPTIONS: --max-old-space-size=4096
           VITE_BASE_PATH: /Mtg/
           DATA_BASE_URL: https://data.phase-rs.dev
           AUDIO_BASE_URL: https://data.phase-rs.dev/audio
           OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
         run: |
           pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false \
+            src/components/setup/__tests__/DeckRulesReadiness.test.tsx \
+            src/pages/__tests__/GameSetupPage.test.tsx \
+            src/components/menu/__tests__/ImportDeckModal.test.tsx \
+            src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
+            src/components/menu/__tests__/MyDecks.test.tsx \
+            src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
+            src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx
           pnpm build
       - name: Package with GitHub Pages SPA fallback
         shell: bash
@@ -113,7 +170,7 @@ jobs:
           find client/dist -name '*engine_wasm_bg*.wasm' -print
           cp client/dist/index.html client/dist/404.html
           touch client/dist/.nojekyll
-          echo "Jaws Phase browser build from ${GITHUB_SHA}" > client/dist/jaws-build.txt
+          echo "Commander Table browser build from ${GITHUB_SHA}" > client/dist/jaws-build.txt
           du -sh client/dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

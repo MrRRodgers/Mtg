@@ -333,7 +333,6 @@ function CoverageCard() {
 
 /* ------------------------------------------------------------- dashboard --- */
 export function HomeDashboard() {
-  const { t } = useTranslation("menu");
   const navigate = useNavigate();
   const cardStatus = useCardDataStore((s) => s.status);
   const cardsPending = cardStatus !== "ready" && cardStatus !== "error";
