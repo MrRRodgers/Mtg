@@ -143,6 +143,7 @@ function AppContent() {
             <Route path="/setup" element={<DevStrict><GameSetupPage /></DevStrict>} />
             <Route path="/multiplayer" element={<DevStrict><MultiplayerPage /></DevStrict>} />
             <Route path="/my-decks" element={<DevStrict><MyDecksPage /></DevStrict>} />
+            <Route path="/jaws" element={<DevStrict><MyDecksPage /></DevStrict>} />
             <Route path="/deck-builder" element={<DevStrict><DeckBuilderPage /></DevStrict>} />
             <Route path="/coverage" element={<DevStrict><CoveragePage /></DevStrict>} />
             <Route path="/draft" element={<DevStrict><DraftLandingPage /></DevStrict>} />
