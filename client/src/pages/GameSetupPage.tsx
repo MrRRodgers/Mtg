@@ -17,6 +17,7 @@ import { loopDetectionModeToQuery } from "../game/loopDetectionMode";
 import { ScreenChrome } from "../components/chrome/ScreenChrome";
 import { AiOpponentConfig } from "../components/menu/AiOpponentConfig";
 import { HordeDeckSelector } from "../components/setup/HordeDeckSelector";
+import { DeckRulesReadiness } from "../components/setup/DeckRulesReadiness";
 import { hordeMinimumPlayers } from "../data/challengeDeckRegistry";
 import type { ChallengeDeck } from "../adapter/types";
 import {
@@ -166,7 +167,7 @@ export function GameSetupPage() {
     // Allow direct format entry via ?format= search param
     const fmtParam = searchParams.get("format") as GameFormat | null;
     if (fmtParam && setupDefaults(fmtParam)) {
-      applyFormat(fmtParam);
+      applyFormat(fmtParam, fmtParam === "Commander" && searchParams.get("players") === "4" ? 4 : undefined);
       return;
     }
 
@@ -197,7 +198,7 @@ export function GameSetupPage() {
     }
   }, [formatConfig, playerCount]);
 
-  function applyFormat(format: GameFormat) {
+  function applyFormat(format: GameFormat, requestedCount?: number) {
     const defaults = setupDefaults(format);
     if (!defaults) return;
     setSelectedFormat(format);
@@ -209,7 +210,7 @@ export function GameSetupPage() {
       format === "Horde"
         ? hordeMinimumPlayers(usePreferencesStore.getState().hordeChallengeDeck)
         : defaults.min_players;
-    const count = Math.max(defaults.min_players, deckFloor);
+    const count = Math.max(defaults.min_players, deckFloor, Math.min(defaults.max_players, requestedCount ?? 0));
     setPlayerCount(count);
     setLastFormat(format);
     setLastPlayerCount(count);
@@ -561,6 +562,10 @@ export function GameSetupPage() {
                       )}
                     </div>
                   )}
+                  <DeckRulesReadiness
+                    compatibility={selectedCompat}
+                    estimated={activeDeckName.startsWith("[Pre-built] ")}
+                  />
                   {deckBlockedForSelectedFormat && (
                     <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                       {selectedCompat.selected_format_reasons[0]

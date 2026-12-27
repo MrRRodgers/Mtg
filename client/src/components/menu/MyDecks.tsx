@@ -1485,7 +1485,12 @@ export function MyDecks({
     const mainGridDecks = activeTab === "subscriptions" && mode === "manage"
       ? subscriptionVisibleDeckNames
       : [...userDecks, ...bundledDecks, ...displayedPreconDeckNames];
-    return mainGridDecks.filter((deckName) => {
+    // Inspect the selected deck before the rest of the visible catalog. This
+    // gets a newly imported deck's card list onto the match setup screen promptly.
+    const ordered = mode === "select" && activeDeckName
+      ? [...new Set([activeDeckName, ...mainGridDecks])]
+      : mainGridDecks;
+    return ordered.filter((deckName) => {
       const existing = compatibilities[deckName];
       if (existing?.coverage) return false;
       if (pendingCoverage.current.has(deckName)) return false;
@@ -1495,6 +1500,7 @@ export function MyDecks({
     });
   }, [
     activeTab,
+    activeDeckName,
     bundledDecks,
     compatibilities,
     deckCandidatesByName,

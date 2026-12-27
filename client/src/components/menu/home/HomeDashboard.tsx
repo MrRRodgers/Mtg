@@ -32,7 +32,7 @@ interface ActionDef {
   gated: boolean;
 }
 const ACTIONS: ActionDef[] = [
-  { key: "setup", to: "/setup?format=Commander", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
+  { key: "setup", to: "/setup?format=Commander&players=4", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
   { key: "online", to: "/multiplayer", tone: "jade", icon: "online", motif: "network", titleKey: "home.online.title", descKey: "home.online.description", gated: true },
   { key: "draft", to: "/draft", tone: "ember", icon: "draft", motif: "pack", titleKey: "home.draft.title", descKey: "home.draft.description", gated: false },
 ];
@@ -371,10 +371,10 @@ export function HomeDashboard() {
             <h2 className="mt-4 font-display text-2xl font-semibold text-white">Take your seat.</h2>
             <p className="mt-1 text-sm leading-relaxed text-fg-muted">Choose your saved deck or import a public Moxfield deck to set up your Commander match.</p>
             <div className="mt-5 grid gap-2 min-[480px]:grid-cols-2">
-              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander")} className="min-h-12 rounded-xl border border-emerald-300/35 bg-emerald-900/55 px-4 py-3 text-sm font-bold text-emerald-100 transition hover:bg-emerald-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50">
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&players=4")} className="min-h-12 rounded-xl border border-emerald-300/35 bg-emerald-900/55 px-4 py-3 text-sm font-bold text-emerald-100 transition hover:bg-emerald-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50">
                 {cardsPending ? "Preparing cards…" : "Play Commander vs AI"}
               </button>
-              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&import=moxfield")} className="min-h-12 rounded-xl border border-sky-300/30 bg-sky-950/45 px-4 py-3 text-sm font-bold text-sky-100 transition hover:bg-sky-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-50">
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&players=4&import=moxfield")} className="min-h-12 rounded-xl border border-sky-300/30 bg-sky-950/45 px-4 py-3 text-sm font-bold text-sky-100 transition hover:bg-sky-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-50">
                 Import from Moxfield
               </button>
             </div>

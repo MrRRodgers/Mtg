@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import {
   ACTIVE_DECK_KEY,
@@ -39,10 +39,18 @@ vi.mock("../../../../services/deckCompatibility", () => ({
   }),
 }));
 
+function SetupProbe() {
+  const { search } = useLocation();
+  return <div data-testid="setup-query">{search}</div>;
+}
+
 function renderDashboard() {
   return render(
     <MemoryRouter>
-      <HomeDashboard />
+      <Routes>
+        <Route path="/" element={<HomeDashboard />} />
+        <Route path="/setup" element={<SetupProbe />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -58,6 +66,15 @@ describe("HomeDashboard visual packs", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["Play Commander vs AI", "?format=Commander&players=4"],
+    ["Import from Moxfield", "?format=Commander&players=4&import=moxfield"],
+  ])("routes %s to a four-player Commander setup", async (label, query) => {
+    renderDashboard();
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    expect(await screen.findByTestId("setup-query")).toHaveTextContent(query);
   });
 
   it("passes a saved representative printing and advances its installed source", async () => {

@@ -191,6 +191,17 @@ describe("GameSetupPage — cEDH bracket warning chip", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("opens the Commander home shortcut with three AI opponents", async () => {
+    renderGameSetupPage("/game-setup?format=Commander&players=4");
+    expect(await screen.findByRole("button", { name: /Start Match.*3 opp/i })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /players/i })).toHaveValue("4");
+  });
+
+  it("keeps the usual Commander setup behavior without the home shortcut", async () => {
+    renderGameSetupPage("/game-setup?format=Commander");
+    expect(await screen.findByRole("slider", { name: /players/i })).toHaveValue("2");
+  });
+
   it("accepts a Two-Headed Giant URL format on the setup page", async () => {
     renderGameSetupPage("/game-setup?format=TwoHeadedGiant");
 
