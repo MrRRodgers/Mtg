@@ -111,13 +111,14 @@ function GameRoute() {
   return <div data-testid="game-route">{JSON.stringify(useLocation().state)}</div>;
 }
 
-function renderAt(hash: string, { strict = false } = {}) {
+function renderAt(hash: string, { strict = false, path = "/my-decks" } = {}) {
   const tree = (
-    <MemoryRouter initialEntries={[`/my-decks${hash}`]}>
+    <MemoryRouter initialEntries={[`${path}${hash}`]}>
       <LocationProbe />
       <NavigateProbe />
       <Routes>
         <Route path="/my-decks" element={<MyDecksPage />} />
+        <Route path="/jaws" element={<MyDecksPage />} />
         <Route path="/game/:id" element={<GameRoute />} />
       </Routes>
     </MemoryRouter>
@@ -153,6 +154,15 @@ describe("MyDecksPage import link", () => {
   afterEach(async () => {
     cleanup();
     await i18n.changeLanguage("en");
+  });
+
+  it("opens /jaws directly against AI in 40-life Commander mode", async () => {
+    renderAt("", { path: "/jaws" });
+    const state = await routeState();
+    expect(loadActiveGame()?.formatConfig?.format).toBe("Commander");
+    expect(state.launchDeck.parsedDeck.commander).toEqual(["Jaws, Relentless Predator"]);
+    expect(state.launchDeck.parsedDeck.main.reduce((n: number, c: { count: number }) => n + c.count, 0)).toBe(99);
+    expect(storedDeckKeys()).toEqual(seededKeys);
   });
 
   it("opens the built-in Jaws Commander practice list in the existing importer", async () => {
