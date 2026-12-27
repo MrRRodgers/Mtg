@@ -9,9 +9,15 @@ This is the original 100-card **Jaws, Relentless Predator** deck supplied for a 
 
 ## Status
 
-**Deck imported into the repository, not yet verified as playable.** The presence of a card name in Phase's database does not prove that its Oracle text is parsed, its effects work at runtime, or its AI knows how to play it. These files do not patch any missing card mechanics.
+**Deck imported into the repository, not yet verified end-to-end as playable.** The presence of a card name in Phase's database does not prove that its Oracle text is parsed, its effects work at runtime, or its AI knows how to play it. These files do not patch any missing card mechanics.
 
 Before claiming support, run the project's native deck compatibility and per-deck coverage tools with freshly generated card data. Then add real integration tests and engine changes where required. The present environment could not fetch or build Rust dependencies, so those checks have **not** run.
+
+## Jaws progress
+
+- The upstream Phase engine **already includes** a substantial registered integration-test module at \`crates/engine/tests/integration/jaws_sacrificed_or_destroyed_trigger.rs\`, covering sacrifice, destruction, noncreature qualifiers, simultaneous board wipes and related object-identity corner cases. Do not duplicate or replace those mechanics without demonstrating a failing case.
+- Our \`jaws-commander-practice\` branch extends that module with \`jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod\`. It checks the **other** Jaws ability: five combat damage must create five Blood tokens, without incorrectly damaging an unrelated player when the tokens enter.
+- **Not yet verified:** Rust build/tests have not run in this environment (no Rust toolchain or network fetch). A committed regression test is not proof that it passes, and it is not itself an engine fix. GitHub Actions showed no runs for this development branch when checked.
 
 ## Priority behavior to verify
 
