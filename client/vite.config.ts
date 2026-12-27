@@ -359,6 +359,8 @@ export default defineConfig(({ mode }) => {
   const offlineShellMarkerFilename = `offline-shell-${buildHash}.json`;
 
   return {
+  // Optional project-prefix deployment (e.g. /Mtg/ on GitHub Pages).
+  base: process.env.VITE_BASE_PATH || "/",
   resolve: {
     alias: {
       "@wasm/engine": path.resolve(__dirname, "src/wasm/engine_wasm"),
