@@ -160,13 +160,19 @@ jobs:
             src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
             src/components/menu/__tests__/MyDecks.test.tsx \
             src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
-            src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx
+            src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx \
+            src/components/chrome/__tests__/navIcons.basePath.test.tsx \
+            src/pwa/__tests__/registerServiceWorker.test.ts
           pnpm build
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |
           set -euo pipefail
           test -s client/dist/index.html
+          build_hash=$(jq -er '.build' client/dist/build.json)
+          test -s "client/dist/offline-shell-${build_hash}.json"
+          grep -Fq "/Mtg/offline-shell-${build_hash}.json" client/dist/sw.js
+          test -s client/dist/icons/sections/home.png
           find client/dist -name '*engine_wasm_bg*.wasm' -print
           cp client/dist/index.html client/dist/404.html
           touch client/dist/.nojekyll

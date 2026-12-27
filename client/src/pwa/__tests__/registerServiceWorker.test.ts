@@ -746,6 +746,18 @@ describe("registerServiceWorker connectivity lifecycle", () => {
         await expect(checkDeployedBuild()).resolves.toBe("stale");
       });
 
+      it("fetches build identity within the deployed base path", async () => {
+        vi.stubEnv("BASE_URL", "/Mtg/");
+        try {
+          const { checkDeployedBuild } = await updater();
+          vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ build: "testhash" }));
+          await expect(checkDeployedBuild()).resolves.toBe("current");
+          expect(fetch).toHaveBeenCalledWith("/Mtg/build.json", expect.objectContaining({ cache: "no-store" }));
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      });
+
       it.each([
         ["a 404", () => Promise.resolve(jsonResponse({ build: "testhash" }, 404))],
         ["a rejected fetch", () => Promise.reject(new Error("offline"))],

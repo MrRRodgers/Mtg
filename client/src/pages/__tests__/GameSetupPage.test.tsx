@@ -197,6 +197,14 @@ describe("GameSetupPage — cEDH bracket warning chip", () => {
     expect(screen.getByRole("slider", { name: /players/i })).toHaveValue("4");
   });
 
+  it("explains a disabled Start button beside the button rather than below the deck artwork", async () => {
+    renderGameSetupPage("/game-setup?format=Commander&players=4");
+    const start = await screen.findByRole("button", { name: /Start Match.*3 opp/i });
+    expect(start).toBeDisabled();
+    const reason = within(start.parentElement!).getByRole("status");
+    expect(reason).toHaveTextContent("Select a deck");
+  });
+
   it("keeps the usual Commander setup behavior without the home shortcut", async () => {
     renderGameSetupPage("/game-setup?format=Commander");
     expect(await screen.findByRole("slider", { name: /players/i })).toHaveValue("2");

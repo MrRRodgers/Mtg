@@ -391,7 +391,7 @@ export default defineConfig(({ mode }) => {
       manifest: false, // Use public/manifest.json
       includeAssets: ["**/*.mp3", "**/*.m4a", "token-art/*.webp"],
       workbox: {
-        additionalManifestEntries: [{ url: `/${offlineShellMarkerFilename}`, revision: buildHash }],
+        additionalManifestEntries: [{ url: `${process.env.VITE_BASE_PATH || "/"}${offlineShellMarkerFilename}`, revision: buildHash }],
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^phase-precache-probe$/],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         // Workbox's default globPatterns (`**/*.{js,wasm,css,html}`) omit fonts,

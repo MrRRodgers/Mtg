@@ -348,6 +348,23 @@ export function GameSetupPage() {
   const cardDataLoading = cardStatus === "loading";
   const cannotStartAi =
     !formatSupportsAi || noDeckSelected || deckBlockedForSelectedFormat || noLegalAiDecks || cardDataLoading || !pile.legal;
+  // On mobile the preview and opponent settings are far below the button.
+  // Surface the *actual* disabling reason beside it, not parser coverage.
+  const startBlockedReason = !formatSupportsAi
+    ? t("gameSetup.aiUnsupportedFormat", { format: selectedFormat })
+    : noDeckSelected
+      ? t("gameSetup.selectDeckPrompt")
+      : deckBlockedForSelectedFormat
+        ? selectedCompat?.selected_format_reasons[0] ?? t("gameSetup.deckNotLegal", { format: selectedFormat })
+        : cardDataLoading
+          ? t("gameSetup.startBlockedLoading", { defaultValue: "Loading the card database. Please wait a moment." })
+          : noLegalAiDecks
+            ? aiCatalog.error
+              ? t("gameSetup.startBlockedAiCatalog", { defaultValue: "Opponent decks could not load. Refresh the page and try again." })
+              : t("gameSetup.noLegalAiDecks.withFormat", { format: selectedFormat })
+            : !pile.legal
+              ? t("gameSetup.startBlockedPile", { defaultValue: "Choose a legal deck or pile for this format." })
+              : null;
 
   // cEDH warning: shown when the human deck is not bracket 5 but the table is
   // in cEDH mode (all AI play cEDH).
@@ -479,6 +496,11 @@ export function GameSetupPage() {
                   ? t("gameSetup.startMatchWithOpponents", { count: playerCount - 1 })
                   : t("gameSetup.startMatch")}
               </button>
+              {(startBlockedReason || setupError) && (
+                <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm leading-snug text-amber-100">
+                  {startBlockedReason ?? setupError}
+                </p>
+              )}
 
               {/* Separator */}
               <div className="border-t border-white/8" />
@@ -566,13 +588,6 @@ export function GameSetupPage() {
                     compatibility={selectedCompat}
                     estimated={activeDeckName.startsWith("[Pre-built] ")}
                   />
-                  {deckBlockedForSelectedFormat && (
-                    <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                      {selectedCompat.selected_format_reasons[0]
-                        ?? t("gameSetup.deckNotLegal", { format: selectedFormat })}
-                    </div>
-                  )}
-
                   {showCedhWarning && (
                     <div
                       role="alert"
@@ -829,26 +844,6 @@ export function GameSetupPage() {
                 onCandidateCountChange={setLegalAiDeckCount}
                 catalog={aiCatalog}
               />
-
-              {setupError && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {setupError}
-                </div>
-              )}
-
-              {noLegalAiDecks && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {formatConfig?.format
-                    ? t("gameSetup.noLegalAiDecks.withFormat", { format: formatConfig.format })
-                    : t("gameSetup.noLegalAiDecks.generic")}
-                </div>
-              )}
-
-              {!formatSupportsAi && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {t("gameSetup.aiUnsupportedFormat", { format: selectedFormat })}
-                </div>
-              )}
 
             </MenuPanel>
           </div>
