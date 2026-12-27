@@ -14,6 +14,8 @@ import { loadActiveGame, saveActiveGame } from "../../stores/gameStore";
 import { usePreferencesStore } from "../../stores/preferencesStore";
 import { UNDECLARED_COMBO } from "../../types/bracketEstimate";
 import { MyDecksPage } from "../MyDecksPage";
+import { JAWS_PRACTICE_DECK_LIST } from "../../data/jawsPracticeDeck";
+import { detectAndParseDeck } from "../../services/deckParser";
 
 const mocks = vi.hoisted(() => ({
   formatGate: vi.fn(),
@@ -151,6 +153,21 @@ describe("MyDecksPage import link", () => {
   afterEach(async () => {
     cleanup();
     await i18n.changeLanguage("en");
+  });
+
+  it("opens the built-in Jaws Commander practice list in the existing importer", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+
+    await user.click(await screen.findByRole("button", { name: "Load Jaws practice deck" }));
+    expect(await screen.findByPlaceholderText(/Paste deck list here/i)).toHaveValue(JAWS_PRACTICE_DECK_LIST);
+
+    // The imported deck must keep Jaws out of the 99-card main deck, rather
+    // than treating its commander as a 100th main-deck card.
+    const parsed = detectAndParseDeck(JAWS_PRACTICE_DECK_LIST);
+    expect(parsed.commander).toEqual(["Jaws, Relentless Predator"]);
+    expect(parsed.main.reduce((count, entry) => count + entry.count, 0)).toBe(99);
+    expect(parsed.main.find((entry) => entry.name === "Mountain")?.count).toBe(33);
   });
 
   it("opens the prefilled import dialog once and clears the hash", async () => {
