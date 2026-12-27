@@ -1434,3 +1434,84 @@ fn jaws_multiplayer_destroyed_opponent_artifact_hits_each_opponent_once() {
     assert_eq!(runner.life(P1), 19, "owner of destroyed artifact is an opponent");
     assert_eq!(runner.life(p2), 19, "unrelated opponent also takes one");
 }
+
+
+/// Jaws + Stark Industries Executive (MSH 153): {2}, {T} creates a Treasure.
+/// Creating a Treasure is neither sacrificing nor destroying it (CR 701.7a,
+/// CR 701.8a, CR 701.21a). Destroying that Treasure with Shatter later DOES
+/// cause Jaws to damage each opponent, including players who did not control
+/// the destroyed artifact. This verifies the separate token-creation and
+/// artifact-departure behavior of a card in the owner's Jaws deck.
+///
+/// The full ability is defined via Oracle text, not a hand-built Effect;
+/// this test fails if the parser can no longer parse the printed activation.
+#[test]
+fn stark_industries_executive_treasure_creation_does_not_ping_but_destruction_does() {
+    const STARK: &str = "{2}, {T}: Create a Treasure token. (It's an artifact with \
+        \"{T}, Sacrifice this token: Add one mana of any color.\")";
+
+    let mut scenario = GameScenario::new_n_player(3, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    scenario.with_mana_pool(
+        P0,
+        mana(&[
+            ManaType::Red,
+            ManaType::Colorless,
+            ManaType::Colorless,
+            ManaType::Colorless,
+        ]),
+    );
+    scenario
+        .add_creature(P0, "Jaws, Relentless Predator", 5, 5)
+        .as_legendary()
+        .with_subtypes(vec!["Shark"])
+        .from_oracle_text_with_keywords(&["Trample", "Haste"], JAWS);
+    let executive = scenario
+        .add_creature_from_oracle(P0, "Stark Industries Executive", 1, 2, STARK)
+        .with_subtypes(vec!["Human", "Advisor"])
+        .id();
+    let shatter = scenario
+        .add_spell_to_hand_from_oracle(P0, "Shatter", true, SHATTER)
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Red],
+            generic: 1,
+        })
+        .id();
+    let mut runner = scenario.build();
+    let p2 = PlayerId(2);
+
+    let create_treasure_ability = runner.state().objects[&executive]
+        .abilities
+        .iter()
+        .position(|ability| matches!(ability.kind, AbilityKind::Activated))
+        .expect("reach guard: Stark's printed Treasure activation must parse");
+    runner.activate(executive, create_treasure_ability).resolve();
+
+    let treasures: Vec<ObjectId> = runner
+        .state()
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|id| {
+            let object = &runner.state().objects[id];
+            object.name == "Treasure" && object.is_token && object.controller == P0
+        })
+        .collect();
+    assert_eq!(treasures.len(), 1, "Stark's activated ability made one Treasure");
+    assert_eq!(runner.life(P1), 20, "creating Treasure does not trigger Jaws");
+    assert_eq!(runner.life(p2), 20, "creating Treasure does not trigger Jaws");
+
+    runner.cast(shatter).target_object(treasures[0]).resolve();
+
+    assert!(
+        runner
+            .state()
+            .battlefield
+            .iter()
+            .all(|id| !runner.state().objects[id].name.eq_ignore_ascii_case("Treasure")),
+        "Shatter really destroyed Stark's Treasure token"
+    );
+    assert_eq!(runner.life(P0), 20, "Jaws does not damage its controller");
+    assert_eq!(runner.life(P1), 19, "Jaws triggered once on Treasure destruction");
+    assert_eq!(runner.life(p2), 19, "Jaws damaged the other opponent as well");
+}
