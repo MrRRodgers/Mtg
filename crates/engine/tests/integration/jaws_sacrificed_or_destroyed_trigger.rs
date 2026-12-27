@@ -30,11 +30,11 @@
 //! the payment's choices).
 
 use engine::database::CardDatabase;
+use engine::game::combat::AttackTarget;
 use engine::game::object_reads::Reader;
 use engine::game::printed_cards::{
     rehydrate_game_from_card_db_with_finalization, CardDbRehydrationFinalization,
 };
-use engine::game::combat::AttackTarget;
 use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
 use engine::game::scenario_db::GameScenarioDbExt;
 use engine::types::ability::{AbilityKind, Effect};
@@ -1280,7 +1280,6 @@ fn a_wipe_that_destroys_a_noncreature_jaws_and_mind_stone_triggers_for_both() {
     assert_eq!(life(&runner, P0), 20, "P0 takes none");
 }
 
-
 /// CR 510.2 + CR 603.2: Jaws's *other* trigger creates one Blood per point of
 /// combat damage dealt to the player, not merely one Blood per event.
 /// CR 111.10: created Blood tokens must be noncreature artifacts.
@@ -1322,7 +1321,10 @@ fn jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod() {
             other => panic!("unexpected combat prompt before attack declaration: {other:?}"),
         }
     }
-    assert!(reached_attackers, "test must reach the declare-attackers step");
+    assert!(
+        reached_attackers,
+        "test must reach the declare-attackers step"
+    );
 
     runner
         .declare_attackers(&[(jaws, AttackTarget::Player(P1))])
@@ -1330,17 +1332,26 @@ fn jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod() {
 
     let mut trigger_stacked = false;
     for _ in 0..128 {
-        if runner.state().stack.iter().any(|entry| entry.source_id == jaws) {
+        if runner
+            .state()
+            .stack
+            .iter()
+            .any(|entry| entry.source_id == jaws)
+        {
             trigger_stacked = true;
             break;
         }
         match runner.state().waiting_for.clone() {
             WaitingFor::Priority { .. } => {
-                runner.act(GameAction::PassPriority).expect("advance combat");
+                runner
+                    .act(GameAction::PassPriority)
+                    .expect("advance combat");
             }
             WaitingFor::DeclareBlockers { .. } => {
                 runner
-                    .act(GameAction::DeclareBlockers { assignments: vec![] })
+                    .act(GameAction::DeclareBlockers {
+                        assignments: vec![],
+                    })
                     .expect("no blockers");
             }
             WaitingFor::OrderTriggers { triggers, .. } => {
@@ -1396,7 +1407,6 @@ fn jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod() {
     );
 }
 
-
 /// CR 603.2c + CR 120.1: "each opponent" is evaluated separately from the
 /// controller of the sacrificed/destroyed artifact. Destroying a P1 permanent
 /// while Jaws is controlled by P0 damages BOTH P1 and P2, but not P0.
@@ -1428,13 +1438,27 @@ fn jaws_multiplayer_destroyed_opponent_artifact_hits_each_opponent_once() {
 
     runner.cast(shatter).target_object(stone).resolve();
 
-    assert_eq!(zone(&runner, stone), Zone::Graveyard, "the artifact was destroyed");
-    assert!(runner.state().stack.is_empty(), "all triggered abilities have resolved");
-    assert_eq!(runner.life(P0), 20, "Jaws's controller never damages themself");
-    assert_eq!(runner.life(P1), 19, "owner of destroyed artifact is an opponent");
+    assert_eq!(
+        zone(&runner, stone),
+        Zone::Graveyard,
+        "the artifact was destroyed"
+    );
+    assert!(
+        runner.state().stack.is_empty(),
+        "all triggered abilities have resolved"
+    );
+    assert_eq!(
+        runner.life(P0),
+        20,
+        "Jaws's controller never damages themself"
+    );
+    assert_eq!(
+        runner.life(P1),
+        19,
+        "owner of destroyed artifact is an opponent"
+    );
     assert_eq!(runner.life(p2), 19, "unrelated opponent also takes one");
 }
-
 
 /// Jaws + Stark Industries Executive (MSH 153): {2}, {T} creates a Treasure.
 /// Creating a Treasure is neither sacrificing nor destroying it (CR 701.7a,
@@ -1485,7 +1509,9 @@ fn stark_industries_executive_treasure_creation_does_not_ping_but_destruction_do
         .iter()
         .position(|ability| matches!(ability.kind, AbilityKind::Activated))
         .expect("reach guard: Stark's printed Treasure activation must parse");
-    runner.activate(executive, create_treasure_ability).resolve();
+    runner
+        .activate(executive, create_treasure_ability)
+        .resolve();
 
     let treasures: Vec<ObjectId> = runner
         .state()
@@ -1497,9 +1523,21 @@ fn stark_industries_executive_treasure_creation_does_not_ping_but_destruction_do
             object.name == "Treasure" && object.is_token && object.controller == P0
         })
         .collect();
-    assert_eq!(treasures.len(), 1, "Stark's activated ability made one Treasure");
-    assert_eq!(runner.life(P1), 20, "creating Treasure does not trigger Jaws");
-    assert_eq!(runner.life(p2), 20, "creating Treasure does not trigger Jaws");
+    assert_eq!(
+        treasures.len(),
+        1,
+        "Stark's activated ability made one Treasure"
+    );
+    assert_eq!(
+        runner.life(P1),
+        20,
+        "creating Treasure does not trigger Jaws"
+    );
+    assert_eq!(
+        runner.life(p2),
+        20,
+        "creating Treasure does not trigger Jaws"
+    );
 
     runner.cast(shatter).target_object(treasures[0]).resolve();
 
@@ -1508,10 +1546,20 @@ fn stark_industries_executive_treasure_creation_does_not_ping_but_destruction_do
             .state()
             .battlefield
             .iter()
-            .all(|id| !runner.state().objects[id].name.eq_ignore_ascii_case("Treasure")),
+            .all(|id| !runner.state().objects[id]
+                .name
+                .eq_ignore_ascii_case("Treasure")),
         "Shatter really destroyed Stark's Treasure token"
     );
     assert_eq!(runner.life(P0), 20, "Jaws does not damage its controller");
-    assert_eq!(runner.life(P1), 19, "Jaws triggered once on Treasure destruction");
-    assert_eq!(runner.life(p2), 19, "Jaws damaged the other opponent as well");
+    assert_eq!(
+        runner.life(P1),
+        19,
+        "Jaws triggered once on Treasure destruction"
+    );
+    assert_eq!(
+        runner.life(p2),
+        19,
+        "Jaws damaged the other opponent as well"
+    );
 }
