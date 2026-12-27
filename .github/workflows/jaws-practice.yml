@@ -53,4 +53,4 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check Jaws deck import in React
         working-directory: client
-        run: pnpm exec vitest run src/pages/__tests__/MyDecksPage.importLink.test.tsx
+        run: pnpm exec vitest run --coverage.enabled=false src/pages/__tests__/MyDecksPage.importLink.test.tsx
