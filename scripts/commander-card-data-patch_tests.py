@@ -1,0 +1,71 @@
+import copy
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location("patcher", Path(__file__).with_name("commander-card-data-patch.py"))
+patcher = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(patcher)
+
+
+def fixture():
+    return {
+        "name":"Fixture Artifact",
+        "scryfall_oracle_id":"fixture-identity",
+        "oracle_text":"Fixture text.",
+        "mana_cost":{}, "card_type":{}, "power":None, "toughness":None,
+        "loyalty":None, "defense":None, "keywords":[],
+        "abilities":[{"condition":None}], "triggers":[],
+        "static_abilities":[], "replacements":[], "parse_warnings":[{"type":"Swallow"}],
+        "printings":[{"set":"TEST"}], "legalities":{"commander":"Legal"},
+        "metadata":{"origin":"upstream"},
+    }
+
+
+class PatchTests(unittest.TestCase):
+    def setUp(self):
+        self.base = {"fixture artifact":fixture(), "another face":fixture()}
+        self.gen = copy.deepcopy(self.base)
+        self.gen["fixture artifact"]["abilities"][0]["condition"] = {"type":"VerifiedCondition"}
+        self.gen["fixture artifact"]["parse_warnings"] = []
+        self.gen["fixture artifact"]["printings"] = []
+        self.gen["fixture artifact"]["legalities"] = {}
+        self.manifest = patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+
+    def test_only_changes_approved_rule_fields(self):
+        before = copy.deepcopy(self.base)
+        result = patcher.apply_manifest(self.base, self.manifest)
+        self.assertEqual(result["another face"], before["another face"])
+        self.assertEqual(result["fixture artifact"]["abilities"], self.gen["fixture artifact"]["abilities"])
+        self.assertEqual(result["fixture artifact"]["parse_warnings"], [])
+        for key in ("printings","legalities","metadata"):
+            self.assertEqual(result["fixture artifact"][key], before["fixture artifact"][key])
+
+    def test_upstream_repair_is_idempotent(self):
+        once = patcher.apply_manifest(self.base, self.manifest)
+        twice = patcher.apply_manifest(copy.deepcopy(once), self.manifest)
+        self.assertEqual(once, twice)
+
+    def test_changed_oracle_text_rejected(self):
+        self.base["fixture artifact"]["oracle_text"] = "Different text."
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            patcher.apply_manifest(self.base, self.manifest)
+
+    def test_conflicting_upstream_rule_change_rejected(self):
+        self.base["fixture artifact"]["abilities"][0]["condition"] = {"type":"Different"}
+        with self.assertRaisesRegex(ValueError, "rules differ"):
+            patcher.apply_manifest(self.base, self.manifest)
+
+    def test_diagnostics_only_cannot_be_candidate(self):
+        fake = copy.deepcopy(self.base)
+        fake["fixture artifact"]["parse_warnings"] = []
+        with self.assertRaisesRegex(ValueError, "Only diagnostics changed"):
+            patcher.candidate_manifest(self.base, fake, ["fixture artifact"], "a", "b")
+
+    def test_identity_change_cannot_be_candidate(self):
+        self.gen["fixture artifact"]["scryfall_oracle_id"] = "fake"
+        with self.assertRaisesRegex(ValueError, "Oracle identity changed"):
+            patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+
+if __name__ == "__main__":
+    unittest.main()
