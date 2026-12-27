@@ -1395,3 +1395,42 @@ fn jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod() {
         "creating Blood cannot fire Jaws's sacrifice-or-destroy trigger"
     );
 }
+
+
+/// CR 603.2c + CR 120.1: "each opponent" is evaluated separately from the
+/// controller of the sacrificed/destroyed artifact. Destroying a P1 permanent
+/// while Jaws is controlled by P0 damages BOTH P1 and P2, but not P0.
+/// This guards the multiplayer behavior our Commander practice game needs.
+#[test]
+fn jaws_multiplayer_destroyed_opponent_artifact_hits_each_opponent_once() {
+    let mut scenario = GameScenario::new_n_player(3, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    scenario.with_mana_pool(P0, mana(&[ManaType::Red, ManaType::Colorless]));
+    scenario
+        .add_creature(P0, "Jaws, Relentless Predator", 5, 5)
+        .as_legendary()
+        .with_subtypes(vec!["Shark"])
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Red, ManaCostShard::Red],
+            generic: 3,
+        })
+        .from_oracle_text_with_keywords(&["Trample", "Haste"], JAWS);
+    let shatter = scenario
+        .add_spell_to_hand_from_oracle(P0, "Shatter", true, SHATTER)
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Red],
+            generic: 1,
+        })
+        .id();
+    let stone = mind_stone(&mut scenario, P1);
+    let mut runner = scenario.build();
+    let p2 = PlayerId(2);
+
+    runner.cast(shatter).target_object(stone).resolve();
+
+    assert_eq!(zone(&runner, stone), Zone::Graveyard, "the artifact was destroyed");
+    assert!(runner.state().stack.is_empty(), "all triggered abilities have resolved");
+    assert_eq!(runner.life(P0), 20, "Jaws's controller never damages themself");
+    assert_eq!(runner.life(P1), 19, "owner of destroyed artifact is an opponent");
+    assert_eq!(runner.life(p2), 19, "unrelated opponent also takes one");
+}
