@@ -13,6 +13,7 @@ import { captureParsedLaunchDeck } from "../services/deckSubmission";
 import { loadActiveGame } from "../services/gamePersistence";
 import { useCardDataStore } from "../stores/cardDataStore";
 import { JAWS_PRACTICE_DECK_LIST } from "../data/jawsPracticeDeck";
+import { AI_DECK_RANDOM } from "../stores/preferencesStore";
 
 export function MyDecksPage() {
   const navigate = useNavigate();
@@ -114,14 +115,22 @@ export function MyDecksPage() {
         <div className="mx-auto w-full max-w-3xl px-2">
           <button
             type="button"
-            onClick={() => openLinkDialog({ text: JAWS_PRACTICE_DECK_LIST, launch: null }, null)}
+            onClick={() => openLinkDialog({
+              text: JAWS_PRACTICE_DECK_LIST,
+              launch: {
+                difficulty: "Medium",
+                format: "Commander",
+                opponent: AI_DECK_RANDOM,
+                confirmation: "Dialog",
+              },
+            }, null)}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-950/35 px-4 py-3 text-sm font-semibold text-amber-100 transition-colors hover:border-amber-300/70 hover:bg-amber-900/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
           >
             <span aria-hidden="true">🦈</span>
-            Load Jaws practice deck
+            Play Jaws practice deck
           </button>
           <p className="mt-2 text-center text-xs text-white/55">
-            Your 100-card Commander deck, ready to import. Unsupported card abilities may still need engine work.
+            Open your 100-card Commander deck and practice against AI. Unsupported abilities may still need engine work.
           </p>
         </div>
         <MyDecks
