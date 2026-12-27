@@ -1,0 +1,98 @@
+name: Audit Jaws deck against the real Phase card database
+
+on:
+  push:
+    branches: [jaws-deck-coverage]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deck-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          cache-shared-key: rust-jaws-deck-audit
+
+      - name: Prepare exact owned 100-card deck and canonical game identities
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          original = Path("community-decks/jaws-relentless-predator.dck").read_text()
+          special = {
+              "Krobus": "Academy Manufactor",
+              "Panic on Amity Island": "Descent into Avernus",
+              "You're Gonna Need a Bigger Boat": "Abrade",
+          }
+          deck, commander, section = [], [], None
+          for raw in original.splitlines():
+              line = raw.strip()
+              if line in ("[metadata]", "[Main]", "[Commander]"):
+                  section = line
+                  continue
+              match = re.fullmatch(r"(\d+)\s+(.+)", line)
+              if not match:
+                  continue
+              count, name = int(match.group(1)), special.get(match.group(2), match.group(2))
+              if section == "[Commander]":
+                  commander.extend([name] * count)
+              if section == "[Main]":
+                  deck.extend([name] * count)
+          assert len(deck) == 99, len(deck)
+          assert commander == ["Jaws, Relentless Predator"], commander
+          request = [{
+              "main_deck": deck, "commander": commander,
+              "selected_format": "Commander",
+              "player_count": 4, "summary_only": False,
+          }]
+          Path("jaws-audit-request.json").write_text(json.dumps(request, indent=2))
+          print(f"Ready: {len(deck)} main cards + {len(commander)} commander; {len(set(deck))} main unique names.")
+          print("Flavor name translations:", special)
+          PY
+
+      - name: Download public Phase card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          meta=$(curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-meta.json)
+          filename=$(printf '%s' "$meta" | jq -er '.data_filename | select(test("^card-data-[0-9a-f]{16}\\.json$"))')
+          echo "Using publicly served Phase database $filename"
+          curl -fLSs --retry 3 -o jaws-engine-card-data.json "https://data.phase-rs.dev/$filename"
+          test -s jaws-engine-card-data.json
+          ls -lh jaws-engine-card-data.json
+
+      - name: Run native Phase Commander legality and coverage validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --profile tool -p phase-engine --features cli --bin deck-check -- jaws-engine-card-data.json jaws-audit-request.json > jaws-compatibility-results.json
+          python3 - <<'PY'
+          import json
+          j = json.load(open("jaws-compatibility-results.json"))
+          assert len(j) == 1, f"Expected one deck result: {len(j)}"
+          r = j[0]
+          print("Jaws Phase compatibility summary")
+          print("selected_format_compatible:", r.get("selected_format_compatible"))
+          print("unknown_cards:", r.get("unknown_cards"))
+          print("selected_format_reasons:", r.get("selected_format_reasons"))
+          print("coverage:", json.dumps(r.get("coverage", {}), indent=2)[:9000])
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jaws-real-engine-coverage-audit
+          path: |
+            jaws-audit-request.json
+            jaws-compatibility-results.json
+          if-no-files-found: error
+          retention-days: 14
