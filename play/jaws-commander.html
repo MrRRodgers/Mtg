@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#0b131b"><title>JAWS COMMANDER — Our Game v1.0</title>
+<meta name="theme-color" content="#0b131b"><title>JAWS COMMANDER — Our Game v1.1 (mobile fix)</title>
 <style>
 :root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#f2f4fa;color-scheme:dark;--bg:#07101b;--panel:#121e30;--panel2:#1c2c40;--line:#324159;--red:#ee725d;--blue:#67d4e1;--amber:#efbe6a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse 110% 65% at 50% -15%,#214057 0%,#0a1523 58%,#060e18 100%);min-height:100vh;font-size:13px}
@@ -376,6 +376,62 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
  .focus-sidebar{gap:4px!important}
 }
 
+
+/* v1.1 usability fixes — navigation is always visible, cards fit phone viewport. */
+@media (orientation:landscape) {
+  .arena-header {z-index:32!important;gap:6px!important;}
+  .arena-logo {flex:0 1 auto;min-width:0}
+  .arena-head-actions {display:flex!important;flex:0 0 auto;align-items:center;justify-content:flex-end;gap:4px!important;}
+  .arena-head-actions .turn-top-next,
+  .arena-head-actions .turn-top-end {
+    display:inline-flex!important;align-items:center;justify-content:center;gap:4px!important;
+    height:clamp(27px,4.8dvh,38px)!important;min-height:27px!important;
+    border-radius:7px!important;font-weight:950!important;letter-spacing:.02em!important;
+    font-size:clamp(10px,1.1vw,14px)!important;padding:4px clamp(7px,.8vw,12px)!important;
+    white-space:nowrap;touch-action:manipulation;
+  }
+  .arena-head-actions .turn-top-next {background:#e7bd75!important;color:#25190b!important;border-color:#ffe1a6!important;}
+  .arena-head-actions .turn-top-end {background:#b7513b!important;color:#fff!important;border-color:#ed9571!important;}
+  .arena-head-actions .turn-top-next:disabled,.arena-head-actions .turn-top-end:disabled {opacity:.38!important;}
+  .arena-head-actions .turn-top-label {display:inline!important;}
+  .hand-dock {
+    height:clamp(83px,19.7dvh,135px)!important;min-height:clamp(83px,19.7dvh,135px)!important;
+    grid-template-columns:clamp(43px,5vw,70px) minmax(0,1fr) clamp(48px,6.5vw,86px)!important;
+    overflow:hidden!important;
+  }
+  .hand-dock.hand-expanded {
+    position:absolute!important;bottom:0!important;left:0!important;right:0!important;
+    z-index:18!important;height:clamp(145px,46dvh,310px)!important;
+    min-height:0!important;overflow:hidden!important;
+  }
+  .hand-toolbar {height:23px!important;min-height:23px!important;}
+  .hand-fan {justify-content:safe center!important;gap:5px!important;overflow-x:auto!important;padding:2px 9px 3px!important;scrollbar-width:thin!important;}
+  .hand-item {margin-right:0!important;min-width:0!important;max-width:none!important;}
+  .hand-item .card {max-width:none!important;max-height:none!important;}
+  .hand-dock.hand-expanded .hand-fan {justify-content:safe center!important;gap:7px!important;}
+  .hand-dock.hand-expanded .hand-item {margin-right:0!important;max-width:clamp(110px,16vw,200px)!important;}
+  .hand-dock.hand-expanded .hand-play {display:block!important;bottom:20px!important;}
+  .phase-dock{z-index:21!important;top:48%!important;max-height:80%!important;}
+  .phase-dock .advance-button {min-height:37px!important;font-size:clamp(10px,1vw,13px)!important;}
+}
+@media (orientation:landscape) and (max-height:420px) {
+  .arena-header{height:36px!important;min-height:36px!important;}
+  .logo-word{font-size:clamp(9px,1.3vw,13px)!important;letter-spacing:.05em!important;}
+  .logo-symbol{font-size:15px!important;}
+  .arena-head-actions button:not(.turn-top-end):not(.turn-top-next) {padding:2px 5px!important;min-width:25px!important;}
+  .arena-head-actions .turn-top-next,.arena-head-actions .turn-top-end {padding:3px 7px!important;font-size:10px!important;}
+  .hand-dock{height:clamp(79px,23.5dvh,100px)!important;min-height:clamp(79px,23.5dvh,100px)!important;}
+  .hand-dock.hand-expanded{height:clamp(148px,48dvh,190px)!important;}
+  .phase-dock{top:46%!important;right:3px!important;}
+  .phase-dock .phase-caption{font-size:9px!important;}
+}
+@media (orientation:landscape) and (max-width:690px) {
+  .logo-word{font-size:10px!important;}
+  .arena-head-actions{gap:2px!important;}
+  .arena-head-actions .turn-top-label{font-size:9px!important;}
+  .arena-head-actions button:not(.turn-top-end):not(.turn-top-next){padding:2px 3px!important;min-width:23px!important;}
+}
+
 </style>
 </head>
 <body>
@@ -529,8 +585,19 @@ function equip(equipUID,targetUID){let e=getPerm('you',equipUID),c=getPerm('you'
 function chooseAttack(uid){let c=getPerm('you',uid);if(!c||!tokenIsCreature(c)||c.tapped||isSummonSick(c))return toast('That creature cannot attack right now.');if(S.selection.includes(uid))S.selection=S.selection.filter(u=>u!==uid);else S.selection.push(uid);render()}
 function beginTurn(owner){let p=life(owner);p.landPlayed=0;S.mana[owner]={r:0,c:0};p.bf.forEach(c=>{c.tapped=false;c.sick=false;c.buff=0});for(let enchantment of [...bf(owner)].filter(c=>c.name==='Panic on Amity Island')){enchantment.counters=(enchantment.counters||0)+2;const x=enchantment.counters;createTokens('you','Treasure',x);createTokens('ai','Treasure',x);damage('you',x,'Panic on Amity Island',owner);damage('ai',x,'Panic on Amity Island',owner);log(`Panic on Amity Island: ${x} descent counters, ${x} Treasure each, ${x} damage each.`);if(S.gameover){save();return}}
 if(owner==='you'){S.turn++;S.phase='main1';S.selection=[];log(`— Your turn ${S.turn} • untap, upkeep, draw —`);draw('you')}else{log('— Opponent turn • untap, upkeep, draw —');draw('ai')}render()}
-function endYourTurn(){let p=S.player;while(p.hand.length>7){let c=p.hand.shift();p.grave.unshift(c);log('Automatic end-step discard: '+c.name)}S.mana.you={r:0,c:0};S.phase='ai';render();setTimeout(()=>aiTurn(),180)}
-function nextPhase(){if(!S||S.gameover)return;if(S.phase==='main1'){S.phase='combat';S.selection=[];log('Combat: tap eligible attackers to select them, then resolve.');S.mana.you={r:0,c:0};render()}else if(S.phase==='combat')resolveCombat('you',S.selection);else if(S.phase==='main2')endYourTurn();save()}
+function endYourTurn(){handExpanded=false;let p=S.player;while(p.hand.length>7){let c=p.hand.shift();p.grave.unshift(c);log('Automatic end-step discard: '+c.name)}S.mana.you={r:0,c:0};S.phase='ai';render();setTimeout(()=>aiTurn(),180)}
+function finishTurnNow(){
+ if(!S||S.gameover||S.phase==='ai')return;
+ handExpanded=false;zoneView=null;closeModal();
+ if(S.phase==='combat'&&S.selection.length){
+   // Respect selected attackers, rather than silently skipping their combat.
+   resolveCombat('you',S.selection);
+   if(S.gameover)return;
+ }
+ if(S.phase==='main1'||S.phase==='combat')log('You pass through any remaining phases without attacking.');
+ endYourTurn();save();
+}
+function nextPhase(){if(!S||S.gameover)return;handExpanded=false;zoneView=null;closeModal();if(S.phase==='main1'){S.phase='combat';S.selection=[];log('Combat: tap eligible attackers to select them, then resolve.');S.mana.you={r:0,c:0};render()}else if(S.phase==='combat')resolveCombat('you',S.selection);else if(S.phase==='main2')endYourTurn();save()}
 function combatPower(c){let val=ptOf(c)[0];if(c.name==='Jaws, Relentless Predator'&&hasPerm('you','Gratuitous Violence'))return val*2;return val}
 function resolveCombat(owner,selected){let enemy=owner==='you'?'ai':'you',att=selected.map(uid=>getPerm(owner,uid)).filter(c=>c&&tokenIsCreature(c)&&!c.tapped&&!isSummonSick(c));if(owner==='ai')att=bf('ai').filter(c=>tokenIsCreature(c)&&!c.tapped&&!isSummonSick(c));let blockers=bf(enemy).filter(c=>tokenIsCreature(c)&&!c.tapped);let assigned=new Set();let total=0;
 for(let atk of att){let flying=hasKeyword(atk.name,'flying');let legal=blockers.filter(b=>!assigned.has(b.uid)&&(!flying||hasKeyword(b.name,'flying'))&&!hasKeyword(atk.name,'menace'));
@@ -577,7 +644,7 @@ function zoneContents(){if(!zoneView)return '';let {owner,group,page=0,mode='sta
  return `<div class="zone-overlay"><section class="zone-sheet" role="dialog" aria-label="Expanded battlefield"><header class="zone-sheet-top"><div class="zone-sheet-name"><h2>${owner==='you'?'YOUR':'OPPONENT'} ${ZONE_LABELS[group]||group.toUpperCase()}</h2><p>${cards.length} permanents · ${groupedPermanents(cards).length} distinct stacks</p></div><div class="zone-sheet-actions"><button data-action="zoneMode" class="${mode==='stacks'?'active':''}" title="Group identical permanents">STACKS</button><button data-action="zoneMode" class="${mode==='all'?'active':''}" title="See individual permanents">EACH CARD</button><button class="zone-x" data-action="zoneClose" aria-label="Close battlefield view">✕</button></div></header><div class="zone-grid" data-scrollid="zone-grid">${displayed.length?displayed.map(items=>`<div class="zoom-card">${cardHTML(items[0],'bf',owner)}${items.length>1?`<span class="pile-number">×${items.length}</span>`:''}${items[0].tapped?'<span class="zoom-state">TAPPED</span>':''}</div>`).join(''):'<div class="zone-empty">No permanents here yet.</div>'}</div><footer class="zone-sheet-bottom"><span>Tap a card to inspect or use its abilities. ${mode==='stacks'?'Identical cards are stacked.':'Showing individual cards.'}</span><div class="zone-pages"><button data-action="zonePage" data-delta="-1" ${page===0?'disabled':''}>◀</button><b>${page+1} / ${pages}</b><button data-action="zonePage" data-delta="1" ${page===pages-1?'disabled':''}>▶</button></div></footer></section></div>`
 }
 function previewHint(){if(S.gameover)return 'Match finished — start a new game to play again.';if(S.phase==='combat')return 'Tap your creatures to attack, then tap Resolve Combat.';if(S.phase==='main1'&&S.turn<=2)return 'Tap cards to play. Tap a battlefield zone count to expand crowded areas.';if(S.phase==='main2')return 'Second main phase — cast more spells or end your turn.';return 'Your opponent is taking their turn.'}
-let handExpanded=true;
+let handExpanded=false; // Start with the battlefield visible; expand hand only on demand.
 function handHTML(p){return p.hand.map((c,i)=>{let land=isLand(c.name),ok=land?!p.landPlayed:canPay('you',getCost(c.name,'you')),allowed=['main1','main2'].includes(S.phase)&&!S.gameover;let xcost=(meta(c.name).mana_cost||'').includes('{X}');return `<div class="hand-item" style="--idx:${i}">${cardHTML(c,'hand','you')}${ok&&allowed&&!xcost?`<button class="hand-play" data-action="quickplay" data-uid="${c.uid}">${land?'PLAY LAND':'CAST'}</button>`:''}</div>`}).join('')||'<div class="hand-empty">Your hand is empty</div>'}
 function fitBattlefieldPiles(){
  if(!window.matchMedia('(orientation:landscape)').matches)return;
@@ -599,8 +666,8 @@ window.addEventListener('resize',()=>requestAnimationFrame(fitBattlefieldPiles))
 window.addEventListener('orientationchange',()=>setTimeout(fitBattlefieldPiles,220));
 function render(){if(!S)return;let savedScroll={};document.querySelectorAll('[data-scrollid]').forEach(e=>savedScroll[e.dataset.scrollid]={x:e.scrollLeft,y:e.scrollTop});let p=S.player,a=S.ai;let phaseLabel={main1:'MAIN PHASE',combat:'COMBAT',main2:'SECOND MAIN',ai:'OPPONENT TURN'}[S.phase];let nextLabel={main1:'TO COMBAT',combat:'RESOLVE COMBAT',main2:'END TURN',ai:'AI PLAYING'}[S.phase];let yours=bf('you'),theirs=bf('ai');let available=resources('you');let mana=available.reduce((o,s)=>{o.r+=s.r;o.c+=s.c;return o},{r:0,c:0});let hasCommander=!!yours.find(c=>c.name===p.cmd);let canCmd=!hasCommander&&canPay('you',getCost(p.cmd,'you',true))&&['main1','main2'].includes(S.phase);let cimg=imgSrc(p.cmd);let recent=S.logs?.[0]||'';
 $('#root').innerHTML=`<main class="arena-app">
-  <header class="arena-header"><div class="arena-logo"><span class="logo-symbol">✦</span><span class="logo-word">JAWS <b>COMMANDER</b></span><span class="game-version">OUR GAME • v1.0</span></div>
-  <div class="arena-head-actions"><button data-action="deck" title="Import your deck">▤ <span>Deck</span></button><button data-action="fullscreen" class="fullscreen-toggle" title="Toggle fullscreen" aria-label="Toggle fullscreen" aria-pressed="false">⛶ <span>FULL</span></button><button data-action="log" title="Battle log">☷ <span>Log</span></button><button data-action="help" title="How to play">? <span>Help</span></button><button data-action="new" title="New match">↻ <span>New</span></button></div></header>
+  <header class="arena-header"><div class="arena-logo"><span class="logo-symbol">✦</span><span class="logo-word">JAWS <b>COMMANDER</b></span><span class="game-version">OUR GAME • v1.1</span></div>
+  <div class="arena-head-actions"><button class="turn-top-next" data-action="next" title="Continue to the next phase" ${S.phase==='ai'||S.gameover?'disabled':''}>▶ <span class="turn-top-label">${nextLabel}</span></button><button class="turn-top-end" data-action="endturn" title="Finish this turn and let Krenko play" ${S.phase==='ai'||S.gameover?'disabled':''}>⏭ <span class="turn-top-label">END TURN</span></button><button data-action="deck" title="Import your deck">▤ <span>Deck</span></button><button data-action="fullscreen" class="fullscreen-toggle" title="Toggle fullscreen" aria-label="Toggle fullscreen" aria-pressed="false">⛶ <span>FULL</span></button><button data-action="log" title="Battle log">☷ <span>Log</span></button><button data-action="help" title="How to play">? <span>Help</span></button><button data-action="new" title="New match">↻ <span>New</span></button></div></header>
   <section class="arena-stage">
    <div class="mat-glow" aria-hidden="true"></div><div class="mat-runes" aria-hidden="true"></div>
    <div class="enemy-banner"><div class="enemy-icon"><span>♜</span>${imgSrc(a.cmd)?`<img src="${esc(imgSrc(a.cmd))}" alt="" onerror="this.style.display='none'">`:''}</div><div class="enemy-meta"><strong>KRENKO</strong><span>GOBLIN WARLORD · AI</span></div><span class="enemy-cards">▥ ${a.hand.length} <span class="stackcount">· ${a.library.length} deck</span></span><div class="life-gem enemy-gem"><span class="life-heart">♥</span><strong>${a.life}</strong></div></div>
@@ -648,7 +715,7 @@ if(act==='zoneClose'){zoneView=null;render();return}
 if(act==='zoneMode'){if(zoneView){zoneView.mode=t.textContent.trim()==='EACH CARD'?'all':'stacks';zoneView.page=0;render()}return}
 if(act==='zonePage'){if(zoneView){zoneView.page=Math.max(0,(zoneView.page||0)+Number(t.dataset.delta||0));render()}return}
 if(act==='abradepicker'){abradePicker(uid);return}if(act==='abradefinish'){finishAbrade(uid,Number(t.dataset.target),t.dataset.targetowner,t.dataset.mode);return}if(act==='starktreasure'){let c=getPerm('you',uid);if(c&&c.name==='Stark Industries Executive'&&!c.tapped&&!isSummonSick(c)&&payMana('you',{gen:2,red:0})){c.tapped=true;createTokens('you','Treasure',1);log('Stark Industries Executive creates a Treasure token.');closeModal();render();save()}return}
- if(act==='quickplay'){let card=S.player.hand.find(c=>c.uid===uid);if(card){if(card.name==="You're Gonna Need a Bigger Boat")abradePicker(uid);else if(isLand(card.name))playLand('you',uid);else if((meta(card.name).mana_cost||'').includes('{X}'))cardModal(uid,'you','hand');else cast('you',uid,false,0)}}else if(act==='cmdinfo'){let m=meta(S.player.cmd);let present=bf('you').some(c=>c.name===S.player.cmd);let okay=!present&&canPay('you',getCost(S.player.cmd,'you',true))&&['main1','main2'].includes(S.phase);let action=`<button class="primary" data-action="commander" ${okay?'':'disabled'}>${present?'On battlefield':`Cast for ${niceCost(S.player.cmd,'you',true)}`}</button>`;openFocusCard(S.player.cmd,m,action,'',m.oracle_text||'Jaws ability information loads when card data is available.')}else if(act==='log'){setModal('Battle history',`<div class="battle-history">${S.logs.slice(0,65).map(e=>`<div>${esc(e)}</div>`).join('')}</div><button class="primary" data-action="close">Back to battlefield</button>`)}else if(act==='next')nextPhase();else if(act==='new'){if(confirm('Start a fresh game?')){handExpanded=false;closeModal();createGame(customDeck||PRELOADED)}}else if(act==='deck')deckModal();else if(act==='help')helpModal();else if(act==='card'){if(zone==='hand'&&!handExpanded){handExpanded=true;render();return}if(owner==='you'&&zone==='bf'&&S.phase==='combat'&&getPerm('you',uid)&&tokenIsCreature(getPerm('you',uid))){chooseAttack(uid)}else cardModal(uid,owner,zone)}else if(act==='commander')cast('you',0,true);else if(act==='cast'){let x=Number($('#xval')?.value||0);cast('you',uid,false,x)}else if(act==='playland')playLand('you',uid);else if(act==='chooseattack'){closeModal();chooseAttack(uid)}else if(act==='sactoken')sacrificeToken('you',uid);else if(act==='sackci')sacrificeToKCI(uid);else if(act==='sacrav')sacrificeToRavager(uid);else if(act==='chooseequip')chooseEquipment(uid);else if(act==='equiptgt')equip(Number(t.dataset.from),uid);else if(act==='allattack'){S.selection=bf('you').filter(c=>tokenIsCreature(c)&&!c.tapped&&!isSummonSick(c)).map(c=>c.uid);render()}else if(act==='mulligan'){if(S.turn===1&&S.phase==='main1'){let p=S.player;p.library=shuffle([...p.hand,...p.library]);p.hand=[];for(let i=0;i<7;i++)draw('you',false);log('Practice redraw (free).');render();save()}}else if(act==='import'){try{let rows=parseDeck($('#deckinput').value);closeModal();createGame(rows);loadCards(rows.map(x=>x.name))}catch(err){alert(err.message)}}}
+ if(act==='quickplay'){let card=S.player.hand.find(c=>c.uid===uid);if(card){if(card.name==="You're Gonna Need a Bigger Boat")abradePicker(uid);else if(isLand(card.name))playLand('you',uid);else if((meta(card.name).mana_cost||'').includes('{X}'))cardModal(uid,'you','hand');else cast('you',uid,false,0)}}else if(act==='cmdinfo'){let m=meta(S.player.cmd);let present=bf('you').some(c=>c.name===S.player.cmd);let okay=!present&&canPay('you',getCost(S.player.cmd,'you',true))&&['main1','main2'].includes(S.phase);let action=`<button class="primary" data-action="commander" ${okay?'':'disabled'}>${present?'On battlefield':`Cast for ${niceCost(S.player.cmd,'you',true)}`}</button>`;openFocusCard(S.player.cmd,m,action,'',m.oracle_text||'Jaws ability information loads when card data is available.')}else if(act==='log'){setModal('Battle history',`<div class="battle-history">${S.logs.slice(0,65).map(e=>`<div>${esc(e)}</div>`).join('')}</div><button class="primary" data-action="close">Back to battlefield</button>`)}else if(act==='next')nextPhase();else if(act==='endturn')finishTurnNow();else if(act==='new'){if(confirm('Start a fresh game?')){handExpanded=false;closeModal();createGame(customDeck||PRELOADED)}}else if(act==='deck')deckModal();else if(act==='help')helpModal();else if(act==='card'){if(zone==='hand'&&!handExpanded){handExpanded=true;render();return}if(owner==='you'&&zone==='bf'&&S.phase==='combat'&&getPerm('you',uid)&&tokenIsCreature(getPerm('you',uid))){chooseAttack(uid)}else cardModal(uid,owner,zone)}else if(act==='commander')cast('you',0,true);else if(act==='cast'){let x=Number($('#xval')?.value||0);cast('you',uid,false,x)}else if(act==='playland')playLand('you',uid);else if(act==='chooseattack'){closeModal();chooseAttack(uid)}else if(act==='sactoken')sacrificeToken('you',uid);else if(act==='sackci')sacrificeToKCI(uid);else if(act==='sacrav')sacrificeToRavager(uid);else if(act==='chooseequip')chooseEquipment(uid);else if(act==='equiptgt')equip(Number(t.dataset.from),uid);else if(act==='allattack'){S.selection=bf('you').filter(c=>tokenIsCreature(c)&&!c.tapped&&!isSummonSick(c)).map(c=>c.uid);render()}else if(act==='mulligan'){if(S.turn===1&&S.phase==='main1'){let p=S.player;p.library=shuffle([...p.hand,...p.library]);p.hand=[];for(let i=0;i<7;i++)draw('you',false);log('Practice redraw (free).');render();save()}}else if(act==='import'){try{let rows=parseDeck($('#deckinput').value);closeModal();createGame(rows);loadCards(rows.map(x=>x.name))}catch(err){alert(err.message)}}}
 
 function iosNoFullscreen(){return /iPad|iPhone|iPod/.test(navigator.userAgent)&&!('webkitRequestFullscreen' in document.documentElement)}
 function standalone(){return !!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}
