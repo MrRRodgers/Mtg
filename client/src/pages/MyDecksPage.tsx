@@ -35,6 +35,31 @@ export function MyDecksPage() {
     [navigate],
   );
 
+  // /jaws is a direct, player-owned Commander practice entry point.
+  // Reuse the already tested Phase importer and engine launch (not our
+  // standalone HTML rules shortcuts). The one-time guard prevents repeated
+  // launches when React rerenders or the card database finishes warming.
+  const jawsRouteConsumed = useRef(false);
+  useEffect(() => {
+    if (location.pathname !== "/jaws" || location.hash || jawsRouteConsumed.current) return;
+    jawsRouteConsumed.current = true;
+    const link: DeckImportLink = {
+      text: JAWS_GAME_READY_DECK_LIST,
+      launch: {
+        difficulty: "Medium",
+        format: "Commander",
+        opponent: AI_DECK_RANDOM,
+        confirmation: "Immediate",
+      },
+    };
+    // Do not silently overwrite an ongoing or suspended real game.
+    if (loadActiveGame()) {
+      openLinkDialog({ ...link, launch: { ...link.launch!, confirmation: "Dialog" } }, null);
+    } else {
+      setImmediateLink(link);
+    }
+  }, [location.pathname, location.hash, openLinkDialog]);
+
   // An import deep link is read once per arrival, at mount or on a later navigation to this
   // page, and then cleared from the URL. `start=now` falls back to the dialog while a resumable
   // game exists, because launching would replace that game's resume pointer.
