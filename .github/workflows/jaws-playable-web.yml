@@ -23,6 +23,10 @@ jobs:
     name: Build actual Phase rules-engine WASM
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Prevent two memory-hungry Rust LLVM backends from exhausting the runner.
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
@@ -37,7 +41,7 @@ jobs:
         with:
           node-version: 24
       - name: Compile Phase into browser WebAssembly
-        run: ./scripts/build-wasm.sh release
+        run: ./scripts/build-wasm.sh wasm-e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jaws-browser-wasm
