@@ -34,6 +34,7 @@ use engine::game::object_reads::Reader;
 use engine::game::printed_cards::{
     rehydrate_game_from_card_db_with_finalization, CardDbRehydrationFinalization,
 };
+use engine::game::combat::AttackTarget;
 use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
 use engine::game::scenario_db::GameScenarioDbExt;
 use engine::types::ability::{AbilityKind, Effect};
@@ -1277,4 +1278,120 @@ fn a_wipe_that_destroys_a_noncreature_jaws_and_mind_stone_triggers_for_both() {
     assert_settled(&runner);
     assert_eq!(life(&runner, P1), 18, "one Jaws trigger for each artifact");
     assert_eq!(life(&runner, P0), 20, "P0 takes none");
+}
+
+
+/// CR 510.2 + CR 603.2: Jaws's *other* trigger creates one Blood per point of
+/// combat damage dealt to the player, not merely one Blood per event.
+/// CR 111.10: created Blood tokens must be noncreature artifacts.
+/// Negative control: dealing 5 combat damage to P1 cannot damage P2 or trigger
+/// the noncreature-artifact *departure* ability just by creating Blood tokens.
+#[test]
+fn jaws_combat_damage_creates_exact_blood_count_in_a_three_player_pod() {
+    let mut scenario = GameScenario::new_n_player(3, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let jaws = scenario
+        .add_creature(P0, "Jaws, Relentless Predator", 5, 5)
+        .as_legendary()
+        .with_subtypes(vec!["Shark"])
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Red, ManaCostShard::Red],
+            generic: 3,
+        })
+        .from_oracle_text_with_keywords(&["Trample", "Haste"], JAWS)
+        .id();
+
+    let mut runner = scenario.build();
+    let p1_before = runner.life(P1);
+    let p2 = PlayerId(2);
+    let p2_before = runner.life(p2);
+
+    // Advance through real priority handling to the declare-attackers step.
+    let mut reached_attackers = false;
+    for _ in 0..64 {
+        match runner.state().waiting_for.clone() {
+            WaitingFor::DeclareAttackers { .. } => {
+                reached_attackers = true;
+                break;
+            }
+            WaitingFor::Priority { .. } => {
+                runner
+                    .act(GameAction::PassPriority)
+                    .expect("advance to declare attackers");
+            }
+            other => panic!("unexpected combat prompt before attack declaration: {other:?}"),
+        }
+    }
+    assert!(reached_attackers, "test must reach the declare-attackers step");
+
+    runner
+        .declare_attackers(&[(jaws, AttackTarget::Player(P1))])
+        .expect("Jaws must be able to attack using haste");
+
+    let mut trigger_stacked = false;
+    for _ in 0..128 {
+        if runner.state().stack.iter().any(|entry| entry.source_id == jaws) {
+            trigger_stacked = true;
+            break;
+        }
+        match runner.state().waiting_for.clone() {
+            WaitingFor::Priority { .. } => {
+                runner.act(GameAction::PassPriority).expect("advance combat");
+            }
+            WaitingFor::DeclareBlockers { .. } => {
+                runner
+                    .act(GameAction::DeclareBlockers { assignments: vec![] })
+                    .expect("no blockers");
+            }
+            WaitingFor::OrderTriggers { triggers, .. } => {
+                runner
+                    .act(GameAction::OrderTriggers {
+                        order: (0..triggers.len()).collect(),
+                    })
+                    .expect("order triggered abilities");
+            }
+            other => panic!("unexpected prompt during combat: {other:?}"),
+        }
+    }
+    assert!(
+        trigger_stacked,
+        "reach guard: Jaws must put its combat-damage ability on the stack"
+    );
+    assert_eq!(
+        runner.life(P1),
+        p1_before - 5,
+        "Jaws's 5 unblocked combat damage must actually be dealt"
+    );
+    assert_eq!(runner.life(p2), p2_before, "P2 was not dealt combat damage");
+
+    runner.advance_until_stack_empty();
+    let bloods: Vec<_> = runner
+        .state()
+        .battlefield
+        .iter()
+        .filter_map(|id| runner.state().objects.get(id))
+        .filter(|object| {
+            object.controller == P0
+                && object.zone == Zone::Battlefield
+                && object.is_token
+                && object.name.eq_ignore_ascii_case("Blood")
+        })
+        .collect();
+    assert_eq!(
+        bloods.len(),
+        5,
+        "the combat trigger must create exactly five Blood tokens"
+    );
+    assert!(
+        bloods.iter().all(|token| {
+            token.card_types.core_types.contains(&CoreType::Artifact)
+                && !token.card_types.core_types.contains(&CoreType::Creature)
+        }),
+        "Blood tokens are noncreature artifacts"
+    );
+    assert_eq!(
+        runner.life(p2),
+        p2_before,
+        "creating Blood cannot fire Jaws's sacrifice-or-destroy trigger"
+    );
 }
