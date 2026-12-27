@@ -4,7 +4,7 @@ use crate::game::ability_utils::build_resolved_from_def;
 use crate::game::players;
 use crate::types::ability::{
     AbilityDefinition, ChooseOneOfKind, Effect, EffectError, EffectKind, ParentTargetMissingReason,
-    ResolvedAbility, TargetFilter, TargetRef,
+    QuantityExpr, QuantityRef, ResolvedAbility, TargetFilter, TargetRef,
 };
 use crate::types::events::GameEvent;
 use crate::types::game_state::{
@@ -29,6 +29,19 @@ pub fn resolve(
         } => (chooser, branches.clone()),
         _ => return Err(EffectError::MissingParam("ChooseOneOf".to_string())),
     };
+
+    if matches!(
+        &ability.effect,
+        Effect::ChooseOneOf {
+            kind: ChooseOneOfKind::AssignTwoDiceResults,
+            ..
+        }
+    ) {
+        // The dice ledger contains only the kept, modified results. Freeze
+        // their values at the resolution-choice seam, before damage can cause
+        // a replacement effect that rolls other dice.
+        freeze_two_dice_assignment(&state.die_results_this_resolution, &mut branches)?;
+    }
 
     // CR 608.2d: an empty zone can't supply the card. Whether the card then
     // meets a later condition doesn't make the reveal impossible.
@@ -92,6 +105,65 @@ pub fn resolve(
         source_id: ability.source_id,
         subject: None,
     });
+    Ok(())
+}
+
+/// CR 608.2c/d: both instructions read the same roll, even if intervening
+/// replacement effects roll dice. No kept result means neither instruction
+/// has a value. One kept result can be chosen; the other contributes zero.
+fn freeze_two_dice_assignment(
+    rolls: &[u8],
+    branches: &mut Vec<AbilityDefinition>,
+) -> Result<(), EffectError> {
+    if rolls.is_empty() {
+        branches.clear();
+        return Ok(());
+    }
+    if rolls.len() > 2 || branches.len() != 2 {
+        return Err(EffectError::InvalidParam(
+            "two-dice assignment shape".into(),
+        ));
+    }
+    let resolve = |expr: &QuantityExpr| -> Result<i32, EffectError> {
+        match expr {
+            QuantityExpr::Ref {
+                qty: QuantityRef::DieResultAtIndex { index },
+            } => {
+                if *index >= 2 {
+                    return Err(EffectError::InvalidParam("die assignment index".into()));
+                }
+                Ok(rolls
+                    .get(usize::from(*index))
+                    .copied()
+                    .map(i32::from)
+                    .unwrap_or(0))
+            }
+            _ => Err(EffectError::InvalidParam("die assignment quantity".into())),
+        }
+    };
+    for branch in branches.iter_mut() {
+        let Effect::DamageAll { amount, .. } = branch.effect.as_mut() else {
+            return Err(EffectError::InvalidParam("die assignment damage".into()));
+        };
+        let damage = resolve(amount)?;
+        *amount = QuantityExpr::Fixed { value: damage };
+        let Some(token_branch) = branch.sub_ability.as_mut() else {
+            return Err(EffectError::InvalidParam("die assignment token".into()));
+        };
+        let Effect::Token { count, name, .. } = token_branch.effect.as_mut() else {
+            return Err(EffectError::InvalidParam("die assignment token".into()));
+        };
+        let tokens = resolve(count)?;
+        *count = QuantityExpr::Fixed { value: tokens };
+        branch.description = Some(format!(
+            "Deal {damage} damage to each creature; create {tokens} {name} token{}",
+            if tokens == 1 { "" } else { "s" }
+        ));
+    }
+    // With just one kept die, it is the only legal choice (not a missing die).
+    if rolls.len() == 1 {
+        branches.truncate(1);
+    }
     Ok(())
 }
 

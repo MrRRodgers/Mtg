@@ -4638,6 +4638,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             acc
         }
         QuantityRef::VoteCount { choice_index: _ } => Axes::NONE,
+        QuantityRef::DieResultAtIndex { .. } => Axes::NONE,
         QuantityRef::DieResultCount {
             filter: _,
             tally: _,

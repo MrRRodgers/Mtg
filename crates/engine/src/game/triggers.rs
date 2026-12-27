@@ -22552,6 +22552,7 @@ fn quantity_ref_binding_diverges(qty: &QuantityRef, reader: BindingReader) -> bo
         | QuantityRef::VoteCount { .. }
         // CR 706.4 + CR 608.2c: the die-results ledger is published by the
         // resolution that rolled the dice.
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         // CR 106.4: a mana pool the resolution's own costs and mana abilities

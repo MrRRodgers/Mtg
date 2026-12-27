@@ -2451,6 +2451,7 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::Speed { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }
@@ -7629,6 +7630,7 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
         | QuantityRef::AdditionalCostPaymentCountFor { .. }
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { relation: _ }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }

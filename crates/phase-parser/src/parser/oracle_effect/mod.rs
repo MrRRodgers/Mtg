@@ -19266,6 +19266,7 @@ fn quantity_ref_reads_chain_local_result(reference: &QuantityRef) -> bool {
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DistinctColorsAmong { .. }
         | QuantityRef::DistinctCounterKindsAmong { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -29029,6 +29030,7 @@ fn parent_population_amount_is_plain(amount: &QuantityExpr) -> bool {
             | QuantityRef::CommanderManaValue { .. }
             | QuantityRef::DistinctColorsAmong { .. }
             | QuantityRef::DistinctCounterKindsAmong { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => false,
@@ -56725,6 +56727,104 @@ fn parse_cast_window_owner_life_loss(
     })
 }
 
+/// CR 706.2, 706.6, 608.2d: assign two kept rolls to two separate
+/// instructions. Only recognize the complete printed damage/token grammar;
+/// an unbound "that result" elsewhere must still refuse rather than guess.
+fn parse_two_dice_assignment_ir(
+    text: &str,
+    kind: AbilityKind,
+    ctx: &ParseContext,
+) -> Option<EffectChainIr> {
+    let lower = text.trim().trim_end_matches('.').to_ascii_lowercase();
+    let tail = lower.strip_prefix("roll two d")?;
+    let (sides, tail) = tail.split_once(" and choose one result. ")?;
+    let sides = sides.parse::<u8>().ok().filter(|sides| *sides >= 2)?;
+    let (subject, token_clause) = tail.split_once(
+        " deals damage equal to that result to each creature. then create a number of ",
+    )?;
+    if subject != "~"
+        && !ctx
+            .card_name
+            .as_ref()
+            .is_some_and(|name| subject.eq_ignore_ascii_case(name))
+    {
+        return None;
+    }
+    if token_clause != "treasure tokens equal to the other result" {
+        return None;
+    }
+    // Use the canonical predefined token parser, not a synthetic token.
+    let token = token::try_parse_token(
+        "a treasure token",
+        "a Treasure token",
+        &mut ctx.clone_throwaway(),
+    )?;
+    let Effect::Token { .. } = &token else {
+        return None;
+    };
+    let indexed = |index| QuantityExpr::Ref {
+        qty: QuantityRef::DieResultAtIndex { index },
+    };
+    let branches = [(0, 1), (1, 0)]
+        .into_iter()
+        .map(|(damage, treasure)| {
+            let mut token = token.clone();
+            let Effect::Token { count, .. } = &mut token else {
+                unreachable!()
+            };
+            *count = indexed(treasure);
+            let mut branch = AbilityDefinition::new(
+                kind,
+                Effect::DamageAll {
+                    amount: indexed(damage),
+                    target: TargetFilter::Typed(TypedFilter::creature()),
+                    player_filter: None,
+                    damage_source: None,
+                },
+            );
+            branch.sub_ability = Some(Box::new(AbilityDefinition::new(kind, token)));
+            branch
+        })
+        .collect();
+    let mut roll = parsed_clause(Effect::RollDie {
+        count: QuantityExpr::Fixed { value: 2 },
+        sides,
+        results: Vec::new(),
+        modifier: None,
+    });
+    roll.sub_ability = Some(Box::new(AbilityDefinition::new(
+        kind,
+        Effect::ChooseOneOf {
+            chooser: PlayerFilter::Controller,
+            branches,
+            kind: ChooseOneOfKind::AssignTwoDiceResults,
+        },
+    )));
+    let mut builder = ClauseIrBuilder::new(text);
+    builder
+        .clause(
+            text,
+            roll,
+            None,
+            ClauseDisposition::Emit {
+                followup: None,
+                intrinsic: None,
+            },
+        )
+        .push();
+    Some(EffectChainIr {
+        clauses: builder.finish(),
+        kind,
+        continuation_kind: None,
+        player_scope_rewrite: PlayerScopeRewrite::Apply,
+        chain_rounding: None,
+        actor: ctx.actor.clone(),
+        in_trigger: ctx.in_trigger,
+        repeat_until: None,
+        injected_color_choice: InjectedColorChoice::Permitted,
+    })
+}
+
 fn parse_effect_chain_ir_body(
     text: &str,
     kind: AbilityKind,
@@ -56748,6 +56848,9 @@ fn parse_effect_chain_ir_body(
             && enclosing_damage_context.is_none()
             && ctx.body_scope == BodyScope::WholeAbility
     });
+    if let Some(ir) = parse_two_dice_assignment_ir(text, kind, ctx) {
+        return ir;
+    }
     if let Some(ir) = parse_reciprocal_graveyard_choice_ir(text, kind) {
         return ir;
     }
