@@ -27,7 +27,7 @@ const PATH_RULES = [
   ["smoke", /^(crates|protocol|data|\.cargo)\//],
   ["smoke", /^(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|scripts\/build-wasm\.sh)$/],
   // Neither.
-  ["none", /^(scripts|docs|lobby-worker|deploy|docker|packaging|supabase|triage|probe-pin)\//],
+  ["none", /^(scripts|docs|community-decks|lobby-worker|deploy|docker|packaging|supabase|triage|probe-pin)\//],
   ["none", /^\.(github|agents|claude|codex|config|githooks|impeccable|oss-scanner)\//],
   ["none", /^(Dockerfile|\.dockerignore|\.gitignore|\.gitconfig|Caddyfile|Tiltfile|NOTICE|LICENSE-[A-Z]+|[A-Z]+\.md|\.coderabbit\.yaml|\.env\.example)$/],
 ];
