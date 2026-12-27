@@ -1,9 +1,6 @@
 name: Jaws Commander practice checks
 
 on:
-  push:
-    branches:
-      - jaws-commander-practice
   pull_request:
     branches:
       - main
@@ -15,6 +12,10 @@ on:
       - 'community-decks/**'
       - '.github/workflows/jaws-practice.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
