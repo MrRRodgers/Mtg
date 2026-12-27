@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - jaws-commander-practice
     paths:
       - 'crates/engine/tests/integration/jaws_sacrificed_or_destroyed_trigger.rs'
       - 'client/src/data/jawsPracticeDeck.ts'

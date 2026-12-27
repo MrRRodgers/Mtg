@@ -12,7 +12,7 @@ import { parseDeckImportLink, type DeckImportLink } from "../services/deckImport
 import { captureParsedLaunchDeck } from "../services/deckSubmission";
 import { loadActiveGame } from "../services/gamePersistence";
 import { useCardDataStore } from "../stores/cardDataStore";
-import { JAWS_PRACTICE_DECK_LIST } from "../data/jawsPracticeDeck";
+import { JAWS_GAME_READY_DECK_LIST } from "../data/jawsPracticeDeck";
 import { AI_DECK_RANDOM } from "../stores/preferencesStore";
 
 export function MyDecksPage() {
@@ -116,7 +116,7 @@ export function MyDecksPage() {
           <button
             type="button"
             onClick={() => openLinkDialog({
-              text: JAWS_PRACTICE_DECK_LIST,
+              text: JAWS_GAME_READY_DECK_LIST,
               launch: {
                 difficulty: "Medium",
                 format: "Commander",
@@ -130,7 +130,7 @@ export function MyDecksPage() {
             Play Jaws practice deck
           </button>
           <p className="mt-2 text-center text-xs text-white/55">
-            Open your 100-card Commander deck and practice against AI. Unsupported abilities may still need engine work.
+            Play your 100-card Commander deck against AI. Three Secret Lair names are resolved to their real Oracle cards for gameplay.
           </p>
         </div>
         <MyDecks

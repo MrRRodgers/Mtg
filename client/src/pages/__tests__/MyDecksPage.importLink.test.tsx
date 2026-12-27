@@ -14,7 +14,7 @@ import { loadActiveGame, saveActiveGame } from "../../stores/gameStore";
 import { usePreferencesStore } from "../../stores/preferencesStore";
 import { UNDECLARED_COMBO } from "../../types/bracketEstimate";
 import { MyDecksPage } from "../MyDecksPage";
-import { JAWS_PRACTICE_DECK_LIST } from "../../data/jawsPracticeDeck";
+import { JAWS_PRACTICE_DECK_LIST, JAWS_GAME_READY_DECK_LIST } from "../../data/jawsPracticeDeck";
 import { detectAndParseDeck } from "../../services/deckParser";
 
 const mocks = vi.hoisted(() => ({
@@ -160,14 +160,29 @@ describe("MyDecksPage import link", () => {
     renderAt("");
 
     await user.click(await screen.findByRole("button", { name: "Play Jaws practice deck" }));
-    expect(await screen.findByPlaceholderText(/Paste deck list here/i)).toHaveValue(JAWS_PRACTICE_DECK_LIST);
+    expect(await screen.findByPlaceholderText(/Paste deck list here/i)).toHaveValue(JAWS_GAME_READY_DECK_LIST);
 
     // The imported deck must keep Jaws out of the 99-card main deck, rather
     // than treating its commander as a 100th main-deck card.
-    const parsed = detectAndParseDeck(JAWS_PRACTICE_DECK_LIST);
+    const parsed = detectAndParseDeck(JAWS_GAME_READY_DECK_LIST);
     expect(parsed.commander).toEqual(["Jaws, Relentless Predator"]);
     expect(parsed.main.reduce((count, entry) => count + entry.count, 0)).toBe(99);
     expect(parsed.main.find((entry) => entry.name === "Mountain")?.count).toBe(33);
+    // Preserve all 100 original cards, but use real card Oracle identities for
+    // the three flavor-name printings Phase cannot otherwise recognize.
+    const names = parsed.main.map((entry) => entry.name);
+    expect(names).toContain("Academy Manufactor");
+    expect(names).toContain("Descent into Avernus");
+    expect(names).toContain("Abrade");
+    expect(names).not.toContain("Krobus");
+    expect(names).not.toContain("Panic on Amity Island");
+    expect(names).not.toContain("You're Gonna Need a Bigger Boat");
+    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 Krobus");
+    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 Panic on Amity Island");
+    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 You're Gonna Need a Bigger Boat");
+    expect(parsed.main.find((entry) => entry.name === "Academy Manufactor")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"7188"});
+    expect(parsed.main.find((entry) => entry.name === "Descent into Avernus")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"2176"});
+    expect(parsed.main.find((entry) => entry.name === "Abrade")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"2179"});
   });
 
   it("starts a Commander practice game from the Jaws shortcut without saving a deck", async () => {
