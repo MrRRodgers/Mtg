@@ -13,6 +13,10 @@ This is the original 100-card **Jaws, Relentless Predator** deck supplied for a 
 
 Before claiming support, run the project's native deck compatibility and per-deck coverage tools with freshly generated card data. Then add real integration tests and engine changes where required. The present environment could not fetch or build Rust dependencies, so those checks have **not** run.
 
+## One-tap Jaws import
+
+This branch also adds a **Load Jaws practice deck** action on the browser client's **My Decks** page. It pre-fills Phase's existing import dialog using the 100-card list. A client test checks the commander/main deck split and the 33 Mountains. The UI has **not been deployed** and card-specific gameplay correctness remains unverified.
+
 ## Jaws progress
 
 - The upstream Phase engine **already includes** a substantial registered integration-test module at \`crates/engine/tests/integration/jaws_sacrificed_or_destroyed_trigger.rs\`, covering sacrifice, destruction, noncreature qualifiers, simultaneous board wipes and related object-identity corner cases. Do not duplicate or replace those mechanics without demonstrating a failing case.
