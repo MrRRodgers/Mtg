@@ -155,7 +155,7 @@ export function MyDecksPage() {
             Play Jaws practice deck
           </button>
           <p className="mt-2 text-center text-xs text-white/55">
-            Play your 100-card Commander deck against AI. Three Secret Lair names are resolved to their real Oracle cards for gameplay.
+            Optional sample deck for testing. Import or create any Commander deck below.
           </p>
         </div>
         <MyDecks

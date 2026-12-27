@@ -32,7 +32,7 @@ interface ActionDef {
   gated: boolean;
 }
 const ACTIONS: ActionDef[] = [
-  { key: "setup", to: "/setup", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
+  { key: "setup", to: "/setup?format=Commander", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
   { key: "online", to: "/multiplayer", tone: "jade", icon: "online", motif: "network", titleKey: "home.online.title", descKey: "home.online.description", gated: true },
   { key: "draft", to: "/draft", tone: "ember", icon: "draft", motif: "pack", titleKey: "home.draft.title", descKey: "home.draft.description", gated: false },
 ];
@@ -334,6 +334,7 @@ function CoverageCard() {
 /* ------------------------------------------------------------- dashboard --- */
 export function HomeDashboard() {
   const { t } = useTranslation("menu");
+  const navigate = useNavigate();
   const cardStatus = useCardDataStore((s) => s.status);
   const cardsPending = cardStatus !== "ready" && cardStatus !== "error";
 
@@ -342,13 +343,15 @@ export function HomeDashboard() {
   // reads once (rail = sigil, masthead = wordmark) with no repeated shape.
   const masthead = (
     <div className="flex w-full flex-col items-start">
-      <img
-        src="/wordmark.webp"
-        alt="phase.rs"
-        className="h-10 w-auto drop-shadow-[0_0_16px_rgba(251,146,60,0.25)]"
-      />
+      <div className="flex items-center gap-3">
+        <img src={`${import.meta.env.BASE_URL}commander-table.svg`} alt="" aria-hidden="true" className="h-12 w-12 rounded-xl" />
+        <div>
+          <div className="text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-amber-200/80">Solo Commander</div>
+          <h1 className="font-display text-[clamp(1.9rem,6vw,3.3rem)] font-semibold leading-none text-white">Commander Table</h1>
+        </div>
+      </div>
       <p className="mt-3 max-w-xl text-[1.02rem] leading-relaxed text-fg-muted">
-        {t("home.dashboard.tagline")}
+        Bring your own 100-card deck. Practice against bots, explore combos and sharpen your play before game night.
       </p>
     </div>
   );
@@ -357,6 +360,27 @@ export function HomeDashboard() {
     <MenuShell header={masthead} layout="stacked">
       <div className="flex w-full flex-col gap-4">
         <ResumeHero />
+        <section className="relative overflow-hidden rounded-card border border-sky-300/25 p-5 surface-card sm:p-6" aria-label="Commander quick start">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_110%_at_100%_0%,rgba(45,138,157,0.23),transparent_60%)]" />
+          <div className="relative">
+            <div className="flex flex-wrap gap-2 text-[0.7rem] font-semibold uppercase tracking-wider text-sky-200/85">
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">100 cards</span>
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">40 life</span>
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">1–3 bots</span>
+            </div>
+            <h2 className="mt-4 font-display text-2xl font-semibold text-white">Take your seat.</h2>
+            <p className="mt-1 text-sm leading-relaxed text-fg-muted">Choose your saved deck or import a public Moxfield deck to set up your Commander match.</p>
+            <div className="mt-5 grid gap-2 min-[480px]:grid-cols-2">
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander")} className="min-h-12 rounded-xl border border-emerald-300/35 bg-emerald-900/55 px-4 py-3 text-sm font-bold text-emerald-100 transition hover:bg-emerald-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50">
+                {cardsPending ? "Preparing cards…" : "Play Commander vs AI"}
+              </button>
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&import=moxfield")} className="min-h-12 rounded-xl border border-sky-300/30 bg-sky-950/45 px-4 py-3 text-sm font-bold text-sky-100 transition hover:bg-sky-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-50">
+                Import from Moxfield
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-fg-meta">The deck library also accepts a pasted export or a file. Card support is displayed per deck; unsupported abilities are still being developed.</p>
+          </div>
+        </section>
         <div className="grid grid-cols-1 gap-4 min-[680px]:grid-cols-3">
           {ACTIONS.map((a) => (
             <CardActionButton key={a.key} action={a} disabled={a.gated && cardsPending} />

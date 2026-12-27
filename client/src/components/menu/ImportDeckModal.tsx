@@ -47,6 +47,7 @@ interface ImportDeckModalProps {
   onClose: () => void;
   onImported: (name: string, deckNames: string[], session: ImportSession) => void;
   initialText?: string;
+  initialTab?: ImportTab;
   initialError?: string | null;
   launchRequest?: ImportDeckLaunchRequest;
 }
@@ -169,13 +170,14 @@ export function ImportDeckModal({
   onClose,
   onImported,
   initialText,
+  initialTab,
   initialError,
   launchRequest,
 }: ImportDeckModalProps) {
   const { t } = useTranslation(["menu", "common"]);
   const effectiveOffline = useEffectiveOffline();
   const showNotification = useAppNotificationStore((s) => s.showNotification);
-  const [tab, setTab] = useState<ImportTab>("paste");
+  const [tab, setTab] = useState<ImportTab>(initialTab ?? "paste");
   const [pasteText, setPasteText] = useState(initialText ?? "");
   const [urlText, setUrlText] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);

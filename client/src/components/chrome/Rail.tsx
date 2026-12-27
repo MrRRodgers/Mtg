@@ -42,8 +42,8 @@ export function Rail({ onSettings, onWhatsNew, hasUnread }: RailProps) {
         aria-label={t("nav.home")}
       >
         <img
-          src="/logo_only.webp"
-          alt="phase.rs"
+          src={`${import.meta.env.BASE_URL}commander-table.svg`}
+          alt="Commander Table"
           className="w-10 [@media(max-height:540px)]:w-8"
         />
       </button>

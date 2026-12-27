@@ -100,7 +100,7 @@ export function MenuPage() {
           {t("shell.disclaimer")}
         </p>
 
-        <p className="text-[11px] tracking-wide text-slate-600">made with ❤️ by matt evans :: 2026</p>
+        <p className="text-[11px] tracking-wide text-slate-500">Commander Table is a community fan project. Rules engine and original client by <a href="https://github.com/phase-rs/phase" className="underline" target="_blank" rel="noreferrer">Matt Evans / phase.rs</a> (MIT or Apache 2.0).</p>
       </div>
 
       <LoadGameStateModal

@@ -444,6 +444,7 @@ export function GameSetupPage() {
           {/* Deck grid */}
           <MyDecks
             mode="select"
+            initialImportTab={searchParams.get("import") === "moxfield" ? "url" : undefined}
             selectedFormat={selectedFormat ?? undefined}
             selectedMatchType={effectiveMatchType}
             onSelectDeck={handleSelectDeck}

@@ -676,6 +676,8 @@ interface MyDecksProps {
     launchRequest: ImportDeckLaunchRequest | null;
   } | null;
   onImportLinkClose?: () => void;
+  /** Optional first-open import tab for the Commander quick-start route. */
+  initialImportTab?: "url";
 }
 
 type MyDecksTab = "decks" | "subscriptions";
@@ -697,12 +699,13 @@ export function MyDecks({
   aiCatalog,
   importLink,
   onImportLinkClose,
+  initialImportTab,
 }: MyDecksProps) {
   const { t } = useTranslation(["menu", "common"]);
   const effectiveOffline = useEffectiveOffline();
   const [activeTab, setActiveTab] = useState<MyDecksTab>("decks");
   const [deckNames, setDeckNames] = useState<string[]>([]);
-  const [showImport, setShowImport] = useState(false);
+  const [showImport, setShowImport] = useState(initialImportTab === "url");
   const [showPrecon, setShowPrecon] = useState(false);
   const [showFeedManager, setShowFeedManager] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -2400,6 +2403,7 @@ export function MyDecks({
 
       <ImportDeckModal
         open={showImport}
+        initialTab={initialImportTab}
         onClose={() => setShowImport(false)}
         onImported={handleImported}
       />
