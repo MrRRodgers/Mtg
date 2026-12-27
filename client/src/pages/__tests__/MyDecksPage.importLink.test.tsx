@@ -159,7 +159,7 @@ describe("MyDecksPage import link", () => {
     const user = userEvent.setup();
     renderAt("");
 
-    await user.click(await screen.findByRole("button", { name: "Load Jaws practice deck" }));
+    await user.click(await screen.findByRole("button", { name: "Play Jaws practice deck" }));
     expect(await screen.findByPlaceholderText(/Paste deck list here/i)).toHaveValue(JAWS_PRACTICE_DECK_LIST);
 
     // The imported deck must keep Jaws out of the 99-card main deck, rather
@@ -168,6 +168,23 @@ describe("MyDecksPage import link", () => {
     expect(parsed.commander).toEqual(["Jaws, Relentless Predator"]);
     expect(parsed.main.reduce((count, entry) => count + entry.count, 0)).toBe(99);
     expect(parsed.main.find((entry) => entry.name === "Mountain")?.count).toBe(33);
+  });
+
+  it("starts a Commander practice game from the Jaws shortcut without saving a deck", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+
+    await user.click(await screen.findByRole("button", { name: "Play Jaws practice deck" }));
+    await user.click(await screen.findByRole("button", { name: "Play without saving" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Start game" }));
+
+    const state = await routeState();
+    expect(loadActiveGame()?.formatConfig?.format).toBe("Commander");
+    expect(state.launchDeck.name).toBeNull();
+    expect(state.launchDeck.parsedDeck.commander).toEqual(["Jaws, Relentless Predator"]);
+    expect(state.launchDeck.parsedDeck.main.reduce((n: number, card: { count: number }) => n + card.count, 0)).toBe(99);
+    expect(storedDeckKeys()).toEqual(seededKeys);
   });
 
   it("opens the prefilled import dialog once and clears the hash", async () => {
