@@ -23,7 +23,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 0989090bd2451faefeaca4c7e0f4f50704bde08ba6347add0c09d53be8cd8b07 review/three-dog-readiness.patch | sha256sum --check
+          test "$(git hash-object review/three-dog-readiness.patch)" = 2661d00f9bba86f1140d3e565b4ab0d01a839116
+          sha256sum review/three-dog-readiness.patch
           git apply --check review/three-dog-readiness.patch
           git apply review/three-dog-readiness.patch
       - name: Verify host quantity, missing and wrong hosts, and unrelated quantity negative guards
