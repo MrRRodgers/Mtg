@@ -714,6 +714,7 @@ fn reset_departing_object(state: &mut GameState, object_id: ObjectId, from: Zone
     // discard pipeline re-stamps it after the move-to-graveyard completes.
     if let Some(obj) = state.objects.get_mut(&object_id) {
         obj.discarded_turn = None;
+        obj.milled_turn = None;
         // CR 400.7 + CR 601.2i: A cast occurrence belongs to the spell object
         // represented on the stack, never to the new object after it leaves.
         if from == Zone::Stack && to != Zone::Stack {
@@ -4770,6 +4771,12 @@ pub fn apply_resolved_object_provenance(
                 return Err(mismatch());
             }
             object.played_from_zone = *new;
+        }
+        ObjectProvenanceEdit::Milled { old, new } => {
+            if object.milled_turn != *old {
+                return Err(mismatch());
+            }
+            object.milled_turn = *new;
         }
         ObjectProvenanceEdit::Discarded { old, new } => {
             if object.discarded_turn != *old {

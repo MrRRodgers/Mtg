@@ -57074,6 +57074,131 @@ fn parse_effect_chain_ir_body(
             && enclosing_damage_context.is_none()
             && ctx.body_scope == BodyScope::WholeAbility
     });
+    // CR 603.7b + CR 508.5: this is a stated-duration multi-fire watcher,
+    // despite the printed event clause following rather than preceding the
+    // rad-counter instruction. Consume the whole exact body before the comma
+    // splitter; the defending player is captured once by the resolver.
+    if ctx.in_trigger
+        && text.trim().trim_end_matches('.').to_ascii_lowercase()
+            == "until the end of defending player's next turn, that player gets two rad counters whenever they cast a spell"
+    {
+        let mut trigger = TriggerDefinition::new(TriggerMode::SpellCast);
+        trigger.valid_target = Some(TargetFilter::DefendingPlayer {
+            reading: AttackRelationReading::Current,
+        });
+        let payload = AbilityDefinition::new(AbilityKind::Spell, Effect::GivePlayerCounter {
+            counter_kind: crate::types::player::PlayerCounterKind::Rad,
+            count: QuantityExpr::Fixed { value: 2 },
+            target: TargetFilter::TriggeringPlayer,
+        });
+        let effect = Effect::create_delayed_trigger(
+            DelayedTriggerCondition::WheneverEvent {
+                trigger: Box::new(trigger),
+                expiry: WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn {
+                    after: TurnGate::AfterCreationTurn,
+                    player: None,
+                },
+            },
+            payload,
+            None,
+        );
+        let mut builder = ClauseIrBuilder::new(text);
+        builder.clause(text, parsed_clause(effect), None, ClauseDisposition::Emit {
+            followup: None, intrinsic: None,
+        }).push();
+        return EffectChainIr {
+            clauses: builder.finish(), kind, continuation_kind: None,
+            player_scope_rewrite: PlayerScopeRewrite::Apply, chain_rounding: None,
+            actor: ctx.actor.clone(), in_trigger: ctx.in_trigger, repeat_until: None,
+            injected_color_choice: InjectedColorChoice::Permitted,
+        };
+    }
+
+    // CR 701.60 + CR 701.15b + CR 611.2b: a printed source-presence
+    // designation is a frozen continuous grant, not ordinary next-turn Goad.
+    // Match the full two-sentence instruction: no unparsed rider is consumed.
+    if ctx.in_trigger && matches!(text.to_ascii_lowercase().trim().trim_end_matches('.'),
+        "suspect target creature an opponent controls. as long as ~ remains on the battlefield, that creature is also goaded"
+        | "suspect target creature an opponent controls. as long as this enchantment remains on the battlefield, that creature is also goaded")
+    {
+        let mut clause = parsed_clause(Effect::Suspect {
+            target: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::Opponent)),
+            scope: EffectScope::Single,
+        });
+        let mut grant = AbilityDefinition::new(kind, Effect::GenericEffect {
+            static_abilities: vec![StaticDefinition::continuous()
+                .affected(TargetFilter::ParentTarget)
+                .modifications(vec![ContinuousModification::AddStaticMode { mode: crate::types::statics::StaticMode::Goaded }])],
+            duration: Some(Duration::WhileHostOnBattlefield),
+            target: Some(TargetFilter::ParentTarget),
+            end_cost: None,
+        });
+        grant.sub_link = SubAbilityLink::SequentialSibling;
+        clause.sub_ability = Some(Box::new(grant));
+        return EffectChainIr::single_clause(text, kind, clause, None, ctx.actor.clone(), ctx.in_trigger);
+    }
+    // CR 608.2c + CR 611.2c: "and/or" is a union, not an intersection.
+    // The latter two instructions consume the original mass population.
+    if ctx.in_trigger && text.to_ascii_lowercase().trim().trim_end_matches('.') ==
+        "gain control of all goaded and/or suspected creatures until end of turn. untap them. they gain haste until end of turn"
+    {
+        let union = TargetFilter::Or { filters: vec![
+            TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Goaded])),
+            TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Suspected])),
+        ] };
+        let population = TargetFilter::TrackedSet { id: TrackedSetId(0) };
+        let mut clause = parsed_clause(Effect::GainControlAll { target: union });
+        clause.duration = Some(Duration::UntilEndOfTurn);
+        let mut untap = AbilityDefinition::new(kind, Effect::SetTapState {
+            scope: EffectScope::All, state: TapStateChange::Untap, target: population.clone(),
+        });
+        let mut haste = AbilityDefinition::new(kind, Effect::GenericEffect {
+            static_abilities: vec![StaticDefinition::continuous()
+                .affected(population.clone())
+                .modifications(vec![ContinuousModification::AddKeyword { keyword: Keyword::Haste }])],
+            duration: Some(Duration::UntilEndOfTurn),
+            target: Some(population),
+            end_cost: None,
+        });
+        haste.sub_link = SubAbilityLink::SequentialSibling;
+        untap.sub_link = SubAbilityLink::SequentialSibling;
+        untap.sub_ability = Some(Box::new(haste));
+        clause.sub_ability = Some(Box::new(untap));
+        return EffectChainIr::single_clause(text, kind, clause, None, ctx.actor.clone(), ctx.in_trigger);
+    }
+    // CR 707.10d + CR 608.2d: Feather's other-creature selection is not
+    // targeting by the triggered ability. Choose a legal, affordable set,
+    // pay exactly once for its size, then copy the observed spell per member.
+    // Admit only this complete printed shape; do not drop further riders.
+    if ctx.in_trigger && matches!(text.to_ascii_lowercase().trim().trim_end_matches('.'),
+        "choose any number of other creatures that spell could target and pay {2} for each of those creatures. if you do, for each of those creatures, copy that spell. the copy targets that creature"
+        | "you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. if you do, for each of those creatures, copy that spell. the copy targets that creature")
+    {
+        let cost = ManaCost::generic(2);
+        let mut root = parsed_clause(Effect::ChooseObjectsIntoTrackedSet {
+            chooser: TargetFilter::Controller,
+            filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Another])),
+            min: 0, max: None, cardinality: None,
+            eligibility: Some(crate::types::ability::ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member: cost.clone() }),
+        });
+        let mut pay = AbilityDefinition::new(kind, Effect::PayCost {
+            cost: AbilityCost::Mana { cost },
+            scale: Some(QuantityExpr::Ref { qty: QuantityRef::TrackedSetSize }),
+            payer: TargetFilter::Controller,
+        });
+        let mut copy = AbilityDefinition::new(kind, Effect::CopySpell {
+            target: TargetFilter::TriggeringSource,
+            retarget: CopyRetargetPermission::RetargetEachCopyToIterationMember,
+            copier: None, additional_modifications: vec![], starting_loyalty_from_casualty_sacrifice: false,
+        });
+        copy.repeat_for = Some(QuantityExpr::Ref { qty: QuantityRef::ObjectCount { filter: TargetFilter::TrackedSet { id: TrackedSetId(0) } } });
+        copy.condition = Some(AbilityCondition::EffectOutcome { signal: EffectOutcomeSignal::OptionalEffectPerformed });
+        copy.sub_link = SubAbilityLink::SequentialSibling;
+        pay.sub_link = SubAbilityLink::SequentialSibling;
+        pay.sub_ability = Some(Box::new(copy));
+        root.sub_ability = Some(Box::new(pay));
+        return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
+    }
     if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
         return ir;
     }

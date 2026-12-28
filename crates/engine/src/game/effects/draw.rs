@@ -770,6 +770,32 @@ fn resume_draw_sequence_outcome(
             continue;
         }
         if frame.remaining == 0 {
+            // CR 121.2c: finish all draws for the current seat before
+            // settling the next. The outer frame owns every receipt, even
+            // across replacement and nested draw prompts.
+            if let Some(next) = frame.dealer.as_ref().and_then(|dealer| match dealer.stage {
+                DrawDealerStage::Sequential { next } if next + 1 < dealer.seats.len() => Some(next),
+                _ => None,
+            }) {
+                let dealer = frame.dealer.as_mut().expect("sequential dealer exists");
+                dealer.seats[next].accumulated = frame.accumulated;
+                let following = dealer.seats[next + 1].clone();
+                dealer.stage = DrawDealerStage::Sequential { next: next + 1 };
+                frame.player = following.player;
+                frame.applied = following.applied.clone();
+                frame.accumulated = following.accumulated;
+                if let ControlFlow::Break(parked) = consult_draw_instruction(
+                    state,
+                    frame_id,
+                    following.player,
+                    following.count,
+                    following.applied,
+                    events,
+                ) {
+                    return parked;
+                }
+                continue;
+            }
             break;
         }
         frame.remaining -= 1;
@@ -1008,6 +1034,25 @@ pub(crate) fn start_simultaneous_draw(
     seats: Vec<DrawDealerSeat>,
     events: &mut Vec<GameEvent>,
 ) -> SimultaneousDraw {
+    start_draw_dealer(state, seats, false, events)
+}
+
+/// A bare fixed-count APNAP draw whose detached follow-up reads the aggregate
+/// actual count. Preserve the per-seat result on the one resumable frame.
+pub(crate) fn start_sequential_draw(
+    state: &mut GameState,
+    seats: Vec<DrawDealerSeat>,
+    events: &mut Vec<GameEvent>,
+) -> SimultaneousDraw {
+    start_draw_dealer(state, seats, true, events)
+}
+
+fn start_draw_dealer(
+    state: &mut GameState,
+    seats: Vec<DrawDealerSeat>,
+    sequential: bool,
+    events: &mut Vec<GameEvent>,
+) -> SimultaneousDraw {
     let first = seats.first().expect("a dealer has seats").clone();
     let frame_id = state.push_draw_sequence_with_origin(
         first.player,
@@ -1019,7 +1064,11 @@ pub(crate) fn start_simultaneous_draw(
         .active_draw_sequence_if(frame_id)
         .expect("the pushed frame is active")
         .dealer = Some(DrawDealer {
-        stage: DrawDealerStage::Settling { next: 0 },
+        stage: if sequential {
+            DrawDealerStage::Sequential { next: 0 }
+        } else {
+            DrawDealerStage::Settling { next: 0 }
+        },
         seats,
     });
     if consult_draw_instruction(

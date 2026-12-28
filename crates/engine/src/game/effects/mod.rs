@@ -13440,7 +13440,7 @@ fn effect_fields_read_filter_population(
                 candidate_filter,
                 outcome_template: _,
             } => has_filter(candidate_filter),
-            VoteSubject::Named => false,
+            VoteSubject::Named | VoteSubject::OtherPlayers => false,
         },
         Effect::BecomeCopy {
             target,
@@ -34273,8 +34273,45 @@ fn resolve_chain_body(
                 .iter()
                 .map(|&pid| (pid, bind_scoped_seat(&scoped_template, controller, pid)))
                 .collect();
-            if let Some(dealer_seats) = draw::plan_simultaneous_draw(state, &seats) {
-                match draw::start_simultaneous_draw(state, dealer_seats, events) {
+            // CR 121.2c: a fixed opponent draw followed by a single
+            // aggregate actual-draw payoff needs the same owned receipt,
+            // but ordinary separate libraries must still draw seat-by-seat.
+            let sequential = *scope == PlayerFilter::Opponent
+                && matches!(
+                    scoped_template.effect,
+                    Effect::Draw {
+                        count: QuantityExpr::Fixed { value: 1 },
+                        ..
+                    }
+                )
+                && after_scope.as_deref().is_some_and(|tail| {
+                    matches!(
+                        &tail.effect,
+                        Effect::Draw {
+                            count: QuantityExpr::Ref {
+                                qty: QuantityRef::PreviousEffectAmount {
+                                    channel: crate::types::ability::DamageChannel::Total,
+                                    aggregate: AggregateFunction::Sum,
+                                }
+                            },
+                            target: TargetFilter::Controller
+                        }
+                    )
+                })
+                && state.format_config.format.shared_zones().library
+                    != crate::types::format::ZoneScope::Shared;
+            let dealer_seats = if sequential {
+                draw::plan_coordinated_draw(state, &seats)
+            } else {
+                draw::plan_simultaneous_draw(state, &seats)
+            };
+            if let Some(dealer_seats) = dealer_seats {
+                let outcome = if sequential {
+                    draw::start_sequential_draw(state, dealer_seats, events)
+                } else {
+                    draw::start_simultaneous_draw(state, dealer_seats, events)
+                };
+                match outcome {
                     draw::SimultaneousDraw::Parked => {
                         progress = ResolutionProgress::Waiting;
                         // The tail belongs below the dealer's frames, not above a nested
@@ -38998,6 +39035,10 @@ fn resolve_chain_body(
                     signal: EffectOutcomeSignal::OptionalEffectPerformed,
                 }
             ) && !effect_references_tracked_set(&sub.effect)
+                && !sub
+                    .repeat_for
+                    .as_ref()
+                    .is_some_and(quantity_expr_references_tracked_set)
             {
                 state.chain_tracked_set_id = None;
             }

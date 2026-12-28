@@ -22,7 +22,7 @@
 //! strictly more permissive than the printed instruction.
 //! CR 701.17a: milling is specifically from the TOP of a library, so "milled
 //! this turn" is not the same predicate as a library→graveyard zone change and
-//! is deliberately NOT approximated by one (Raul, Trouble Shooter stays a gap).
+//! is deliberately NOT approximated by one (Raul reads the mill action stamp).
 
 use engine::game::casting::{
     graveyard_lands_playable_by_permission, spell_objects_available_to_cast,
@@ -49,8 +49,7 @@ among cards in your graveyard that were put there from your library this turn.";
 
 /// Raul, Trouble Shooter — a DISCRIMINATING sibling. Shares Banon's anchor and
 /// frequency but qualifies the pool by a keyword ACTION (CR 701.17a mill), not a
-/// zone-change origin. It must stay unsupported; if it ever parses, the pool
-/// predicate has been approximated rather than modeled.
+/// zone-change origin. It uses the actual current-incarnation mill stamp.
 const RAUL_ORACLE: &str = "Once during each of your turns, you may cast a spell from among cards \
 in your graveyard that were milled this turn.\n{T}: Each player mills a card.";
 
@@ -249,29 +248,29 @@ fn assert_refused_by_the_static_parser(parsed: &ParsedAbilities, line: &str) {
 
 /// CR 701.17a: the silent-drop guard.
 ///
-/// Raul's pool qualifier ("that were milled this turn") is printed but not
-/// modeled. It must leave the permission UNPARSED. The failure this pins is not
-/// hypothetical: the first cut of the anchor widening parsed Raul into a
-/// `GraveyardCastPermission` with an EMPTY property set, i.e. a permission over
-/// his entire graveyard, while every existing test stayed green.
+/// Raul reads the exact typed mill qualifier rather than offering the entire
+/// graveyard or approximating a library-to-graveyard movement.
 #[test]
-fn raul_unmodeled_pool_qualifier_declines_instead_of_offering_the_whole_graveyard() {
+fn raul_milled_pool_qualifier_is_typed_and_own_turn_only() {
+    use engine::types::ability::StaticCondition;
     let parsed = parse(RAUL_ORACLE, "Raul, Trouble Shooter");
-
+    let permission = parsed
+        .statics
+        .iter()
+        .find(|d| matches!(d.mode, StaticMode::GraveyardCastPermission { .. }))
+        .expect("Raul's qualified permission parses");
+    assert!(matches!(
+        permission.mode,
+        StaticMode::GraveyardCastPermission {
+            frequency: CastFrequency::OncePerTurn,
+            play_mode: engine::types::ability::CardPlayMode::Cast,
+            ..
+        }
+    ));
     assert!(
-        !parsed
-            .statics
-            .iter()
-            .any(|def| matches!(def.mode, StaticMode::GraveyardCastPermission { .. })),
-        "an unmodeled pool qualifier must DECLINE the permission, not emit one whose \
-         pool is the whole graveyard; got {:?}",
-        parsed.statics
+        properties_of(permission.affected.as_ref().unwrap()).contains(&FilterProp::MilledThisTurn)
     );
-    assert_refused_by_the_static_parser(
-        &parsed,
-        "Once during each of your turns, you may cast a spell from among cards in your \
-         graveyard that were milled this turn.",
-    );
+    assert_eq!(permission.condition, Some(StaticCondition::DuringYourTurn));
 }
 
 /// CR 118.9: the second silent-drop guard, on a qualifier shape the
@@ -628,4 +627,292 @@ fn move_through(
     events: &mut Vec<engine::types::events::GameEvent>,
 ) {
     engine::game::zones::move_to_zone(state, object_id, to, events);
+}
+
+const TATO_FARMER: &str = "Landfall — Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.";
+const TRANSCENDENT_MASTER: &str = "When The Master enters, target player gets two rad counters.\n{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3. (It loses its other colors and creature types.)";
+
+/// The printed abilities use a real mill-action stamp, not a library→graveyard
+/// approximation, and cannot reuse a card's prior graveyard incarnation.
+#[test]
+fn tato_master_real_four_seat_mill_history_and_activations() {
+    use engine::game::filter::{matches_target_filter, FilterContext};
+    use engine::game::object_reads::Reader;
+    use engine::game::zones::move_to_zone;
+    use engine::types::mana::ManaCost;
+    use engine::types::player::{PlayerCounterKind, PlayerId};
+    let [p1, p2, p3] = [PlayerId(1), PlayerId(2), PlayerId(3)];
+    let mut s = GameScenario::new_n_player(4, 42);
+    s.at_phase(Phase::PreCombatMain);
+    let tato = s
+        .add_creature_from_oracle(P0, "Tato Farmer", 1, 4, TATO_FARMER)
+        .id();
+    let master = s
+        .add_creature_from_oracle(P0, "The Master, Transcendent", 2, 4, TRANSCENDENT_MASTER)
+        .id();
+    let prior_land = s.add_land_to_library_top(p3, "Prior land").id();
+    let prior_creature = s
+        .add_creature_to_library_top(p3, "Prior creature", 2, 2)
+        .id();
+    let ordinary_land = s.add_land_to_library_top(p1, "Ordinary land").id();
+    let ordinary_creature = s
+        .add_creature_to_library_top(p2, "Ordinary creature", 2, 2)
+        .id();
+    let recycled_land = s.add_land_to_library_top(p1, "Recycled land").id();
+    let recycled_creature = s
+        .add_creature_to_library_top(p2, "Recycled creature", 2, 2)
+        .id();
+    let land = s.add_land_to_library_top(p1, "Actual land").id();
+    let creature = s
+        .add_creature_to_library_top(p2, "Actual creature", 5, 6)
+        .with_subtypes(vec!["Beast"])
+        .with_color(vec![ManaColor::Red])
+        .id();
+    let discarded_land = s.add_land_to_hand(p3, "Discarded land").id();
+    let discarded_creature = s.add_creature_to_hand(p3, "Discarded creature", 2, 2).id();
+    let prior_mill = s
+        .add_spell_to_hand_from_oracle(P0, "Prior mill", false, "Target player mills two cards.")
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let mill_land = s
+        .add_spell_to_hand_from_oracle(P0, "Mill land", false, "Target player mills two cards.")
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let mill_creature = s
+        .add_spell_to_hand_from_oracle(P0, "Mill creature", false, "Target player mills two cards.")
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let discard = s
+        .add_spell_to_hand_from_oracle(
+            P0,
+            "Discard two",
+            false,
+            "Target player discards two cards.",
+        )
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let mut r = s.build();
+    r.cast(prior_mill).target_player(p3).resolve();
+    assert_eq!(r.state().objects[&prior_land].zone, Zone::Graveyard);
+    assert_eq!(r.state().objects[&prior_creature].zone, Zone::Graveyard);
+    // Fixture advances just the turn stamp (no intervening moves); the earlier
+    // legitimate mill is prior-turn history, not an invented zone record.
+    r.state_mut().turn_number += 1;
+    r.cast(mill_land).target_player(p1).resolve();
+    r.cast(mill_creature).target_player(p2).resolve();
+    r.cast(discard)
+        .target_player(p3)
+        .discard(&[discarded_land, discarded_creature])
+        .resolve();
+    assert_eq!(
+        r.state().objects[&discarded_land].zone,
+        Zone::Graveyard,
+        "discarded land reached graveyard"
+    );
+    assert_eq!(
+        r.state().objects[&discarded_creature].zone,
+        Zone::Graveyard,
+        "discarded creature reached graveyard"
+    );
+    let mut events = vec![];
+    for id in [ordinary_land, ordinary_creature] {
+        move_to_zone(r.state_mut(), id, Zone::Graveyard, &mut events);
+    }
+    for id in [recycled_land, recycled_creature] {
+        move_to_zone(r.state_mut(), id, Zone::Hand, &mut events);
+        move_to_zone(r.state_mut(), id, Zone::Graveyard, &mut events);
+    }
+    for (source, valid, rejected) in [
+        (
+            tato,
+            land,
+            [prior_land, ordinary_land, recycled_land, discarded_land],
+        ),
+        (
+            master,
+            creature,
+            [
+                prior_creature,
+                ordinary_creature,
+                recycled_creature,
+                discarded_creature,
+            ],
+        ),
+    ] {
+        let state = r.state();
+        let ability = &state.objects[&source].abilities[0];
+        let filter = ability
+            .effect
+            .target_filter()
+            .expect("printed real target filter");
+        let ctx = FilterContext::from_source_with_controller(source, P0);
+        assert!(
+            matches_target_filter(state, valid, filter, &ctx),
+            "real current mill must be legal"
+        );
+        for id in rejected {
+            assert_eq!(
+                state.objects[&id].zone,
+                Zone::Graveyard,
+                "decoy zone for {}",
+                state.objects[&id].name
+            );
+            assert!(
+                !matches_target_filter(state, id, filter, &ctx),
+                "noncurrent mill decoy {id:?}"
+            );
+        }
+    }
+    r.activate(tato, 0)
+        .target_object(land)
+        .accept_optional()
+        .resolve();
+    let landed = &r.state().objects[&land];
+    assert_eq!(landed.zone, Zone::Battlefield);
+    assert_eq!(landed.controller, P0);
+    assert!(landed.tapped);
+    assert_eq!(
+        r.state().players[0].player_counter(&PlayerCounterKind::Rad),
+        2,
+        "Tato's Landfall optional accepted"
+    );
+    r.activate(master, 0).target_object(creature).resolve();
+    let raised = &r.state().objects[&creature];
+    assert_eq!(raised.zone, Zone::Battlefield);
+    assert_eq!(raised.controller, P0);
+    assert_eq!(raised.layer_base_power(Reader::Outside), Some(3));
+    assert_eq!(raised.layer_base_toughness(Reader::Outside), Some(3));
+    assert_eq!(raised.effective_colors(), vec![ManaColor::Green]);
+    assert_eq!(raised.card_types.subtypes, vec!["Mutant"]);
+}
+
+#[test]
+fn raul_four_seat_mill_and_actual_once_per_turn_cast() {
+    use engine::ai_support::legal_actions;
+    use engine::types::game_state::CastPaymentMode;
+    use engine::types::mana::{ManaCost, ManaType, ManaUnit};
+    use engine::types::player::PlayerId;
+    let [p1, p2, p3] = [PlayerId(1), PlayerId(2), PlayerId(3)];
+    let mut s = GameScenario::new_n_player(4, 42);
+    s.at_phase(Phase::PreCombatMain);
+    let raul = s
+        .add_creature_from_oracle(P0, "Raul, Trouble Shooter", 1, 4, RAUL_ORACLE)
+        .id();
+    let ordinary = s
+        .add_creature_to_library_top(P0, "Unmilled direct zone mover", 2, 2)
+        .id();
+    let recycled = s
+        .add_creature_to_library_top(P0, "Recycled bear", 2, 2)
+        .id();
+    let land = s.add_land_to_library_top(P0, "Milled land").id();
+    let second = s
+        .add_creature_to_library_top(P0, "Second spell", 2, 2)
+        .with_mana_cost(ManaCost::generic(1))
+        .id();
+    let first = s
+        .add_creature_to_library_top(P0, "First spell", 2, 2)
+        .with_mana_cost(ManaCost::generic(1))
+        .id();
+    let prior = s
+        .add_creature_to_library_top(P0, "Previous turn spell", 2, 2)
+        .id();
+    let opponent = [
+        s.add_creature_to_library_top(p1, "P1 spell", 2, 2).id(),
+        s.add_creature_to_library_top(p2, "P2 spell", 2, 2).id(),
+        s.add_creature_to_library_top(p3, "P3 spell", 2, 2).id(),
+    ];
+    let stale = s
+        .add_creature_to_graveyard(P0, "Old graveyard creature", 2, 2)
+        .id();
+    let prior_mill = s
+        .add_spell_to_hand_from_oracle(P0, "Prior mill", false, "Target player mills a card.")
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let later_mill = s
+        .add_spell_to_hand_from_oracle(P0, "Mill three", false, "Target player mills three cards.")
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    s.with_mana_pool(
+        P0,
+        vec![
+            ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]),
+            ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]),
+        ],
+    );
+    let mut r = s.build();
+    r.cast(prior_mill).target_player(P0).resolve();
+    assert_eq!(r.state().objects[&prior].zone, Zone::Graveyard);
+    r.state_mut().turn_number += 1;
+    // Real printed tap action mills one card in each of the four seats.
+    r.activate(raul, 0).resolve();
+    assert!(r.state().objects[&raul].tapped);
+    for id in [first, opponent[0], opponent[1], opponent[2]] {
+        assert_eq!(r.state().objects[&id].zone, Zone::Graveyard);
+    }
+    r.cast(later_mill).target_player(P0).resolve();
+    for id in [second, land, recycled] {
+        assert_eq!(r.state().objects[&id].zone, Zone::Graveyard);
+    }
+    let mut events = vec![];
+    move_through(r.state_mut(), ordinary, Zone::Graveyard, &mut events);
+    move_through(r.state_mut(), recycled, Zone::Hand, &mut events);
+    move_through(r.state_mut(), recycled, Zone::Graveyard, &mut events);
+    for id in [ordinary, recycled] {
+        assert_eq!(
+            r.state().objects[&id].zone,
+            Zone::Graveyard,
+            "fixture decoy {}",
+            r.state().objects[&id].name
+        );
+    }
+    let available = spell_objects_available_to_cast(r.state(), P0);
+    assert!(available.contains(&first) && available.contains(&second));
+    for id in [
+        ordinary,
+        recycled,
+        land,
+        prior,
+        stale,
+        opponent[0],
+        opponent[1],
+        opponent[2],
+    ] {
+        assert!(
+            !available.contains(&id),
+            "not eligible {}",
+            r.state().objects[&id].name
+        );
+    }
+    assert!(!graveyard_lands_playable_by_permission(r.state(), P0)
+        .iter()
+        .any(|(id, _)| *id == land));
+    // Neither the printed own-turn condition nor normal sorcery timing is waived.
+    let mut opponents_turn = r.state().clone();
+    opponents_turn.active_player = p1;
+    assert!(!spell_objects_available_to_cast(&opponents_turn, P0).contains(&first));
+    let mut combat = r.state().clone();
+    combat.phase = Phase::BeginCombat;
+    assert!(!legal_actions(&combat)
+        .iter()
+        .any(|a| matches!(a,GameAction::CastSpell { object_id, .. } if *object_id==first)));
+    // Announce, then cancel before mana is paid. The slot remains available.
+    let card_id = r.state().objects[&first].card_id;
+    r.act(GameAction::CastSpell {
+        object_id: first,
+        card_id,
+        targets: vec![],
+        payment_mode: CastPaymentMode::Manual,
+    })
+    .expect("announces cast");
+    r.act(GameAction::CancelCast)
+        .expect("cancel before payment");
+    assert_eq!(r.state().objects[&first].zone, Zone::Graveyard);
+    assert!(spell_objects_available_to_cast(r.state(), P0).contains(&first));
+    let mana_before = r.state().players[0].mana_pool.total();
+    assert_eq!(r.cast(first).resolve().zone_of(first), Zone::Battlefield);
+    assert_eq!(r.state().players[0].mana_pool.total(), mana_before - 1);
+    assert!(
+        !spell_objects_available_to_cast(r.state(), P0).contains(&second),
+        "one completed cast spent Raul's slot"
+    );
 }

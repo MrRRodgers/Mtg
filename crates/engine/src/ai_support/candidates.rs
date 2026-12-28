@@ -2230,10 +2230,12 @@ pub fn candidate_actions_broad_with_probe(
         } => {
             let actor = actor.resolve(*player);
             if candidate_objects.is_empty() {
-                // CR 701.38: named vote — each option is a legal ballot.
+                // Named/player ballots: only non-withdrawn options are legal.
                 options
                     .iter()
-                    .map(|opt| {
+                    .enumerate()
+                    .filter(|(index, _)| !withdrawn_candidates.contains(&(*index as u32)))
+                    .map(|(_, opt)| {
                         candidate(
                             GameAction::ChooseOption {
                                 choice: opt.clone(),

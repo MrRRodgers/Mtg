@@ -274,3 +274,275 @@ fn urzas_saga_gets_its_lore_counter_without_blood_moon() {
         "CR 714.2b: Urza's Saga's chapter ability triggered"
     );
 }
+
+const VAULT_21: &str = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Discard a card, then draw a card.\nIII — Reveal up to five nonland cards from your hand. For each of those cards that has the same mana value as another card revealed this way, create a Treasure token.";
+
+fn vault_21_saga(scenario: &mut GameScenario, lore: u32) -> ObjectId {
+    use engine::types::mana::{ManaCost, ManaCostShard};
+    let saga = scenario
+        .add_enchantment_from_oracle(P0, "Vault 21: House Gambit", VAULT_21)
+        .with_subtypes(vec!["Saga"])
+        .from_oracle_text(VAULT_21)
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Red],
+            generic: 1,
+        })
+        .id();
+    scenario.with_counter(saga, CounterType::Lore, lore);
+    saga
+}
+
+#[test]
+fn vault_21_actual_chapter_three_private_reveal_and_duplicate_groups() {
+    use engine::game::visibility::filter_state_for_viewer;
+    use engine::types::events::GameEvent;
+    use engine::types::format::FormatConfig;
+    use engine::types::mana::ManaCost;
+    use engine::types::player::PlayerId;
+    for (values, expected) in [
+        (vec![], 0usize),
+        (vec![1, 2, 3, 4], 0),
+        (vec![2, 2, 3, 3, 4], 4),
+        (vec![2, 2, 2, 4], 3),
+    ] {
+        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::Draw);
+        let saga = vault_21_saga(&mut scenario, 2);
+        let selected: Vec<_> = values
+            .iter()
+            .enumerate()
+            .map(|(i, mv)| {
+                scenario
+                    .add_spell_to_hand(P0, &format!("Chosen spell {i}"), false)
+                    .with_mana_cost(ManaCost::generic(*mv))
+                    .id()
+            })
+            .collect();
+        // Unselected 4 must not supply a partner for an otherwise unique 4.
+        let extra = scenario
+            .add_spell_to_hand(P0, "Unselected MV4", false)
+            .with_mana_cost(ManaCost::generic(4))
+            .id();
+        let other_extra = scenario
+            .add_spell_to_hand(P0, "Unselected additional spell", false)
+            .with_mana_cost(ManaCost::generic(2))
+            .id();
+        let land = scenario.add_land_to_hand(P0, "Private land").id();
+        let opponent = scenario
+            .add_spell_to_hand(PlayerId(1), "Opponent MV4", false)
+            .with_mana_cost(ManaCost::generic(4))
+            .id();
+        let mut runner = scenario.build();
+        let mut events = Vec::new();
+        for _ in 0..16 {
+            if matches!(
+                runner.state().waiting_for,
+                WaitingFor::ChooseFromZoneChoice { .. }
+            ) {
+                break;
+            }
+            assert!(
+                matches!(runner.state().waiting_for, WaitingFor::Priority { .. }),
+                "{:?}",
+                runner.state().waiting_for
+            );
+            events.extend(
+                runner
+                    .act(GameAction::PassPriority)
+                    .expect("reach actual Chapter III")
+                    .events,
+            );
+        }
+        let WaitingFor::ChooseFromZoneChoice {
+            player,
+            cards,
+            count,
+            up_to,
+            ..
+        } = runner.state().waiting_for.clone()
+        else {
+            panic!(
+                "actual chapter III missing private bounded selection: {:?}",
+                runner.state().waiting_for
+            );
+        };
+        assert_eq!(player, P0);
+        assert_eq!(count, 5.min(cards.len()));
+        assert!(up_to);
+        assert!(!cards.contains(&land) && !cards.contains(&opponent));
+        assert!(selected.iter().all(|id| cards.contains(id)));
+        assert!(cards.contains(&extra) && cards.contains(&other_extra));
+        assert!(
+            !events
+                .iter()
+                .any(|ev| matches!(ev, GameEvent::CardsRevealed { .. })),
+            "never reveal before choice"
+        );
+        for viewer in [PlayerId(1), PlayerId(2), PlayerId(3)] {
+            let private = filter_state_for_viewer(runner.state(), viewer);
+            assert_eq!(private.objects[&extra].name, "Hidden Card");
+            for id in &selected {
+                assert_eq!(private.objects[id].name, "Hidden Card");
+            }
+            let WaitingFor::ChooseFromZoneChoice { cards, .. } = private.waiting_for else {
+                panic!("choice envelope remains");
+            };
+            assert!(
+                cards.iter().all(|id| *id == ObjectId(0)),
+                "candidate IDs not public"
+            );
+        }
+        assert!(
+            runner
+                .act(GameAction::SelectCards { cards: vec![land] })
+                .is_err(),
+            "land cannot be selected"
+        );
+        if cards.len() > 5 {
+            assert!(
+                runner
+                    .act(GameAction::SelectCards {
+                        cards: cards[..6].to_vec()
+                    })
+                    .is_err(),
+                "cap is five"
+            );
+        }
+        let out = runner
+            .act(GameAction::SelectCards {
+                cards: selected.clone(),
+            })
+            .expect("submit private reveal");
+        events.extend(out.events);
+        for _ in 0..16 {
+            if runner.state().stack.is_empty()
+                && matches!(runner.state().waiting_for, WaitingFor::Priority { .. })
+            {
+                break;
+            }
+            events.extend(
+                runner
+                    .act(GameAction::PassPriority)
+                    .expect("resolve treasure production")
+                    .events,
+            );
+        }
+        let mut actually_revealed: Vec<_> = events
+            .iter()
+            .filter_map(|ev| match ev {
+                GameEvent::CardsRevealed { card_ids, .. } => Some(card_ids.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        actually_revealed.sort();
+        let mut expected_revealed = selected.clone();
+        expected_revealed.sort();
+        assert_eq!(
+            actually_revealed, expected_revealed,
+            "only selected nonlands revealed, once"
+        );
+        assert_eq!(
+            runner.state().objects[&saga].zone,
+            Zone::Graveyard,
+            "final chapter complete"
+        );
+        assert!(selected
+            .iter()
+            .all(|id| runner.state().objects[id].zone == Zone::Hand));
+        let actual = runner
+            .state()
+            .objects
+            .values()
+            .filter(|o| {
+                o.zone == Zone::Battlefield
+                    && o.is_token
+                    && o.name == "Treasure"
+                    && o.controller == P0
+            })
+            .count();
+        assert_eq!(
+            actual, expected,
+            "one Treasure per matching card, not per pair, revealed values={values:?}"
+        );
+    }
+}
+
+#[test]
+fn vault_21_actual_chapters_one_and_two_discard_then_draw() {
+    use engine::types::format::FormatConfig;
+    for old_lore in [0, 1] {
+        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::Draw);
+        let saga = vault_21_saga(&mut scenario, old_lore);
+        let discard = scenario
+            .add_spell_to_hand(P0, "Chapter discard", false)
+            .id();
+        let kept = scenario.add_spell_to_hand(P0, "Chapter keep", false).id();
+        let draw = scenario.add_card_to_library_top(P0, "Chapter draw");
+        let mut runner = scenario.build();
+        for _ in 0..16 {
+            if matches!(runner.state().waiting_for, WaitingFor::DiscardChoice { .. }) {
+                break;
+            }
+            runner.act(GameAction::PassPriority).expect("reach discard");
+        }
+        assert!(
+            matches!(
+                runner.state().waiting_for,
+                WaitingFor::DiscardChoice { player: P0, .. }
+            ),
+            "chapter {old_lore}: {:?}",
+            runner.state().waiting_for
+        );
+        runner
+            .act(GameAction::SelectCards {
+                cards: vec![discard],
+            })
+            .expect("discard chosen card");
+        runner.advance_until_stack_empty();
+        assert_eq!(runner.state().objects[&discard].zone, Zone::Graveyard);
+        assert_eq!(runner.state().objects[&draw].zone, Zone::Hand);
+        assert_eq!(runner.state().objects[&kept].zone, Zone::Hand);
+        assert_eq!(lore(&runner, saga), old_lore + 1);
+    }
+}
+
+#[test]
+fn vault_21_no_nonland_in_hand_never_reveals_land_or_source() {
+    use engine::types::events::GameEvent;
+    use engine::types::format::FormatConfig;
+    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
+    scenario.at_phase(Phase::Draw);
+    let saga = vault_21_saga(&mut scenario, 2);
+    let private_land = scenario.add_land_to_hand(P0, "Private land").id();
+    let mut runner = scenario.build();
+    let mut events = vec![];
+    for _ in 0..16 {
+        if runner.state().objects[&saga].zone == Zone::Graveyard && runner.state().stack.is_empty()
+        {
+            break;
+        }
+        assert!(
+            matches!(runner.state().waiting_for, WaitingFor::Priority { .. }),
+            "zero eligible nonland cards require no choice: {:?}",
+            runner.state().waiting_for
+        );
+        events.extend(
+            runner
+                .act(GameAction::PassPriority)
+                .expect("resolve actual chapter III with no eligible hand cards")
+                .events,
+        );
+    }
+    assert_eq!(runner.state().objects[&saga].zone, Zone::Graveyard);
+    assert_eq!(runner.state().objects[&private_land].zone, Zone::Hand);
+    assert!(!events
+        .iter()
+        .any(|ev| matches!(ev, GameEvent::CardsRevealed { .. })));
+    assert!(!runner
+        .state()
+        .objects
+        .values()
+        .any(|o| o.zone == Zone::Battlefield && o.is_token && o.name == "Treasure"));
+}

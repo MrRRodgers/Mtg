@@ -4577,6 +4577,14 @@ fn finish_cleanup_actions(state: &mut GameState, events: &mut Vec<GameEvent>) {
                             state.active_player,
                         )
                 }
+                Cond::WheneverEvent {
+                    expiry: WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn {
+                        after: TurnGate::After(floor),
+                        player: Some(player),
+                    },
+                    ..
+                } => state.turn_number <= *floor
+                    || !delayed_trigger_controller_turn(state, *player, state.active_player),
                 _ => false,
             };
         if retain {

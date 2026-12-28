@@ -14116,20 +14116,12 @@ fn for_each_of_those_artifacts_after_choosing_creatures_stays_a_gap() {
 }
 
 /// Verbatim Oracle. Each sentence restates the chosen objects, but its
-/// instruction is not a token copy: Feather copies a spell, Winter's Chill
+/// instruction is not a token copy: Winter's Chill
 /// offers a payment and Clarion Ultimatum searches. Those do not act once for
 /// each object by themselves, so the sentence stays a reported gap.
 #[test]
 fn for_each_of_those_chosen_objects_claims_only_a_token_copy() {
     for (name, keywords, types, text, chosen, sentence) in [
-        (
-            "Feather, Radiant Arbiter",
-            &["Flying", "Lifelink"][..],
-            &["Legendary", "Creature"][..],
-            "Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)",
-            TypeFilter::Creature,
-            "for each of those creatures, copy that spell",
-        ),
         (
             "Winter's Chill",
             &[][..],
@@ -88448,6 +88440,7 @@ fn prop_has_chosen_color(p: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }

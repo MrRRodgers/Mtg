@@ -2094,7 +2094,11 @@ pub(crate) enum HandRevealImperativeAst {
     /// controller chooses one matching card, and only that card is revealed.
     /// `filter` is `None` when the text names no type. Lowers to `ChooseFromZone`
     /// over the hand with a chained `Reveal`.
-    RevealChosen { filter: Option<TargetFilter> },
+    RevealChosen {
+        filter: Option<TargetFilter>,
+        count: u32,
+        up_to: bool,
+    },
     /// CR 107.1c + CR 701.20a: "reveal any number of [type] cards" whose card
     /// type phrase the parser cannot read (Sacellum Godspeaker's "creature cards
     /// with power 5 or greater", Rosheen's "cards with {X} in their mana cost").

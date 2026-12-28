@@ -1380,6 +1380,7 @@ fn fmt_typed_filter(tf: &TypedFilter) -> String {
                 Some(_) => parts.push("attacked scoped player this turn".into()),
             },
             FilterProp::BlockedThisTurn => parts.push("blocked this turn".into()),
+            FilterProp::MilledThisTurn => parts.push("milled this turn".into()),
             FilterProp::FoughtThisTurn => parts.push("fought this turn".into()),
             FilterProp::AttackedOrBlockedThisTurn => {
                 parts.push("attacked or blocked this turn".into());
@@ -4595,6 +4596,9 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
                     d.push(("cardinality".into(), "any number".to_string()));
                 }
                 None => {}
+            }
+            if let Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member }) = eligibility {
+                d.push(("eligibility".into(), format!("all source spell target slots, mana per member {mana_per_member:?}")));
             }
             if let Some(ObjectSelectionEligibility::RemovableCounter { counter_type }) = eligibility
             {

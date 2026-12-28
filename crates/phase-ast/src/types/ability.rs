@@ -400,7 +400,15 @@ impl ObjectSelectionCardinality {
 /// be selected for a counter-removal instruction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObjectSelectionEligibility {
-    RemovableCounter { counter_type: Option<CounterType> },
+    RemovableCounter {
+        counter_type: Option<CounterType>,
+    },
+    /// CR 707.10d: a resolving choice for copies of one observed spell.
+    /// Every originally announced target must legally be moved to the member;
+    /// the selected count cannot exceed the payer's per-member mana ceiling.
+    TriggeringSpellAllTargets {
+        mana_per_member: ManaCost,
+    },
 }
 
 #[cfg(test)]
@@ -6914,6 +6922,14 @@ pub enum WheneverEventExpiry {
         #[serde(default, skip_serializing_if = "NextTurnExpiryBoundary::is_start")]
         ends: NextTurnExpiryBoundary,
     },
+    /// CR 603.7b/d + CR 508.5 + CR 514.2: the defending player's next turn
+    /// expires at its cleanup, not the creating ability controller's. The
+    /// defender is bound once, as the attack-triggered ability resolves.
+    UntilEndOfDefendingPlayersNextTurn {
+        after: TurnGate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<PlayerId>,
+    },
 }
 
 impl WheneverEventExpiry {
@@ -8793,6 +8809,9 @@ pub enum FilterProp {
     /// happen doesn't count). Checks the incarnation-keyed
     /// `creatures_fought_this_turn` set on GameState.
     FoughtThisTurn,
+    /// CR 701.17a + CR 400.7: this graveyard incarnation arrived by an
+    /// actual mill action in the current turn.
+    MilledThisTurn,
     /// CR 508.1a + CR 509.1a: Creature attacked or blocked this turn.
     /// Compound check used by "that attacked or blocked this turn" Oracle text.
     AttackedOrBlockedThisTurn,
@@ -9074,6 +9093,7 @@ impl FilterProp {
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -10362,6 +10382,7 @@ fn filter_prop_binds_prior_target(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -10627,6 +10648,7 @@ pub fn filter_prop_contains(prop: &FilterProp, leaf: &dyn Fn(&TargetFilter) -> b
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -10933,6 +10955,7 @@ pub fn filter_prop_grammar_any(
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -11619,6 +11642,7 @@ pub fn rewrite_filter_prop<C>(
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -14344,6 +14368,7 @@ fn filter_prop_has_unsupported_selected_ref(prop: &FilterProp, nested: bool) -> 
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -32833,6 +32858,7 @@ fn filter_prop_recipient_read(prop: &FilterProp) -> RecipientRead {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -33086,6 +33112,7 @@ fn filter_prop_protection_read(prop: &FilterProp) -> ProtectionSourceRead {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -34013,6 +34040,13 @@ pub enum VoteTally {
     /// Card-defined top-tally selection (the vote procedure is CR 701.38a; the
     /// winner-selection is card text). `tie` parameterizes winner cardinality.
     TopVotes { tie: TieResolution },
+    /// Votes for players; each received opponent ballot produces the printed
+    /// damage batch to that opponent and their creatures, then the controller
+    /// draws once per ballot they received (Mob Verdict).
+    ReceivedDamageAndDraw {
+        damage_per_vote: u32,
+        cards_per_vote: u32,
+    },
 }
 
 /// CR 701.38b: What an `Effect::Vote`'s listed choices are. Orthogonal to
@@ -34024,6 +34058,9 @@ pub enum VoteSubject {
     /// CR 701.38b: vote among the static `choices` words (existing behavior).
     #[default]
     Named,
+    /// Vote for any other living player. The eligible set changes by voter;
+    /// the stable candidate slots preserve the identity of previous ballots.
+    OtherPlayers,
     /// CR 701.38b: vote among objects matching `candidate_filter`, enumerated
     /// at resolution. `outcome_template` resolves once per winning object with
     /// that object injected as its single target (see

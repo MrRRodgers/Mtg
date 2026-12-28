@@ -1607,6 +1607,9 @@ pub struct GameObject {
     // and returns is a new object that was not discarded).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discarded_turn: Option<u32>,
+    /// CR 701.17a: actual mill arrival in this graveyard, cleared on any real zone change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milled_turn: Option<u32>,
 
     /// CR 302.6: Summoning-sickness state flag. True when this permanent has
     /// NOT been continuously under its controller's control since that player's
@@ -2514,6 +2517,7 @@ fn _gameobject_partition_is_total(o: &GameObject) {
         incarnation: _,
         entered_battlefield_turn: _,
         discarded_turn: _,
+        milled_turn: _,
         summoning_sick: _,
         echo_due: _,
         cast_variant_paid: _,
@@ -4381,6 +4385,7 @@ impl GameObject {
             incarnation: 0,
             entered_battlefield_turn: None,
             discarded_turn: None,
+            milled_turn: None,
             summoning_sick: false,
             echo_due: false,
             cast_variant_paid: None,

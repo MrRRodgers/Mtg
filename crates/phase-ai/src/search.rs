@@ -501,6 +501,22 @@ fn choose_action_with_session_inner(
             .map(|candidate| candidate.action.clone())
             .collect()
     };
+    // Secret player voting chooses only from the public, engine-issued
+    // domain, not from the hidden tally used by rollout evaluation.
+    if matches!(
+        &state.waiting_for,
+        WaitingFor::VoteChoice {
+            tally_mode: engine::types::ability::VoteTally::ReceivedDamageAndDraw { .. },
+            ..
+        }
+    ) {
+        let choices = issued_domain();
+        if choices.is_empty() {
+            return direct(None);
+        }
+        let index = rng.random_range(0..choices.len());
+        return direct(Some(choices[index].clone()));
+    }
     // A Prisoner's Dilemma choice must not inspect earlier secret choices.
     // Snitch is strictly dominant for the choosing player regardless of the
     // other ballots: it deals no damage to that player in a mixed tally and
@@ -3100,7 +3116,9 @@ pub fn fallback_action(
                         .or_else(|| options.first())
                         .cloned()
                 }
-                _ => options.first().cloned(),
+                _ => options.iter().enumerate()
+                    .find(|(index, _)| !withdrawn_candidates.contains(&(*index as u32)))
+                    .map(|(_, option)| option.clone()),
             };
             choice_text.map(|choice| GameAction::ChooseOption { choice })
         }

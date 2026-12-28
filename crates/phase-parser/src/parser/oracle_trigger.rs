@@ -9812,6 +9812,26 @@ fn extract_if_condition_with_card_name(
     // the event object, so the simple source-condition table must not steal it.
     let source_is_self = matches!(dying_subject, Some(TargetFilter::SelfRef));
 
+    // CR 104.3 + CR 603.4: lost seats remain in the eliminated-player count.
+    // A leading threshold is an intervening-if, never a resolution-only rider.
+    let trimmed = lower.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("if two or more players have lost the game,") {
+        let start = lower.len() - trimmed.len();
+        let consumed = trimmed.len() - rest.len() - 1; // leave comma to clause stripper
+        return IfExtraction::hoisted(
+            strip_condition_clause(text, start, consumed),
+            TriggerCondition::QuantityComparison {
+                lhs: QuantityExpr::Ref {
+                    qty: QuantityRef::PlayerCount {
+                        filter: PlayerFilter::HasLostTheGame,
+                    },
+                },
+                comparator: Comparator::GE,
+                rhs: QuantityExpr::Fixed { value: 2 },
+            },
+        );
+    }
+
     // CR 606.4 + CR 603.4: bind the payment-specific threshold to the
     // activation event. Reuse the shared grammar for both threshold forms;
     // the clause itself is consumed completely before it is hoisted.
@@ -22921,6 +22941,11 @@ fn try_parse_attack_with_n_creatures(lower: &str) -> Option<(TriggerMode, Trigge
     // filter to `valid_target` so the matcher resolves the attacking player.
     let mode = if matches!(actor, ControllerRef::TriggeringPlayer) {
         def.valid_source = Some(TargetFilter::Player);
+        // In the player-led mode the target filter names the defender, not
+        // the actor. "A player attacks you" means YOU, never another player.
+        if attacks_you {
+            def.valid_target = Some(TargetFilter::Controller);
+        }
         TriggerMode::Attacks
     } else {
         def.valid_target = Some(TargetFilter::Typed(
