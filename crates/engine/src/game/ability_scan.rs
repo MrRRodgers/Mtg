@@ -3789,6 +3789,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             ));
             acc
         }
+        QuantityRef::AllPlayerAndPermanentCounters => Axes::CONSERVATIVE,
         QuantityRef::PlayerCounter { scope, kind: _ } => {
             let mut acc = Axes {
                 event: false,
