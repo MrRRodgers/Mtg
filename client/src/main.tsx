@@ -13,6 +13,7 @@ import "mana-font/css/mana.css";
 import "./index.css";
 import "./i18n"; // initialize i18next before any component renders
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installHiddenDocumentMotion } from "./animation/hiddenDocumentMotion";
 import { registerServiceWorker } from "./pwa/registerServiceWorker";
 import { deleteRetiredCaches } from "./pwa/retiredCaches";
@@ -42,7 +43,7 @@ export async function bootstrap(): Promise<void> {
   // StrictMode is scoped inside App.tsx instead of wrapping the root. P2P game
   // sessions own PeerJS resources whose cleanup is intentionally destructive, so
   // those routes opt out of dev-only StrictMode double-mounting.
-  createRoot(document.getElementById("root")!).render(<App />);
+  createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);
 
   registerServiceWorker();
   void deleteRetiredCaches();

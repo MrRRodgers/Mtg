@@ -10,6 +10,9 @@ import {
 } from "../../../adapter/types";
 import { buildGameState, buildPendingCast } from "../../../test/factories/gameStateFactory";
 
+const device = vi.hoisted(() => ({ constrained: vi.fn(() => false) }));
+vi.mock("../../../utils/device", () => ({ isMemoryConstrainedDevice: device.constrained }));
+
 const dispatchMocks = vi.hoisted(() => ({
   abandonPendingDispatches: vi.fn<(options?: { cause?: string }) => void>(),
   dispatchAiActionProposal: vi.fn<
@@ -97,6 +100,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  device.constrained.mockReturnValue(false);
   // Keep retry timing deterministic: `runOnce` advances a fixed 1s window,
   // while production delay variance would otherwise allow a variable number
   // of nested retries to fit inside that same window.
@@ -127,6 +131,36 @@ afterEach(() => {
 });
 
 describe("AI proposal controller", () => {
+  it("pauses new mobile bot decisions while hidden and resumes on visibility", async () => {
+    device.constrained.mockReturnValue(true);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const issued = proposal(PASS);
+    const getAiActionProposal = vi.fn(async () => issued);
+    dispatchAiActionProposal.mockResolvedValue({ status: "applied" });
+    storeState.adapter = { getAiActionProposal };
+
+    const controller = createAIController({ seats: [{ playerId: 1, difficulty: "Medium" }] });
+    try {
+      controller.start();
+      await runOnce();
+      expect(getAiActionProposal).not.toHaveBeenCalled();
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await runOnce();
+      expect(dispatchAiActionProposal).toHaveBeenCalledTimes(1);
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await runOnce();
+      // At most the decision already requested can finish, but no new one starts.
+      const calls = getAiActionProposal.mock.calls.length;
+      await runOnce();
+      expect(getAiActionProposal).toHaveBeenCalledTimes(calls);
+    } finally {
+      controller.dispose();
+      hidden.mockRestore();
+    }
+  });
+
   it("submits an engine-issued proposal exactly once without reconstructing its action", async () => {
     const issued = proposal(PASS);
     const getAiActionProposal = vi.fn(async () => issued);

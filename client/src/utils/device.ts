@@ -9,5 +9,7 @@ export function isMemoryConstrainedDevice(): boolean {
   if (typeof navigator === "undefined") return false;
   const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return isIOS || (/Android/.test(navigator.userAgent) && /Mobile/.test(navigator.userAgent));
+  // Tablets and desktop-mode Android still use mobile browser processes.
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return isIOS || /Android/i.test(navigator.userAgent) || (typeof memory === "number" && memory <= 4);
 }

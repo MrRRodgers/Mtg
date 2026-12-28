@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=194a976fb3be7741a69d388222a9393cf70a1b43
+          baseline=405c2e62604fc7a3b07b04b7fc34beef883670a1
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
              git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' ':(exclude).github/workflows/jaws-practice.yml' ':(exclude)community-decks/jaws-compatibility-request.json' ':(exclude)community-decks/jaws-relentless-predator.dck' &&
@@ -58,7 +58,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: jaws-browser-wasm
-          run-id: 52178288050
+          run-id: 52208671580
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/verified-commander-wasm
       - name: Check restored binding files
@@ -178,8 +178,19 @@ jobs:
             src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
             src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx \
             src/components/chrome/__tests__/navIcons.basePath.test.tsx \
-            src/pwa/__tests__/registerServiceWorker.test.ts
+            src/pwa/__tests__/registerServiceWorker.test.ts \
+            src/pages/__tests__/MenuPage.android.test.tsx \
+            src/utils/__tests__/device.test.ts \
+            src/game/controllers/__tests__/aiController.test.ts \
+            src/game/controllers/__tests__/gameLoopController.passTurnLoop.test.tsx
           pnpm build
+      - name: Test Android Chrome close and reopen against the packaged app
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config playwright.commander-reopen.config.ts
       - name: Verify the exact packaged engine and card database
         shell: bash
         run: |

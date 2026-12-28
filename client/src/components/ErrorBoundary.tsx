@@ -22,6 +22,9 @@ function ErrorFallback() {
       >
         {t("errorBoundary.reload")}
       </button>
+      <a href={import.meta.env.BASE_URL} className="rounded-[14px] border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-100">
+        {t("gameMenu.mainMenu")}
+      </a>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { useCardImage } from "../../../hooks/useCardImage";
 import { useResumables } from "../../../hooks/useResumables";
 import { useCardDataStore } from "../../../stores/cardDataStore";
 import { evaluateDeckCompatibility } from "../../../services/deckCompatibility";
+import { isMemoryConstrainedDevice } from "../../../utils/device";
 import {
   getDeckCardCount,
   getDeckColorIdentity,
@@ -182,6 +183,7 @@ const INFO_CARD = "rounded-card border border-hairline p-5 surface-card";
 const SECTION_LABEL = "text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-fg-meta";
 
 function ActiveDeckCard() {
+  const cardStatus = useCardDataStore((s) => s.status);
   const { t } = useTranslation("menu");
   const navigate = useNavigate();
   const [name, setName] = useState<string | null>(null);
@@ -211,6 +213,12 @@ function ActiveDeckCard() {
       return;
     }
 
+    // A memory-constrained phone should be able to reopen the menu without
+    // starting a 100 MB database just to decorate the active deck tile.
+    if (isMemoryConstrainedDevice() && cardStatus !== "ready") {
+      setColors(null);
+      return;
+    }
     const deck = loadDeck(name);
     if (!deck) {
       setColors(null);
@@ -225,7 +233,7 @@ function ActiveDeckCard() {
     return () => {
       cancelled = true;
     };
-  }, [name, randomDeckSelected]);
+  }, [name, randomDeckSelected, cardStatus]);
 
   if (!name) {
     return (
@@ -335,7 +343,10 @@ function CoverageCard() {
 export function HomeDashboard() {
   const navigate = useNavigate();
   const cardStatus = useCardDataStore((s) => s.status);
-  const cardsPending = cardStatus !== "ready" && cardStatus !== "error";
+  // The setup/import routes themselves warm the database and enforce
+  // readiness before starting a match. On phones an idle home is intentional.
+  const cardsPending = cardStatus === "loading" ||
+    (cardStatus === "idle" && !isMemoryConstrainedDevice());
 
   // Left-aligned wordmark masthead at the grid's left edge. The wordmark carries
   // the name without re-stating the sigil the rail already owns, so the brand

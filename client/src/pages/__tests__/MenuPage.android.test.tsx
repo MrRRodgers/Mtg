@@ -5,10 +5,12 @@ const mocks = vi.hoisted(() => ({
   desktop: vi.fn(),
   exit: vi.fn(),
   warm: vi.fn(() => Promise.resolve()),
+  memoryConstrained: vi.fn(() => false),
 }));
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("../../utils/device", () => ({ isMemoryConstrainedDevice: mocks.memoryConstrained }));
 vi.mock("../../audio/useAudioContext", () => ({ useAudioContext: vi.fn() }));
 vi.mock("../../components/chrome/PreviewBadge", () => ({ PreviewBadge: () => null }));
 vi.mock("../../components/menu/LoadGameStateModal", () => ({ LoadGameStateModal: () => null }));
@@ -41,6 +43,7 @@ import { MenuPage } from "../MenuPage";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.desktop.mockReturnValue(false);
+  mocks.memoryConstrained.mockReturnValue(false);
 });
 
 afterEach(cleanup);
@@ -54,4 +57,16 @@ it("renders and invokes process exit only on a proven desktop shell", async () =
   fireEvent.click(screen.getByRole("button", { name: "home.exit" }));
 
   await waitFor(() => expect(mocks.exit).toHaveBeenCalledWith(0));
+});
+
+
+it("does not load the whole rules database when a mobile browser reopens the menu", () => {
+  mocks.memoryConstrained.mockReturnValue(true);
+  render(<MenuPage />);
+  expect(mocks.warm).not.toHaveBeenCalled();
+});
+
+it("preserves desktop prewarming", () => {
+  render(<MenuPage />);
+  expect(mocks.warm).toHaveBeenCalledOnce();
 });

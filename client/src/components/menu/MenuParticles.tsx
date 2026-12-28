@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isMemoryConstrainedDevice } from "../../utils/device";
 
 import { useInShell } from "../chrome/ShellContext";
 
@@ -46,7 +47,7 @@ export function SceneParticles() {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || isMemoryConstrainedDevice()) return;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -102,6 +103,8 @@ export function SceneParticles() {
       window.removeEventListener("resize", resize);
     };
   }, []);
+
+  if (isMemoryConstrainedDevice()) return null;
 
   return (
     <canvas

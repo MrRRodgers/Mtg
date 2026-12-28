@@ -4,6 +4,7 @@ import { useGameStore } from "../../stores/gameStore";
 import { useMultiplayerStore } from "../../stores/multiplayerStore";
 import { holdsFullControl, usePreferencesStore } from "../../stores/preferencesStore";
 import { isCardGestureHeld, useUiStore } from "../../stores/uiStore";
+import { isMemoryConstrainedDevice } from "../../utils/device";
 import { pressureMultiplier } from "../../utils/stackPressure";
 import { effectiveStackPressure } from "../../utils/stackThroughput";
 import { currentPass, needsBoundPass } from "../../viewmodel/passAdmission";
@@ -117,8 +118,16 @@ export function createGameLoopController(config: GameLoopConfig): GameLoopContro
       : null;
   }
 
+  function automationPaused(): boolean {
+    return config.mode !== "online" && typeof document !== "undefined" && isMemoryConstrainedDevice() && document.hidden;
+  }
+
   function onWaitingForChanged(): void {
     if (!active) return;
+    if (automationPaused()) {
+      clearAutoPassTimeout();
+      return;
+    }
     const store = useGameStore.getState();
     const windowKey = passWindowKey(store);
     const next = currentOfferKey(store);
@@ -161,7 +170,7 @@ export function createGameLoopController(config: GameLoopConfig): GameLoopContro
     ));
     autoPassTimeout = setTimeout(() => {
       autoPassTimeout = null;
-      if (!active) return;
+      if (!active || automationPaused()) return;
       if (isCardGestureHeld(useUiStore.getState())) return;
       // A press is deciding this window: look again later, using no attempt.
       if (isAutomaticPassHeld()) {
@@ -239,6 +248,8 @@ export function createGameLoopController(config: GameLoopConfig): GameLoopContro
       if (next.activePlayerId !== prev.activePlayerId) onWaitingForChanged();
     });
 
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onWaitingForChanged);
+
     // Process current state immediately
     onWaitingForChanged();
 
@@ -247,6 +258,7 @@ export function createGameLoopController(config: GameLoopConfig): GameLoopContro
 
   function stop(): void {
     active = false;
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onWaitingForChanged);
     unsubscribeSeat?.();
     unsubscribeSeat = null;
     unsubscribePriorityMode?.();
