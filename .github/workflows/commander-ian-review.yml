@@ -1,0 +1,66 @@
+name: Review Commander Ian modified optional simultaneous damage
+on:
+  push:
+    branches: [commander-ian-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' e689bbce16318320c2770522578b4ef7eaba37f992628262c242aeec848455ff scripts/commander-ian-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-ian-candidate.patch
+          git apply scripts/commander-ian-candidate.patch
+          git add -N crates/phase-parser/tests/commander_ian.rs crates/engine/tests/integration/commander_ian.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify typed modified intervening-if and optional shared-amount damage
+        run: cargo test --locked -p phase-parser --test commander_ian -- --nocapture
+      - name: Verify real four-player attack, recheck, LKI, two recipients and target legality
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_ian_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/commander_ian.rs"]
+          mod commander_ian;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_ian_ci -- --nocapture
+          rm crates/engine/tests/commander_ian_ci.rs
+      - name: Export reviewed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-ian"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Ian the Reckless" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-ian-reviewed-export
+          path: ${{ runner.temp }}/commander-ian/
+          if-no-files-found: error
+          retention-days: 7
