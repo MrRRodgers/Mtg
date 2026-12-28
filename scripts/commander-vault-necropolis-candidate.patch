@@ -1,0 +1,130 @@
+diff --git a/crates/engine/tests/integration/shard_2.rs b/crates/engine/tests/integration/shard_2.rs
+index c3c3f5a..26f4827 100644
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -398,6 +398,7 @@ mod commander_draft_filler;
+ mod commander_grothama_damage_history;
+ mod commander_rain_of_riches;
+ mod commander_search_entry_counters;
++mod commander_vault_necropolis;
+ mod commander_team_formats;
+ mod commander_territorial_hellkite;
+ mod commander_triggered_fight;
+diff --git a/crates/phase-parser/src/parser/oracle_nom/quantity.rs b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+index 2e5dd92..c80ecbe 100644
+--- a/crates/phase-parser/src/parser/oracle_nom/quantity.rs
++++ b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+@@ -9718,7 +9718,11 @@ fn parse_player_counter_ref_tail(input: &str) -> OracleResult<'_, QuantityRef> {
+ /// composed inside `parse_quantity_ref` so static and imperative parsing
+ /// share a single grammar authority.
+ pub fn parse_the_number_of_player_counters(input: &str) -> OracleResult<'_, QuantityRef> {
+-    preceded(tag("the number of "), parse_player_counter_ref_tail).parse(input)
++    preceded(
++        alt((tag("the total number of "), tag("the number of "))),
++        parse_player_counter_ref_tail,
++    )
++    .parse(input)
+ }
+ 
+ /// CR 122.1: Typed alt over named player-counter kinds. Each arm emits the
+@@ -9746,6 +9750,13 @@ fn parse_player_counter_possessor(input: &str) -> OracleResult<'_, CountScope> {
+         value(CountScope::Opponents, tag("each opponent has")),
+         value(CountScope::Opponents, tag("your opponents have")),
+         value(CountScope::All, tag("each player has")),
++        // CR 122.1: named player counters among all players, as printed on
++        // Vault 12. Require the whole possessor; "among players and
++        // permanents" is a different census and must not be truncated.
++        value(
++            CountScope::All,
++            terminated(tag("among players"), peek(alt((eof, tag("."), tag(","), tag(";"))))),
++        ),
+     ))
+     .parse(input)
+ }
+@@ -16996,6 +17007,20 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn total_rad_counters_among_players_is_named_player_count() {
++        let (rest, quantity) =
++            parse_quantity_ref("the total number of rad counters among players").unwrap();
++        assert_eq!(rest, "");
++        assert_eq!(quantity, QuantityRef::PlayerCounter {
++            kind: PlayerCounterKind::Rad,
++            scope: CountScope::All,
++        });
++        assert!(parse_the_number_of_player_counters(
++            "the total number of rad counters among players and permanents"
++        ).is_err());
++    }
++
+     /// CR 122.1: the public entry point accepts the full "the number of …"
+     /// phrase so the imperative-side `parse_earthbend_count_expr` can hook in.
+     #[test]
+diff --git a/crates/engine/tests/integration/commander_vault_necropolis.rs b/crates/engine/tests/integration/commander_vault_necropolis.rs
+new file mode 100644
+index 0000000..8a52c14
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_vault_necropolis.rs
+@@ -0,0 +1,60 @@
++use engine::game::object_reads::Reader;
++use engine::game::scenario::{GameScenario, P0, P1};
++use engine::types::counter::CounterType;
++use engine::types::format::FormatConfig;
++use engine::types::identifiers::ObjectId;
++use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
++use engine::types::phase::Phase;
++use engine::types::player::PlayerCounterKind;
++use engine::types::zones::Zone;
++
++const VAULT: &str = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
++I — Each player gets three rad counters.
++II — Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.
++III — Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.";
++
++#[test]
++fn vault_12_all_chapters_sum_only_live_player_rads_and_buff_own_zombies_mutants() {
++    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let vault = scenario.add_spell_to_hand(P0, "Vault 12: The Necropolis", false)
++        .as_enchantment().with_subtypes(vec!["Saga"]).from_oracle_text(VAULT)
++        .with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::Black, ManaCostShard::Black], generic: 4 }).id();
++    let chapter_two = scenario.add_spell_to_hand_from_oracle(P0, "Lore addition II", true, "Put a lore counter on target permanent.")
++        .with_mana_cost(ManaCost::zero()).id();
++    let chapter_three = scenario.add_spell_to_hand_from_oracle(P0, "Lore addition III", true, "Put a lore counter on target permanent.")
++        .with_mana_cost(ManaCost::zero()).id();
++    let decoy = scenario.add_creature(P0, "Unrelated creature", 2, 2).with_plus_counters(5).id();
++    let own_zombie = scenario.add_creature(P0, "Own Zombie", 2, 2).with_subtypes(vec!["Zombie"]).id();
++    let opponent_zombie = scenario.add_creature(P1, "Opponent Zombie", 2, 2).with_subtypes(vec!["Zombie"]).id();
++    let mut mana = vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); 4];
++    mana.extend(vec![ManaUnit::new(ManaType::Black, ObjectId(999), false, vec![]);2]);
++    scenario.with_mana_pool(P0, mana);
++    let mut runner = scenario.build();
++    for (i, initial) in [1, 2, 0, 4].into_iter().enumerate() {
++        runner.state_mut().players[i].add_player_counters(&PlayerCounterKind::Rad, initial);
++        runner.state_mut().players[i].add_player_counters(&PlayerCounterKind::Experience, 3);
++    }
++    runner.cast(vault).resolve();
++    assert_eq!(runner.state().objects[&vault].zone, Zone::Battlefield);
++    for (i, expected) in [4,5,3,7].into_iter().enumerate() {
++        assert_eq!(runner.state().players[i].player_counter(&PlayerCounterKind::Rad), expected);
++    }
++    runner.cast(chapter_two).target_object(vault).resolve();
++    let tokens: Vec<_> = runner.state().objects.values().filter(|o| o.zone == Zone::Battlefield && o.is_token && o.controller == P0).map(|o| o.id).collect();
++    assert_eq!(tokens.len(), 19);
++    for id in &tokens {
++        let token = &runner.state().objects[id];
++        assert!(token.card_types.subtypes.iter().any(|s| s == "Zombie"));
++        assert!(token.card_types.subtypes.iter().any(|s| s == "Mutant"));
++        assert_eq!((token.power(Reader::Outside), token.toughness(Reader::Outside)), (Some(2), Some(2)));
++    }
++    runner.cast(chapter_three).target_object(vault).resolve();
++    let counters = |id| runner.state().objects[&id].counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied().unwrap_or(0);
++    for id in tokens { assert_eq!(counters(id),2); }
++    assert_eq!(counters(own_zombie),2);
++    assert_eq!(counters(opponent_zombie),0);
++    assert_eq!(counters(decoy),5);
++    assert_eq!(runner.state().objects[&vault].zone, Zone::Graveyard);
++    assert!(runner.state().stack.is_empty());
++}

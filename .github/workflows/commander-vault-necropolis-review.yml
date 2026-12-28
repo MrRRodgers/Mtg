@@ -1,0 +1,58 @@
+name: Review Vault 12 radiation census
+on:
+  push:
+    branches: [commander-vault-necropolis-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply exact candidate and check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'af32b9af67be0cd034ab459fe649424c4285086650de3b5fb16c30026331d599  scripts/commander-vault-necropolis-candidate.patch' | sha256sum -c
+          git apply --check scripts/commander-vault-necropolis-candidate.patch
+          git apply scripts/commander-vault-necropolis-candidate.patch
+          git add -N crates/engine/tests/integration/commander_vault_necropolis.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify total named player counter quantity 
+        run: cargo test --locked -p phase-parser --lib total_rad_counters_among_players_is_named_player_count -- --nocapture
+      - name: Verify actual Vault 12 all three chapters four seats
+        shell: bash
+        run: |
+          cat > crates/engine/tests/commander_vault_necropolis_ci.rs <<'RS'
+          #[path = "integration/commander_vault_necropolis.rs"]
+          mod commander_vault_necropolis;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_vault_necropolis_ci -- --nocapture
+          rm crates/engine/tests/commander_vault_necropolis_ci.rs
+      - name: Export exact printed card and formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-vault-necropolis"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Vault 12: The Necropolis" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-vault-necropolis-reviewed-export
+          path: |
+            ${{ runner.temp }}/commander-vault-necropolis/generated.json
+            ${{ runner.temp }}/commander-vault-necropolis/verified.patch
+            ${{ runner.temp }}/commander-vault-necropolis/SHA256SUMS
