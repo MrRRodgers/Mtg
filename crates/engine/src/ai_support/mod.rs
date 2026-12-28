@@ -65,9 +65,9 @@ pub use combat_withdrawal::{
     CombatWithdrawalFact, CombatWithdrawalTargetRole,
 };
 pub use context::{
-    ai_decision_state, apply_ai_action_proposal, build_decision_context,
-    build_decision_context_for_semantic_owner, AiDecisionContext, AiDecisionContract,
-    AiProposalApplication,
+    ai_decision_state, ai_decision_state_for_seat, apply_ai_action_proposal,
+    build_decision_context, build_decision_context_for_semantic_owner, AiDecisionContext,
+    AiDecisionContract, AiProposalApplication,
 };
 pub use copy::{
     copy_effect_adds_flying, copy_target_filter, copy_target_mana_value_ceiling,

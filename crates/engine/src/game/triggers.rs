@@ -14291,6 +14291,7 @@ fn as_enters_roller(roll: &GameEvent) -> Option<ObjectId> {
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -22655,6 +22656,7 @@ fn quantity_ref_binding_diverges(qty: &QuantityRef, reader: BindingReader) -> bo
         QuantityRef::LifeAboveStarting
         | QuantityRef::PlayerCount { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::SelfManaValue
         | QuantityRef::Devotion { .. }
         // Turtle Team-Up: global command-zone pile census — binds identically
@@ -51181,6 +51183,7 @@ pub mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         assert!(

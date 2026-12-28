@@ -1342,7 +1342,10 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
     context: &mut crate::types::ability::SpellContext,
     events: &mut Vec<GameEvent>,
 ) -> Result<PaymentOutcome, EngineError> {
-    pay_ability_cost_for_activation_with_cost_move_replacement(
+    let revealed = matches!(cost, AbilityCost::RevealChosenOpponent)
+        .then(|| unrevealed_linked_opponent(state, source_id, player, ability_index))
+        .flatten();
+    let outcome = pay_ability_cost_for_activation_with_cost_move_replacement(
         state,
         player,
         source_id,
@@ -1352,7 +1355,13 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
         Some(&mut context.loyalty_counters_removed),
         context.granted_activation_mana_spending.as_deref(),
         events,
-    )
+    )?;
+    if let Some(revealed) = revealed {
+        if matches!(outcome, PaymentOutcome::Paid) {
+            context.revealed_linked_opponent = Some(revealed);
+        }
+    }
+    Ok(outcome)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1676,6 +1685,31 @@ pub(crate) fn pay_counter_cost_removals(
     CounterCostRemovalProgress::Complete
 }
 
+/// CR 607.2d: the original chooser must still control the exact permanent.
+pub(crate) fn unrevealed_linked_opponent(
+    state: &GameState,
+    source: ObjectId,
+    player: PlayerId,
+    ability_index: Option<usize>,
+) -> Option<PlayerId> {
+    let object = state.objects.get(&source)?;
+    let secret = object.secret_linked_opponent.as_ref()?;
+    (object.zone == Zone::Battlefield
+        && object.controller == player
+        && secret.chooser == player
+        && object.incarnation == secret.incarnation
+        && !object.linked_opponent_multiple_choices_unsupported
+        && object.revealed_linked_opponent.is_none()
+        && object.characteristic_set() == secret.characteristic_set
+        && ability_index.is_none_or(|index| {
+            object.activated_ability_provenance(index)
+                == crate::types::ability::AbilityProvenance::Characteristic(
+                    secret.characteristic_set,
+                )
+        }))
+    .then_some(secret.opponent)
+}
+
 /// `cost_removed_counters` is the paying activation's ledger (CR 602.2b). `None`
 /// is resolution scope (CR 118.12) and the `can_pay` dry run: no activation
 /// reads the count.
@@ -1714,6 +1748,19 @@ fn pay_ability_cost_inner(
         ));
     }
     match cost {
+        AbilityCost::RevealChosenOpponent => {
+            let PaymentScope::Activation { ability_index, .. }=scope else {
+                return Ok(payment_failed("linked opponent reveal is an activation cost"));
+            };
+            let Some(opponent) = unrevealed_linked_opponent(state, source_id, player, *ability_index) else {
+                return Ok(payment_failed("only the original chooser can reveal an unrevealed opponent"));
+            };
+            if !dry_run {
+                let object = state.objects.get_mut(&source_id).expect("validated exact source");
+                object.revealed_linked_opponent = object.secret_linked_opponent.take();
+                events.push(GameEvent::ChosenOpponentRevealed { player, opponent });
+            }
+        }
         // Un-card (no CR entry): saying the phrase is the whole payment. A
         // cumulative-upkeep expansion of a spoken cost demands one saying per age
         // counter (CR 702.24a), so this authority announces one `PhraseSaid` per
@@ -4302,6 +4349,7 @@ pub(crate) fn cost_asks_for_mana(cost: &AbilityCost) -> bool {
         AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -4360,6 +4408,7 @@ pub(crate) fn single_choice_payment(cost: &AbilityCost) -> Option<SingleChoicePa
         | AbilityCost::Waterbend { .. }
         | AbilityCost::NinjutsuFamily { .. }
         | AbilityCost::PerCounter { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
@@ -4583,6 +4632,7 @@ pub(crate) fn resolution_cost_includes_impossible_event(
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::PayLife { .. }
@@ -4672,6 +4722,7 @@ fn can_pay_resolution(
     use crate::types::ability::{CardSelectionMode, DiscardSelfScope};
     match cost {
         // Un-card: saying a phrase needs no resources, only a player who opted in.
+        AbilityCost::RevealChosenOpponent => false,
         AbilityCost::SayPhrase { .. } => state.un_actions.is_enabled(payer),
         AbilityCost::Mana { cost: mana_cost } => {
             can_pay_effect_mana_cost_after_auto_tap(
@@ -5470,6 +5521,7 @@ mod tests {
             },
             AbilityCost::Tap => AbilityCost::Tap,
             AbilityCost::Untap => AbilityCost::Untap,
+            AbilityCost::RevealChosenOpponent => AbilityCost::RevealChosenOpponent,
             AbilityCost::SayPhrase { .. } => AbilityCost::say_phrase("Gotcha!"),
             AbilityCost::Loyalty { .. } => AbilityCost::Loyalty { amount: 1 },
             AbilityCost::Sacrifice(_) => {

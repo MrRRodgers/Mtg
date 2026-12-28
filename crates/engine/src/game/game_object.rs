@@ -1103,6 +1103,17 @@ fn perpetual_keywords(
         }))
 }
 
+/// Private choice identity, never copied as a public characteristic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretLinkedOpponentChoice {
+    pub chooser: PlayerId,
+    pub opponent: PlayerId,
+    pub incarnation: u64,
+    /// CR 607.5: only the original linked characteristic ability set can spend this choice.
+    #[serde(default)]
+    pub characteristic_set: CharacteristicSetRef,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameObject {
     pub id: ObjectId,
@@ -2031,6 +2042,23 @@ pub struct GameObject {
     )]
     pub linked_color: LinkedColor,
 
+    /// CR 607.2d + CR 400.7: a hidden opponent choice belongs to the exact
+    /// battlefield incarnation and to the actual player who made it.
+    /// It is not a public ChosenAttribute and is intentionally absent from LKI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_linked_opponent: Option<SecretLinkedOpponentChoice>,
+    /// Preserve additional choices without assuming how a repeated linked
+    /// choice should be revealed. The repeat case is currently fail-closed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_secret_linked_opponents: Vec<SecretLinkedOpponentChoice>,
+    /// Public fact: the duplicated trigger occurred and the reader is unsupported.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked_opponent_multiple_choices_unsupported: bool,
+    /// Publicly revealed linked choice, displayed without feeding unrelated
+    /// generic SourceChosenPlayer rules. The activation owns its own snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealed_linked_opponent: Option<SecretLinkedOpponentChoice>,
+
     /// CR 702.106a / CR 702.106f: Secretly chosen card names for face-down
     /// hidden-agenda / double-agenda conspiracies in the command zone.
     /// Kept secret from observers until the conspiracy is turned face up,
@@ -2580,6 +2608,10 @@ fn _gameobject_partition_is_total(o: &GameObject) {
         chosen_attributes: _,
         linked_color: _,
         secret_chosen_names: _,
+        secret_linked_opponent: _,
+        additional_secret_linked_opponents: _,
+        linked_opponent_multiple_choices_unsupported: _,
+        revealed_linked_opponent: _,
         goaded_by: _,
         detained_by: _,
         is_suspected: _,
@@ -4445,6 +4477,10 @@ impl GameObject {
             chosen_attributes: Vec::new(),
             linked_color: LinkedColor::Undefined,
             secret_chosen_names: Vec::new(),
+            secret_linked_opponent: None,
+            additional_secret_linked_opponents: Vec::new(),
+            linked_opponent_multiple_choices_unsupported: false,
+            revealed_linked_opponent: None,
             goaded_by: std::collections::HashSet::new(),
             detained_by: std::collections::HashSet::new(),
             is_suspected: false,
@@ -4744,6 +4780,10 @@ impl GameObject {
         self.paired_with = None;
         self.pair_controller = None;
         self.chosen_attributes.clear();
+        self.secret_linked_opponent = None;
+        self.additional_secret_linked_opponents.clear();
+        self.linked_opponent_multiple_choices_unsupported = false;
+        self.revealed_linked_opponent = None;
         self.linked_color = LinkedColor::Undefined;
         self.cast_variant_paid = None;
         // CR 400.7d: the cast-cost-paid object (e.g. the emerge-sacrificed

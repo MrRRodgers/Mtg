@@ -6507,6 +6507,49 @@ fn settle_reflexive_zone_change_event(condition: &mut Option<AbilityCondition>) 
 /// consumed across the whole body on the clone so resolving the resulting stack
 /// object cannot create itself again; every other chain condition remains
 /// intact.
+/// CR 603.12 + CR 608.2h: a reflexive attached-copy instruction owns
+/// the sacrifice event, not the enclosing attack event. The departure
+/// observation carries the exact copiable values even if the card returns.
+fn reflexive_attached_copy_event(
+    state: &GameState,
+    reflexive: &ResolvedAbility,
+    parent: &ResolvedAbility,
+) -> Option<GameEvent> {
+    if !matches!(
+        reflexive.effect,
+        Effect::CopyTokenOf {
+            attachment_hosts: Some(_),
+            target: TargetFilter::TriggeringSource,
+            ..
+        }
+    ) {
+        return None;
+    }
+    let AbilityCondition::ZoneChangedThisWay {
+        filter,
+        destination: None,
+        arrival_controller: None,
+    } = reflexive.condition.as_ref()?.zone_changed_this_way_head()?
+    else {
+        return None;
+    };
+    let ids = zone_changed_this_way_matching_ids(state, parent, filter, &None);
+    let [id] = ids.as_slice() else { return None };
+    let prior = state.objects.get(id)?.incarnation.checked_sub(1)?;
+    let record = state.incarnation_departure_record(
+        crate::types::identifiers::ObjectIncarnationRef::of(*id, prior),
+    )?;
+    if record.from_zone != Some(Zone::Battlefield) {
+        return None;
+    }
+    Some(GameEvent::ZoneChanged {
+        object_id: *id,
+        from: record.from_zone,
+        to: record.to_zone,
+        record: Box::new(record.clone()),
+    })
+}
+
 fn build_reflexive_pending_trigger(
     state: &mut GameState,
     reflexive: &ResolvedAbility,
@@ -6549,13 +6592,16 @@ fn build_reflexive_pending_trigger(
     // CR 603.3b: a reflexive joins the same APNAP ordering machinery as every
     // other pending trigger, so it needs its own live ordering timestamp.
     let timestamp = u32::try_from(state.next_timestamp()).unwrap_or(u32::MAX);
+    let trigger_event =
+        reflexive_attached_copy_event(state, reflexive, parent.unwrap_or(reflexive))
+            .or_else(|| state.current_trigger_event.clone());
     crate::game::triggers::PendingTrigger {
         source_id,
         controller,
         condition: None,
         target_constraints: ability.target_constraints.clone(),
         distribute: ability.distribute.clone(),
-        trigger_event: state.current_trigger_event.clone(),
+        trigger_event,
         modal: ability.modal.clone(),
         mode_abilities: ability.mode_abilities.clone(),
         description,
@@ -6795,6 +6841,19 @@ fn try_materialize_reflexive_trigger_inner(
             || !crate::game::ability_utils::declared_targets_in_chain(reflexive).is_empty())
     {
         return Ok(None);
+    }
+    if creates_reflexive_trigger
+        && matches!(
+            reflexive.effect,
+            Effect::CopyTokenOf {
+                attachment_hosts: Some(_),
+                target: TargetFilter::TriggeringSource,
+                ..
+            }
+        )
+        && reflexive_attached_copy_event(state, reflexive, parent.unwrap_or(reflexive)).is_none()
+    {
+        return Ok(Some(ResolutionProgress::Complete));
     }
     if creates_reflexive_trigger
         && reflexive_zone_change_entry_suppressed(state, reflexive, parent.unwrap_or(reflexive))
@@ -14190,6 +14249,7 @@ fn ability_cost_reads_filter_population(
             | AbilityCost::NinjutsuFamily { .. }
             | AbilityCost::KeywordCostOfCastSpell { .. }
             | AbilityCost::GetPlayerCounters { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Unimplemented { .. } => false,
         }
@@ -14224,6 +14284,7 @@ fn choice_type_reads_filter_population(
         | ChoiceType::CardPredicate { .. }
         | ChoiceType::CardPredicateGuess { .. }
         | ChoiceType::Player { .. }
+        | ChoiceType::SecretLinkedOpponent
         | ChoiceType::TwoColors
         | ChoiceType::Word
         | ChoiceType::Artist
@@ -24192,6 +24253,29 @@ fn conjunct_obstacle(
         .take_while(|s| is_step_of_optional_instruction(s))
     {
         match &step.effect {
+            // CR 118.3 + CR 608.2d: a paid Aura-sacrifice reflexive is
+            // one optional instruction. Test the real battlefield sacrifice
+            // pool after the proposed funding, not before it (a mana
+            // ability may itself remove the Aura). The existing affordability
+            // probe will commit the head only if the sacrifice is feasible.
+            Effect::Sacrifice { .. }
+                if std::ptr::eq(step, first)
+                    && step.sub_ability.as_deref().is_some_and(|sub| {
+                        matches!(
+                            sub.effect,
+                            Effect::CopyTokenOf {
+                                attachment_hosts: Some(_),
+                                target: TargetFilter::TriggeringSource,
+                                ..
+                            }
+                        )
+                    }) =>
+            {
+                let effective = hydrate_event_context_targets(judged, step);
+                if sacrifice::optional_sacrifice_is_infeasible(judged, effective.as_ref()) {
+                    return Some(ConjunctObstacle::Other);
+                }
+            }
             // CR 701.59b: a player who can't exile cards with total mana value
             // N or greater — counting only what the earlier steps leave in the
             // graveyard — can't collect evidence, so the whole option is
@@ -27350,6 +27434,7 @@ fn collect_settled_discards(
             | GameEvent::TurnedFaceUp { .. }
             | GameEvent::TurnedFaceDown { .. }
             | GameEvent::CardsRevealed { .. }
+            | GameEvent::ChosenOpponentRevealed { .. }
             | GameEvent::ChosenNumbersRevealed { .. }
             | GameEvent::CombatDamageDealtToPlayer { .. }
             | GameEvent::PlayerEliminated { .. }
@@ -40604,6 +40689,7 @@ fn unless_cost_is_unpayable(cost: &AbilityCost) -> bool {
         } => *cost == ManaCost::NoCost,
         AbilityCost::PerCounter { base, .. } => unless_cost_is_unpayable(base),
         // Un-card: a spoken phrase is always payable by an opted-in player.
+        AbilityCost::RevealChosenOpponent => true,
         AbilityCost::SayPhrase { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
@@ -40824,6 +40910,28 @@ fn effect_chain_depends_on_missing_forward_result(
     // `without_missing_forward_result_dependencies` just deliberately retained.
     if matches!(effect, Effect::GenericEffect { .. }) {
         return generic_effect_depends_on_missing_forward_result(effect, missing);
+    }
+    // CR 608.2c: an independent historical Equipment choice names the
+    // trigger's death event and the root's declared host, not the prior
+    // Aura return result. When that return chose zero cards, the explicit
+    // host slot is still mandatory and live. Do not prune this instruction
+    // with the empty forward-result SelfRef Attach that preceded it.
+    if matches!(missing, MissingParentReferent::ForwardResult)
+        && matches!(
+            effect,
+            Effect::Attach {
+                attachment: TargetFilter::Typed(filter),
+                target: TargetFilter::ParentTargetSlot { .. },
+                selection: crate::types::ability::AttachSelection::AtResolution { .. },
+            } if filter.properties.iter().any(|property| matches!(
+                property,
+                FilterProp::AttachedTo {
+                    to: crate::types::ability::AttachmentReferent::Host { filter },
+                } if matches!(filter.as_ref(), TargetFilter::TriggeringSource)
+            ))
+        )
+    {
+        return false;
     }
     let direct = match missing {
         MissingParentReferent::ForwardResult | MissingParentReferent::HostObjectAndMetadata => {
@@ -64080,6 +64188,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![TargetRef::Object(equipped)],
@@ -64168,6 +64277,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             copied_sources
@@ -64241,6 +64351,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![TargetRef::Object(copied_source)],
@@ -64325,6 +64436,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![],

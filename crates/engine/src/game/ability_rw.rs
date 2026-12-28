@@ -2405,6 +2405,7 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::TargetObjectManaValue { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
@@ -4183,6 +4184,7 @@ fn legacy_choice_type(choice_type: &crate::types::ability::ChoiceType) -> bool {
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -6437,6 +6439,7 @@ fn rw_effect(
             tapped: _,
             count,
             extra_keywords: _,
+            attachment_hosts: _,
             additional_modifications: _,
         } => {
             let mut p = RwProfile::empty();
@@ -7443,6 +7446,7 @@ fn rw_choice_type(choice_type: &crate::types::ability::ChoiceType) -> RwProfile 
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -7574,6 +7578,12 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
             read_object_scope(scope, StateKind::ObjectPt)
         }
         QuantityRef::TargetObjectManaValue { filter: _ } => reads_board_of(StateKind::ObjectPt),
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            let mut profile = reads_zone_membership();
+            profile.merge(reads_board_of(StateKind::ObjectCounters));
+            profile.merge(reads_player_of(StateKind::PlayerLife));
+            profile
+        }
         QuantityRef::PlayerCounter { scope: _, kind: _ } => reads_player_of(StateKind::PlayerLife),
         // CR 122.1f: the target's controller's player-counter total (poison ==
         // "poisoned"). A target-relative player-mutable read — same proxy as the
@@ -9473,6 +9483,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -9531,6 +9542,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 

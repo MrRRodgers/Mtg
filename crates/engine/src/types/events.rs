@@ -2556,6 +2556,11 @@ pub enum GameEvent {
         /// Each revealing player and the number they had chosen, in APNAP order.
         numbers: Vec<(PlayerId, u32)>,
     },
+    /// CR 607.2d: the original chooser paid the revealed linked-opponent cost.
+    ChosenOpponentRevealed {
+        player: PlayerId,
+        opponent: PlayerId,
+    },
     CombatDamageDealtToPlayer {
         player_id: PlayerId,
         /// CR 120.1 + CR 510.2: Per-source combat damage amounts for this
@@ -3154,6 +3159,7 @@ impl GameEvent {
             | Self::TurnedFaceUp { .. }
             | Self::TurnedFaceDown { .. }
             | Self::CardsRevealed { .. }
+            | Self::ChosenOpponentRevealed { .. }
             | Self::ChosenNumbersRevealed { .. }
             | Self::CombatDamageDealtToPlayer { .. }
             | Self::PlayerEliminated { .. }

@@ -1963,6 +1963,7 @@ fn copy_token_effect(additional_modifications: Vec<ContinuousModification>) -> E
         tapped: false,
         count: QuantityExpr::Fixed { value: 1 },
         extra_keywords: Vec::new(),
+        attachment_hosts: None,
         additional_modifications,
     }
 }

@@ -617,6 +617,7 @@ fn importance(event: &GameEvent) -> LogImportance {
         | GameEvent::Discarded { .. }
         | GameEvent::Cycled { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::BecomesTarget { .. }
         | GameEvent::ReplacementApplied { .. }
@@ -891,6 +892,7 @@ fn tone(event: &GameEvent) -> LogTone {
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::CrimeCommitted { .. }
@@ -1412,6 +1414,7 @@ fn categorize(event: &GameEvent) -> LogCategory {
         | GameEvent::Discarded { .. }
         | GameEvent::Cycled { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::Foretold { .. }
         | GameEvent::BecameForetold { .. } => LogCategory::Zone,
@@ -1997,6 +2000,11 @@ fn format_segments_inner(
         // CR 101.4: one line for the whole simultaneous reveal — the numbers
         // become public together, so rendering them per-player would imply an
         // ordering the rules do not have.
+        GameEvent::ChosenOpponentRevealed { player, opponent } => vec![
+            player_seg(state, *player),
+            text(" reveals their chosen opponent: "),
+            player_seg(state, *opponent),
+        ],
         GameEvent::ChosenNumbersRevealed { numbers } => {
             let mut segments = vec![text("Chosen numbers revealed: ")];
             for (index, (player, value)) in numbers.iter().enumerate() {

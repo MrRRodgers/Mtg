@@ -802,6 +802,7 @@ pub fn apply_debug_action(
                             .expect("debug create count is bounded below i32::MAX"),
                     },
                     extra_keywords: vec![],
+                    attachment_hosts: None,
                     additional_modifications: nonlegendary
                         .then_some(ContinuousModification::RemoveSupertype {
                             supertype: Supertype::Legendary,
@@ -1287,6 +1288,7 @@ fn route_debug_token_to_battlefield(
         source_id: object_id,
         controller: staged.controller,
         // Debug-token route stages no donor; empty mods are stamp-proof.
+        required_host: None,
         donor: None,
         // The debug sandbox stages one printed face as a token; no copy effect creates
         // it (CR 707.8a).

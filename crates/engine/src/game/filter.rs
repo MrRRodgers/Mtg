@@ -2666,6 +2666,49 @@ fn attached_to_host_filter<'a>(
         "AttachmentReferent::Host never carries a declared-slot referent: a \
          slot-indexed host phrase lowers to DeclaredTarget (parser invariant)"
     );
+    // CR 400.7 + CR 603.10a: a death-trigger's historical attachment
+    // referent is the exact departure event, not the source permanent and
+    // not a later incarnation of the host. Equipment remains the original
+    // battlefield object; an Aura card may be the direct graveyard successor
+    // of that attached permanent. Prove the latter's actual battlefield-to-
+    // graveyard move and immediate incarnation, never just ObjectId.
+    if matches!(filter, TargetFilter::TriggeringSource) {
+        if let Some(crate::types::events::GameEvent::ZoneChanged {
+            from: Some(Zone::Battlefield),
+            to: Zone::Graveyard,
+            record,
+            ..
+        }) = state.current_trigger_event.as_ref()
+        {
+            let current = ObjectIncarnationRef::from_object(candidate);
+            return record.attachments.iter().any(|attachment| {
+                let Some(prior) = attachment.identity else {
+                    return false;
+                };
+                if prior.object_id != candidate_id {
+                    return false;
+                }
+                match attachment.kind {
+                    AttachmentKind::Equipment => {
+                        candidate.zone == Zone::Battlefield && prior == current
+                    }
+                    AttachmentKind::Aura => {
+                        (candidate.zone == Zone::Battlefield && prior == current)
+                            || (candidate.zone == Zone::Graveyard
+                                && prior.incarnation.checked_add(1) == Some(current.incarnation)
+                                && state.zone_changes_this_turn.iter().any(|change| {
+                                    change.object_id == candidate_id
+                                        && change.from_zone == Some(Zone::Battlefield)
+                                        && change.to_zone == Zone::Graveyard
+                                        && change.trigger_source_context.as_ref().is_some_and(
+                                            |context| context.identity.reference == prior,
+                                        )
+                                }))
+                    }
+                }
+            });
+        }
+    }
     match filter {
         TargetFilter::ParentTarget => {
             let mut produced_referent = false;
@@ -3894,6 +3937,7 @@ fn quantity_ref_contains_input(
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -18453,6 +18497,7 @@ mod tests {
                 source_id: copied,
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor.
+                required_host: None,
                 donor: None,
             }));
         }
@@ -32400,6 +32445,7 @@ mod tests {
                 source_id: ObjectId(0),
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor; empty mods are stamp-proof.
+                required_host: None,
                 donor: None,
                 // Single-faced fixture values: no other face to carry.
                 double_faced: None,
@@ -34791,6 +34837,7 @@ mod entry_projection_tests {
                             sacrifice_at: None,
                             source_id: card,
                             controller: P0,
+                            required_host: None,
                             donor: None,
                             double_faced: None,
                         }));

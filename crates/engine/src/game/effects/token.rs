@@ -3507,6 +3507,15 @@ pub(crate) fn commit_liminal_token_entry_with_replacement_state(
         TokenEntryMode::Standard => crate::game::zone_pipeline::EnteringAuraHosts::NotApplicable,
     };
 
+    let hosts = super::token_copy::restrict_required_copy_host(
+        state,
+        hosts,
+        entry
+            .copy_resume
+            .as_ref()
+            .and_then(|copy| copy.required_host),
+        entry.controller,
+    );
     // CR 303.4g: "If an Aura is entering the battlefield and there is no legal
     // object or player for it to enchant, the Aura remains in its current zone,
     // unless that zone is the stack. In that case, the Aura is put into its
@@ -4877,6 +4886,7 @@ fn try_resolve_copy_batch(
         tapped: false,
         count: QuantityExpr::Fixed { value: 1 },
         extra_keywords,
+        attachment_hosts: _,
         additional_modifications,
     } = &sub.effect
     else {
@@ -9898,6 +9908,7 @@ mod tests {
                 sacrifice_at: None,
                 source_id: voice,
                 controller: PlayerId(0),
+                required_host: None,
                 donor: None,
             };
             let spec = copy_probe_spec_for(voice, PlayerId(0), None, &copy.values);
@@ -12039,6 +12050,7 @@ mod tests {
                     source_id,
                     controller: PlayerId(0),
                     // Liminal resume carries values only; empty mods are stamp-proof.
+                    required_host: None,
                     donor: None,
                     // Single-faced fixture values: no other face to carry.
                     double_faced: None,

@@ -222,6 +222,9 @@
       "title": "Wybrane",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Gracz {{id}}",
+      "secretOpponent": "Tajny przeciwnik (tylko ty): {{player}}",
+      "revealedOpponent": "Ujawniony przeciwnik: {{player}}",
+      "repeatedSecretUnsupported": "Powtórzone tajne wybory: ta interakcja nie jest jeszcze obsługiwana; ujawnienie jest wyłączone.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Nieznane",
       "kind": {
@@ -2669,6 +2672,7 @@
       "cardName": "Nazwij kartę",
       "landType": "Wybierz typ ziemi",
       "opponent": "Wybierz przeciwnika",
+      "secretOpponent": "Wybierz potajemnie przeciwnika",
       "player": "Wybierz gracza",
       "twoColors": "Wybierz dwa kolory",
       "numberRange": "Wybierz liczbę",

@@ -2810,6 +2810,7 @@ mod tests {
                     qty: crate::types::ability::QuantityRef::AdditionalCostPaymentCount,
                 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![],

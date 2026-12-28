@@ -2226,6 +2226,12 @@ export interface GameObject {
   is_suspected?: boolean;
   case_state?: { is_solved: boolean; solve_condition?: unknown } | null;
   chosen_attributes?: ChosenAttribute[];
+  /** Filtered by engine to the original chooser, until the linked reveal cost is paid. */
+  secret_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+  additional_secret_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
+  linked_opponent_multiple_choices_unsupported?: boolean;
+  /** Public only after the linked cost was paid; not a generic choice rule. */
+  revealed_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
   class_level?: number;
   devotion?: number;
   available_mana_pips?: ManaPip[];
@@ -4465,6 +4471,7 @@ export type GameEvent =
   | { type: "PriorityPassed"; data: { player_id: PlayerId } }
   | { type: "SpellCast"; data: { card_id: CardId; controller: PlayerId; object_id: ObjectId; cast_mana_value?: number; cast_mana_spent?: number; cast_incarnation?: number } }
   | { type: "XValueChosen"; data: { player: PlayerId; object_id: ObjectId; value: number } }
+  | { type: "ChosenOpponentRevealed"; data: { player: PlayerId; opponent: PlayerId } }
   // `kind` is the engine's activated-ability kind (CR 605.1a / 606.1); it is
   // omitted by legacy payloads, which mean "Normal". `stack_entry` identifies
   // the stack object the activation created, when there is one.

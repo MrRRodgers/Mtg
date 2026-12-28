@@ -2470,6 +2470,8 @@ pub struct GrantedActivationPaymentSnapshot {
 /// Conditions in the sub_ability chain are evaluated against this context.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SpellContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealed_linked_opponent: Option<PlayerId>,
     /// CR 602.2a + CR 609.4b: The activated instance's payment context, captured before costs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granted_activation_mana_spending: Option<Box<GrantedActivationPaymentSnapshot>>,

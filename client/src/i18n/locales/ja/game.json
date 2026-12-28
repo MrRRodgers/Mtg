@@ -222,6 +222,9 @@
       "title": "選択済み",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "プレイヤー{{id}}",
+      "secretOpponent": "秘密の対戦相手（自分のみ）：{{player}}",
+      "revealedOpponent": "公開された対戦相手：{{player}}",
+      "repeatedSecretUnsupported": "秘密の選択が複数回行われました。この相互作用はまだ未対応のため、公開できません。",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "不明",
       "kind": {
@@ -2710,6 +2713,7 @@
       "cardName": "カード名を指定",
       "landType": "土地タイプを選択",
       "opponent": "対戦相手を選択",
+      "secretOpponent": "対戦相手をひそかに選択",
       "player": "プレイヤーを選択",
       "twoColors": "2色を選択",
       "numberRange": "数を選択",

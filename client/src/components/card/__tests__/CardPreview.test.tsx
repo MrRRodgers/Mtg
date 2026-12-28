@@ -1168,6 +1168,40 @@ describe("CardPreview chosen attributes", () => {
     expect(screen.queryByText("Card name: Lightning Bolt")).not.toBeInTheDocument();
   });
 
+  it("shows a secret linked opponent only to its chooser, never to another seat or spectator", () => {
+    const own = battlefieldObject({ secret_linked_opponent: { chooser: 0, opponent: 2, incarnation: 1 } });
+    useGameStore.setState({ gameState: gameStateWithObject(own), spellCosts: {} });
+    useUiStore.setState({ inspectedObjectId: own.id, altHeld: false });
+    render(<CardPreview cardName="Pithing Needle" position={{ x: 20, y: 20 }} />);
+    expect(screen.getByText(/Secret opponent \(only you\):/)).toBeInTheDocument();
+    cleanup();
+    const repeated = battlefieldObject({secret_linked_opponent:{chooser:0,opponent:1,incarnation:1},
+      additional_secret_linked_opponents:[{chooser:0,opponent:2,incarnation:1}],
+      linked_opponent_multiple_choices_unsupported:true});
+    useGameStore.setState({gameState:gameStateWithObject(repeated),spellCosts:{}});
+    render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
+    expect(screen.getAllByText(/Secret opponent \(only you\):/)).toHaveLength(2);
+    expect(screen.getByText(/Repeated secret choices:/)).toBeInTheDocument();
+    cleanup();
+
+
+    // Even if an unredacted object were accidentally provided, the UI still denies another chooser.
+    const foreign = battlefieldObject({ secret_linked_opponent: { chooser: 1, opponent: 2, incarnation: 1 } });
+    useGameStore.setState({ gameState: gameStateWithObject(foreign), spellCosts: {} });
+    render(<CardPreview cardName="Pithing Needle" position={{ x: 20, y: 20 }} />);
+    expect(screen.queryByText(/Secret opponent/)).not.toBeInTheDocument();
+    cleanup();
+
+    useGameStore.setState({ gameMode: "spectate", gameState: gameStateWithObject(own), spellCosts: {} });
+    render(<CardPreview cardName="Pithing Needle" position={{ x: 20, y: 20 }} />);
+    expect(screen.queryByText(/Secret opponent/)).not.toBeInTheDocument();
+    cleanup();
+    const revealed=battlefieldObject({revealed_linked_opponent:{chooser:0,opponent:2,incarnation:1}});
+    useGameStore.setState({gameMode:"spectate",gameState:gameStateWithObject(revealed),spellCosts:{}});
+    render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
+    expect(screen.getByText(/Revealed opponent:/)).toBeInTheDocument();
+  });
+
   it("shows a persisted chosen card name for a battlefield permanent", () => {
     const object = battlefieldObject({
       chosen_attributes: [{ type: "CardName", value: "Lightning Bolt" }],

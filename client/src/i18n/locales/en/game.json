@@ -222,6 +222,9 @@
       "title": "Chosen",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Player {{id}}",
+      "secretOpponent": "Secret opponent (only you): {{player}}",
+      "revealedOpponent": "Revealed opponent: {{player}}",
+      "repeatedSecretUnsupported": "Repeated secret choices: this interaction is not supported yet; revealing is disabled.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unknown",
       "kind": {
@@ -2713,6 +2716,7 @@
       "cardName": "Name a Card",
       "landType": "Choose a Land Type",
       "opponent": "Choose an Opponent",
+      "secretOpponent": "Secretly Choose an Opponent",
       "player": "Choose a Player",
       "twoColors": "Choose Two Colors",
       "numberRange": "Choose a Number",

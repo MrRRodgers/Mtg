@@ -222,6 +222,9 @@
       "title": "Gewählt",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Spieler {{id}}",
+      "secretOpponent": "Geheim gewählter Gegner (nur du): {{player}}",
+      "revealedOpponent": "Aufgedeckter Gegner: {{player}}",
+      "repeatedSecretUnsupported": "Wiederholte geheime Auswahl: Diese Interaktion wird noch nicht unterstützt; Aufdecken ist deaktiviert.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unbekannt",
       "kind": {
@@ -2669,6 +2672,7 @@
       "cardName": "Benenne eine Karte",
       "landType": "Wähle einen Landtyp",
       "opponent": "Wähle einen Gegner",
+      "secretOpponent": "Wähle heimlich einen Gegner",
       "player": "Wähle einen Spieler",
       "twoColors": "Wähle zwei Farben",
       "numberRange": "Wähle eine Zahl",

@@ -110,6 +110,7 @@ fn self_copy_trigger(state: &GameState, source: ObjectId) -> ResolvedAbility {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         },
         vec![],

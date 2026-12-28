@@ -10313,6 +10313,7 @@ pub(crate) struct BattlefieldPickGate<'a> {
     controller_override: Option<PlayerId>,
     enter_transformed: bool,
     attach_to: Option<AttachTarget>,
+    strict_named_host: bool,
     source_id: Option<ObjectId>,
     face_down_profile: Option<&'a FaceDownProfile>,
     /// CR 611.2e + CR 614.12: judged with the effect the entry will carry.
@@ -10332,6 +10333,7 @@ impl<'a> BattlefieldPickGate<'a> {
             controller_override,
             enter_transformed,
             attach_to,
+            strict_named_host: false,
             source_id: None,
             face_down_profile: None,
             with_entry_effect: None,
@@ -10348,6 +10350,13 @@ impl<'a> BattlefieldPickGate<'a> {
         self.source_id = Some(source_id);
         self.face_down_profile = face_down_profile;
         self.with_entry_effect = with_entry_effect;
+        self
+    }
+
+    /// CR 608.2d: for an explicitly declared entry host, the private pick
+    /// may contain only Auras legally attachable to that exact host.
+    pub(crate) fn with_strict_named_host(mut self, strict: bool) -> Self {
+        self.strict_named_host = strict;
         self
     }
 
@@ -10384,7 +10393,16 @@ impl<'a> BattlefieldPickGate<'a> {
         };
         // CR 614.17d binds every entry; a named host replaces CR 303.4g's host check with CR 303.4i's at delivery.
         zones::can_enter_battlefield(self.state, id, self.enter_transformed)
-            && (self.attach_to.is_some() || !self.judge.lacks_legal_host(entry))
+            && if self.strict_named_host {
+                self.attach_to.is_some_and(|host| {
+                    matches!(
+                        specified_aura_host_outcome(self.state, &entry, host),
+                        AuraHostPostReplaceOutcome::Deliver { .. }
+                    )
+                })
+            } else {
+                self.attach_to.is_some() || !self.judge.lacks_legal_host(entry)
+            }
     }
 
     /// CR 608.2d: split ids into those this pick may offer and those it withholds, in order.

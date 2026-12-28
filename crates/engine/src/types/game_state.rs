@@ -1984,6 +1984,9 @@ pub enum NamedChoiceSourceBinding {
 pub struct NamedChoiceSource {
     pub prompt: PromptSourceBinding,
     pub binding: NamedChoiceSourceBinding,
+    /// CR 607.5: the exact copiable-value set that produced a secret linked opponent prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked_opponent_characteristic_set: Option<crate::types::ability::CharacteristicSetRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     // Keep the private snapshot off the inline WaitingFor / GameState budget.
     pub context: Option<Box<TriggerSourceContext>>,
@@ -2009,6 +2012,7 @@ impl NamedChoiceSource {
         Self {
             prompt: PromptSourceBinding::from_trigger_source(&context),
             binding,
+            linked_opponent_characteristic_set: None,
             context: Some(Box::new(context)),
             pending_mana_ability: None,
         }
@@ -28007,6 +28011,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -56755,6 +56760,7 @@ impl GameState {
                 }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::PlayerEliminated { .. }
                 | GameEvent::CrimeCommitted { .. }
@@ -57151,6 +57157,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -57342,6 +57349,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -63001,6 +63009,7 @@ mod tests {
             sacrifice_at: None,
             source_id: object_id,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         });
@@ -63373,6 +63382,7 @@ mod tests {
                         source_id: ObjectId(42),
                         controller: PlayerId(0),
                         // Test batch: no donor in scope (no dynamic P/T mods).
+                        required_host: None,
                         donor: None,
                         // Single-faced fixture values: no other face to carry.
                         double_faced: None,
@@ -74322,6 +74332,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         a.stack.push_back(entry(20, copy_effect.clone()));
@@ -74424,6 +74435,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         let fixture = |effect: Effect| {

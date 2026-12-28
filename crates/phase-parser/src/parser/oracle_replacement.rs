@@ -14294,6 +14294,7 @@ fn copy_token_of(target: TargetFilter) -> Effect {
             qty: QuantityRef::EventContextAmount,
         },
         extra_keywords: vec![],
+        attachment_hosts: None,
         additional_modifications: vec![],
     }
 }

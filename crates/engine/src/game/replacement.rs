@@ -2123,6 +2123,7 @@ fn optional_replacement_choice_labels(
 /// forces a deliberate label decision here.
 fn replacement_cost_description(cost: &AbilityCost) -> String {
     match cost {
+        AbilityCost::RevealChosenOpponent => "Reveal the player you chose".to_string(),
         AbilityCost::SayPhrase {
             phrase,
             repetitions,
@@ -8121,6 +8122,7 @@ fn create_entry_copy_spec_for_replacement(
         controller,
         // Forwards BecomeCopy mods, but no BecomeCopy+halving card exists, so the
         // None fallback (today's token-id read) preserves behavior on this route.
+        required_host: None,
         donor: None,
         // CR 707.8 + CR 707.8a: a token that enters as a copy of a double-faced object
         // through a replacement effect takes only the face that's up.
@@ -27671,6 +27673,7 @@ mod tests {
             source_id: ObjectId(40),
             controller: PlayerId(0),
             // Test-only enter-as-copy fixture stages no donor.
+            required_host: None,
             donor: None,
         };
         for (entrant_abilities, expected) in [
@@ -27873,6 +27876,7 @@ mod tests {
                 qty: QuantityRef::EventContextAmount,
             },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -41314,6 +41318,7 @@ mod tests {
             sacrifice_at: Some(Duration::UntilEndOfCombat),
             source_id: donor,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         };
@@ -42191,6 +42196,7 @@ mod tests {
             sacrifice_at: None,
             source_id: donor,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         };

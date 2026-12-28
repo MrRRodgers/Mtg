@@ -33,6 +33,7 @@ const CHOICE_TYPE_TITLE_KEYS: ReadonlyMap<string, ParseKeys<"game">> = new Map([
   ["CardName", "namedChoice.title.cardName"],
   ["LandType", "namedChoice.title.landType"],
   ["Opponent", "namedChoice.title.opponent"],
+  ["SecretLinkedOpponent", "namedChoice.title.secretOpponent"],
   ["Player", "namedChoice.title.player"],
   ["TwoColors", "namedChoice.title.twoColors"],
   ["NumberRange", "namedChoice.title.numberRange"],
@@ -367,7 +368,7 @@ function ButtonGrid({ data, typeKey }: { data: OptionChoice["data"]; typeKey: st
   const title = ordersPlayers
     ? t("zoneOpponentChooser.orderTitle")
     : t(CHOICE_TYPE_TITLE_KEYS.get(typeKey) ?? "namedChoice.title.fallback");
-  const isPlayerChoice = typeKey === "Player" || typeKey === "Opponent";
+  const isPlayerChoice = typeKey === "Player" || typeKey === "Opponent" || typeKey === "SecretLinkedOpponent";
   const showFilter = !isPlayerChoice && data.options.length > FILTERABLE_OPTION_THRESHOLD;
 
   const visibleOptions = useMemo(() => {

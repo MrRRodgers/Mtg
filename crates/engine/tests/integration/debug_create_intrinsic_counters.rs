@@ -1956,6 +1956,7 @@ fn raw_debug_token_leaves_a_parked_aura_authority_alone() {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: Vec::new(),
         })
         .id();

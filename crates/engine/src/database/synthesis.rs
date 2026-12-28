@@ -4048,6 +4048,7 @@ fn offspring_etb_copy_trigger_for_ordinal(origin_ordinal: u32) -> TriggerDefinit
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![
                 ContinuousModification::SetPower { value: 1 },
                 ContinuousModification::SetToughness { value: 1 },
@@ -4247,6 +4248,7 @@ fn install_etb_copy_on_additional_cost(face: &mut CardFace, spec: EtbCopyOnAddit
             tapped: false,
             count: spec.count,
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: spec.additional_modifications,
         },
     );
@@ -5791,6 +5793,7 @@ fn build_double_team_trigger() -> TriggerDefinition {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         },
     )

@@ -369,6 +369,8 @@ pub enum ItemGap {
     FanOutControlBoundary,
     /// CR 601.2c / CR 608.2d: the GiveControl player recipient is never bound (`GIVE_CONTROL_UNBOUND_RECIPIENT_GAP`).
     UnboundControlRecipient,
+    /// The single choice works, but a repeated linked opponent selection has no verified payment rule.
+    RepeatedSecretLinkedOpponentChoice,
 }
 
 impl ItemGap {
@@ -377,6 +379,7 @@ impl ItemGap {
         match self {
             ItemGap::FanOutControlBoundary => PLAYER_SCOPE_CONTROL_BOUNDARY_GAP,
             ItemGap::UnboundControlRecipient => GIVE_CONTROL_UNBOUND_RECIPIENT_GAP,
+            ItemGap::RepeatedSecretLinkedOpponentChoice => REPEATED_SECRET_LINKED_OPPONENT_GAP,
         }
     }
 }
@@ -2500,6 +2503,9 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
                 Some(c) => format!("# of {kind_s} ({}) attached at ltb", fmt_controller(c)),
             }
         }
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            "counters among all players and permanents".into()
+        }
         QuantityRef::PlayerCounter { kind, scope } => {
             let scope_s = match scope {
                 CountScope::Controller | CountScope::Owner => "you have",
@@ -2903,6 +2909,7 @@ fn fmt_choice_type(ct: &ChoiceType) -> String {
         ChoiceType::CardPredicate { .. } => "card predicate",
         ChoiceType::CardPredicateGuess { .. } => "card predicate guess",
         ChoiceType::Opponent { .. } => "opponent",
+        ChoiceType::SecretLinkedOpponent => "secret linked opponent",
         ChoiceType::Player { .. } => "player",
         ChoiceType::TwoColors => "two colors",
         ChoiceType::Word => "word",
@@ -4990,9 +4997,12 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
             enters_attacking,
             attack_destination,
             count,
+            attachment_hosts,
             ..
         } => {
             d.push(("copies".into(), fmt_target(target)));
+            if let Some(hosts)=attachment_hosts { d.push(("attachment_hosts".into(),fmt_target(hosts))); }
+
             if !matches!(count, QuantityExpr::Fixed { value: 1 }) {
                 d.push(("count".into(), fmt_quantity(count)));
             }
@@ -6914,15 +6924,23 @@ fn build_ability_item(
                 supported = false;
                 gap = Some(ItemGap::UnboundControlRecipient);
             }
+            AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                supported = false;
+                gap = Some(ItemGap::RepeatedSecretLinkedOpponentChoice);
+            }
         }
     }
     if unimplemented_effect {
         gap = None;
     }
-    let source_text = def.description.clone().or_else(|| match &*def.effect {
-        Effect::Unimplemented { description, .. } => description.clone(),
-        _ => None,
-    });
+    let source_text = if gap == Some(ItemGap::RepeatedSecretLinkedOpponentChoice) {
+        Some("Ordinary single secret-opponent choice and reveal work. A doubled or repeated linked choice is not yet modeled; all choices stay private and the ambiguous reveal is disabled.".to_string())
+    } else {
+        def.description.clone().or_else(|| match &*def.effect {
+            Effect::Unimplemented { description, .. } => description.clone(),
+            _ => None,
+        })
+    };
     // A clause gap's verdict is re-derived from the node's own description, never from
     // `source_text` or the ability's `description`: the recorded name came from this text.
     let diagnoses = match &*def.effect {
@@ -7930,6 +7948,9 @@ pub fn unimplemented_mechanics(obj: &GameObject) -> Vec<String> {
                         }
                         AbilityNodeGap::UnboundControlRecipient => {
                             "Effect: give_control_unbound_recipient".to_string()
+                        }
+                        AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                            "Effect: repeated secret opponent choice only; normal single choice works".to_string()
                         }
                     };
                     if !missing.contains(&label) {
@@ -9280,6 +9301,9 @@ enum AbilityNodeGap<'a> {
     UnobservableFanOutControl,
     /// CR 601.2c / CR 608.2d: a player-population GiveControl recipient (`give_control_recipient_is_unbound`).
     UnboundControlRecipient,
+    /// A repeated linked player choice is retained, but its ambiguous reveal
+    /// payment is deliberately disabled. The single-choice path does work.
+    RepeatedSecretLinkedOpponentChoice,
 }
 
 /// The coverage label for a GiveControl whose player recipient ("an opponent") is
@@ -9288,6 +9312,11 @@ enum AbilityNodeGap<'a> {
 /// Declared recipients ("target player", "target opponent") announce via slots
 /// and retired from this gap; the label key stays stable.
 pub const GIVE_CONTROL_UNBOUND_RECIPIENT_GAP: &str = "Effect:give_control_unbound_recipient";
+
+/// A doubled or copied secret-opponent producer has no verified linked-reveal
+/// payment rule. Keep coverage partial even though the ordinary path works.
+pub const REPEATED_SECRET_LINKED_OPPONENT_GAP: &str =
+    "Effect:secret_linked_opponent_repeated_choice";
 
 /// CR 601.2c / CR 608.2d: a still-unbound GiveControl recipient — bare
 /// `TargetFilter::Opponent` ("an opponent"), or a declared-target shape the
@@ -9314,6 +9343,14 @@ fn ability_node_gaps(def: &AbilityDefinition) -> impl Iterator<Item = AbilityNod
         .then_some(AbilityNodeGap::UnobservableFanOutControl);
     let recipient = give_control_recipient_is_unbound(&def.effect)
         .then_some(AbilityNodeGap::UnboundControlRecipient);
+    let repeated_secret = matches!(
+        def.effect.as_ref(),
+        Effect::Choose {
+            choice_type: ChoiceType::SecretLinkedOpponent,
+            ..
+        }
+    )
+    .then_some(AbilityNodeGap::RepeatedSecretLinkedOpponentChoice);
     let cost = def
         .cost
         .as_ref()
@@ -9323,6 +9360,7 @@ fn ability_node_gaps(def: &AbilityDefinition) -> impl Iterator<Item = AbilityNod
         .into_iter()
         .chain(boundary)
         .chain(recipient)
+        .chain(repeated_secret)
         .chain(cost)
 }
 
@@ -10643,6 +10681,9 @@ fn collect_ability_missing_parts(
             }
             AbilityNodeGap::UnboundControlRecipient => {
                 GIVE_CONTROL_UNBOUND_RECIPIENT_GAP.to_string()
+            }
+            AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                REPEATED_SECRET_LINKED_OPPONENT_GAP.to_string()
             }
             // Labelled per cost node below, after the delayed-trigger modes.
             AbilityNodeGap::UnimplementedCost(cost) => {
@@ -12786,6 +12827,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -13502,6 +13544,7 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         }
         QuantityRef::CommanderManaValue { .. } => ("CommanderManaValue", Handled),
         QuantityRef::AttachmentsOnLeavingObject { .. } => ("AttachmentsOnLeavingObject", Handled),
+        QuantityRef::AllPlayerAndPermanentCounters => ("AllPlayerAndPermanentCounters", Handled),
         QuantityRef::PlayerCounter { .. } => ("PlayerCounter", Handled),
         QuantityRef::TargetControllerCounter { .. } => ("TargetControllerCounter", Handled),
         QuantityRef::PartySize { .. } => ("PartySize", Handled),
@@ -20159,6 +20202,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
