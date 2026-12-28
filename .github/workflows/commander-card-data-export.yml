@@ -1,0 +1,52 @@
+name: Export tested Commander card rules
+on:
+  push:
+    branches: [commander-table-card-data]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+      - name: Reproduce the exact source from the 13 successful native tests (run 52205034790)
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' bc494fc3bb1e658a813c3d6b429a6d377b9554837136f8935b10fdb3a0c19f31 scripts/commander-welder-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-welder-candidate.patch
+          git apply scripts/commander-welder-candidate.patch
+          python scripts/commander-card-data-patch_tests.py
+      - name: Export verified rules with sufficient parser worker stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/commander-rules"
+          out="$RUNNER_TEMP/commander-rules"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$out/upstream-card-data.json" | sha256sum --check
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter 'Glissa Sunseeker|Reckless Endeavor|Transmutation Font|Goblin Welder' --output "$out/generated-repairs.json"
+          python scripts/commander-card-data-patch.py candidate --base "$out/upstream-card-data.json" --generated "$out/generated-repairs.json" --key 'glissa sunseeker' --key 'reckless endeavor' --key 'transmutation font' --key 'goblin welder' --output "$out/manifest.json"
+          python scripts/commander-card-data-patch.py apply --base "$out/upstream-card-data.json" --manifest "$out/manifest.json" --out-dir "$out/patched"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-reviewed-rule-candidates
+          path: |
+            ${{ runner.temp }}/commander-rules/manifest.json
+            ${{ runner.temp }}/commander-rules/generated-repairs.json
+          if-no-files-found: error
+          retention-days: 7
