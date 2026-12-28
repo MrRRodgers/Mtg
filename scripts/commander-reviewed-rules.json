@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "9b6f81c4fde03e1aca3d7f07363007a37ed6e3214b36b6de297c986dec134f9f",
+  "generated_export_sha256": "3701c631497b719a76846a34b246782f37dd770bfd0239dcb7f22469dd075383",
   "patches": [
     {
       "key": "angrath's fury",
@@ -2077,6 +2077,147 @@
             "batched": false
           }
         ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "contaminated drink",
+      "identity": {
+        "name": "Contaminated Drink",
+        "scryfall_oracle_id": "ee327c5e-ed29-4de3-bf50-92488f51a3a5",
+        "oracle_text": "Draw X cards, then you get half X rad counters, rounded up.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Blue",
+            "Black"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Draw",
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "target": {
+                "type": "Controller"
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_quantity",
+                "description": "get half X rad counters, rounded up"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Draw X cards, then you get half X rad counters, rounded up.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Draw",
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "target": {
+                "type": "Controller"
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "DivideRounded",
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "Variable",
+                      "name": "X"
+                    }
+                  },
+                  "divisor": 2,
+                  "rounding": "Up"
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Draw X cards, then you get half X rad counters, rounded up.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
         "static_abilities": [],
         "replacements": [],
         "parse_warnings": []
@@ -7344,6 +7485,229 @@
       }
     },
     {
+      "key": "havoc eater",
+      "identity": {
+        "name": "Havoc Eater",
+        "scryfall_oracle_id": "769c511c-37ce-4a9d-85f8-1ba91c2daf82",
+        "oracle_text": "Flying\nWhen this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 5
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Elemental"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Goad",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "where_x_binding",
+                  "description": "where X is the total power of creatures goaded this way"
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "repeat_for": {
+                "type": "Ref",
+                "qty": {
+                  "type": "PlayerCount",
+                  "filter": {
+                    "type": "Opponent"
+                  }
+                }
+              },
+              "repeat_timing": "SimultaneousInstances",
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on ~, where X is the total power of creatures goaded this way.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Goad",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PutCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "PropertyAggregate",
+                      "function": "Sum",
+                      "property": "Power",
+                      "source": {
+                        "type": "TrackedSet"
+                      }
+                    }
+                  },
+                  "target": {
+                    "type": "SelfRef"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "repeat_for": {
+                "type": "Ref",
+                "qty": {
+                  "type": "PlayerCount",
+                  "filter": {
+                    "type": "Opponent"
+                  }
+                }
+              },
+              "repeat_timing": "SimultaneousInstances",
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on ~, where X is the total power of creatures goaded this way.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "jace's ruse",
       "identity": {
         "name": "Jace's Ruse",
@@ -9234,6 +9598,177 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "nuclear fallout",
+      "identity": {
+        "name": "Nuclear Fallout",
+        "scryfall_oracle_id": "f09388e2-f190-4b48-ba85-3ffc33020392",
+        "oracle_text": "Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Black",
+            "Black"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "unparsed_quantity",
+              "description": "get twice -X/-X"
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Variable",
+                    "name": "X"
+                  }
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              },
+              "sub_link": "SequentialSibling"
+            },
+            "duration": "UntilEndOfTurn",
+            "description": "Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "PumpAll",
+              "power": {
+                "type": "Quantity",
+                "value": {
+                  "type": "Multiply",
+                  "factor": -2,
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "Variable",
+                      "name": "X"
+                    }
+                  }
+                }
+              },
+              "toughness": {
+                "type": "Quantity",
+                "value": {
+                  "type": "Multiply",
+                  "factor": -2,
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "Variable",
+                      "name": "X"
+                    }
+                  }
+                }
+              },
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Variable",
+                    "name": "X"
+                  }
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              },
+              "sub_link": "SequentialSibling"
+            },
+            "duration": "UntilEndOfTurn",
+            "description": "Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "oko's hospitality",
       "identity": {
         "name": "Oko's Hospitality",
@@ -9566,6 +10101,387 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "otherworldly escort",
+      "identity": {
+        "name": "Otherworldly Escort",
+        "scryfall_oracle_id": "c0ebc1df-51ea-413b-bb88-7666a53ad783",
+        "oracle_text": "Flash\nWhen this creature dies, if it's not a Spirit, return it to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective. (It's no longer a Human.)\n{1}{W}, {T}, Remove a charge counter from this creature: Destroy target creature that dealt damage to you this turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Detective"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flash"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Destroy",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "DealtDamageThisTurn",
+                    "kind": "Any",
+                    "recipient": {
+                      "type": "Controller"
+                    }
+                  }
+                ]
+              },
+              "cant_regenerate": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "White"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "RemoveCounter",
+                  "count": 1,
+                  "counter_type": {
+                    "type": "OfType",
+                    "data": "charge"
+                  },
+                  "target": null,
+                  "selection": "SingleObject"
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{W}, {T}, Remove a charge counter from ~: Destroy target creature that dealt damage to you this turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "enter_with_counters": [
+                  [
+                    "charge",
+                    {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  ]
+                ]
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "unrecognized_clause_head",
+                  "description": "It's a Spirit Detective"
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ dies, if it's not a Spirit, return it to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective.",
+            "constraint": null,
+            "condition": {
+              "type": "Not",
+              "condition": {
+                "type": "ZoneChangeObjectMatchesFilter",
+                "origin": "Battlefield",
+                "destination": "Graveyard",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature",
+                    {
+                      "Subtype": "Spirit"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Destroy",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "DealtDamageThisTurn",
+                    "kind": "Any",
+                    "recipient": {
+                      "type": "Controller"
+                    }
+                  }
+                ]
+              },
+              "cant_regenerate": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "White"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "RemoveCounter",
+                  "count": 1,
+                  "counter_type": {
+                    "type": "OfType",
+                    "data": "charge"
+                  },
+                  "target": null,
+                  "selection": "SingleObject"
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{W}, {T}, Remove a charge counter from ~: Destroy target creature that dealt damage to you this turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "enter_with_counters": [
+                  [
+                    "charge",
+                    {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  ]
+                ]
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GenericEffect",
+                  "static_abilities": [
+                    {
+                      "mode": "Continuous",
+                      "affected": {
+                        "type": "SelfRef"
+                      },
+                      "modifications": [
+                        {
+                          "type": "RemoveAllSubtypes",
+                          "set": "Creature"
+                        },
+                        {
+                          "type": "AddSubtype",
+                          "subtype": "Spirit"
+                        },
+                        {
+                          "type": "AddSubtype",
+                          "subtype": "Detective"
+                        }
+                      ],
+                      "condition": null,
+                      "affected_zone": null,
+                      "effect_zone": null,
+                      "active_zones": [],
+                      "characteristic_defining": false,
+                      "description": null
+                    }
+                  ],
+                  "duration": "UntilHostLeavesPlay",
+                  "target": null
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": "UntilHostLeavesPlay",
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling",
+                "entry_onset": "WithEntry"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ dies, if it's not a Spirit, return it to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective.",
+            "constraint": null,
+            "condition": {
+              "type": "Not",
+              "condition": {
+                "type": "ZoneChangeObjectMatchesFilter",
+                "origin": "Battlefield",
+                "destination": "Graveyard",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature",
+                    {
+                      "Subtype": "Spirit"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     },
     {
       "key": "rain of riches",
@@ -13212,6 +14128,166 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "spectacular showdown",
+      "identity": {
+        "name": "Spectacular Showdown",
+        "scryfall_oracle_id": "b6f61b77-d571-4508-a5e8-435b4e097f3a",
+        "oracle_text": "Put a double strike counter on target creature, then goad each creature that had a double strike counter put on it this way. (Until your next turn, those creatures attack each combat if able and attack a player other than you if able.)\nOverload {4}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Overload": {
+              "type": "Cost",
+              "shards": [
+                "Red",
+                "Red",
+                "Red"
+              ],
+              "generic": 4
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "PutCounter",
+              "counter_type": "double strike",
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GoadAll",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Put a double strike counter on target creature, then goad each creature that had a double strike counter put on it this way.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "PutCounter",
+              "counter_type": "double strike",
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GoadAll",
+                "target": {
+                  "type": "TrackedSetFiltered",
+                  "id": 0,
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Put a double strike counter on target creature, then goad each creature that had a double strike counter put on it this way.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
     },
     {
       "key": "sun-blessed mount",
@@ -17679,6 +18755,50 @@
       "retained_misparse_keys": [
         "boonweaver giant"
       ]
+    },
+    {
+      "generated_export_sha256": "3701c631497b719a76846a34b246782f37dd770bfd0239dcb7f22469dd075383",
+      "keys": [
+        "contaminated drink",
+        "havoc eater",
+        "nuclear fallout",
+        "otherworldly escort",
+        "spectacular showdown"
+      ],
+      "tested_card_exports": [
+        {
+          "key": "contaminated drink",
+          "tested_raw_export_sha256": "2259c2a0afee16a42e3a0d5a02bf1086f6c37f8dbcb56264e836bed397e4050e"
+        },
+        {
+          "key": "nuclear fallout",
+          "tested_raw_export_sha256": "7a0feecd8ed99bbcc5f056e245f6336c85c4e196df78f0f15d56377d6f1cf654"
+        },
+        {
+          "key": "otherworldly escort",
+          "tested_raw_export_sha256": "04dd3081d991e3326ab7033dab4826525397be08f3e9e73d568be7ba46901d15"
+        },
+        {
+          "key": "spectacular showdown",
+          "tested_raw_export_sha256": "2d4b53796fb0a879ddd578b7301e1a2562abdecaa77d8b3f86dbe7c5d8ba11f8"
+        },
+        {
+          "key": "havoc eater",
+          "tested_raw_export_sha256": "ea1d3255808600c16324ca6dd08669f24f09038925fb2886a5133907b94fb57a"
+        },
+        {
+          "key": "trouble in pairs",
+          "tested_raw_export_sha256": "811730f0db882ef081ce08e3e2ccc1fecf3484e1f78cc7f42ef43586444f9e29"
+        },
+        {
+          "key": "perception bobblehead",
+          "tested_raw_export_sha256": "1da827a8bc433ec6b62819432850d9b8f87c0b66f4288d7f086f05629975f0a6"
+        }
+      ],
+      "verified_stale_marker_keys": [
+        "trouble in pairs",
+        "perception bobblehead"
+      ]
     }
   ],
   "verified_stale_markers": [
@@ -17687,6 +18807,18 @@
       "confirmed_misparse": "dropped_qualifier",
       "identity_rules_sha256": "251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16",
       "regression": "scripts/commander-steel-hellkite-regression.mjs"
+    },
+    {
+      "key": "trouble in pairs",
+      "confirmed_misparse": "wrong_player",
+      "identity_rules_sha256": "8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2",
+      "regression": "scripts/commander-trouble-pairs-regression.mjs"
+    },
+    {
+      "key": "perception bobblehead",
+      "confirmed_misparse": "wrong_object",
+      "identity_rules_sha256": "1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b",
+      "regression": "scripts/commander-perception-bobblehead-regression.mjs"
     }
   ]
 }

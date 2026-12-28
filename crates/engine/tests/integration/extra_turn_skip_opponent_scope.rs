@@ -416,3 +416,45 @@ fn turn_order_preview_restores_ugins_nexus_abilities_at_the_next_upkeep() {
         (P1, 3)
     );
 }
+
+/// All four real Commander seats: opponents' extra turns never begin, their
+/// ordinary turns do, and the controller takes their own granted turn.
+#[test]
+fn commander_trouble_in_pairs_four_seat_turn_scope() {
+    for seat in 0..4 {
+        let taker = PlayerId(seat);
+        for grant_extra in [false, true] {
+            let mut scenario = GameScenario::new_n_player(4, 42);
+            scenario.at_phase(Phase::PreCombatMain);
+            for player in 0..4 {
+                scenario.with_library_top(PlayerId(player), &["One", "Two", "Three"]);
+            }
+            scenario.add_enchantment_from_oracle(P0, "Trouble in Pairs", TROUBLE_IN_PAIRS);
+            let time_warp = scenario
+                .add_spell_to_hand_from_oracle(taker, "Time Warp", true, TIME_WARP)
+                .id();
+            let mut runner = scenario.build();
+            let state = runner.state_mut();
+            state.active_player = taker;
+            state.priority_player = taker;
+            state.waiting_for = WaitingFor::Priority { player: taker };
+            let cast_turn = runner.state().turn_number;
+            if grant_extra {
+                cast_time_warp(&mut runner, time_warp, taker);
+            }
+            pass_into_next_turn(&mut runner, cast_turn);
+            let (expected, delta) = if grant_extra && taker == P0 {
+                (P0, 1)
+            } else {
+                (PlayerId((seat + 1) % 4), if grant_extra { 2 } else { 1 })
+            };
+            assert_eq!(
+                runner.state().active_player,
+                expected,
+                "seat {seat}, extra {grant_extra}"
+            );
+            assert_eq!(runner.state().turn_number - cast_turn, delta);
+            assert!(runner.state().extra_turns.is_empty());
+        }
+    }
+}

@@ -4614,6 +4614,37 @@ pub(super) fn try_parse_type_setting(text: &str) -> Option<AbilityDefinition> {
         .ok()?;
 
     let type_name = type_name.trim();
+    // CR 205.1a and CR 611.2e: the returned object is a Spirit Detective,
+    // not its former creature types. Replace the creature subtype set,
+    // preserving all other card characteristics, at the entry itself.
+    // The exact subtype descriptor is conservative: no arbitrary untyped
+    // words are accepted as creature subtypes.
+    if type_name == "spirit detective" {
+        use crate::types::ability::{ContinuousModification, StaticDefinition};
+        use crate::types::card_type::SubtypeSet;
+        let effect = Effect::GenericEffect {
+            static_abilities: vec![StaticDefinition::continuous()
+                .affected(TargetFilter::SelfRef)
+                .modifications(vec![
+                    ContinuousModification::RemoveAllSubtypes {
+                        set: SubtypeSet::Creature,
+                    },
+                    ContinuousModification::AddSubtype {
+                        subtype: "Spirit".to_string(),
+                    },
+                    ContinuousModification::AddSubtype {
+                        subtype: "Detective".to_string(),
+                    },
+                ])],
+            duration: Some(Duration::UntilHostLeavesPlay),
+            target: None,
+            end_cost: None,
+        };
+        return Some(
+            AbilityDefinition::new(AbilityKind::Spell, effect)
+                .duration(Duration::UntilHostLeavesPlay),
+        );
+    }
     let capitalized = format!("{}{}", type_name[..1].to_uppercase(), &type_name[1..]);
     CoreType::from_str(&capitalized).ok()?;
 

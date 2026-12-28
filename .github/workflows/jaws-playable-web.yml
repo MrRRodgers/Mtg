@@ -16,6 +16,8 @@ on:
       - 'scripts/commander-neoform-regression.mjs'
       - 'scripts/commander-zone-election-regression.mjs'
       - 'scripts/commander-tower-winder-regression.mjs'
+      - 'scripts/commander-trouble-pairs-regression.mjs'
+      - 'scripts/commander-perception-bobblehead-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -159,8 +161,8 @@ jobs:
           source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
           source="$RUNNER_TEMP/commander-upstream-card-data.json"
           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
-          jq -e --argjson approved '["angrath'"'"'s fury","ashiok'"'"'s forerunner","basri'"'"'s aegis","boonweaver giant","captain jean-luc picard","chandra'"'"'s firemaw","delivery moogle","domri'"'"'s nodorog","dovin'"'"'s dismissal","elspeth'"'"'s devotee","ertai'"'"'s scorn","ethereal elk","fang-druid summoner","finale of devastation","garruk'"'"'s warsteed","gate to the afterlife","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","jace'"'"'s ruse","last light of durin'"'"'s day","liliana'"'"'s scorn","mindbreak trap","neoform","niambi, faithful healer","oko'"'"'s hospitality","rain of riches","ral'"'"'s dispersal","raven clan war-axe","reckless endeavor","rhythmic water vortex","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","selvala'"'"'s stampede","sorin'"'"'s guide","sun-blessed mount","tale of momo","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","tower winder","transmutation font","visage of bolas","vision quest","vraska'"'"'s scorn","vraska'"'"'s stoneglare","yanling'"'"'s harbinger"]' '([.patches[].key] | sort) == $approved' "$manifest"
-          jq -e '.verified_stale_markers == [{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"}]' "$manifest"
+          jq -e --argjson approved '["angrath'"'"'s fury","ashiok'"'"'s forerunner","basri'"'"'s aegis","boonweaver giant","captain jean-luc picard","chandra'"'"'s firemaw","contaminated drink","delivery moogle","domri'"'"'s nodorog","dovin'"'"'s dismissal","elspeth'"'"'s devotee","ertai'"'"'s scorn","ethereal elk","fang-druid summoner","finale of devastation","garruk'"'"'s warsteed","gate to the afterlife","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","havoc eater","jace'"'"'s ruse","last light of durin'"'"'s day","liliana'"'"'s scorn","mindbreak trap","neoform","niambi, faithful healer","nuclear fallout","oko'"'"'s hospitality","otherworldly escort","rain of riches","ral'"'"'s dispersal","raven clan war-axe","reckless endeavor","rhythmic water vortex","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","selvala'"'"'s stampede","sorin'"'"'s guide","spectacular showdown","sun-blessed mount","tale of momo","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","tower winder","transmutation font","visage of bolas","vision quest","vraska'"'"'s scorn","vraska'"'"'s stoneglare","yanling'"'"'s harbinger"]' '([.patches[].key] | sort) == $approved' "$manifest"
+          jq -e --argjson approved_stale '[{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"},{"key":"trouble in pairs","confirmed_misparse":"wrong_player","identity_rules_sha256":"8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2","regression":"scripts/commander-trouble-pairs-regression.mjs"},{"key":"perception bobblehead","confirmed_misparse":"wrong_object","identity_rules_sha256":"1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b","regression":"scripts/commander-perception-bobblehead-regression.mjs"}]' '.verified_stale_markers == $approved_stale' "$manifest"
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
           python scripts/commander-card-data-patch_tests.py
@@ -238,6 +240,8 @@ jobs:
           node scripts/commander-neoform-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-zone-election-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-tower-winder-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-trouble-pairs-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-perception-bobblehead-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |

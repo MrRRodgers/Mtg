@@ -2228,13 +2228,8 @@ fn parse_tracked_set_noun(input: &str) -> OracleResult<'_, ()> {
 /// CR 608.2c: The participles that name the action which PUBLISHED the chain
 /// tracked set.
 ///
-/// This list is deliberately restricted to the causes the engine actually
-/// stamps (`ThisWayCause::{Exiled, Discarded, Sacrificed, Milled}`, stamped via
-/// `publish_tracked_set_with_causes`). "goaded" is **excluded on purpose**:
-/// `game/effects/goad.rs` publishes no tracked set, so binding "creatures
-/// goaded this way" (Havoc Eater) would aggregate over a stale or empty set and
-/// silently resolve to 0 — a well-typed lie. It stays an honest red until goad
-/// publishes its set.
+/// This grammar is limited to actions which publish a chain tracked set.
+/// Targeted goad publishes each successfully goaded object from its resolver.
 fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
     value(
         (),
@@ -2243,6 +2238,7 @@ fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
             tag("discarded"),
             tag("sacrificed"),
             tag("milled"),
+            tag("goaded"),
         )),
     )
     .parse(input)
@@ -17970,10 +17966,7 @@ mod tests {
     /// axis is independent of the noun axis; only `exiled` was recognized, so
     /// `discarded` / `sacrificed` fell to honest reds.
     ///
-    /// Restricted to causes the engine actually STAMPS
-    /// (`ThisWayCause::{Exiled,Discarded,Sacrificed,Milled}`). "goaded" is
-    /// deliberately absent — `effects/goad.rs` publishes no tracked set, so
-    /// binding it would resolve against a stale/empty set (a lying-green).
+    /// Targeted goad also publishes the actual successful population.
     #[test]
     fn tracked_set_anaphor_participle_axis_binds() {
         // Ill-Timed Explosion (discarded), Sword of the Ages / Reign of the
@@ -17991,6 +17984,11 @@ mod tests {
             ),
             (
                 "the total power of the cards exiled this way",
+                AggregateFunction::Sum,
+                ObjectProperty::Power,
+            ),
+            (
+                "the total power of creatures goaded this way",
                 AggregateFunction::Sum,
                 ObjectProperty::Power,
             ),

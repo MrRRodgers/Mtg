@@ -133,4 +133,21 @@ assert.equal(multiZoneDeck.coverage.supported_unique, 42, JSON.stringify(multiZo
 assert.deepEqual(multiZoneDeck.coverage.unsupported_cards.map(card => card.name), ["Boonweaver Giant"]);
 assert.deepEqual(multiZoneDeck.coverage.unsupported_cards[0].gaps, ["Misparse:condition_wrong"]);
 console.log("Verified 40 repaired multi-zone cards supported (including Finale of Devastation); Boonweaver attachment warning retained.");
+const preconBatchCards = [
+  "Contaminated Drink",
+  "Havoc Eater",
+  "Nuclear Fallout",
+  "Otherworldly Escort",
+  "Perception Bobblehead",
+  "Spectacular Showdown",
+  "Trouble in Pairs"
+];
+const preconBatch = engine.evaluate_deck_compatibility_js({
+  commander: ["Rukarumel, Biologist"], main_deck: [...preconBatchCards, ...Array(99 - preconBatchCards.length).fill("Island")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(preconBatch.selected_format_compatible, true, JSON.stringify(preconBatch));
+assert.equal(preconBatch.coverage.total_unique, preconBatchCards.length + 2);
+assert.deepEqual(preconBatch.coverage.unsupported_cards, [], JSON.stringify(preconBatch.coverage));
+console.log("Verified precon support:", preconBatchCards.join(", "));
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

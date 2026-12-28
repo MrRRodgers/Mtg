@@ -20,6 +20,8 @@ pub fn resolve(
     ability: &ResolvedAbility,
     events: &mut Vec<GameEvent>,
 ) -> Result<(), EffectError> {
+    let targeted = matches!(&ability.effect, Effect::Goad { .. });
+    let mut published = false;
     for obj_id in goad_targets(state, ability) {
         // CR 701.15d: An existing cause from this player keeps its original
         // lifetime; a direct goad must not install a fresh next-turn deadline.
@@ -38,13 +40,25 @@ pub fn resolve(
         // CR 701.15a: Mark the creature as goaded by the controller of this effect.
         // CR 701.15c: A different player contributes an independent cause.
         obj.goaded_by.insert(ability.controller);
+        // CR 608.2c: record successful targeted goad before the next
+        // instruction reads the combined population (Havoc Eater).
+        if targeted {
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::Goad,
+                source_id: ability.source_id,
+                subject: state.capture_event_object_snapshot(obj_id).map(Box::new),
+            });
+            published = true;
+        }
     }
 
-    events.push(GameEvent::EffectResolved {
-        kind: EffectKind::from(&ability.effect),
-        source_id: ability.source_id,
-        subject: None,
-    });
+    if !published {
+        events.push(GameEvent::EffectResolved {
+            kind: EffectKind::from(&ability.effect),
+            source_id: ability.source_id,
+            subject: None,
+        });
+    }
 
     Ok(())
 }

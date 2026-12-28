@@ -108,6 +108,28 @@ VERIFIED_STALE_MARKER = {
 }
 
 
+# Trouble in Pairs already has the correct opponent-only restriction in the
+# pinned rules. The exact browser match (seed 199, 568 legal actions) proved
+# the controller takes their extra turn and the opponent's is skipped.
+VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER = {
+    "key": "trouble in pairs",
+    "confirmed_misparse": "wrong_player",
+    "identity_rules_sha256": "8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2",
+    "regression": "scripts/commander-trouble-pairs-regression.mjs",
+}
+
+
+# Perception Bobblehead exact pinned rules already implement the bounded free cast
+# and random bottom remainder; both accept and decline in real four-seat
+# seed 14 proved all public engine actions and no persistent permission.
+VERIFIED_PERCEPTION_STALE_MARKER = {
+    "key": "perception bobblehead",
+    "confirmed_misparse": "wrong_object",
+    "identity_rules_sha256": "1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b",
+    "regression": "scripts/commander-perception-bobblehead-regression.mjs",
+}
+
+
 def reviewed_identity_rules_hash(record):
     keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
     encoded = json.dumps(fields(record, keys), ensure_ascii=False,
@@ -119,21 +141,26 @@ def apply_verified_stale_marker(base, manifest, seen):
     stale = manifest.get("verified_stale_markers", [])
     if stale == []:
         return
-    if stale != [VERIFIED_STALE_MARKER]:
+    if stale not in (
+        [VERIFIED_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER],
+    ):
         raise ValueError("Unreviewed stale-marker correction; refusing")
     if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":
         raise ValueError("Stale-marker correction requires the exact pinned card data")
-    key = VERIFIED_STALE_MARKER["key"]
-    if key in seen:
-        raise ValueError("Stale-marker correction overlaps actual rule repair")
-    original = base[key]
-    if reviewed_identity_rules_hash(original) != VERIFIED_STALE_MARKER["identity_rules_sha256"]:
-        raise ValueError("Steel Hellkite identity/rules differ from actual verified combat")
-    metadata = original.get("metadata", {})
-    if metadata.get("confirmed_misparse") != VERIFIED_STALE_MARKER["confirmed_misparse"]:
-        raise ValueError("Steel Hellkite expected stale marker differs")
-    base[key] = {**original, "metadata": {k: v for k, v in metadata.items()
-                                        if k != "confirmed_misparse"}}
+    for reviewed in stale:
+        key = reviewed["key"]
+        if key in seen:
+            raise ValueError("Stale-marker correction overlaps actual rule repair")
+        original = base[key]
+        if reviewed_identity_rules_hash(original) != reviewed["identity_rules_sha256"]:
+            raise ValueError(f"{key} identity/rules differ from actual verified behavior")
+        metadata = original.get("metadata", {})
+        if metadata.get("confirmed_misparse") != reviewed["confirmed_misparse"]:
+            raise ValueError(f"{key} expected stale marker differs")
+        base[key] = {**original, "metadata": {k: v for k, v in metadata.items()
+                                            if k != "confirmed_misparse"}}
 
 
 def apply_manifest(base, manifest):

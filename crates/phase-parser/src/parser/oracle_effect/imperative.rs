@@ -19791,6 +19791,16 @@ pub(super) fn try_parse_player_counter(lower: &str) -> Option<ImperativeFamilyAs
         return Some(ast);
     }
 
+    // CR 107.1a: Contaminated Drink prints the rounding modifier after the
+    // player-counter noun, rather than immediately after the fraction. Only an
+    // exact standalone suffix can be consumed, and it must modify a fractional
+    // count below. Other trailing instructions remain rejected.
+    let (rest, trailing_rounding) = match rest.rfind(',') {
+        Some(index) if parse_rounding_suffix_only(&rest[index..]).is_some() => {
+            (&rest[..index], parse_rounding_suffix_only(&rest[index..]))
+        }
+        _ => (rest, None),
+    };
     // Must end with "counter" or "counters"
     let (before_counter, plural) = if let Some(s) = rest.strip_suffix(" counters") {
         (s, true)
@@ -19820,10 +19830,16 @@ pub(super) fn try_parse_player_counter(lower: &str) -> Option<ImperativeFamilyAs
     //
     // The reverse `" counter[s]"` suffix strip ABOVE is what bounds this
     // widening: only a clause that already ends in the counter noun reaches
-    // here, so no trailing-material clause (e.g. "…rad counters, rounded up",
-    // "…poison counter at the beginning of their next upkeep") is newly
-    // accepted.
-    let (count, counter_kind) = parse_count_expr(before_counter).ok()??;
+    // here. The bounded standalone rounding modifier above is allowed only
+    // for a true fractional count; other trailing-material clauses remain
+    // rejected.
+    let (mut count, counter_kind) = parse_count_expr(before_counter).ok()??;
+    if let Some(mode) = trailing_rounding {
+        let QuantityExpr::DivideRounded { rounding, .. } = &mut count else {
+            return None;
+        };
+        *rounding = mode;
+    }
     let counter_kind = counter_kind.trim();
 
     // "additional" is a printed adjective after the quantity, not part of the
@@ -28275,6 +28291,50 @@ mod tests {
                 assert!(matches!(count, QuantityExpr::Fixed { value: 3 }));
             }
             other => panic!("Expected GivePlayerCounter, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parse_player_counter_fraction_with_trailing_rounding() {
+        use crate::types::ability::RoundingMode;
+        for (text, expected) in [
+            ("get half x rad counters, rounded up", RoundingMode::Up),
+            ("get half x rad counters, rounded down", RoundingMode::Down),
+        ] {
+            let Some(ImperativeFamilyAst::GivePlayerCounter {
+                counter_kind,
+                count,
+            }) = try_parse_player_counter(text)
+            else {
+                panic!("fractional player counter must parse: {text}");
+            };
+            assert_eq!(counter_kind, PlayerCounterKind::Rad);
+            let QuantityExpr::DivideRounded {
+                inner,
+                divisor,
+                rounding,
+            } = count
+            else {
+                panic!("expected fractional quantity, got {count:?}");
+            };
+            assert_eq!(divisor, 2);
+            assert_eq!(rounding, expected);
+            assert!(matches!(
+                *inner,
+                QuantityExpr::Ref {
+                    qty: QuantityRef::Variable { .. }
+                }
+            ));
+        }
+        for text in [
+            "get two rad counters, rounded up",
+            "get half x rad counters, rounded up and draw a card",
+            "get half x rad counters at the beginning of your upkeep",
+        ] {
+            assert!(
+                try_parse_player_counter(text).is_none(),
+                "must not drop tail: {text}"
+            );
         }
     }
 
