@@ -1,0 +1,178 @@
+diff --git a/crates/engine/tests/integration/shard_3.rs b/crates/engine/tests/integration/shard_3.rs
+index 54e4f7e..1913511 100644
+--- a/crates/engine/tests/integration/shard_3.rs
++++ b/crates/engine/tests/integration/shard_3.rs
+@@ -17,6 +17,7 @@ mod copied_card_data_replay;
+ mod empty_declaration_settlement;
+ mod fizzle_resolution_outcome;
+ pub mod support;
++mod commander_mariposa;
+ 
+ mod commander_opponent_spell_threshold;
+ mod dark_confidant_upkeep;
+diff --git a/crates/phase-parser/src/parser/oracle.rs b/crates/phase-parser/src/parser/oracle.rs
+index 039744f..6095c6e 100644
+--- a/crates/phase-parser/src/parser/oracle.rs
++++ b/crates/phase-parser/src/parser/oracle.rs
+@@ -8997,6 +8997,21 @@ fn parse_normalized_oracle_ir(
+             continue;
+         }
+ 
++        // An optional tapped-entry replacement and its "if you do"
++        // rad-counter rider must be parsed as a single line before the
++        // generic static/sentence split can drop the conditional rider.
++        if let Some(ir) =
++            super::oracle_replacement::parse_optional_tapped_rad_entry_ir(&line, card_name)
++        {
++            emitter.emit_at(
++                item_line,
++                OracleNodeIr::Replacement(ir),
++                OuterRoute::Replacement,
++            );
++            i += 1;
++            continue;
++        }
++
+         // Priority 7: Static/continuous patterns
+         // CR 611.2a + CR 611.3a: On permanents, "creatures you control get +1/+1"
+         // is a static ability (CR 611.3a). On instants/sorceries, lines with an
+diff --git a/crates/phase-parser/src/parser/oracle_replacement.rs b/crates/phase-parser/src/parser/oracle_replacement.rs
+index 4875660..6120c2c 100644
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -131,6 +131,59 @@ pub(crate) fn lower_replacement_ir_with_provenance(
+     }
+ }
+ 
++/// CR 614.1c + CR 614.12a: Mariposa's optional tapped entry and its
++/// "If you do" player-counter rider are one replacement, not two abilities.
++/// Restrict this grammar to an exact fixed, controller-only rad instruction.
++pub(crate) fn parse_optional_tapped_rad_entry_ir(
++    text: &str,
++    card_name: &str,
++) -> Option<ReplacementIr> {
++    let normalized = replace_self_refs(&strip_reminder_text(text), card_name);
++    let lower = normalized.to_lowercase();
++    let definition = parse_optional_tapped_rad_entry(&lower, text)?;
++    Some(ReplacementIr {
++        history: Vec::new(),
++        definition,
++        source_text: text.to_string(),
++        execute_ir: None,
++    })
++}
++
++fn parse_optional_tapped_rad_entry(lower: &str, text: &str) -> Option<ReplacementDefinition> {
++    let lower = lower.trim().trim_end_matches('.');
++    if !matches!(
++        lower,
++        "you may have ~ enter tapped. if you do, you get two rad counters"
++            | "you may have this land enter tapped. if you do, you get two rad counters"
++    ) {
++        return None;
++    }
++    let rider = AbilityDefinition::new(
++        AbilityKind::Spell,
++        Effect::GivePlayerCounter {
++            counter_kind: crate::types::player::PlayerCounterKind::Rad,
++            count: QuantityExpr::Fixed { value: 2 },
++            target: TargetFilter::Controller,
++        },
++    );
++    let execute = AbilityDefinition::new(
++        AbilityKind::Spell,
++        Effect::SetTapState {
++            target: TargetFilter::SelfRef,
++            scope: EffectScope::Single,
++            state: TapStateChange::Tap,
++        },
++    ).sub_ability(rider);
++    Some(
++        ReplacementDefinition::new(ReplacementEvent::Moved)
++            .valid_card(TargetFilter::SelfRef)
++            .destination_zone(Zone::Battlefield)
++            .mode(ReplacementMode::Optional { decline: None })
++            .execute(execute)
++            .description(text.to_string()),
++    )
++}
++
+ /// Internal dispatch body for replacement line parsing.
+ fn parse_replacement_line_inner(
+     text: &str,
+@@ -142,6 +195,10 @@ fn parse_replacement_line_inner(
+     let normalized = replace_self_refs(&text, card_name);
+     let norm_lower = normalized.to_lowercase();
+ 
++    if let Some(def) = parse_optional_tapped_rad_entry(&norm_lower, &text) {
++        return Some(def);
++    }
++
+     // CR 614.1c + CR 608.2c: a line of several sentences whose enters-with
+     // sentence names this object or a distributive subset is the enters-with
+     // parser's, and it fails closed there (`EntersWithGap::Clause`). Decline it
+diff --git a/crates/engine/tests/integration/commander_mariposa.rs b/crates/engine/tests/integration/commander_mariposa.rs
+new file mode 100644
+index 0000000..9e68ad4
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_mariposa.rs
+@@ -0,0 +1,59 @@
++use engine::game::scenario::{GameScenario, P0};
++use engine::types::actions::GameAction;
++use engine::types::format::FormatConfig;
++use engine::types::game_state::WaitingFor;
++use engine::types::identifiers::ObjectId;
++use engine::types::mana::{ManaCost, ManaType, ManaUnit};
++use engine::types::phase::Phase;
++use engine::types::player::PlayerCounterKind;
++use engine::types::zones::Zone;
++
++const ORACLE: &str = "You may have this land enter tapped. If you do, you get two rad counters.
++{T}: Add {C}.
++{5}, {T}: Draw a card. This ability costs {1} less to activate for each rad counter you have.";
++
++#[test]
++fn mariposa_real_optional_entry_and_rad_discount_four_seats() {
++    for accept in [true, false] {
++        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(),4,42);
++        scenario.at_phase(Phase::PreCombatMain);
++        let land = scenario.add_land_to_hand(P0, "Mariposa Military Base").from_oracle_text(ORACLE).id();
++        let untapper = scenario.add_spell_to_hand_from_oracle(P0,"Untap fixture",true,"Untap target permanent.")
++            .with_mana_cost(ManaCost::zero()).id();
++        scenario.add_land_to_library_top(P0,"Drawn card");
++        scenario.with_mana_pool(P0,vec![ManaUnit::new(ManaType::Colorless,ObjectId(999),false,vec![]);4]);
++        let mut r = scenario.build();
++        r.state_mut().players[P0.0 as usize].add_player_counters(&PlayerCounterKind::Rad,1);
++        let card_id = r.state().objects[&land].card_id;
++        r.act(GameAction::PlayLand{object_id:land,card_id}).expect("legal land drop");
++        assert!(matches!(r.state().waiting_for, WaitingFor::ReplacementChoice {player,..} if player==P0));
++        assert_eq!(r.state().players[P0.0 as usize].player_counter(&PlayerCounterKind::Rad),1);
++        r.act(GameAction::ChooseReplacement{index:if accept {0} else {1}}).expect("optional entry choice");
++        assert_eq!(r.state().objects[&land].zone,Zone::Battlefield);
++        assert_eq!(r.state().objects[&land].tapped,accept);
++        assert_eq!(r.state().players[P0.0 as usize].player_counter(&PlayerCounterKind::Rad),if accept {3} else {1});
++        for player in &r.state().players[1..] { assert_eq!(player.player_counter(&PlayerCounterKind::Rad),0); }
++        assert!(r.state().stack.is_empty());
++        if accept { r.cast(untapper).target_object(land).resolve(); }
++        let before = r.state().players[P0.0 as usize].mana_pool.total();
++        let lib = r.state().players[P0.0 as usize].library.len();
++        r.activate(land,1).resolve();
++        assert!(r.state().objects[&land].tapped);
++        assert_eq!(r.state().players[P0.0 as usize].library.len(),lib-1);
++        assert_eq!(r.state().players[P0.0 as usize].mana_pool.total(),before-if accept {2} else {4});
++    }
++}
++
++#[test]
++fn mariposa_decline_entry_can_tap_for_colorless() {
++    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(),4,42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let land = scenario.add_land_to_hand(P0,"Mariposa Military Base").from_oracle_text(ORACLE).id();
++    let mut r = scenario.build();
++    let card_id = r.state().objects[&land].card_id;
++    r.act(GameAction::PlayLand{object_id:land,card_id}).expect("legal land drop");
++    r.act(GameAction::ChooseReplacement{index:1}).expect("decline");
++    r.activate(land,0).resolve();
++    assert_eq!(r.state().players[P0.0 as usize].mana_pool.total(),1);
++    assert!(r.state().objects[&land].tapped);
++}

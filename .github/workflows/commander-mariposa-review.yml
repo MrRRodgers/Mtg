@@ -1,0 +1,56 @@
+name: Review Mariposa Military Base optional entry
+on:
+  push:
+    branches: [commander-mariposa-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply exact candidate and check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '4b1d546d7f0c6c9c34c9157287bfdf555ac00c7398b6ddd7e537e877f9e61aec  scripts/commander-mariposa-candidate.patch' | sha256sum -c
+          git apply --check scripts/commander-mariposa-candidate.patch
+          git apply scripts/commander-mariposa-candidate.patch
+          git add -N crates/engine/tests/integration/commander_mariposa.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify actual printed land choice and both activated abilities
+        shell: bash
+        run: |
+          cat > crates/engine/tests/commander_mariposa_ci.rs <<'RS'
+          #[path = "integration/commander_mariposa.rs"]
+          mod commander_mariposa;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_mariposa_ci -- --nocapture
+          rm crates/engine/tests/commander_mariposa_ci.rs
+      - name: Export exact printed card and formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-mariposa"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Mariposa Military Base" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-mariposa-reviewed-export
+          path: |
+            ${{ runner.temp }}/commander-mariposa/generated.json
+            ${{ runner.temp }}/commander-mariposa/verified.patch
+            ${{ runner.temp }}/commander-mariposa/SHA256SUMS
