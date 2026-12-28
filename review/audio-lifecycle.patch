@@ -346,7 +346,7 @@
 +      if (event.isTrusted && !this.outputBlocked() &&
 +          this.needsForegroundRecovery) this.resumeOnGesture();
 +    };
-+    for (const name of ["pointerdown", "touchstart", "keydown"]) {
++    for (const name of ["pointerdown", "pointerup", "touchstart", "touchend", "click", "keydown"]) {
 +      document.addEventListener(name, gesture, true);
 +    }
 +    this.syncLifecycle();
