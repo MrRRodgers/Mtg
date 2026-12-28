@@ -1,0 +1,36 @@
+name: Materialize reviewed Commander search repair
+on:
+  push:
+    branches: [commander-zone-hand-materialize]
+permissions:
+  contents: write
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Materialize exact reviewed source without changing production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=89e7cfee038645243eca2c33bb88029e4a7c8d63
+          git show HEAD:commander-zone-hand-source.patch.gz.b64 > "$RUNNER_TEMP/patch.b64"
+          echo '1293820da0bb728889eaac85a1726bb945f045d90201fbe979bfddcd120d1c23  '"$RUNNER_TEMP/patch.b64" | sha256sum -c
+          base64 --decode "$RUNNER_TEMP/patch.b64" | gzip -d > "$RUNNER_TEMP/patch"
+          echo '7ae58ae58f719113d5b0c12182595728536d7928cb7019d615bd907a548582df  '"$RUNNER_TEMP/patch" | sha256sum -c
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git checkout --detach "$parent"
+          git apply --check "$RUNNER_TEMP/patch"
+          git apply "$RUNNER_TEMP/patch"
+          git add crates scripts/commander-reviewed-rules.json scripts/commander-reviewed-rules-smoke.mjs scripts/commander-tower-winder-regression.mjs
+          test "$(git diff --cached --name-only | wc -l)" = 8
+          git diff --cached --check
+          tree=$(git write-tree)
+          test "$tree" = d672b09806cf88d5a0bf787cbdfd116f958d1939
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$parent" -m 'Materialize verified multi-zone search and hand-delivery repair')
+          git push origin "$commit:refs/heads/commander-zone-hand-materialized"
+          echo "Verified candidate $commit tree $tree"
