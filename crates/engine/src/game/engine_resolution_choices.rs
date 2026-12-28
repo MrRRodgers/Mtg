@@ -4185,6 +4185,7 @@ fn finalize_vote(
         outcome_template,
         chain_root_targets,
         voter_scope,
+        visibility,
         ..
     } = round;
     let tally_events_start = events.len();
@@ -4198,6 +4199,22 @@ fn finalize_vote(
                 .iter()
                 .cloned()
                 .zip(tallies.iter().copied())
+                .collect(),
+        });
+    }
+    if !voter_scope.is_vote()
+        && visibility == crate::types::ability::VoteVisibility::Secret
+        && !ballots.is_empty()
+    {
+        events.push(GameEvent::SecretChoicesRevealed {
+            source_id,
+            choices: ballots
+                .iter()
+                .filter_map(|(player, index)| {
+                    options
+                        .get(*index as usize)
+                        .map(|label| (*player, label.clone()))
+                })
                 .collect(),
         });
     }

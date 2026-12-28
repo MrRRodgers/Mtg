@@ -412,3 +412,108 @@ fn alternate_unpreventable_damage_lightning_surge_without_threshold() {
         "Lightning Surge deals 4 damage to any target.\nThreshold — If there are seven or more cards in your graveyard, instead Lightning Surge deals 6 damage to that permanent or player and the damage can't be prevented.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
     );
 }
+
+const BLOATFLY_SWARM: &str = "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.";
+
+#[test]
+fn bloatfly_swarm_real_four_seat_damage_and_actual_removed_rads() {
+    use engine::types::keywords::Keyword;
+    use engine::types::player::PlayerCounterKind;
+    for (damage, unpreventable, prohibit_rad, anthem) in [
+        (1, false, false, false),
+        (3, false, false, false),
+        (8, false, false, false),
+        (1, true, false, false),
+        (3, true, false, false),
+        (3, false, true, false),
+        (8, false, false, true),
+    ] {
+        let mut s = GameScenario::new_n_player(4, 42);
+        s.at_phase(Phase::PreCombatMain);
+        let fly = s
+            .add_creature_to_hand_from_oracle(P0, "Bloatfly Swarm", 0, 0, BLOATFLY_SWARM)
+            .with_mana_cost(ManaCost::zero())
+            .from_oracle_text_with_keywords(&["Flying"], BLOATFLY_SWARM)
+            .id();
+        if anthem {
+            s.add_enchantment_from_oracle(
+                P0,
+                "Glorious Anthem",
+                "Creatures you control get +1/+1.",
+            );
+        }
+        if unpreventable {
+            leyline(&mut s);
+        }
+        let solemnity = s.add_enchantment_to_hand_from_oracle(P0,"Solemnity","Players can't get counters.\nCounters can't be put on artifacts, creatures, enchantments, or lands.").with_mana_cost(ManaCost::zero()).id();
+        let hit = instant(
+            &mut s,
+            P0,
+            "Hit",
+            &format!("Hit deals {damage} damage to target creature."),
+        );
+        let second_hit = instant(
+            &mut s,
+            P0,
+            "Second Hit",
+            "Second Hit deals 1 damage to target creature.",
+        );
+        let mut r = s.build();
+        settled(&r.cast(fly).resolve());
+        assert_eq!(r.state().objects[&fly].zone, Zone::Battlefield);
+        assert!(r.state().objects[&fly].has_keyword(&Keyword::Flying));
+        assert_eq!(
+            r.state().objects[&fly]
+                .counters(Reader::Outside)
+                .get(&CounterType::Plus1Plus1),
+            Some(&5)
+        );
+        if prohibit_rad {
+            settled(&r.cast(solemnity).resolve());
+        }
+        let out = r.cast(hit).target_object(fly).resolve();
+        settled(&out);
+        let removed = 5u32.min(damage);
+        let expected_rad = if prohibit_rad { 0 } else { removed };
+        for p in &r.state().players {
+            assert_eq!(
+                p.player_counter(&PlayerCounterKind::Rad),
+                expected_rad,
+                "{damage} {unpreventable} {prohibit_rad} {anthem}: seat {:?}",
+                p.id
+            );
+        }
+        let dies = (!anthem && removed == 5) || (unpreventable && damage >= 5 - removed);
+        assert_eq!(
+            r.state().objects[&fly].zone,
+            if dies {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            }
+        );
+        if !dies {
+            assert_eq!(
+                r.state().objects[&fly]
+                    .counters(Reader::Outside)
+                    .get(&CounterType::Plus1Plus1)
+                    .copied()
+                    .unwrap_or_default(),
+                5 - removed
+            );
+            assert_eq!(
+                r.state().objects[&fly].damage_marked(Reader::Outside),
+                if unpreventable { damage } else { 0 }
+            );
+        }
+        if anthem {
+            // With no counters left, Bloatfly survives as a 1/1; the next
+            // damage is unshielded and must give no further rad counters.
+            settled(&r.cast(second_hit).target_object(fly).resolve());
+            assert_eq!(r.state().objects[&fly].zone, Zone::Graveyard);
+            for p in &r.state().players {
+                assert_eq!(p.player_counter(&PlayerCounterKind::Rad), 5);
+            }
+        }
+    }
+}

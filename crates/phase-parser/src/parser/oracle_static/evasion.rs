@@ -1866,6 +1866,16 @@ pub(crate) fn cant_be_blocked_mode(clause: &str) -> Option<(StaticMode, Option<S
     let clause = clause.replace('\u{2019}', "'");
     let rest = nom_tag_lower(&clause, &clause, "can't be blocked")?;
     let rest = rest.trim_end_matches('.').trim_end();
+    if matches!(
+        rest.trim(),
+        "as long as defending player has a rad counter"
+            | "as long as the defending player has a rad counter"
+    ) {
+        return Some((
+            StaticMode::CantBeBlocked,
+            Some(StaticCondition::DefendingPlayerHasRadCounter),
+        ));
+    }
     // "except by <filter>" → CantBeBlockedExceptBy (quality or min-blockers).
     if let Some(filter) = nom_tag_lower(rest, rest, " except by ") {
         // Fail closed on a dropped disjunct (see `classify_block_exception`).

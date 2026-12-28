@@ -24337,6 +24337,7 @@ mod tests {
             player_id: PlayerId(0),
             amount: 1,
             applied: Default::default(),
+            origin: Default::default(),
             damage_source: Default::default(),
         }];
         assert!(

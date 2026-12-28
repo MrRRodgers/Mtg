@@ -1585,6 +1585,7 @@ fn count_matching_trigger_event_subjects(
         | GameEvent::VoteCast { .. }
         | GameEvent::CardNamed { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::CardPredicateGuessMade { .. }

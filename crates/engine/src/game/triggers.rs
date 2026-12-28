@@ -2437,7 +2437,9 @@ fn counter_occurrence_scope(trig_def: &TriggerDefinition) -> CounterOccurrenceSc
 pub(super) fn groups_simultaneous_occurrences(trig_def: &TriggerDefinition) -> bool {
     if trig_def.mode == TriggerMode::DamageReceived {
         return match trig_def.damage_received_grouping {
-            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::PerRecipient => false,
+            DamageReceivedGrouping::PerEvent
+            | DamageReceivedGrouping::PerRecipient
+            | DamageReceivedGrouping::PerSourceController => false,
             DamageReceivedGrouping::WholeBatch => true,
         };
     }
@@ -2458,7 +2460,7 @@ fn damage_fires_per_player_recipient(trig_def: &TriggerDefinition) -> bool {
     }
     match trig_def.damage_received_grouping {
         DamageReceivedGrouping::PerRecipient => true,
-        DamageReceivedGrouping::WholeBatch => false,
+        DamageReceivedGrouping::WholeBatch | DamageReceivedGrouping::PerSourceController => false,
         DamageReceivedGrouping::PerEvent => trig_def.valid_target == Some(TargetFilter::Player),
     }
 }
@@ -2528,7 +2530,9 @@ fn damage_received_fires_per_recipient(trig_def: &TriggerDefinition) -> bool {
     trig_def.mode == TriggerMode::DamageReceived
         && match trig_def.damage_received_grouping {
             DamageReceivedGrouping::PerRecipient => true,
-            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::WholeBatch => false,
+            DamageReceivedGrouping::PerEvent
+            | DamageReceivedGrouping::WholeBatch
+            | DamageReceivedGrouping::PerSourceController => false,
         }
         && match trig_def.damage_amount.map(|threshold| threshold.scope) {
             None | Some(DamageAmountScope::WholeEvent) => true,
@@ -3232,6 +3236,64 @@ fn trigger_firing_groups(
             FiringGroup::with_damage_total(state, members, total)
         })
         .collect()
+    } else if trig_def.mode == TriggerMode::DamageDoneOnceByController
+        && trig_def.damage_received_grouping == DamageReceivedGrouping::PerSourceController
+    {
+        let members = matching_batched_trigger_events(
+            state,
+            event_batch,
+            trig_def,
+            source_context,
+            controller,
+            matcher,
+            active_suppress_triggers,
+            conditions,
+            ability,
+        );
+        let mut groups: Vec<(PlayerId, Vec<(usize, GameEvent)>)> = Vec::new();
+        for (index, event) in members {
+            let GameEvent::CombatDamageDealtToPlayer {
+                player_id,
+                source_amounts,
+                source_incarnations,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            let mut sources: Vec<(PlayerId, Vec<(ObjectId, u32)>)> = Vec::new();
+            for (id, amount) in source_amounts {
+                let pin = source_incarnations.iter().find(|pin| pin.object_id == id);
+                let Some(owner) = super::targeting::combat_damage_source_controller(state, id, pin)
+                else {
+                    continue;
+                };
+                if let Some((_, group)) = sources.iter_mut().find(|(p, _)| *p == owner) {
+                    group.push((id, amount));
+                } else {
+                    sources.push((owner, vec![(id, amount)]));
+                }
+            }
+            for (owner, source_amounts) in sources {
+                let source_incarnations = source_incarnations
+                    .iter()
+                    .filter(|pin| source_amounts.iter().any(|(id, _)| *id == pin.object_id))
+                    .copied()
+                    .collect();
+                let event = GameEvent::CombatDamageDealtToPlayer {
+                    player_id,
+                    total_damage: source_amounts.iter().map(|(_, amount)| amount).sum(),
+                    source_amounts,
+                    source_incarnations,
+                };
+                if let Some((_, group)) = groups.iter_mut().find(|(p, _)| *p == owner) {
+                    group.push((index, event));
+                } else {
+                    groups.push((owner, vec![(index, event)]));
+                }
+            }
+        }
+        indexed_groups(groups.into_iter().map(|(_, members)| members).collect())
     } else if damage_fires_per_player_recipient(trig_def) {
         indexed_groups(matching_damage_events_by_player_recipient(
             state,
@@ -14287,6 +14349,7 @@ fn as_enters_roller(roll: &GameEvent) -> Option<ObjectId> {
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }

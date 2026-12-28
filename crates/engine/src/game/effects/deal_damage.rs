@@ -7115,10 +7115,19 @@ pub(super) fn prepare_joined_damage_run(
             },
         );
     let targeted_fanout = first_portions.len() > 1 && is_targeted_damage_fanout(ability);
+    // A single shared-amount "any target and you" damage instruction always
+    // delivers together, even without a pre-existing replacement or lifelink.
+    // The controller may also be the target, which preserves both portions.
+    let controller_and_target = first_portions.len() == 2
+        && matches!((&ability.effect, next_damage_clause(ability).map(|next| &next.effect)),
+            (Effect::DealDamage { target: TargetFilter::Any, amount, .. },
+             Some(Effect::DealDamage {target: TargetFilter::Controller, amount: other, ..}))
+            if amount == other);
     // CR 120.3f + CR 702.15b + CR 608.2f: lifelink gains life for the
     // source's simultaneous damage across all recipients.
     if !source.has_lifelink
         && !targeted_fanout
+        && !controller_and_target
         && !replacement::damage_may_have_unpreventable_rider(
             state,
             source.source_id,

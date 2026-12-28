@@ -7018,6 +7018,10 @@ impl AdvanceOperands for GameEvent {
             | Self::VoteResolved {
                 source_id,
                 tallies: _,
+            }
+            | Self::SecretChoicesRevealed {
+                source_id,
+                choices: _,
             } => {
                 source_id.operands(f);
             }

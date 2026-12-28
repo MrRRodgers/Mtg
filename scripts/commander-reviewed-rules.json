@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "3701c631497b719a76846a34b246782f37dd770bfd0239dcb7f22469dd075383",
+  "generated_export_sha256": "d27da4c0f08bd4bb7ee04454e8cb775b96e98f5b706757ae0f640f5a5f881d81",
   "patches": [
     {
       "key": "angrath's fury",
@@ -362,6 +362,310 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "animal friend",
+      "identity": {
+        "name": "Animal Friend",
+        "scryfall_oracle_id": "ae4249de-1b8c-4b15-8960-180557a15065",
+        "oracle_text": "Enchant creature\nEnchanted creature has \"Whenever this creature attacks, create a 1/1 green Squirrel creature token. Put a +1/+1 counter on that token for each Aura and Equipment attached to this creature other than Animal Friend.\"",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": [
+            "Aura"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Enchant": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": []
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "EnchantedBy"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantTrigger",
+                "trigger": {
+                  "mode": "Attacks",
+                  "execute": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Token",
+                      "name": "Squirrel",
+                      "power": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "toughness": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "types": [
+                        "Creature",
+                        "Squirrel"
+                      ],
+                      "colors": [
+                        "Green"
+                      ],
+                      "keywords": [],
+                      "tapped": false,
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "owner": {
+                        "type": "Controller"
+                      },
+                      "enters_attacking": false
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "Unimplemented",
+                        "name": "put_counter_tail",
+                        "description": "Put a +1/+1 counter on that token for each Aura and Equipment attached to ~ other than Animal Friend"
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": null,
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false,
+                      "sub_link": "SequentialSibling"
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "valid_card": {
+                    "type": "SelfRef"
+                  },
+                  "origin": null,
+                  "destination": null,
+                  "trigger_zones": [
+                    "Battlefield"
+                  ],
+                  "phase": null,
+                  "optional": false,
+                  "damage_kind": "Any",
+                  "secondary": false,
+                  "valid_target": null,
+                  "valid_source": null,
+                  "description": "Whenever ~ attacks, create a 1/1 green Squirrel creature token. Put a +1/+1 counter on that token for each Aura and Equipment attached to ~ other than Animal Friend.",
+                  "constraint": null,
+                  "condition": null,
+                  "batched": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Enchanted creature has \"Whenever ~ attacks, create a 1/1 green Squirrel creature token. Put a +1/+1 counter on that token for each Aura and Equipment attached to ~ other than Animal Friend.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "EnchantedBy"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantTrigger",
+                "trigger": {
+                  "mode": "Attacks",
+                  "execute": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Token",
+                      "name": "Squirrel",
+                      "power": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "toughness": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "types": [
+                        "Creature",
+                        "Squirrel"
+                      ],
+                      "colors": [
+                        "Green"
+                      ],
+                      "keywords": [],
+                      "tapped": false,
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "owner": {
+                        "type": "Controller"
+                      },
+                      "enters_attacking": false
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "PutCounter",
+                        "counter_type": "P1P1",
+                        "count": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "ObjectCount",
+                            "filter": {
+                              "type": "Typed",
+                              "type_filters": [
+                                {
+                                  "AnyOf": [
+                                    {
+                                      "Subtype": "Aura"
+                                    },
+                                    {
+                                      "Subtype": "Equipment"
+                                    }
+                                  ]
+                                }
+                              ],
+                              "controller": null,
+                              "properties": [
+                                {
+                                  "type": "AttachedTo",
+                                  "to": {
+                                    "type": "Source"
+                                  }
+                                },
+                                {
+                                  "type": "DistinctFrom",
+                                  "reference": {
+                                    "type": "GrantingObject"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "target": {
+                          "type": "LastCreated"
+                        }
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": null,
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false,
+                      "sub_link": "SequentialSibling"
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "valid_card": {
+                    "type": "SelfRef"
+                  },
+                  "origin": null,
+                  "destination": null,
+                  "trigger_zones": [
+                    "Battlefield"
+                  ],
+                  "phase": null,
+                  "optional": false,
+                  "damage_kind": "Any",
+                  "secondary": false,
+                  "valid_target": null,
+                  "valid_source": null,
+                  "description": "Whenever ~ attacks, create a 1/1 green Squirrel creature token. Put a +1/+1 counter on that token for each Aura and Equipment attached to ~ other than Animal Friend.",
+                  "constraint": null,
+                  "condition": null,
+                  "batched": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Enchanted creature has \"Whenever ~ attacks, create a 1/1 green Squirrel creature token. Put a +1/+1 counter on that token for each Aura and Equipment attached to ~ other than Animal Friend.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
     },
     {
       "key": "ashiok's forerunner",
@@ -967,6 +1271,243 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "bloatfly swarm",
+      "identity": {
+        "name": "Bloatfly Swarm",
+        "scryfall_oracle_id": "fc50e254-71bc-46b3-93e6-c6eb820a3473",
+        "oracle_text": "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Insect",
+            "Mutant"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "prevention_listed_rider",
+              "description": "If damage would be dealt to ~ while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way."
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "If damage would be dealt to ~ while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 5
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters with five +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 5
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters with five +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          },
+          {
+            "event": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "RemoveCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "PreventionDamageAmount",
+                    "basis": "Offered"
+                  }
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "declares_return_result": {
+                "Amount": 1
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GivePlayerCounter",
+                  "counter_kind": "Rad",
+                  "count": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "InstructionResultAmount",
+                      "producer": 1
+                    }
+                  },
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "reads_return_result": [
+                  1,
+                  "Amount"
+                ],
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "player_scope": {
+                  "type": "All"
+                },
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "If damage would be dealt to ~ while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
+            "condition": {
+              "type": "OnlyIfQuantity",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "CountersOn",
+                  "scope": {
+                    "type": "Source"
+                  },
+                  "counter_type": "P1P1"
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 1
+              }
+            },
+            "shield_kind": {
+              "Prevention": {
+                "amount": "All"
+              }
+            }
+          }
+        ],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "boonweaver giant",
       "identity": {
         "name": "Boonweaver Giant",
@@ -1315,6 +1856,341 @@
           }
         ],
         "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "cait, cage brawler",
+      "identity": {
+        "name": "Cait, Cage Brawler",
+        "scryfall_oracle_id": "f24319a1-0662-44be-9027-11e7bc020e1d",
+        "oracle_text": "During your turn, Cait has indestructible.\nWhenever Cait attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on Cait if you discarded the card with the greatest mana value among those cards or tied for greatest.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Green"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unbound_subject",
+                "description": "you and defending player each draw a card, then discard a card"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "put_counter_tail",
+                  "description": "Put two +1/+1 counters on ~ if you discarded the card with the greatest mana value among those cards or tied for greatest"
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on ~ if you discarded the card with the greatest mana value among those cards or tied for greatest.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": "Indestructible"
+              }
+            ],
+            "condition": {
+              "type": "DuringYourTurn"
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "During your turn, ~ has indestructible."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "ScopedPlayer"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Discard",
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "target": {
+                    "type": "ScopedPlayer"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "PutCounter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "target": {
+                      "type": "SelfRef"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "And",
+                    "conditions": [
+                      {
+                        "type": "QuantityCheck",
+                        "lhs": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "FilteredTrackedSetSize",
+                            "filter": {
+                              "type": "Typed",
+                              "type_filters": [
+                                "Card"
+                              ],
+                              "controller": null,
+                              "properties": [
+                                {
+                                  "type": "Owned",
+                                  "controller": "You"
+                                }
+                              ]
+                            },
+                            "caused_by": "Discarded"
+                          }
+                        },
+                        "comparator": "GE",
+                        "rhs": {
+                          "type": "Fixed",
+                          "value": 1
+                        }
+                      },
+                      {
+                        "type": "QuantityCheck",
+                        "lhs": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "PropertyAggregate",
+                            "function": "Max",
+                            "property": "ManaValue",
+                            "source": {
+                              "type": "TrackedSet",
+                              "caused_by": "Discarded",
+                              "filter": {
+                                "type": "Typed",
+                                "type_filters": [
+                                  "Card"
+                                ],
+                                "controller": null,
+                                "properties": [
+                                  {
+                                    "type": "Owned",
+                                    "controller": "You"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "comparator": "GE",
+                        "rhs": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "PropertyAggregate",
+                            "function": "Max",
+                            "property": "ManaValue",
+                            "source": {
+                              "type": "TrackedSet",
+                              "caused_by": "Discarded"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "player_scope": {
+                  "type": "AnyOf",
+                  "filters": [
+                    {
+                      "type": "Controller"
+                    },
+                    {
+                      "type": "DefendingPlayer"
+                    }
+                  ]
+                },
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "AnyOf",
+                "filters": [
+                  {
+                    "type": "Controller"
+                  },
+                  {
+                    "type": "DefendingPlayer"
+                  }
+                ]
+              }
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on ~ if you discarded the card with the greatest mana value among those cards or tied for greatest.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": "Indestructible"
+              }
+            ],
+            "condition": {
+              "type": "DuringYourTurn"
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "During your turn, ~ has indestructible."
+          }
+        ],
         "replacements": [],
         "parse_warnings": []
       }
@@ -7708,6 +8584,186 @@
       }
     },
     {
+      "key": "ian the reckless",
+      "identity": {
+        "name": "Ian the Reckless",
+        "scryfall_oracle_id": "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
+        "oracle_text": "Whenever Ian the Reckless attacks, if it's modified, you may have it deal damage equal to its power to you and any target. (Equipment, Auras you control, and counters are modifications.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_verb_arguments",
+                "description": "deal damage equal to its power to you and any target"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, if it's modified, you may have it deal damage equal to its power to you and any target.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DealDamage",
+                "amount": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Power",
+                    "scope": {
+                      "type": "Source"
+                    }
+                  }
+                },
+                "target": {
+                  "type": "Any"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "DealDamage",
+                  "amount": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "Power",
+                      "scope": {
+                        "type": "Source"
+                      }
+                    }
+                  },
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, if it's modified, you may have it deal damage equal to its power to you and any target.",
+            "constraint": null,
+            "condition": {
+              "type": "SourceMatchesFilter",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Modified"
+                  }
+                ]
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "jace's ruse",
       "identity": {
         "name": "Jace's Ruse",
@@ -8008,6 +9064,391 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "extra_effect"
+    },
+    {
+      "key": "jason bright, glowing prophet",
+      "identity": {
+        "name": "Jason Bright, Glowing Prophet",
+        "scryfall_oracle_id": "5c4f1f94-9916-49aa-956a-c1c6b299b24f",
+        "oracle_text": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\nCome Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Zombie",
+            "Mutant",
+            "Advisor"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "PutCounter",
+              "counter_type": "P1P1",
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "modifications": [
+                      {
+                        "type": "AddKeyword",
+                        "keyword": "Flying"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "gain flying"
+                  }
+                ],
+                "duration": "UntilEndOfTurn",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "UntilEndOfTurn",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "if its power was different from its base power, draw a card"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Zombie"
+                    }
+                  ],
+                  "controller": "You",
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Mutant"
+                    }
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              ]
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "PutCounter",
+              "counter_type": "P1P1",
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "modifications": [
+                      {
+                        "type": "AddKeyword",
+                        "keyword": "Flying"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "gain flying"
+                  }
+                ],
+                "duration": "UntilEndOfTurn",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "UntilEndOfTurn",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Zombie"
+                    }
+                  ],
+                  "controller": "You",
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Mutant"
+                    }
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              ]
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.",
+            "constraint": null,
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Power",
+                  "scope": {
+                    "type": "EventSource"
+                  }
+                }
+              },
+              "comparator": "NE",
+              "rhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "BasePower",
+                  "scope": {
+                    "type": "EventSource"
+                  }
+                }
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     },
     {
       "key": "last light of durin's day",
@@ -8906,6 +10347,560 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "lily bowen, raging grandma",
+      "identity": {
+        "name": "Lily Bowen, Raging Grandma",
+        "scryfall_oracle_id": "6b2d92f5-b0a1-4f30-9140-da490bf01bda",
+        "oracle_text": "Vigilance\nLily Bowen enters with two +1/+1 counters on it.\nAt the beginning of your upkeep, double the number of +1/+1 counters on Lily Bowen if its power is 16 or less. Otherwise, remove all but one +1/+1 counter from it, then you gain 1 life for each +1/+1 counter removed this way.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Mutant",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "MultiplyCounter",
+                "counter_type": "P1P1",
+                "multiplier": 2,
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "else_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "unparsed_verb_arguments",
+                  "description": "remove all but one +1/+1 counter from it"
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GainLife",
+                    "amount": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PreviousEffectAmount"
+                      }
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "QuantityCheck",
+                "lhs": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Power",
+                    "scope": {
+                      "type": "Source"
+                    }
+                  }
+                },
+                "comparator": "LE",
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 16
+                }
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "target_choice_timing": "Resolution",
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "Upkeep",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your upkeep, double the number of +1/+1 counters on ~ if its power is 16 or less. Otherwise, remove all but one +1/+1 counter from it, then you gain 1 life for each +1/+1 counter removed this way.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters with two +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "MultiplyCounter",
+                "counter_type": "P1P1",
+                "multiplier": 2,
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "else_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "RemoveCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "ClampMin",
+                    "inner": {
+                      "type": "Offset",
+                      "inner": {
+                        "type": "Ref",
+                        "qty": {
+                          "type": "CountersOn",
+                          "scope": {
+                            "type": "Source"
+                          },
+                          "counter_type": "P1P1"
+                        }
+                      },
+                      "offset": -1
+                    },
+                    "minimum": 0
+                  },
+                  "target": {
+                    "type": "SelfRef"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GainLife",
+                    "amount": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PreviousEffectAmount"
+                      }
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "QuantityCheck",
+                "lhs": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Power",
+                    "scope": {
+                      "type": "Source"
+                    }
+                  }
+                },
+                "comparator": "LE",
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 16
+                }
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "target_choice_timing": "Resolution",
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "Upkeep",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your upkeep, double the number of +1/+1 counters on ~ if its power is 16 or less. Otherwise, remove all but one +1/+1 counter from it, then you gain 1 life for each +1/+1 counter removed this way.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters with two +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "marcus, mutant mayor",
+      "identity": {
+        "name": "Marcus, Mutant Mayor",
+        "scryfall_oracle_id": "c9db8f36-2c72-403e-b2b7-7cdfba5feaa4",
+        "oracle_text": "Vigilance, trample\nWhenever a creature you control deals combat damage to a player, draw a card if that creature has a +1/+1 counter on it. If it doesn't, put a +1/+1 counter on it.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Blue"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Mutant",
+            "Advisor"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Trample",
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "draw a card if that creature has a +1/+1 counter on it"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PutCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "target": {
+                    "type": "TriggeringSource"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "description": "Whenever a creature you control deals combat damage to a player, draw a card if that creature has a +1/+1 counter on it. If it doesn't, put a +1/+1 counter on it.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "else_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PutCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "target": {
+                    "type": "TriggeringSource"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "QuantityCheck",
+                "lhs": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "CountersOn",
+                    "scope": {
+                      "type": "EventSource"
+                    },
+                    "counter_type": "P1P1"
+                  }
+                },
+                "comparator": "GE",
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "description": "Whenever a creature you control deals combat damage to a player, draw a card if that creature has a +1/+1 counter on it. If it doesn't, put a +1/+1 counter on it.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "mindbreak trap",
       "identity": {
         "name": "Mindbreak Trap",
@@ -9077,6 +11072,325 @@
         ]
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "nelly borca, impulsive accuser",
+      "identity": {
+        "name": "Nelly Borca, Impulsive Accuser",
+        "scryfall_oracle_id": "7ef5b2b6-86da-4e4a-9456-dcbb878936c4",
+        "oracle_text": "Vigilance\nWhenever Nelly Borca attacks, suspect target creature. Then goad all suspected creatures. (A suspected creature has menace and can't block.)\nWhenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Detective"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Suspect",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "scope": {
+                  "type": "Single"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GoadAll",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Suspected"
+                      }
+                    ]
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, suspect target creature. Then goad all suspected creatures.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDoneOnceByController",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unbound_subject",
+                "description": "you and the controller of those creatures each draw a card"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "description": "Whenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.",
+            "constraint": null,
+            "condition": null,
+            "batched": true,
+            "damage_received_grouping": "WholeBatch"
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Suspect",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "scope": {
+                  "type": "Single"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GoadAll",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Suspected"
+                      }
+                    ]
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, suspect target creature. Then goad all suspected creatures.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDoneOnceByController",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "ScopedPlayer"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "AnyOf",
+                "filters": [
+                  {
+                    "type": "Controller"
+                  },
+                  {
+                    "type": "TriggeringSourceController"
+                  }
+                ]
+              }
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "description": "Whenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.",
+            "constraint": null,
+            "condition": null,
+            "batched": true,
+            "damage_received_grouping": "PerSourceController"
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     },
     {
       "key": "neoform",
@@ -9596,6 +11910,197 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "nightkin ambusher",
+      "identity": {
+        "name": "Nightkin Ambusher",
+        "scryfall_oracle_id": "2808d652-907d-4071-b386-814507a1549e",
+        "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, target player gets four rad counters.\nThis creature can't be blocked as long as defending player has a rad counter.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Black"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Mutant",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Ward": {
+              "type": "Mana",
+              "data": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 2
+              }
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "Player"
+                }
+              },
+              "declares_chosen_group": 2147483648,
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "When ~ enters, target player gets four rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "CantBeBlocked",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "Unrecognized",
+              "text": "as long as defending player has a rad counter"
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "~ can't be blocked as long as defending player has a rad counter."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "Player"
+                }
+              },
+              "declares_chosen_group": 2147483648,
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "When ~ enters, target player gets four rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "CantBeBlocked",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "DefendingPlayerHasRadCounter"
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "~ can't be blocked as long as defending player has a rad counter."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
     },
     {
       "key": "nuclear fallout",
@@ -10478,6 +12983,317 @@
             "batched": false
           }
         ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "prisoner's dilemma",
+      "identity": {
+        "name": "Prisoner's Dilemma",
+        "scryfall_oracle_id": "fecbbc79-2f74-46b3-a049-45736f904f58",
+        "oracle_text": "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, Prisoner's Dilemma deals 4 damage to each of them. If each opponent chose snitch, Prisoner's Dilemma deals 8 damage to each of them. Otherwise, Prisoner's Dilemma deals 12 damage to each opponent who chose silence.\nFlashback {5}{R}{R}",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Flashback": {
+              "type": "Mana",
+              "data": {
+                "type": "Cost",
+                "shards": [
+                  "Red",
+                  "Red"
+                ],
+                "generic": 5
+              }
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "unparsed_verb_arguments",
+              "description": "choose silence or snitch, then the choices are revealed"
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DamageAll",
+                "amount": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "DamageAll",
+                  "amount": {
+                    "type": "Fixed",
+                    "value": 8
+                  },
+                  "target": {
+                    "type": "ParentTarget"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Unimplemented",
+                    "name": "otherwise",
+                    "description": "Otherwise"
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "DamageEachPlayer",
+                      "amount": {
+                        "type": "Fixed",
+                        "value": 12
+                      },
+                      "player_filter": {
+                        "type": "Opponent"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, ~ deals 4 damage to each of them. If each opponent chose snitch, ~ deals 8 damage to each of them. Otherwise, ~ deals 12 damage to each opponent who chose silence.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "player_scope": {
+              "type": "Opponent"
+            }
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Vote",
+              "choices": [
+                "silence",
+                "snitch"
+              ],
+              "per_choice_effect": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "DamageAll",
+                    "amount": {
+                      "type": "Offset",
+                      "inner": {
+                        "type": "Multiply",
+                        "factor": -8,
+                        "inner": {
+                          "type": "Max",
+                          "exprs": [
+                            {
+                              "type": "Fixed",
+                              "value": 0
+                            },
+                            {
+                              "type": "Offset",
+                              "inner": {
+                                "type": "Multiply",
+                                "factor": -1,
+                                "inner": {
+                                  "type": "Ref",
+                                  "qty": {
+                                    "type": "VoteCount",
+                                    "choice_index": 1
+                                  }
+                                }
+                              },
+                              "offset": 1
+                            }
+                          ]
+                        }
+                      },
+                      "offset": 12
+                    },
+                    "target": {
+                      "type": "None"
+                    },
+                    "player_filter": {
+                      "type": "VotedFor",
+                      "choice_index": 0
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "DamageAll",
+                    "amount": {
+                      "type": "Multiply",
+                      "factor": 8,
+                      "inner": {
+                        "type": "Max",
+                        "exprs": [
+                          {
+                            "type": "Fixed",
+                            "value": 0
+                          },
+                          {
+                            "type": "Offset",
+                            "inner": {
+                              "type": "Multiply",
+                              "factor": -1,
+                              "inner": {
+                                "type": "Ref",
+                                "qty": {
+                                  "type": "VoteCount",
+                                  "choice_index": 0
+                                }
+                              }
+                            },
+                            "offset": 1
+                          }
+                        ]
+                      }
+                    },
+                    "target": {
+                      "type": "None"
+                    },
+                    "player_filter": {
+                      "type": "VotedFor",
+                      "choice_index": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "QuantityCheck",
+                    "lhs": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "VoteCount",
+                        "choice_index": 0
+                      }
+                    },
+                    "comparator": "EQ",
+                    "rhs": {
+                      "type": "Fixed",
+                      "value": 0
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ],
+              "starting_with": "You",
+              "voter_scope": {
+                "type": "EachOpponent"
+              },
+              "tally_mode": {
+                "type": "PerVote"
+              },
+              "subject": {
+                "type": "Named"
+              },
+              "visibility": {
+                "type": "Secret"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, ~ deals 4 damage to each of them. If each opponent chose snitch, ~ deals 8 damage to each of them. Otherwise, ~ deals 12 damage to each opponent who chose silence.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
         "static_abilities": [],
         "replacements": [],
         "parse_warnings": []
@@ -14290,6 +17106,258 @@
       "clear_confirmed_misparse": "wrong_object"
     },
     {
+      "key": "strong, the brutish thespian",
+      "identity": {
+        "name": "Strong, the Brutish Thespian",
+        "scryfall_oracle_id": "f0ef48e1-c3d7-4ce2-8f7c-653342778cae",
+        "oracle_text": "Ward {2}\nEnrage — Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Mutant",
+            "Berserker"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 7
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 7
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Ward": {
+              "type": "Mana",
+              "data": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 2
+              }
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "effect_structure",
+              "description": "Effect sentence candidate but line failed effect parser: You gain life rather than lose life from radiation."
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "You gain life rather than lose life from radiation.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "DamageReceived",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 3
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PutCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "Fixed",
+                    "value": 3
+                  },
+                  "target": {
+                    "type": "SelfRef"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ is dealt damage, you get three rad counters and put three +1/+1 counters on ~.",
+            "constraint": null,
+            "condition": null,
+            "batched": false,
+            "damage_received_grouping": "PerRecipient"
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "DamageReceived",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 3
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PutCounter",
+                  "counter_type": "P1P1",
+                  "count": {
+                    "type": "Fixed",
+                    "value": 3
+                  },
+                  "target": {
+                    "type": "SelfRef"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ is dealt damage, you get three rad counters and put three +1/+1 counters on ~.",
+            "constraint": null,
+            "condition": null,
+            "batched": false,
+            "damage_received_grouping": "PerRecipient"
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "LoseLife",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GainLife",
+                "amount": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "EventContextAmount"
+                  }
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": null,
+            "description": "You gain life rather than lose life from radiation.",
+            "condition": {
+              "type": "LifeLossFromRadiation"
+            },
+            "valid_player": "You"
+          }
+        ],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "sun-blessed mount",
       "identity": {
         "name": "Sun-Blessed Mount",
@@ -17022,6 +20090,471 @@
       }
     },
     {
+      "key": "vault 12: the necropolis",
+      "identity": {
+        "name": "Vault 12: The Necropolis",
+        "scryfall_oracle_id": "bc9d75e7-1f64-4376-8e19-f6622ffbeb28",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each player gets three rad counters.\nII — Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.\nIII — Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": [
+            "Saga"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 3
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              }
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 1",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 1
+            },
+            "saga_chapter": 1,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_quantity",
+                "description": "Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 2",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 2
+            },
+            "saga_chapter": 2,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounterAll",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "AnyOf": [
+                        {
+                          "Subtype": "Zombie"
+                        },
+                        {
+                          "Subtype": "Mutant"
+                        }
+                      ]
+                    },
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 3",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 3
+            },
+            "saga_chapter": 3,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "lore",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "Saga ETB lore counter",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 3
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              }
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 1",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 1
+            },
+            "saga_chapter": 1,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Zombie Mutant",
+                "power": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "types": [
+                  "Creature",
+                  "Zombie",
+                  "Mutant"
+                ],
+                "colors": [
+                  "Black"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "PlayerCounter",
+                    "kind": "Rad",
+                    "scope": "All"
+                  }
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 2",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 2
+            },
+            "saga_chapter": 2,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounterAll",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "AnyOf": [
+                        {
+                          "Subtype": "Zombie"
+                        },
+                        {
+                          "Subtype": "Mutant"
+                        }
+                      ]
+                    },
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 3",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 3
+            },
+            "saga_chapter": 3,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "lore",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "Saga ETB lore counter",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "visage of bolas",
       "identity": {
         "name": "Visage of Bolas",
@@ -18366,6 +21899,161 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "winding constrictor",
+      "identity": {
+        "name": "Winding Constrictor",
+        "scryfall_oracle_id": "c9404d7d-a026-4082-9fcb-1ab571a136b5",
+        "oracle_text": "If one or more counters would be put on an artifact or creature you control, that many plus one of each of those kinds of counters are put on that permanent instead.\nIf you would get one or more counters, you get that many plus one of each of those kinds of counters instead.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Green"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Snake"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "replacement_structure",
+              "description": "Replacement pattern matched but line failed replacement parser: If you would get one or more counters, you get that many plus one of each of those kinds of counters instead."
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "If you would get one or more counters, you get that many plus one of each of those kinds of counters instead.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "AddCounter",
+            "execute": null,
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Artifact"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              ]
+            },
+            "description": "If one or more counters would be put on an artifact or creature you control, that many plus one of each of those kinds of counters are put on that permanent instead.",
+            "condition": null,
+            "quantity_modification": {
+              "type": "Plus",
+              "value": 1
+            }
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "AddCounter",
+            "execute": null,
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Artifact"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              ]
+            },
+            "description": "If one or more counters would be put on an artifact or creature you control, that many plus one of each of those kinds of counters are put on that permanent instead.",
+            "condition": null,
+            "quantity_modification": {
+              "type": "Plus",
+              "value": 1
+            }
+          },
+          {
+            "event": "AddCounter",
+            "execute": null,
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "Controller"
+            },
+            "description": "If you would get one or more counters, you get that many plus one of each of those kinds of counters instead.",
+            "condition": null,
+            "quantity_modification": {
+              "type": "Plus",
+              "value": 1
+            },
+            "valid_player": "You"
+          }
+        ],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "yanling's harbinger",
       "identity": {
         "name": "Yanling's Harbinger",
@@ -18799,6 +22487,85 @@
         "trouble in pairs",
         "perception bobblehead"
       ]
+    },
+    {
+      "generated_export_sha256": "d27da4c0f08bd4bb7ee04454e8cb775b96e98f5b706757ae0f640f5a5f881d81",
+      "keys": [
+        "animal friend",
+        "bloatfly swarm",
+        "cait, cage brawler",
+        "ian the reckless",
+        "jason bright, glowing prophet",
+        "lily bowen, raging grandma",
+        "marcus, mutant mayor",
+        "nelly borca, impulsive accuser",
+        "nightkin ambusher",
+        "prisoner's dilemma",
+        "strong, the brutish thespian",
+        "vault 12: the necropolis",
+        "winding constrictor"
+      ],
+      "tested_card_exports": [
+        {
+          "key": "nelly borca, impulsive accuser",
+          "tested_raw_export_sha256": "7186ad2e415fa6c19fb3fd504d290a678adcaaf495ed49f97453d1de5f5a4ea7"
+        },
+        {
+          "key": "nightkin ambusher",
+          "tested_raw_export_sha256": "b9f4693edb14921d0baa6d82f516f239c53595f7813c6b43004736124524145f"
+        },
+        {
+          "key": "jason bright, glowing prophet",
+          "tested_raw_export_sha256": "4cf239ff572931089efb72f10b0b8a913cd9353bc8062f43581ba3ce712b3860"
+        },
+        {
+          "key": "prisoner's dilemma",
+          "tested_raw_export_sha256": "14c2807ab171a71408655749051dd717fe1551238cbc30adc22acd3e631910a7"
+        },
+        {
+          "key": "animal friend",
+          "tested_raw_export_sha256": "ddc6f418e2661abdae41b33b41be36337fc0558b1b40b5d4af6184707ba6f4b6"
+        },
+        {
+          "key": "winding constrictor",
+          "tested_raw_export_sha256": "bbab99e3141d450add77f755218631d1fd0bb4a9fa8d8aea8a60649aa60796e3"
+        },
+        {
+          "key": "strong, the brutish thespian",
+          "tested_raw_export_sha256": "690afd1a7ee8f7dbc47e31c8fb75de6f62fff2b612b899e99b4d3d1c09ce7ca2"
+        },
+        {
+          "key": "lily bowen, raging grandma",
+          "tested_raw_export_sha256": "5b3ac19ce83d2b071c2092609fb9d88af6895f5f5bf170240fa48e903242e113"
+        },
+        {
+          "key": "vault 12: the necropolis",
+          "tested_raw_export_sha256": "dbfd5ec0448eb23e142cee1bf313c7c8b35bf838216c09cef69d38f66e43bb5f"
+        },
+        {
+          "key": "bloatfly swarm",
+          "tested_raw_export_sha256": "e4e36a4b758289da32db331ab3a95688b5b87dbf64cabf290771bd67070728f3"
+        },
+        {
+          "key": "marcus, mutant mayor",
+          "tested_raw_export_sha256": "0b9f02c16b3854d7eb121425c2a5459b452f95a7bd762fb19e1cfb743b543ce4"
+        },
+        {
+          "key": "cait, cage brawler",
+          "tested_raw_export_sha256": "b31091c552aa4d9a7d590964cf30ea0bb998168160c7eb95747a5ac0013bb58b"
+        },
+        {
+          "key": "ian the reckless",
+          "tested_raw_export_sha256": "bf38e095a71a3e94cf4beb1a4fabfeba71a6515898e352a07cdb3f8eb16bb3b8"
+        },
+        {
+          "key": "silver shroud costume",
+          "tested_raw_export_sha256": "060f453e473a06ce431c3053b8b8336a66b4b845a0f1c9c342626f13f306b436"
+        }
+      ],
+      "verified_stale_marker_keys": [
+        "silver shroud costume"
+      ]
     }
   ],
   "verified_stale_markers": [
@@ -18819,6 +22586,12 @@
       "confirmed_misparse": "wrong_object",
       "identity_rules_sha256": "1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b",
       "regression": "scripts/commander-perception-bobblehead-regression.mjs"
+    },
+    {
+      "key": "silver shroud costume",
+      "confirmed_misparse": "wrong_object",
+      "identity_rules_sha256": "5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8",
+      "regression": "scripts/commander-silver-shroud-regression.mjs"
     }
   ]
 }

@@ -8585,6 +8585,30 @@ pub(crate) fn source_subject_matches_filter(
                 source.identity.reference.object_id,
                 source.identity.reference.incarnation,
             );
+            // An exact modified-source predicate needs the snapshot's
+            // counter map as well as its attachment list. The synthesized
+            // generic LKI record has no embedded departure context and
+            // cannot correctly answer this counter-bearing property.
+            if *filter
+                == TargetFilter::Typed(
+                    TypedFilter::creature().properties(vec![FilterProp::Modified]),
+                )
+            {
+                let lki = exit_lki.unwrap_or(&source.lki);
+                return lki.card_types.contains(&CoreType::Creature)
+                    && (lki
+                        .counters
+                        .read(Reader::Ability)
+                        .values()
+                        .any(|&count| count > 0)
+                        || lki.attachments.iter().any(|attachment| {
+                            attachment_modifies_permanent(
+                                &attachment.kind,
+                                attachment.controller,
+                                lki.controller,
+                            )
+                        }));
+            }
             match exit_lki {
                 Some(lki) => matches_target_filter_on_lki_snapshot_for_incarnation(
                     state,

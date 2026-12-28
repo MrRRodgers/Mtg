@@ -1003,3 +1003,78 @@ fn event_attackers_reads_the_trigger_events_attacked_players() {
         "the count reads the event without a combat in progress"
     );
 }
+
+/// The opponent's creatures form one group even when they damage several players.
+#[test]
+fn nelly_borca_draws_with_the_dealing_controller_once_per_combat_damage_step() {
+    const NELLY: &str = "Vigilance\nWhenever Nelly Borca attacks, suspect target creature. Then goad all suspected creatures.\nWhenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.";
+    let p3 = PlayerId(3);
+    for (active, defenders, double_strike, expected) in [
+        (P1, [P2, P2, p3], false, [1, 1, 0, 0]),
+        (P1, [P2, p3, P0], false, [1, 1, 0, 0]),
+        (P1, [P0, P0, P0], false, [0, 0, 0, 0]),
+        (P0, [P1, P2, p3], false, [0, 0, 0, 0]),
+        (P1, [P2, P2, p3], true, [2, 2, 0, 0]),
+    ] {
+        let mut scenario = game(4);
+        scenario.add_creature_from_oracle(P0, "Nelly Borca, Impulsive Accuser", 2, 4, NELLY);
+        let a = if double_strike {
+            scenario
+                .add_creature_from_oracle(active, "Striker", 2, 2, "Double strike")
+                .id()
+        } else {
+            scenario.add_creature(active, "Attacker A", 2, 2).id()
+        };
+        let b = scenario.add_creature(active, "Attacker B", 2, 2).id();
+        let c = scenario.add_creature(active, "Attacker C", 2, 2).id();
+        let mut runner = scenario.build();
+        runner.state_mut().active_player = active;
+        runner.advance_to_combat();
+        let hands = zone_counts(&runner, 4, Zone::Hand);
+        runner
+            .declare_attackers(&[
+                (a, AttackTarget::Player(defenders[0])),
+                (b, AttackTarget::Player(defenders[1])),
+                (c, AttackTarget::Player(defenders[2])),
+            ])
+            .expect("legal four-player attack");
+        for _ in 0..100 {
+            if runner.state().phase == Phase::EndCombat
+                || runner.state().phase == Phase::PostCombatMain
+            {
+                break;
+            }
+            match &runner.state().waiting_for {
+                WaitingFor::DeclareBlockers { .. } => {
+                    runner.declare_blockers(&[]).expect("no blocks");
+                }
+                WaitingFor::Priority { .. } => {
+                    runner.act(GameAction::PassPriority).expect("pass priority");
+                }
+                WaitingFor::OrderTriggers { triggers, .. } => {
+                    runner
+                        .act(GameAction::OrderTriggers {
+                            order: (0..triggers.len()).collect(),
+                        })
+                        .expect("order triggers");
+                }
+                prompt => panic!("unexpected combat prompt: {prompt:?}"),
+            }
+        }
+        assert!(
+            matches!(
+                runner.state().phase,
+                Phase::EndCombat | Phase::PostCombatMain
+            ),
+            "combat must finish"
+        );
+        assert_eq!(
+            deltas(&zone_counts(&runner, 4, Zone::Hand), &hands),
+            expected
+        );
+        assert!(
+            defenders.iter().any(|seat| runner.life(*seat) < 20),
+            "combat damage happened"
+        );
+    }
+}

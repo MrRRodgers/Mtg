@@ -717,6 +717,24 @@ fn parse_replacement_line_inner(
         return Some(def);
     }
 
+    // CR 728.1: the printed radiation-only life-loss replacement.
+    if is_radiation_life_replacement(&lower) {
+        let mut def = ReplacementDefinition::new(ReplacementEvent::LoseLife)
+            .condition(ReplacementCondition::LifeLossFromRadiation)
+            .execute(AbilityDefinition::new(
+                AbilityKind::Spell,
+                Effect::GainLife {
+                    amount: QuantityExpr::Ref {
+                        qty: QuantityRef::EventContextAmount,
+                    },
+                    player: TargetFilter::Controller,
+                },
+            ))
+            .description(text.to_string());
+        def.valid_player = Some(ReplacementPlayerScope::You);
+        return Some(def);
+    }
+
     // --- "If [someone] would lose life, they lose twice that much life instead" ---
     if let Some(def) = parse_lose_life_replacement(&text, &lower) {
         return Some(def);
@@ -860,6 +878,10 @@ fn parse_replacement_line_inner(
     // --- Counter addition replacement: "if one or more ... counters would be put on..." ---
 
     if let Some(def) = parse_energy_get_replacement(&lower, &text) {
+        return Some(def);
+    }
+
+    if let Some(def) = parse_player_get_counters_replacement(&lower, &text) {
         return Some(def);
     }
 
@@ -1814,6 +1836,10 @@ fn parse_assemble_contraption_subject(subject: &str) -> Option<TargetFilter> {
 ///
 /// Handles Bloodletter-style doublers and preserves generic "If you would lose
 /// life, instead ..." replacement recognition without substring dispatch.
+pub(crate) fn is_radiation_life_replacement(lower: &str) -> bool {
+    lower.trim().trim_end_matches('.') == "you gain life rather than lose life from radiation"
+}
+
 fn parse_lose_life_replacement(text: &str, lower: &str) -> Option<ReplacementDefinition> {
     let ((scope, during_your_turn, quantity_modification), rest) =
         nom_on_lower(text, lower, |i| {
@@ -8261,6 +8287,7 @@ fn replacement_condition_from_static(
         // Attack-ledger predicates have no replacement-condition carrier.
         | StaticCondition::PlayerAttackedPlayer { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::DuringYourTurn
@@ -14999,6 +15026,30 @@ fn parse_energy_get_replacement(lower: &str, original_text: &str) -> Option<Repl
     def.valid_player = Some(ReplacementPlayerScope::You);
     Some(def)
 }
+/// CR 122.1b + CR 614.1a: a player receiving one or more counters gets an
+/// additional counter of each affected kind. Unlike the permanent clause,
+/// this names the controller as a PLAYER, so the typed recipient filter is
+/// essential: a controller-only scope otherwise also matches permanents.
+fn parse_player_get_counters_replacement(
+    lower: &str,
+    original_text: &str,
+) -> Option<ReplacementDefinition> {
+    all_consuming(terminated(
+        tag::<_, _, OracleError<'_>>(
+            "if you would get one or more counters, you get that many plus one of each of those kinds of counters instead",
+        ),
+        opt(tag(".")),
+    ))
+    .parse(lower)
+    .ok()?;
+    let mut def = ReplacementDefinition::new(ReplacementEvent::AddCounter)
+        .quantity_modification(QuantityModification::Plus { value: 1 })
+        .valid_card(TargetFilter::Controller)
+        .description(original_text.to_string());
+    def.valid_player = Some(ReplacementPlayerScope::You);
+    Some(def)
+}
+
 fn parse_counter_replacement(lower: &str, original_text: &str) -> Option<ReplacementDefinition> {
     use crate::types::ability::QuantityModification;
 
@@ -16692,10 +16743,13 @@ fn parse_damage_prevention_replacement_with_provenance(
     }
 
     // CR 615.5: "prevent that damage, remove that many …, then …" lists additional
-    // effects this parser can't carry (Bloatfly Swarm, Sekki, Seasons' Guide). Fail
-    // closed: a shield without them reads as supported, and a gate quantity on the
-    // same line would discharge the swallow audit.
-    if nom_primitives::scan_contains(working_lower, "prevent that damage, ") {
+    // effects this parser must carry as a single typed chain. The proven
+    // rad distribution list below is the exception; any other listed
+    // rider stays fail closed rather than silently becoming a bare shield.
+    let listed_rad_rider = strip_after(working_lower, "prevent that damage, ")
+        .is_some_and(|tail| tail.trim().trim_end_matches('.') ==
+            "remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way");
+    if nom_primitives::scan_contains(working_lower, "prevent that damage, ") && !listed_rad_rider {
         return Err(PreventionDecline::FailsClosed(
             PreventionFailClosed::ListedRider,
         ));
@@ -17096,7 +17150,53 @@ fn parse_damage_prevention_replacement_with_provenance(
     // consumes the damage. Class members: Phyrexian Hydra, Vigor, Stormwild
     // Capridor, Hostility.
     let mut history = Vec::new();
-    if let Some((followup, condition)) = extract_prevention_followup(original_text) {
+    if listed_rad_rider {
+        // The printed compound is a self shield with an actual counter-removal
+        // producer. Offered damage (CR 615.12) and settled removal (CR 609.3)
+        // are different quantities. Pin the latter to its named instruction
+        // so the all-player fanout reads the same count for every seat.
+        if !recipient_is_self_scoped || def.condition.is_none() {
+            return Err(PreventionDecline::FailsClosed(
+                PreventionFailClosed::ListedRider,
+            ));
+        }
+        use crate::types::ability::{
+            CounterRemovalScope, InstructionResultDeclaration, InstructionResultRead,
+            PreventionDamageBasis, ReturnResultId,
+        };
+        let result_id = ReturnResultId(1);
+        let mut remove = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::RemoveCounter {
+                counter_type: Some(CounterType::Plus1Plus1),
+                target: TargetFilter::SelfRef,
+                count: QuantityExpr::Ref {
+                    qty: QuantityRef::PreventionDamageAmount {
+                        basis: PreventionDamageBasis::Offered,
+                    },
+                },
+                scope: CounterRemovalScope::Single,
+            },
+        );
+        remove.declares_return_result = Some(InstructionResultDeclaration::Amount(result_id));
+        let mut rad = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::GivePlayerCounter {
+                counter_kind: crate::types::player::PlayerCounterKind::Rad,
+                count: QuantityExpr::Ref {
+                    qty: QuantityRef::InstructionResultAmount {
+                        producer: Some(result_id),
+                    },
+                },
+                target: TargetFilter::Controller,
+            },
+        );
+        rad.reads_return_result = Some((result_id, InstructionResultRead::Amount));
+        rad.player_scope = Some(PlayerFilter::All);
+        rad.sub_link = SubAbilityLink::SequentialSibling;
+        remove.sub_ability = Some(Box::new(rad));
+        def = def.execute(remove);
+    } else if let Some((followup, condition)) = extract_prevention_followup(original_text) {
         // CR 608.2k: Static self-prevention replacements split into two
         // anaphor cohorts depending on what the rider counter/effect targets:
         //
@@ -22828,6 +22928,30 @@ mod tests {
                 active_player_req: Some(ControllerRef::You),
             })
         );
+    }
+
+    #[test]
+    fn strong_radiation_only_life_replacement_is_typed() {
+        let def = parse_replacement_line(
+            "You gain life rather than lose life from radiation.",
+            "Strong, the Brutish Thespian",
+        )
+        .expect("radiation replacement");
+        assert_eq!(def.event, ReplacementEvent::LoseLife);
+        assert_eq!(def.valid_player, Some(ReplacementPlayerScope::You));
+        assert_eq!(
+            def.condition,
+            Some(ReplacementCondition::LifeLossFromRadiation)
+        );
+        assert!(matches!(
+            def.execute.as_deref().map(|a| a.effect.as_ref()),
+            Some(Effect::GainLife {
+                amount: QuantityExpr::Ref {
+                    qty: QuantityRef::EventContextAmount
+                },
+                player: TargetFilter::Controller,
+            })
+        ));
     }
 
     #[test]
@@ -30557,6 +30681,28 @@ Escape—{4}{B}{G}, Exile six other cards from your graveyard.";
     }
 
     #[test]
+    fn winding_constrictor_player_replacement_is_player_only() {
+        let def = parse_replacement_line(
+            "If you would get one or more counters, you get that many plus one of each of those kinds of counters instead.",
+            "Winding Constrictor",
+        )
+        .expect("the printed player counter replacement must parse");
+        assert_eq!(def.event, ReplacementEvent::AddCounter);
+        assert_eq!(
+            def.quantity_modification,
+            Some(QuantityModification::Plus { value: 1 })
+        );
+        assert_eq!(def.valid_card, Some(TargetFilter::Controller));
+        assert_eq!(def.valid_player, Some(ReplacementPlayerScope::You));
+        assert_eq!(
+            def.counter_replacement_subject,
+            CounterReplacementSubject::Recipient
+        );
+        assert_eq!(def.counter_match, None);
+        assert_eq!(def.condition, None);
+    }
+
+    #[test]
     fn counter_replacement_actor_wording_carries_no_effect_gate() {
         // CR 614.16 (V8): Vorinclex's actor-worded "if you would put"
         // wording carries no "effect" restriction, so the def stays untagged
@@ -36318,17 +36464,51 @@ Escape—{4}{B}{G}, Exile six other cards from your graveyard.";
     }
 
     /// CR 615.5: additional effects listed after "prevent that damage," fail closed
-    /// as a line-owned gap, not a shield missing its riders. Bloatfly Swarm and
-    /// Sekki, Seasons' Guide are the printed cards with that list.
+    /// as a line-owned gap, not a shield missing its riders. Sekki stays
+    /// unimplemented; Bloatfly's separately proven list is now admitted.
+    #[test]
+    fn bloatfly_swarm_listed_riders_preserve_distinct_amounts() {
+        use crate::types::ability::{
+            InstructionResultDeclaration, InstructionResultRead, PreventionDamageBasis,
+        };
+        let text = "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.";
+        let def = parse_replacement_line(text, "Bloatfly Swarm").expect("complete typed compound");
+        assert_eq!(def.event, ReplacementEvent::DamageDone);
+        assert_eq!(def.valid_card, Some(TargetFilter::SelfRef));
+        assert!(def.condition.is_some());
+        let remove = def.execute.as_deref().expect("actual removal");
+        assert!(matches!(
+            remove.effect.as_ref(),
+            Effect::RemoveCounter {
+                counter_type: Some(CounterType::Plus1Plus1),
+                target: TargetFilter::SelfRef,
+                count: QuantityExpr::Ref {
+                    qty: QuantityRef::PreventionDamageAmount {
+                        basis: PreventionDamageBasis::Offered
+                    }
+                },
+                ..
+            }
+        ));
+        let Some(InstructionResultDeclaration::Amount(id)) = remove.declares_return_result else {
+            panic!("removal defines a settled amount");
+        };
+        let rad = remove.sub_ability.as_deref().expect("rad distribution");
+        assert_eq!(rad.player_scope, Some(PlayerFilter::All));
+        assert_eq!(
+            rad.reads_return_result,
+            Some((id, InstructionResultRead::Amount))
+        );
+        assert!(matches!(rad.effect.as_ref(), Effect::GivePlayerCounter {
+            counter_kind: crate::types::player::PlayerCounterKind::Rad,
+            count: QuantityExpr::Ref { qty: QuantityRef::InstructionResultAmount { producer: Some(producer) } },
+            target: TargetFilter::Controller,
+        } if *producer == id));
+    }
+
     #[test]
     fn prevention_listed_riders_fail_closed() {
         for (name, text, keywords, line) in [
-            (
-                "Bloatfly Swarm",
-                "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
-                vec!["Flying".to_string()],
-                "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
-            ),
             (
                 "Sekki, Seasons' Guide",
                 "Sekki enters with eight +1/+1 counters on it.\nIf damage would be dealt to Sekki, prevent that damage, remove that many +1/+1 counters from Sekki, and create that many 1/1 colorless Spirit creature tokens.\nSacrifice eight Spirits: Return this card from your graveyard to the battlefield.",

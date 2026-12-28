@@ -890,6 +890,8 @@ pub struct ParseContext {
     /// A declared "target creature" subject inside a trigger body fails closed
     /// to `Unimplemented` (Ria Ivor's shield is not yet supported).
     pub in_trigger: bool,
+    /// This trigger groups combat damage by the matching creatures’ controller.
+    pub damage_source_controller_group: bool,
     /// CR 119.9 + CR 608.2c: the player whose gain the enclosing condition names.
     pub life_gain_player: Option<PlayerScope>,
     /// What a bare "that spell" anaphor in this effect body names when the body
@@ -1917,6 +1919,7 @@ impl ParseContext {
             // enclosing condition, so that condition's object classification
             // does not describe it.
             trigger_condition_objects: TriggerConditionObjects::Unestablished,
+            damage_source_controller_group: false,
             relative_opponent_scope: None,
             departure_subject_noun: None,
             demonstrative_object_ref: self
@@ -1945,6 +1948,7 @@ impl ParseContext {
         self.instructed_entry_controller = None;
         self.life_gain_player = None;
         self.trigger_condition_objects = TriggerConditionObjects::Unestablished;
+        self.damage_source_controller_group = false;
         self.relative_opponent_scope = None;
         self.departure_subject_noun = None;
         if matches!(

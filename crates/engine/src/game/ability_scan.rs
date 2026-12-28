@@ -6818,6 +6818,12 @@ fn scan_static_condition(x: &StaticCondition, mode: ScanMode) -> Axes<'_> {
         // CR 122.1f: the poison predicate reads the scoped player's poison
         // total, a projected player resource — same axes as the
         // `TriggerCondition::IsPoisoned` sibling.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            scan_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE).or(Axes {
+                projected: true,
+                ..Axes::NONE
+            })
+        }
         StaticCondition::PlayerIsPoisoned { player } => scan_player_scope(player).or(Axes {
             projected: true,
             ..Axes::NONE
@@ -7606,7 +7612,8 @@ fn scan_replacement_condition(x: &ReplacementCondition, mode: ScanMode) -> Axes<
         // CR 614.16: reads only the event's own `CounterCause` (carried on the
         // placement) — event-scoped like `EffectCausedDiscard`'s flag, no board
         // census and no projected player resource.
-        ReplacementCondition::EffectCausedPlacement => Axes::NONE,
+        ReplacementCondition::EffectCausedPlacement
+        | ReplacementCondition::LifeLossFromRadiation => Axes::NONE,
         // CR 614.1a: reads only the event's own placement origin — event-scoped like EffectCausedPlacement, no board census and no projected player resource.
         ReplacementCondition::PlacementByTaggedAbility { tag: _ } => Axes::NONE,
         ReplacementCondition::OnlyExtraTurn => Axes::NONE,
@@ -12147,6 +12154,7 @@ pub(crate) fn static_condition_comparators(
             minimum,
             maximum,
         } => source_counters(out, counters, *minimum, *maximum),
+        StaticCondition::DefendingPlayerHasRadCounter => out.push(ComparatorRead::Unstated),
         StaticCondition::PlayerIsPoisoned { player } => poisoned(out, player),
         StaticCondition::And { conditions } | StaticCondition::Or { conditions } => {
             for condition in conditions {
@@ -12539,6 +12547,7 @@ fn replacement_condition_comparators(
         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
         | ReplacementCondition::EventSourceControlledBy { .. }
         | ReplacementCondition::EffectCausedDiscard
+        | ReplacementCondition::LifeLossFromRadiation
         | ReplacementCondition::EffectCausedPlacement
         | ReplacementCondition::PlacementByTaggedAbility { .. }
         | ReplacementCondition::OnlyExtraTurn

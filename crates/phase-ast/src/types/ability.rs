@@ -19562,6 +19562,8 @@ pub enum StaticCondition {
     DefendingPlayerControls {
         filter: TargetFilter,
     },
+    /// CR 508.5 + CR 728.1: the defending player has one or more rad counters.
+    DefendingPlayerHasRadCounter,
     /// CR 506.5: True when the source creature is the only attacking creature.
     SourceAttackingAlone,
     /// CR 508.1k + CR 506.4: True when the source creature is currently an attacking creature.
@@ -20052,6 +20054,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20210,6 +20213,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::Unrecognized { .. }
             | StaticCondition::DuringYourTurn
@@ -20305,6 +20309,8 @@ impl StaticCondition {
             // refuse it too, or the card ships reported as supported while
             // its gate is inert.
             || self.has_unanswerable_attack_endpoint()
+            || (self.any_leaf(|leaf| matches!(leaf, StaticCondition::DefendingPlayerHasRadCounter))
+                && !matches!(mode, StaticMode::CantBeBlocked))
     }
 
     /// True when this condition (or a Boolean sub-condition of it, at ANY
@@ -20365,6 +20371,7 @@ impl StaticCondition {
             matches!(
                 leaf,
                 StaticCondition::DefendingPlayerControls { .. }
+                    | StaticCondition::DefendingPlayerHasRadCounter
                     | StaticCondition::AnyPlayerAttackedYouLastTurn {
                         scope: AttackedYouScope::AttackedPlayer
                     }
@@ -20458,6 +20465,7 @@ impl StaticCondition {
             | StaticCondition::WasStartingPlayer { .. }
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20587,6 +20595,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20698,6 +20707,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::Unrecognized { .. }
             | StaticCondition::DuringYourTurn
@@ -46511,6 +46521,8 @@ pub enum ReplacementCondition {
     /// (`ProposedEvent::AddCounter` via its `CounterPlacement`, or the add
     /// stage of `ProposedEvent::MoveCounter`).
     EffectCausedPlacement,
+    /// CR 728.1: only the radiation instruction's life loss.
+    LifeLossFromRadiation,
     /// CR 614.1a + CR 702.43a: Replacement applies only to an object counter placement proposed by a resolving ability whose keyword origin is `tag` (Zabaz, the Glimmerwasp: "If a modular triggered ability would put one or more +1/+1 counters on ..."). RUNTIME-evaluated by `evaluate_replacement_condition` against `CounterPlacement::Object::ability_tag`, which is snapshotted at proposal and survives modification by other replacements (CR 616.1f + CR 616.2). Player, energy, and `MoveCounter` placements carry no origin and never match.
     PlacementByTaggedAbility { tag: AbilityTag },
     /// CR 500.7 + CR 614.10: Replacement applies only when the triggering
@@ -46680,6 +46692,7 @@ impl ReplacementCondition {
             | Self::DealtDamageThisTurnBySource { .. }
             | Self::EventSourceControlledBy { .. }
             | Self::EffectCausedDiscard
+            | Self::LifeLossFromRadiation
             | Self::EffectCausedPlacement
             | Self::PlacementByTaggedAbility { .. }
             | Self::OnlyExtraTurn
@@ -47099,6 +47112,8 @@ pub enum DamageReceivedGrouping {
     /// player") fires once for each damaged player.
     #[serde(alias = "PerPlayerRecipient")]
     PerRecipient,
+    /// One simultaneous occurrence per controller of the matching damage sources.
+    PerSourceController,
 }
 
 impl DamageReceivedGrouping {
