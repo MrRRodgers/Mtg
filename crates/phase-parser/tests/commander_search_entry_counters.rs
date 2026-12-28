@@ -1,0 +1,74 @@
+use phase_parser::parser::oracle::parse_oracle_text;
+use phase_parser::types::ability::{Effect, QuantityExpr, QuantityRef};
+use phase_parser::types::counter::{parse_counter_type, CounterType};
+use phase_parser::types::zones::Zone;
+
+const NEOFORM: &str = "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.";
+const PICARD: &str = "Other creatures you control get +1/+1.\nWhenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.\nTap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.";
+const VISION: &str = "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.";
+
+fn counters(name: &str, text: &str, card_type: &str) -> Vec<(CounterType, QuantityExpr)> {
+    let parsed = parse_oracle_text(text, name, &[], &[card_type.into()], &[]);
+    let deliveries: Vec<_> = parsed
+        .abilities
+        .iter()
+        .flat_map(|ability| std::iter::successors(Some(ability), |a| a.sub_ability.as_deref()))
+        .filter_map(|ability| match &*ability.effect {
+            Effect::ChangeZone {
+                destination: Zone::Battlefield,
+                enter_with_counters,
+                ..
+            } => Some(enter_with_counters.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        deliveries.len(),
+        1,
+        "{name}: expected exactly one search delivery, got {deliveries:?}; {parsed:?}"
+    );
+    deliveries.into_iter().next().unwrap()
+}
+
+#[test]
+fn neoform_search_delivery_has_one_counter() {
+    assert_eq!(
+        counters("Neoform", NEOFORM, "Sorcery"),
+        vec![(CounterType::Plus1Plus1, QuantityExpr::Fixed { value: 1 })]
+    );
+}
+
+#[test]
+fn picard_search_delivery_has_seven_charge_counters() {
+    assert_eq!(
+        counters("Captain Jean-Luc Picard", PICARD, "Creature"),
+        vec![(
+            parse_counter_type("charge"),
+            QuantityExpr::Fixed { value: 7 }
+        )]
+    );
+}
+
+#[test]
+fn vision_quest_search_delivery_has_x_counters() {
+    let actual = counters("Vision Quest", VISION, "Sorcery");
+    assert_eq!(actual.len(), 1);
+    assert!(
+        matches!(&actual[0], (CounterType::Plus1Plus1, QuantityExpr::Ref { qty: QuantityRef::Variable { name } }) if name == "X")
+            || matches!(
+                &actual[0],
+                (
+                    CounterType::Plus1Plus1,
+                    QuantityExpr::Ref {
+                        qty: QuantityRef::CostXPaid
+                    }
+                )
+            ),
+        "{actual:?}"
+    );
+}
+
+#[test]
+fn ordinary_search_has_no_entry_counters() {
+    assert!(counters("Chord of Calling", "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.", "Instant").is_empty());
+}

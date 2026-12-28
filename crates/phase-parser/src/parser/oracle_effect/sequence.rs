@@ -326,6 +326,63 @@ fn parse_search_result_put_onto_battlefield_restatement(
     Ok((input, (agreement, referent, tapped.is_some())))
 }
 
+/// CR 122.6: the ordinary self-search's singular found-card delivery can
+/// specify counters the card enters with, rather than a later PutCounter.
+fn parse_direct_search_counter_delivery(
+    input: &str,
+) -> OracleResult<'_, Vec<(CounterType, QuantityExpr)>> {
+    let (rest, (PutAgreement::Bare, SearchResultReferent::It | SearchResultReferent::ThatCard, _)) =
+        parse_search_result_put_onto_battlefield_restatement(input)?
+    else {
+        return Err(oracle_err(input));
+    };
+    alt((
+        preceded(tag(" "), super::lower::parse_enter_counters_clause_body),
+        // Unlike a permanent's own as-enters replacement, X here reads the
+        // resolving search spell's announced value, not the found object's.
+        |input| {
+            let (input, _) = tag(" with x ").parse(input)?;
+            let (input, _) = opt(tag("additional ")).parse(input)?;
+            let (input, counter_name) = take_until(" counter").parse(input)?;
+            let (input, _) = tag(" counter").parse(input)?;
+            let (input, _) = opt(tag("s")).parse(input)?;
+            let (input, _) = tag(" on it").parse(input)?;
+            Ok((
+                input,
+                vec![(
+                    crate::types::counter::parse_counter_type(counter_name),
+                    QuantityExpr::Ref {
+                        qty: QuantityRef::CostXPaid,
+                    },
+                )],
+            ))
+        },
+    ))
+    .parse(rest)
+}
+
+/// Only the next ordinary, same-sentence put-step can own a search's entry
+/// counters. The restrictive connector and suffix keep a later separately
+/// instructed move or a filter-side counter from being swallowed.
+fn direct_search_delivery_counters(lower: &str) -> Vec<(CounterType, QuantityExpr)> {
+    let sentence = lower.split('.').next().unwrap_or("");
+    let Some((offset, counters, rest)) = nom_primitives::scan_at_word_boundaries_with_offset(
+        sentence,
+        parse_direct_search_counter_delivery,
+    ) else {
+        return Vec::new();
+    };
+    let before = sentence[..offset].trim_end();
+    let after = rest.trim();
+    if (before.ends_with(',') || before.ends_with(" and"))
+        && (after.is_empty() || matches!(after, ", then shuffle" | ", shuffle" | "then shuffle"))
+    {
+        counters
+    } else {
+        Vec::new()
+    }
+}
+
 /// CR 701.23a + CR 608.2c: The common prefix of a search-result hand delivery,
 /// retaining agreement and referent for destination-rider cohesion.
 fn parse_search_result_put_into_hand_restatement(
@@ -349,6 +406,7 @@ fn is_search_result_put_destination_rider(remainder_trimmed: &str) -> bool {
     let lower = remainder_trimmed.trim_start().to_ascii_lowercase();
     let bare = strip_search_result_subject(&lower);
     let Ok((rest, _)) = alt((
+        value((), parse_direct_search_counter_delivery),
         value((), parse_search_result_put_onto_battlefield_restatement),
         value((), parse_search_result_put_into_hand_restatement),
     ))
@@ -9144,7 +9202,13 @@ pub(super) fn parse_intrinsic_continuation_ast(
     ctx: &ParseContext,
 ) -> Option<ContinuationAst> {
     match effect {
-        Effect::SearchLibrary { split, reveal, .. } => {
+        Effect::SearchLibrary {
+            split,
+            reveal,
+            target_player,
+            count,
+            ..
+        } => {
             // CR 701.23a + CR 608.2c: When the search carries a split destination
             // (cultivate-class "put one onto the battlefield tapped and the other
             // into your hand"), the partition is handled at resolution by the
@@ -9267,7 +9331,14 @@ pub(super) fn parse_intrinsic_continuation_ast(
                 reveal: *reveal,
                 attach_host,
                 actor: Default::default(),
-                entry_counters: Vec::new(),
+                entry_counters: if destination == Zone::Battlefield
+                    && target_player.is_none()
+                    && matches!(count, QuantityExpr::Fixed { value: 1 })
+                {
+                    direct_search_delivery_counters(from_search)
+                } else {
+                    Vec::new()
+                },
             })
         }
         _ => None,
@@ -11948,6 +12019,23 @@ pub(super) fn parse_followup_continuation_ast_with_search_destination(
             ..
         } if matches!(origin, None | Some(Zone::Library))
             && is_search_result_put_onto_battlefield_restatement(&lower) =>
+        {
+            Some(ContinuationAst::SearchResultClauseHandled)
+        }
+        // The earlier search continuation already delivered the found card with
+        // exactly these counters. A same-sentence restatement must not move it
+        // again, or place the counters a second time.
+        Effect::ChangeZone {
+            origin,
+            destination: Zone::Battlefield,
+            target: TargetFilter::Any,
+            enter_with_counters,
+            ..
+        } if matches!(origin, None | Some(Zone::Library))
+            && !enter_with_counters.is_empty()
+            && all_consuming(parse_direct_search_counter_delivery)
+                .parse(lower.trim().trim_end_matches('.'))
+                .is_ok_and(|(_, counters)| &counters == enter_with_counters) =>
         {
             Some(ContinuationAst::SearchResultClauseHandled)
         }
