@@ -1,0 +1,57 @@
+name: Test shared Commander entry-triggered fight rules
+on:
+  push:
+    branches: [commander-entry-fight-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Format and verify isolated source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --check
+          # Confine the candidate to the shared fight resolver and focused tests.
+          git diff --quiet -- . ':(exclude)crates/engine/src/game/effects/fight.rs' ':(exclude)crates/engine/tests/integration/commander_triggered_fight.rs' ':(exclude)crates/engine/tests/integration/shard_2.rs'
+      - name: Exercise actual Commander fight triggers and response legality
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp crates/engine/tests/integration/commander_triggered_fight.rs crates/engine/tests/commander_entry_fight_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_entry_fight_ci -- --nocapture
+          rm crates/engine/tests/commander_entry_fight_ci.rs
+      - name: Save verified formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-entry-fight"
+          mkdir -p "$out"
+          git diff a5f92ce9abdf6501f3342df52f0b492336e1e76d -- crates/engine/src/game/effects/fight.rs crates/engine/tests/integration/commander_triggered_fight.rs crates/engine/tests/integration/shard_2.rs > "$out/verified.patch"
+          test -s "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-entry-fight-verified-source
+          path: ${{ runner.temp }}/commander-entry-fight/
+          if-no-files-found: error
+          retention-days: 7

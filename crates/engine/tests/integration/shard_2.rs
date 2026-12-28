@@ -399,6 +399,7 @@ mod commander_grothama_damage_history;
 mod commander_rain_of_riches;
 mod commander_team_formats;
 mod commander_territorial_hellkite;
+mod commander_triggered_fight;
 mod commanders_plate_protection;
 mod companion_special_action;
 mod composite_cost_shared_resources;
