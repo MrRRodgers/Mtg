@@ -1,0 +1,65 @@
+name: Review Battle for Bretagard card rules
+on:
+  push:
+    branches: [commander-bretagard-review-v3]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply exact isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' f8c4b1f0f08e8f9e19af2746ddce67c22b0243184ebf7ef2d18ca04edbe1d436 scripts/commander-bretagard-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-bretagard-candidate.patch
+          git apply scripts/commander-bretagard-candidate.patch
+          git add -N crates/engine/tests/integration/battle_for_bretagard.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify final chapter resolution and legal choices
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_bretagard_ci.rs <<'RS'
+          #[path = "integration/battle_for_bretagard.rs"]
+          mod battle_for_bretagard;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_bretagard_ci -- --nocapture
+          rm crates/engine/tests/commander_bretagard_ci.rs
+      - name: Check bots compile
+        run: cargo check --locked -p phase-ai
+      - name: Export exact generated rules and formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-bretagard"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Battle for Bretagard" --output "$out/generated.json"
+          rm "$out/AtomicCards.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-bretagard-review-v3ed-export
+          path: ${{ runner.temp }}/commander-bretagard/
+          if-no-files-found: error
+          retention-days: 7
