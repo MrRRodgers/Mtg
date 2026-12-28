@@ -1,0 +1,1666 @@
+diff --git a/client/src/adapter/types.ts b/client/src/adapter/types.ts
+index e542ae0..129ad5e 100644
+--- a/client/src/adapter/types.ts
++++ b/client/src/adapter/types.ts
+@@ -3086,6 +3086,8 @@ export type TargetSelectionConstraint =
+   // CR 115.1 + CR 601.2c + CR 400.1: object targets must come from the same
+   // player-owned zone of the given kind.
+   | { type: "SameZoneOwner"; zone: Zone }
++  // Ordered linked targets: the controller of target one owns target two in this zone.
++  | { type: "ControllerOwnsZone"; zone: Zone }
+   // CR 601.2c: the engine checks the chosen targets' property total against
+   // `value` with `comparator`. Mana value follows CR 202.3; power follows
+   // CR 208.1, with negative values summed as CR 107.1b allows. `value` is an
+diff --git a/crates/engine/src/analysis/ability_graph.rs b/crates/engine/src/analysis/ability_graph.rs
+index 0a3551a..9f04708 100644
+--- a/crates/engine/src/analysis/ability_graph.rs
++++ b/crates/engine/src/analysis/ability_graph.rs
+@@ -1525,6 +1525,7 @@ fn effect_projection(effect: &Effect, scope: &NodeScope) -> Projection {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index c939136..074aba9 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2023,6 +2023,7 @@ fn legacy_target_constraint(c: &TargetSelectionConstraint) -> bool {
+         TargetSelectionConstraint::DifferentTargetPlayers
+         | TargetSelectionConstraint::ObjectControllers { relation: _ }
+         | TargetSelectionConstraint::SameZoneOwner { .. }
++        | TargetSelectionConstraint::ControllerOwnsZone { .. }
+         | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => false,
+     }
+ }
+@@ -3673,6 +3674,7 @@ fn legacy_effect(x: &Effect) -> bool {
+             legacy_target_filter(attachment) || legacy_target_filter(target)
+         }
+         Effect::ExchangeControl { target_a, target_b }
++        | Effect::SacrificeAndReturn { target_a, target_b }
+         | Effect::ExchangeLifeTotals {
+             player_a: target_a,
+             player_b: target_b,
+@@ -5236,6 +5238,7 @@ fn rw_target_constraint(c: &TargetSelectionConstraint) -> RwProfile {
+         TargetSelectionConstraint::DifferentTargetPlayers => RwProfile::empty(),
+         TargetSelectionConstraint::ObjectControllers { relation: _ } => RwProfile::empty(),
+         TargetSelectionConstraint::SameZoneOwner { zone: _ } => RwProfile::empty(),
++        TargetSelectionConstraint::ControllerOwnsZone { .. } => RwProfile::empty(),
+         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => RwProfile::empty(),
+         TargetSelectionConstraint::Total {
+             property,
+@@ -5907,6 +5910,13 @@ fn rw_effect(
+             }
+             (p, sc)
+         }
++        // CR 701.21a: both named targets write zone membership.
++        Effect::SacrificeAndReturn { target_a, target_b } => {
++            let (mut p, _) = mem(target_a, Some(Zone::Battlefield), Zone::Graveyard);
++            let (return_profile, _) = mem(target_b, Some(Zone::Graveyard), Zone::Battlefield);
++            p.merge(return_profile);
++            (p, Some(WriteScope::External))
++        }
+         Effect::Bounce {
+             target,
+             destination,
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index 5ab5d11..7e65148 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -700,6 +700,7 @@ fn scan_target_selection_constraint(c: &TargetSelectionConstraint, mode: ScanMod
+         TargetSelectionConstraint::DifferentTargetPlayers => Axes::NONE,
+         TargetSelectionConstraint::ObjectControllers { relation: _ } => Axes::NONE,
+         TargetSelectionConstraint::SameZoneOwner { zone: _ } => Axes::NONE,
++        TargetSelectionConstraint::ControllerOwnsZone { .. } => Axes::NONE,
+         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => Axes::NONE,
+         TargetSelectionConstraint::Total {
+             property,
+@@ -2927,7 +2928,8 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
+             acc = acc.or(scan_target_filter(target, target_ctx, mode));
+             acc
+         }
+-        Effect::ExchangeControl { target_a, target_b } => {
++        Effect::ExchangeControl { target_a, target_b }
++        | Effect::SacrificeAndReturn { target_a, target_b } => {
+             let mut acc = Axes::NONE;
+             acc = acc.or(scan_target_filter(target_a, target_ctx, mode));
+             acc = acc.or(scan_target_filter(target_b, target_ctx, mode));
+@@ -8048,6 +8050,7 @@ pub(crate) fn ability_reads_event_target(ability: &ResolvedAbility) -> bool {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -11393,6 +11396,7 @@ fn effect_target_ctx(e: &Effect, mode: ScanMode) -> FilterReadContext {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -11819,6 +11823,7 @@ fn effect_census_role(e: &Effect) -> CensusRole {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/engine/src/game/ability_utils.rs b/crates/engine/src/game/ability_utils.rs
+index f66cb0b..5b5d527 100644
+--- a/crates/engine/src/game/ability_utils.rs
++++ b/crates/engine/src/game/ability_utils.rs
+@@ -2534,6 +2534,7 @@ fn constraint_can_prune_prefix(constraint: &TargetSelectionConstraint) -> bool {
+         TargetSelectionConstraint::DifferentTargetPlayers
+         | TargetSelectionConstraint::ObjectControllers { .. }
+         | TargetSelectionConstraint::SameZoneOwner { .. }
++        | TargetSelectionConstraint::ControllerOwnsZone { .. }
+         | TargetSelectionConstraint::DistinctCardTypes { .. } => true,
+     }
+ }
+@@ -9272,7 +9273,7 @@ fn sub_ability_inherits_parent_creature_target_only(
+     }
+     if matches!(
+         &sub.effect,
+-        Effect::Attach { .. } | Effect::ExchangeControl { .. }
++        Effect::Attach { .. } | Effect::ExchangeControl { .. } | Effect::SacrificeAndReturn { .. }
+     ) {
+         return false;
+     }
+@@ -14459,6 +14460,26 @@ fn validate_occurrence_constraints(
+                     SharedQualityRelation::DoesNotShare | SharedQualityRelation::Shares => {}
+                 }
+             }
++            TargetSelectionConstraint::ControllerOwnsZone { zone } => {
++                let Some(state) = state else { continue };
++                let members = constraint_members(state, occurrences)?;
++                // One target is a valid intermediate selection. Both printed
++                // target slots are mandatory in the declaration that emits
++                // this relation. Do not equate graveyard-card controller
++                // metadata with actual ownership (CR 108.4).
++                if members.len() < 2 {
++                    continue;
++                }
++                if members.len() != 2
++                    || members[0].zone.is_some_and(|z| z != Zone::Battlefield)
++                    || members[1].zone.is_some_and(|z| z != *zone)
++                    || members[0].controller != members[1].owner
++                {
++                    return Err(EngineError::InvalidAction(
++                        "The first target's controller must own the second target in the named zone".into()
++                    ));
++                }
++            }
+             TargetSelectionConstraint::SameZoneOwner { zone } => {
+                 let Some(state) = state else {
+                     continue;
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 5c3c340..65bb597 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -5105,6 +5105,7 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
+         | Effect::RuntimeHandled { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::Forage
+         | Effect::CompletePlayerAction { .. }
+         | Effect::Harness
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 2dab49c..f7d0f9d 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -171,6 +171,7 @@ pub mod put_chosen_counter;
+ #[path = "epic_tests.rs"]
+ mod epic_tests;
+ pub mod exchange_control;
++mod sacrifice_and_return;
+ // Tests for `intensify` live in a sibling file (declared here, not in
+ // `intensify.rs`, so `intensify.rs` stays implementation-only).
+ pub mod cloak;
+@@ -8543,6 +8544,7 @@ fn effect_enters_battlefield(effect: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::TurnFaceUp { .. }
+         | Effect::TurnFaceDown { .. }
+@@ -9206,6 +9208,7 @@ impl MovedObjectsSource {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -9696,6 +9699,7 @@ fn effect_may_name_moved_objects(effect: &Effect, source: MovedObjectsSource) ->
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -10055,6 +10059,7 @@ fn node_with_entry_modifications(
+         | Effect::Endure { .. }
+         | Effect::EpicCopy { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ExchangeLifeTotals { .. }
+         | Effect::ExchangeLifeWithStat { .. }
+         | Effect::ExileFaceDownPile { .. }
+@@ -12728,6 +12733,7 @@ fn audit_later_instruction(effect: &Effect) -> LaterInstructionAudit<'_> {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -13949,7 +13955,8 @@ fn effect_fields_read_filter_population(
+         Effect::Goad { target } => has_filter(target),
+         Effect::Detain { target } => has_filter(target),
+         Effect::SetRoomDoorLock { target, .. } => has_filter(target),
+-        Effect::ExchangeControl { target_a, target_b } => {
++        Effect::ExchangeControl { target_a, target_b }
++        | Effect::SacrificeAndReturn { target_a, target_b } => {
+             has_filter(target_a) || has_filter(target_b)
+         }
+         Effect::ChangeTargets {
+@@ -18570,6 +18577,7 @@ fn resolve_legacy_effect(
+         Effect::Goad { .. } | Effect::GoadAll { .. } => goad::resolve(state, ability, events),
+         Effect::Detain { .. } => detain::resolve(state, ability, events),
+         Effect::SetRoomDoorLock { .. } => set_room_door_lock::resolve(state, ability, events),
++        Effect::SacrificeAndReturn { .. } => sacrifice_and_return::resolve(state, ability, events),
+         Effect::ExchangeControl { .. } => exchange_control::resolve(state, ability, events),
+         Effect::Attach { .. } => attach::resolve(state, ability, events),
+         Effect::UnattachAll { .. } => attach::resolve_unattach_all(state, ability, events),
+@@ -28314,6 +28322,7 @@ fn target_choice_positions_read_created_referent(
+             TargetSelectionConstraint::DifferentTargetPlayers
+             | TargetSelectionConstraint::ObjectControllers { relation: _ }
+             | TargetSelectionConstraint::SameZoneOwner { zone: _ }
++            | TargetSelectionConstraint::ControllerOwnsZone { .. }
+             | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => false,
+         });
+     let modal_reads = modal.is_some_and(
+diff --git a/crates/engine/src/game/effects/sacrifice_and_return.rs b/crates/engine/src/game/effects/sacrifice_and_return.rs
+new file mode 100644
+index 0000000..ab36848
+--- /dev/null
++++ b/crates/engine/src/game/effects/sacrifice_and_return.rs
+@@ -0,0 +1,43 @@
++use crate::game::{layers, targeting, zone_pipeline};
++use crate::types::ability::{Effect, EffectError, EffectKind, ResolvedAbility, TargetRef};
++use crate::types::events::GameEvent;
++use crate::types::game_state::GameState;
++use crate::types::zones::Zone;
++
++/// CR 608.2b/c + 701.21a: the two linked targets must both still be legal;
++/// then the controller of the first performs both moves simultaneously.
++pub(super) fn resolve(state: &mut GameState, ability: &ResolvedAbility, events: &mut Vec<GameEvent>) -> Result<(), EffectError> {
++    let Effect::SacrificeAndReturn { target_a, target_b } = &ability.effect else {
++        return Ok(());
++    };
++    layers::flush_layers(state);
++    let noop = |events: &mut Vec<GameEvent>| {
++        events.push(GameEvent::EffectResolved {
++            kind: EffectKind::SacrificeAndReturn, source_id: ability.source_id, subject: None,
++        });
++        Ok(())
++    };
++    let [TargetRef::Object(a), TargetRef::Object(b)] = ability.targets.as_slice() else {
++        return noop(events);
++    };
++    if targeting::validate_targets_for_ability(state, &[TargetRef::Object(*a)], target_a, ability).is_empty()
++        || targeting::validate_targets_for_ability(state, &[TargetRef::Object(*b)], target_b, ability).is_empty() {
++        return noop(events);
++    }
++    let Some(first) = state.objects.get(a) else { return noop(events) };
++    let Some(second) = state.objects.get(b) else { return noop(events) };
++    if first.zone != Zone::Battlefield || second.zone != Zone::Graveyard
++        || first.controller != second.owner {
++        return noop(events);
++    }
++    let player = first.controller;
++    // The staged owner retains the exact pending replacement boundary and
++    // settles the pair even if a replacement choice pauses the resolution.
++    if matches!(
++        zone_pipeline::move_sacrifice_return_population(state, *a, *b, player, ability.source_id, events),
++        zone_pipeline::BatchDeliveryResult::NeedsChoice(_)
++    ) {
++        return Ok(());
++    }
++    noop(events)
++}
+diff --git a/crates/engine/src/game/engine_replacement.rs b/crates/engine/src/game/engine_replacement.rs
+index 9d776a1..f17ba1f 100644
+--- a/crates/engine/src/game/engine_replacement.rs
++++ b/crates/engine/src/game/engine_replacement.rs
+@@ -2649,7 +2649,7 @@ fn handle_replacement_choice_inner(
+         .filter(|(_, expected)| {
+             matches!(
+                 expected,
+-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
++                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+             )
+         })
+         .and_then(|(identity, expected)| {
+@@ -3928,7 +3928,7 @@ fn handle_replacement_choice_inner(
+                                 (&pending.proposed, boundary),
+                                 (
+                                     ProposedEvent::ZoneChange { .. },
+-                                    ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
++                                    ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                                 )
+                             ))
+                         && (boundary.affected_object_id().is_some()
+diff --git a/crates/engine/src/game/merge.rs b/crates/engine/src/game/merge.rs
+index 4a5f987..cc1f540 100644
+--- a/crates/engine/src/game/merge.rs
++++ b/crates/engine/src/game/merge.rs
+@@ -1444,6 +1444,7 @@ fn is_census_publisher(effect: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/engine/src/game/quantity.rs b/crates/engine/src/game/quantity.rs
+index 121eab1..a6bb225 100644
+--- a/crates/engine/src/game/quantity.rs
++++ b/crates/engine/src/game/quantity.rs
+@@ -1646,6 +1646,7 @@ fn target_constraint_is_cast_stable_for_pre_cast(constraint: &TargetSelectionCon
+         TargetSelectionConstraint::DifferentTargetPlayers
+         | TargetSelectionConstraint::ObjectControllers { relation: _ }
+         | TargetSelectionConstraint::SameZoneOwner { .. }
++        | TargetSelectionConstraint::ControllerOwnsZone { .. }
+         | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => true,
+     }
+ }
+diff --git a/crates/engine/src/game/resolution_prompt.rs b/crates/engine/src/game/resolution_prompt.rs
+index 4e0c890..868f600 100644
+--- a/crates/engine/src/game/resolution_prompt.rs
++++ b/crates/engine/src/game/resolution_prompt.rs
+@@ -490,6 +490,7 @@ pub(crate) fn effect_offers_choice(e: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/engine/src/game/trigger_index.rs b/crates/engine/src/game/trigger_index.rs
+index c906be8..8afe92b 100644
+--- a/crates/engine/src/game/trigger_index.rs
++++ b/crates/engine/src/game/trigger_index.rs
+@@ -1013,6 +1013,7 @@ fn keys_from_effect_kind(kind: EffectKind, push: &mut impl FnMut(TriggerEventKey
+         // `RoomDoorUnlocked` event, not on this `EffectResolved` kind.
+         | EffectKind::SetRoomDoorLock
+         | EffectKind::ExchangeControl
++        | EffectKind::SacrificeAndReturn
+         | EffectKind::ChangeTargets
+         | EffectKind::Incubate
+         | EffectKind::Amass
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index db92fc5..fcad915 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -16931,6 +16931,7 @@ pub(crate) fn seed_event_referent_pins(
+                 | Effect::Detain { .. }
+                 | Effect::SetRoomDoorLock { .. }
+                 | Effect::ExchangeControl { .. }
++                | Effect::SacrificeAndReturn { .. }
+                 | Effect::ChangeTargets { .. }
+                 | Effect::Manifest { .. }
+                 | Effect::ManifestDread
+diff --git a/crates/engine/src/game/zone_pipeline.rs b/crates/engine/src/game/zone_pipeline.rs
+index 4f81832..7ec29af 100644
+--- a/crates/engine/src/game/zone_pipeline.rs
++++ b/crates/engine/src/game/zone_pipeline.rs
+@@ -395,6 +395,8 @@ pub enum ZoneChangeCause {
+         source: Option<ObjectId>,
+         source_controller: Option<PlayerId>,
+     },
++    /// CR 701.21a: a sacrifice participating in a staged simultaneous zone event.
++    Sacrifice { player: PlayerId },
+     /// CR 608.2n / CR 608.3: post-resolution default move of the spell object
+     /// itself (stack.rs). Full pipeline.
+     SpellResolutionDefault,
+@@ -469,6 +471,7 @@ impl ZoneChangeCause {
+             ZoneChangeCause::Effect { .. }
+             | ZoneChangeCause::Cost { .. }
+             | ZoneChangeCause::Discard { .. }
++            | ZoneChangeCause::Sacrifice { .. }
+             | ZoneChangeCause::SpellResolutionDefault
+             | ZoneChangeCause::StateBasedAction
+             | ZoneChangeCause::CommanderRuleReturn
+@@ -625,6 +628,7 @@ impl ZoneMoveRequest {
+                 source,
+                 source_controller,
+             },
++            ZoneChangeCause::Sacrifice { player } => PendingBatchZoneChangeCause::Sacrifice { player },
+             ZoneChangeCause::SpellResolutionDefault => {
+                 PendingBatchZoneChangeCause::SpellResolutionDefault
+             }
+@@ -688,6 +692,7 @@ impl ZoneMoveRequest {
+                 source: *source,
+                 source_controller: *source_controller,
+             },
++            ZoneChangeCause::Sacrifice { player } => PendingBatchZoneChangeCause::Sacrifice { player: *player },
+             ZoneChangeCause::SpellResolutionDefault => {
+                 PendingBatchZoneChangeCause::SpellResolutionDefault
+             }
+@@ -745,6 +750,7 @@ impl ZoneMoveRequest {
+                 source,
+                 source_controller,
+             },
++            PendingBatchZoneChangeCause::Sacrifice { player } => ZoneChangeCause::Sacrifice { player },
+             PendingBatchZoneChangeCause::SpellResolutionDefault => {
+                 ZoneChangeCause::SpellResolutionDefault
+             }
+@@ -1123,6 +1129,7 @@ impl ZoneMoveRequest {
+             // source, not the move cause — so `Draw` is sourceless.
+             ZoneChangeCause::Discard { source, .. } => *source,
+             ZoneChangeCause::Draw { .. }
++            | ZoneChangeCause::Sacrifice { .. }
+             | ZoneChangeCause::SpellResolutionDefault
+             | ZoneChangeCause::StateBasedAction
+             | ZoneChangeCause::CommanderRuleReturn
+@@ -2095,10 +2102,37 @@ pub(crate) fn move_countered_population(
+     )
+ }
+ 
++/// CR 608.2c and 701.21a: an announced sacrifice and return occur as one
++/// simultaneous event. Both replacement consultations precede either delivery.
++/// The caller has already rechecked the linked targets at resolution.
++pub(crate) fn move_sacrifice_return_population(
++    state: &mut GameState,
++    sacrificed: ObjectId,
++    returned: ObjectId,
++    player: PlayerId,
++    source: ObjectId,
++    events: &mut Vec<GameEvent>,
++) -> BatchDeliveryResult {
++    assert!(state.objects.get(&sacrificed).is_some_and(|object|
++        object.zone == Zone::Battlefield && object.controller == player));
++    assert!(state.objects.get(&returned).is_some_and(|object|
++        object.zone == Zone::Graveyard && object.owner == player));
++    let sacrifice = ZoneMoveRequest {
++        cause: ZoneChangeCause::Sacrifice { player },
++        ..ZoneMoveRequest::state_based_action(sacrificed, Zone::Graveyard)
++    };
++    let returned = ZoneMoveRequest::effect(returned, Zone::Battlefield, source);
++    deliver_simultaneous_batch(
++        state, vec![sacrifice, returned], BatchAdmission::SacrificeReturn,
++        Vec::new(), None, &mut None, None, None, events,
++    )
++}
++
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ enum BatchAdmission {
+     Ordinary,
+     CounteredSpells,
++    SacrificeReturn,
+     PileDisposition,
+ }
+ 
+@@ -2329,7 +2363,7 @@ fn deliver_simultaneous_batch(
+         .cloned();
+     let admits_staging = match admission {
+         BatchAdmission::Ordinary => staged_batch_admission(state, &reqs),
+-        BatchAdmission::CounteredSpells => true,
++        BatchAdmission::CounteredSpells | BatchAdmission::SacrificeReturn => true,
+         BatchAdmission::PileDisposition => {
+             !reqs.is_empty()
+                 && reqs.iter().all(|request| {
+@@ -2376,10 +2410,14 @@ fn deliver_simultaneous_batch(
+         }
+         let mut staged = new_staged_batch(state, &reqs, arrangements);
+         let expected_origin = match admission {
+-            BatchAdmission::Ordinary => None,
++            BatchAdmission::Ordinary | BatchAdmission::SacrificeReturn => None,
+             BatchAdmission::CounteredSpells => Some(Zone::Stack),
+             BatchAdmission::PileDisposition => Some(Zone::Library),
+         };
++        if admission == BatchAdmission::SacrificeReturn {
++            staged.members[0].expected_origin = Some(Zone::Battlefield);
++            staged.members[1].expected_origin = Some(Zone::Graveyard);
++        }
+         if let Some(origin) = expected_origin {
+             for member in &mut staged.members {
+                 member.expected_origin = Some(origin);
+@@ -2394,11 +2432,11 @@ fn deliver_simultaneous_batch(
+         // delivery-time consumers (Devour, dynamic as-enters counters, Clone)
+         // before any member enters. Entry conditions are decided during staged
+         // approval before delivery begins.
+-        if reqs.iter().all(|req| req.to == Zone::Battlefield) {
++        if admission == BatchAdmission::SacrificeReturn || reqs.iter().all(|req| req.to == Zone::Battlefield) {
+             staged.population_devour_snapshot =
+                 crate::game::engine_replacement::pre_entry_snapshot_for_entry(
+                     state,
+-                    reqs.iter().map(|req| req.object_id),
++                    reqs.iter().filter(|req| req.to == Zone::Battlefield).map(|req| req.object_id),
+                     Zone::Battlefield,
+                 );
+         }
+@@ -3772,7 +3810,7 @@ fn drive_staged_approval(
+         }
+         if matches!(
+             member.request.cause,
+-            PendingBatchZoneChangeCause::Discard { .. }
++            PendingBatchZoneChangeCause::Discard { .. } | PendingBatchZoneChangeCause::Sacrifice { .. }
+         ) && member.state == StagedBatchMemberState::InnerConsulting
+             && member.pending_outcome.is_none()
+         {
+@@ -5087,7 +5125,7 @@ fn consult_staged_member(
+         (None, StagedBatchMemberState::InnerConsulting)
+             if matches!(
+                 member.request.cause,
+-                PendingBatchZoneChangeCause::Discard { .. }
++                PendingBatchZoneChangeCause::Discard { .. } | PendingBatchZoneChangeCause::Sacrifice { .. }
+             ) => {}
+         (
+             _,
+@@ -5111,6 +5149,14 @@ fn consult_staged_member(
+         );
+         return StagedConsult::Continue;
+     };
++    if let (PendingBatchZoneChangeCause::Sacrifice { player }, StagedBatchMemberState::Unconsulted) =
++        (&member.request.cause, member.state)
++    {
++        if object.controller != *player || super::static_abilities::object_cant_be_sacrificed_by(state, *player, request.object_id) {
++            mark_staged_member_terminal(state, owner, member.announcement_index as usize, ZoneMoveCompletion::Prevented, events);
++            return StagedConsult::Continue;
++        }
++    }
+     if zone_move_is_primitive_noop(state, object, request.to) {
+         mark_staged_member_terminal(
+             state,
+@@ -5154,10 +5200,21 @@ fn consult_staged_member(
+         return StagedConsult::Continue;
+     }
+     // CR 614.4 + CR 614.12: the entrant is consulted against the whole entry event's members.
++    // A mixed sacrifice/return has only one entrant. The departing artifact
++    // is present in the pre-event battlefield and must not be suppressed as a
++    // co-entrant while consulting the returning card's entry replacements.
++    let event_members = if request.to == Zone::Battlefield
++        && owner.staged.as_ref().is_some_and(|staged| staged.members.iter().any(|member|
++            matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. })))
++    {
++        &[][..]
++    } else {
++        owner.logical_zone_change_group.announced_members()
++    };
+     let Some(mut prepared) = prepared_batch_member_event(
+         state,
+         &request,
+-        owner.logical_zone_change_group.announced_members(),
++        event_members,
+     ) else {
+         mark_staged_member_terminal(
+             state,
+@@ -5205,6 +5262,18 @@ fn consult_staged_member(
+             }
+         }
+     }
++    if let PendingBatchZoneChangeCause::Sacrifice { player } = &member.request.cause {
++        if member.state == StagedBatchMemberState::Unconsulted {
++            prepared.proposed = ProposedEvent::Sacrifice {
++                object_id: request.object_id,
++                player_id: *player,
++                applied: HashSet::new(),
++            };
++            set_staged_member_state(owner, cursor, StagedBatchMemberState::OuterConsulting);
++        } else if let ProposedEvent::ZoneChange { cause, .. } = &mut prepared.proposed {
++            *cause = None;
++        }
++    }
+     let drain_point = state.resolution_stack.consult_drain_point();
+     replacement::count_replacement_work(|work| work.staged_zone_move_consults += 1);
+     let result = replacement::replace_event(state, prepared.proposed.clone(), events);
+@@ -5217,6 +5286,13 @@ fn consult_staged_member(
+                 member.state = StagedBatchMemberState::InnerConsulting;
+                 return consult_staged_member(state, owner, events, cursor);
+             }
++            if let ProposedEvent::Sacrifice { object_id, player_id, .. } = &event {
++                super::restrictions::record_sacrifice(state, *object_id, *player_id);
++                let member = &mut owner.staged.as_mut().expect("staged").members[cursor];
++                member.approved_outer = Some(event);
++                member.state = StagedBatchMemberState::InnerConsulting;
++                return consult_staged_member(state, owner, events, cursor);
++            }
+             record_staged_member_approval(owner, cursor, event);
+             StagedConsult::Continue
+         }
+@@ -5545,6 +5621,7 @@ fn mark_staged_member_terminal(
+         _ => crate::types::game_state::OwnExileLinkSettlement::Retain,
+     };
+     let mut destroyed = None;
++    let mut sacrificed = None;
+     let mut change_zone_bookkeeping = None;
+     let mut scrub_remained_damage = None;
+     let state_based_death = is_state_based_death_batch(owner);
+@@ -5553,6 +5630,8 @@ fn mark_staged_member_terminal(
+         if let Some(member) = staged.members.get_mut(index) {
+             if let Some(destruction) = member.completed_destruction() {
+                 destroyed = Some(destruction);
++            } else if let Some(ProposedEvent::Sacrifice { object_id, player_id, .. }) = &member.approved_outer {
++                sacrificed = Some((*object_id, *player_id));
+             } else if let PendingBatchZoneChangeCause::Discard { source, .. } = member.request.cause
+             {
+                 // CR 701.9a + CR 614.6: redirected delivery is still one discard.
+@@ -5617,6 +5696,9 @@ fn mark_staged_member_terminal(
+         // `Moved` and an inner `Prevented`; the outer approval is the witness.
+         events.push(GameEvent::creature_destroyed(state, object_id, source_id));
+     }
++    if let Some((object_id, player_id)) = sacrificed {
++        events.push(GameEvent::permanent_sacrificed(state, object_id, player_id));
++    }
+     if let Some((object_id, approved_event)) = change_zone_bookkeeping {
+         note_change_zone_member_terminal(
+             state,
+@@ -7076,6 +7158,10 @@ fn parked_staged_approval_member<'a>(
+                 PendingBatchZoneChangeCause::Discard { .. }
+             ) && member.state == StagedBatchMemberState::OuterConsulting
+         }
++        (StagedMemberOperation::ZoneMove, ProposedEvent::Sacrifice { .. }) => {
++            matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. })
++                && member.state == StagedBatchMemberState::OuterConsulting
++        }
+         (StagedMemberOperation::ZoneMove, ProposedEvent::ZoneChange { .. }) => true,
+         (StagedMemberOperation::Destroy(_), ProposedEvent::Destroy { .. }) => {
+             member.state == StagedBatchMemberState::OuterConsulting
+@@ -7333,6 +7419,18 @@ fn finalize_staged_pending_outcome_on(
+             owner.paused_current = None;
+             true
+         }
++        (
++            StagedBatchMemberState::OuterConsulting,
++            StagedMemberOutcome::Approved(approved @ ProposedEvent::Sacrifice { .. }),
++        ) if matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. }) => {
++            let ProposedEvent::Sacrifice { object_id, player_id, .. } = &approved else { unreachable!() };
++            super::restrictions::record_sacrifice(state, *object_id, *player_id);
++            member.approved_outer = Some(approved);
++            member.state = StagedBatchMemberState::InnerConsulting;
++            member.pending_outcome = None;
++            owner.paused_current = None;
++            true
++        }
+         (
+             StagedBatchMemberState::OuterConsulting,
+             StagedMemberOutcome::Approved(approved @ ProposedEvent::Destroy { .. }),
+@@ -7365,6 +7463,10 @@ fn finalize_staged_pending_outcome_on(
+             StagedMemberOutcome::Prevented,
+         ) => {
+             let destroyed = member.completed_destruction();
++            let sacrificed = match &member.approved_outer {
++                Some(ProposedEvent::Sacrifice { object_id, player_id, .. }) => Some((*object_id, *player_id)),
++                _ => None,
++            };
+             member.approved_post_replacement = None;
+             member.terminal = Some(ZoneMoveCompletion::Prevented);
+             member.state = StagedBatchMemberState::Terminal;
+@@ -7376,6 +7478,9 @@ fn finalize_staged_pending_outcome_on(
+                 // emits `CreatureDestroyed` once.
+                 events.push(GameEvent::creature_destroyed(state, object_id, source_id));
+             }
++            if let Some((object_id, player_id)) = sacrificed {
++                events.push(GameEvent::permanent_sacrificed(state, object_id, player_id));
++            }
+             true
+         }
+         _ => false,
+diff --git a/crates/engine/src/game/zones.rs b/crates/engine/src/game/zones.rs
+index 41867f3..a0c5388 100644
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -2814,6 +2814,7 @@ fn list_slot_verb(kind: EffectKind) -> EffectKind {
+         | EffectKind::Detain
+         | EffectKind::SetRoomDoorLock
+         | EffectKind::ExchangeControl
++        | EffectKind::SacrificeAndReturn
+         | EffectKind::ChangeTargets
+         | EffectKind::Incubate
+         | EffectKind::Amass
+diff --git a/crates/engine/src/types/ability.rs b/crates/engine/src/types/ability.rs
+index 8d2a6a5..f669794 100644
+--- a/crates/engine/src/types/ability.rs
++++ b/crates/engine/src/types/ability.rs
+@@ -935,6 +935,7 @@ pub(crate) fn battlefield_departure_slot(effect: &Effect) -> Option<&TargetFilte
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -5499,6 +5500,7 @@ impl ResolvedAbility {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+diff --git a/crates/engine/src/types/game_state.rs b/crates/engine/src/types/game_state.rs
+index ba00081..c5b8456 100644
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -11413,6 +11413,13 @@ impl PendingBatchDeliveries {
+             member.request.cause,
+             PendingBatchZoneChangeCause::Discard { .. }
+         );
++        let sacrifice = matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. });
++        if sacrifice && (member.expected_origin != Some(Zone::Battlefield)
++            || member.request.destination != Zone::Graveyard
++            || member.operation != StagedMemberOperation::ZoneMove)
++        {
++            return Err("sacrifice does not describe a battlefield-to-graveyard proposal".into());
++        }
+         if discard
+             && (member.expected_origin != Some(Zone::Hand)
+                 || member.request.destination != Zone::Graveyard
+@@ -11440,6 +11447,10 @@ impl PendingBatchDeliveries {
+                     && (merged_departure.is_none() || *from == Zone::Battlefield)
+             }
+             ProposedEvent::Destroy { object_id, .. } => *object_id == member.identity.object_id,
++            ProposedEvent::Sacrifice { object_id, player_id, .. } => {
++                matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { player } if player == *player_id)
++                    && *object_id == member.identity.object_id
++            }
+             ProposedEvent::Discard {
+                 object_id,
+                 player_id,
+@@ -11459,8 +11470,8 @@ impl PendingBatchDeliveries {
+             }
+             _ => false,
+         };
+-        if discard {
+-            // CR 701.9a: retained outer consultations still name this owner's
++        if discard || sacrifice {
++            // CR 701.9a / 701.21a: retained outer consultations still name this owner's
+             // exact hand occurrence, whether held or currently being answered.
+             let held = member
+                 .held_decision
+@@ -11471,8 +11482,8 @@ impl PendingBatchDeliveries {
+                 .filter(|paused| paused.member == member.identity)
+                 .map(|paused| &paused.expected_event);
+             for event in held.into_iter().chain(asking) {
+-                if matches!(event, ProposedEvent::Discard { .. }) && !approved_object(event) {
+-                    return Err("a discard consultation names another owner or occurrence".into());
++                if matches!(event, ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }) && !approved_object(event) {
++                    return Err("an outer consultation names another actor or occurrence".into());
+                 }
+             }
+         }
+@@ -11496,7 +11507,7 @@ impl PendingBatchDeliveries {
+                                 outer: StagedDestroyOuterApproval::Approved,
+                                 ..
+                             })
+-                        ) || discard
++                        ) || discard || sacrifice
+                             || member.request.cause
+                                 == PendingBatchZoneChangeCause::MergedComponentRouting))
+                 }
+@@ -11564,7 +11575,8 @@ impl PendingBatchDeliveries {
+                 outer, ProposedEvent::Destroy { object_id, .. }
+                     if *object_id == member.identity.object_id
+             );
+-            if !owns_approved_destroy || !consulted || !names_member {
++            let owns_approved_sacrifice = sacrifice && matches!(outer, ProposedEvent::Sacrifice { .. }) && approved_object(outer);
++            if !consulted || !(owns_approved_destroy && names_member || owns_approved_sacrifice) {
+                 return Err("a staged member carries an outer approval it cannot own".into());
+             }
+         }
+@@ -11581,7 +11593,7 @@ impl PendingBatchDeliveries {
+             }
+             StagedBatchMemberState::OuterConsulting => {
+                 // CR 616.1g: destruction and discards have outer events.
+-                if !is_destroy && !discard {
++                if !is_destroy && !discard && !sacrifice {
+                     return Err(
+                         "a zone-move staged member is in the outer-consulting state".to_string()
+                     );
+@@ -11598,6 +11610,7 @@ impl PendingBatchDeliveries {
+                             if approved_object(event)
+                                 && ((is_destroy
+                                     && matches!(event, ProposedEvent::Destroy { .. }))
++                                    || (sacrifice && matches!(event, ProposedEvent::Sacrifice { .. } | ProposedEvent::ZoneChange { .. }))
+                                     || (discard
+                                         && matches!(
+                                             event,
+@@ -11626,6 +11639,9 @@ impl PendingBatchDeliveries {
+                         "an inner-consulting destroy member has no outer approval".to_string()
+                     );
+                 }
++                if sacrifice && !matches!(member.approved_outer, Some(ProposedEvent::Sacrifice { .. })) {
++                    return Err("an inner-consulting sacrifice has no outer approval".into());
++                }
+                 if member.approved_event.is_some() || member.terminal.is_some() {
+                     return Err(
+                         "a consulting staged member already carries an approval or terminal"
+@@ -12041,6 +12057,7 @@ pub enum PendingBatchZoneChangeCause {
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         source_controller: Option<PlayerId>,
+     },
++    Sacrifice { player: PlayerId },
+     SpellResolutionDefault,
+     StateBasedAction,
+     CommanderRuleReturn,
+@@ -47785,7 +47802,7 @@ impl PendingReplacement {
+             (&self.proposed, predecessor),
+             (
+                 ProposedEvent::ZoneChange { .. },
+-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
++                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+             )
+         );
+         if self.delivery_boundary.is_none()
+diff --git a/crates/engine/tests/integration/goblin_welder_target_relation.rs b/crates/engine/tests/integration/goblin_welder_target_relation.rs
+new file mode 100644
+index 0000000..6932bbf
+--- /dev/null
++++ b/crates/engine/tests/integration/goblin_welder_target_relation.rs
+@@ -0,0 +1,222 @@
++//! CR 701.21a and CR 608.2c: linked targets and one simultaneous exchange.
++use engine::ai_support::legal_actions_full;
++use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
++use engine::types::events::GameEvent;
++use engine::types::identifiers::ObjectId;
++use engine::types::zones::Zone;
++use engine::types::ability::TargetRef;
++use engine::types::actions::GameAction;
++use engine::types::game_state::{CastPaymentMode, WaitingFor};
++use engine::types::phase::Phase;
++
++#[test]
++fn goblin_welder_graveyard_owner_is_the_controller_of_artifact_not_its_owner() {
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let welder = scenario.add_creature_from_oracle(P0, "Goblin Welder", 1, 1,
++        "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield."
++    ).id();
++    // A player controls an artifact someone else owns: only their graveyard can be chosen.
++    let stolen = scenario
++        .add_artifact_from_oracle(P0, "Stolen Artifact", "")
++        .controlled_by(P1)
++        .id();
++    scenario.add_artifact_from_oracle(P0, "Other Artifact", "");
++    let wrong = scenario
++        .add_artifact_to_graveyard(P0, "Wrong Graveyard")
++        .id();
++    let right = scenario
++        .add_artifact_to_graveyard(P1, "Right Graveyard")
++        .id();
++    let mut runner = scenario.build();
++    runner
++        .act(GameAction::ActivateAbility {
++            source_id: welder,
++            ability_index: 0,
++            payment_mode: CastPaymentMode::Auto,
++        })
++        .expect("ability can be announced with two legal target slots");
++    assert!(matches!(
++        runner.state().waiting_for,
++        WaitingFor::TargetSelection { .. }
++    ));
++    runner
++        .act(GameAction::ChooseTarget {
++            target: Some(TargetRef::Object(stolen)),
++        })
++        .expect("choose opponent-controlled artifact");
++    assert!(matches!(
++        runner.state().waiting_for,
++        WaitingFor::TargetSelection { .. }
++    ));
++    let (actions, _, _) = legal_actions_full(runner.state());
++    assert!(actions.iter().any(|action| matches!(action, GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) } if *id == right)));
++    assert!(!actions.iter().any(|action| matches!(action, GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) } if *id == wrong)));
++    assert!(
++        runner
++            .act(GameAction::ChooseTarget {
++                target: Some(TargetRef::Object(wrong))
++            })
++            .is_err(),
++        "the artifact owner's graveyard is not legal"
++    );
++    runner
++        .act(GameAction::ChooseTarget {
++            target: Some(TargetRef::Object(right)),
++        })
++        .expect("the controller's graveyard is legal");
++    assert_eq!(
++        runner.state().stack.len(),
++        1,
++        "the activation was committed"
++    );
++    let events = resolve_top_events(&mut runner);
++    assert_eq!(runner.state().objects[&stolen].zone, Zone::Graveyard);
++    assert_eq!(runner.state().objects[&right].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&right].controller, P1);
++    assert_eq!(runner.state().objects[&wrong].zone, Zone::Graveyard);
++    assert!(events.iter().any(|event| matches!(event,
++        GameEvent::PermanentSacrificed { object_id, player_id, .. }
++            if *object_id == stolen && *player_id == P1)));
++
++}
++
++fn resolve_top_events(runner: &mut GameRunner) -> Vec<GameEvent> {
++    let initial = runner.state().stack.len();
++    let mut events = Vec::new();
++    for _ in 0..12 {
++        if runner.state().stack.len() < initial || !matches!(runner.state().waiting_for, WaitingFor::Priority { .. }) {
++            break;
++        }
++        events.extend(runner.act(GameAction::PassPriority).expect("resolve current action").events);
++    }
++    events
++}
++
++const WELDER: &str = "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.";
++
++fn setup(response: Option<&str>, redirect: bool) -> (GameRunner, ObjectId, ObjectId, ObjectId, Option<ObjectId>) {
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let welder = scenario.add_creature_from_oracle(P0, "Goblin Welder", 1, 1, WELDER).id();
++    let sacrificed = scenario.add_artifact_from_oracle(P0, "Borrowed artifact", "").controlled_by(P1).id();
++    let returned = scenario.add_artifact_to_graveyard(P1, "Returning artifact").id();
++    if redirect {
++        scenario.add_enchantment_from_oracle(P1, "Leyline of the Void",
++            "If a card would be put into an opponent's graveyard from anywhere, exile it instead.");
++    }
++    let response = response.map(|text| scenario.add_spell_to_hand_from_oracle(P0, "Response", true, text).id());
++    (scenario.build(), welder, sacrificed, returned, response)
++}
++
++fn activate(runner: &mut GameRunner, welder: ObjectId, a: ObjectId, b: ObjectId) {
++    runner.act(GameAction::ActivateAbility {
++        source_id: welder, ability_index: 0, payment_mode: CastPaymentMode::Auto,
++    }).expect("Welder activation");
++    for target in [a,b] {
++        runner.act(GameAction::ChooseTarget { target: Some(TargetRef::Object(target)) }).expect("linked artifact targets");
++    }
++    assert_eq!(runner.state().stack.len(), 1);
++}
++
++#[test]
++fn goblin_welder_does_nothing_if_either_target_leaves_its_zone() {
++    for (oracle, exile_first) in [
++        ("Exile target artifact.", true),
++        ("Exile target card from a graveyard.", false),
++    ] {
++        let (mut runner, welder, a, b, response) = setup(Some(oracle), false);
++        activate(&mut runner, welder, a, b);
++        let target = if exile_first { a } else { b };
++        let _ = runner.cast(response.unwrap()).target_objects(&[target]).commit();
++        runner.resolve_top();
++        assert_eq!(runner.state().objects[&target].zone, Zone::Exile);
++        let events = resolve_top_events(&mut runner);
++        assert_eq!(runner.state().objects[&a].zone, if exile_first { Zone::Exile } else { Zone::Battlefield });
++        assert_eq!(runner.state().objects[&b].zone, if exile_first { Zone::Graveyard } else { Zone::Exile });
++        assert!(!events.iter().any(|event| matches!(event, GameEvent::PermanentSacrificed { object_id, .. } if *object_id == a)));
++    }
++}
++
++#[test]
++fn goblin_welder_rechecks_current_controller_against_graveyard_owner() {
++    let (mut runner, welder, a, b, response) = setup(Some("Gain control of target artifact until end of turn."), false);
++    activate(&mut runner, welder, a, b);
++    let _ = runner.cast(response.unwrap()).target_objects(&[a]).commit();
++    runner.resolve_top();
++    assert_eq!(runner.state().objects[&a].controller, P0);
++    runner.resolve_top();
++    assert_eq!(runner.state().objects[&a].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&b].zone, Zone::Graveyard);
++}
++
++#[test]
++fn goblin_welder_sacrifice_redirect_still_returns_card_and_emits_sacrifice_once() {
++    let (mut runner, welder, a, b, _) = setup(None, true);
++    activate(&mut runner, welder, a, b);
++    let events = resolve_top_events(&mut runner);
++    assert_eq!(runner.state().objects[&a].zone, Zone::Exile);
++    assert_eq!(runner.state().objects[&b].zone, Zone::Battlefield);
++    assert_eq!(events.iter().filter(|event| matches!(event,
++        GameEvent::PermanentSacrificed { object_id, player_id, .. }
++            if *object_id == a && *player_id == P1)).count(), 1);
++}
++
++/// A choice belonging to the returning permanent's own entry replacement
++/// must be consulted before either member moves. This isolates simultaneity
++/// from UI ordering or an unobservable sequential pair of zone changes.
++#[test]
++fn goblin_welder_both_members_wait_through_entry_replacement_choice() {
++    use engine::types::ability::{AbilityDefinition, AbilityKind, Effect, QuantityExpr, ReplacementDefinition, ReplacementMode, TargetFilter};
++    use engine::types::counter::CounterType;
++    use engine::types::replacements::ReplacementEvent;
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let welder = scenario.add_creature_from_oracle(P0, "Goblin Welder", 1, 1, WELDER).id();
++    let a = scenario.add_artifact_from_oracle(P0, "Sacrificed artifact", "").id();
++    let b = {
++        let mut builder = scenario.add_artifact_to_graveyard(P0, "Optional entry artifact");
++        builder.with_replacement_definition(
++            ReplacementDefinition::new(ReplacementEvent::Moved)
++                .mode(ReplacementMode::Optional { decline: None })
++                .valid_card(TargetFilter::SelfRef)
++                .destination_zone(Zone::Battlefield)
++                .description("enters with a +1/+1 counter".to_string())
++                .execute(AbilityDefinition::new(
++                    AbilityKind::Spell,
++                    Effect::PutCounter { target: TargetFilter::SelfRef,
++                        counter_type: CounterType::Plus1Plus1, count: QuantityExpr::Fixed { value: 1 } },
++                )),
++        );
++        builder.id()
++    };
++    let mut runner = scenario.build();
++    activate(&mut runner, welder, a, b);
++    let mut events = resolve_top_events(&mut runner);
++    assert!(matches!(runner.state().waiting_for, WaitingFor::ReplacementChoice { player: P0, .. }));
++    assert!(runner.state().active_batch_delivery().is_some());
++    assert_eq!(runner.state().objects[&a].zone, Zone::Battlefield, "departure must not precede consultation of entry");
++    assert_eq!(runner.state().objects[&b].zone, Zone::Graveyard);
++    events.extend(runner.act(GameAction::ChooseReplacement { index: 0 }).expect("accept entry replacement").events);
++    assert_eq!(runner.state().objects[&a].zone, Zone::Graveyard);
++    assert_eq!(runner.state().objects[&b].zone, Zone::Battlefield);
++    assert_eq!(events.iter().filter(|event| matches!(event,
++        GameEvent::PermanentSacrificed { object_id, .. } if *object_id == a)).count(), 1);
++}
++
++#[test]
++fn goblin_welder_is_not_activatable_without_a_linked_target_pair() {
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let welder = scenario.add_creature_from_oracle(P0, "Goblin Welder", 1, 1, WELDER).id();
++    scenario.add_artifact_from_oracle(P0, "Controlled artifact", "");
++    scenario.add_artifact_to_graveyard(P1, "Other player's artifact");
++    let mut runner = scenario.build();
++    let (_, _, grouped) = legal_actions_full(runner.state());
++    assert!(!grouped.get(&welder).into_iter().flatten().any(|action|
++        matches!(action, GameAction::ActivateAbility { ability_index: 0, .. })));
++    assert!(runner.act(GameAction::ActivateAbility {
++        source_id: welder, ability_index: 0, payment_mode: CastPaymentMode::Auto,
++    }).is_err());
++    assert!(!runner.state().objects[&welder].tapped);
++}
+diff --git a/crates/engine/tests/integration/parent_target_slot_illegal_at_resolution.rs b/crates/engine/tests/integration/parent_target_slot_illegal_at_resolution.rs
+index 31191a7..bdbb92e 100644
+--- a/crates/engine/tests/integration/parent_target_slot_illegal_at_resolution.rs
++++ b/crates/engine/tests/integration/parent_target_slot_illegal_at_resolution.rs
+@@ -4,7 +4,7 @@
+ //! affected by parts of a resolving spell's effect for which they're illegal."
+ //!
+ //! One card per effect that binds a slot this way: Tail Swipe's pump (Pump),
+-//! Goblin Welder's return (ChangeZone), and Stolen Uniform's gain of control
++//! a synthetic two-target return (ChangeZone), and Stolen Uniform's gain of control
+ //! and attach (GainControl, Attach). Each target is made illegal by an
+ //! opponent's instant cast in response.
+ 
+@@ -26,10 +26,11 @@ const TAIL_SWIPE: &str =
+ If you cast this spell during your main phase, the creature you control gets +1/+1 until end of \
+ turn. Then those creatures fight each other. (Each deals damage equal to its power to the other.)";
+ 
+-const GOBLIN_WELDER: &str =
++// Goblin Welder now parses as the complete atomic sacrifice-and-return node.
++// Keep the original slot-binding failure mode reachable independently.
++const SLOT_RETURN: &str =
+     "{T}: Choose target artifact a player controls and target artifact card \
+-in that player's graveyard. If both targets are still legal as this ability resolves, that player \
+-simultaneously sacrifices the artifact and returns the artifact card to the battlefield.";
++in that player's graveyard. Return the artifact card to the battlefield.";
+ 
+ const STOLEN_UNIFORM: &str = "Choose target creature you control and target Equipment. Gain \
+ control of that Equipment until end of turn. Attach it to the chosen creature. When you lose \
+@@ -172,17 +173,15 @@ fn tail_swipe_stolen_creature_gets_no_pump_and_nothing_fights() {
+     );
+ }
+ 
+-/// Goblin Welder's return names its second target by slot. The artifact card
+-/// is exiled from the graveyard in response, so it is an illegal target (CR
+-/// 608.2b; ruling: "If either one or both has become illegal, nothing gets
+-/// sacrificed and nothing gets returned to the battlefield") and the ability
+-/// must not return it from exile.
++/// The independent return names its second declared target by slot. The
++/// artifact card is exiled from the graveyard in response, so CR 608.2b
++/// prevents it from returning even though the first target remains legal.
+ #[test]
+-fn goblin_welder_does_not_return_an_artifact_card_exiled_in_response() {
++fn parent_slot_return_does_not_return_an_artifact_card_exiled_in_response() {
+     let mut scenario = GameScenario::new();
+     scenario.at_phase(Phase::PreCombatMain);
+     let welder = scenario
+-        .add_creature_from_oracle(P0, "Goblin Welder", 1, 1, GOBLIN_WELDER)
++        .add_creature_from_oracle(P0, "Slot Return Fixture", 1, 1, SLOT_RETURN)
+         .id();
+     let relic = scenario.add_creature(P1, "Relic", 0, 1).as_artifact().id();
+     let scrap = scenario
+@@ -210,7 +209,7 @@ fn goblin_welder_does_not_return_an_artifact_card_exiled_in_response() {
+     assert_eq!(
+         return_origin,
+         Some(None),
+-        "reach guard: Goblin Welder's return parses as a ChangeZone with no origin zone"
++        "reach guard: the synthetic slot return parses as a ChangeZone with no origin zone"
+     );
+ 
+     let events = drive_with_response(
+diff --git a/crates/engine/tests/integration/shard_3.rs b/crates/engine/tests/integration/shard_3.rs
+index 9423e47..7b1afb6 100644
+--- a/crates/engine/tests/integration/shard_3.rs
++++ b/crates/engine/tests/integration/shard_3.rs
+@@ -365,6 +365,7 @@ mod gluntch_choose_player_chain;
+ mod goad_badge_defender_gated_anchor;
+ mod goblin_charbelcher;
+ mod goblin_furrier_snow_damage;
++mod goblin_welder_target_relation;
+ mod god_pharaohs_gift_second_instance_2350;
+ mod golbez_artifact_count_scope_8751;
+ mod gollum_obsessed_stalker_damage_history;
+diff --git a/crates/engine/tests/integration/zero_moved_this_way_count.rs b/crates/engine/tests/integration/zero_moved_this_way_count.rs
+index 893b436..2ba2f73 100644
+--- a/crates/engine/tests/integration/zero_moved_this_way_count.rs
++++ b/crates/engine/tests/integration/zero_moved_this_way_count.rs
+@@ -7,8 +7,8 @@
+ //! Regrowth row is the production sibling-legality control (it keeps a legal
+ //! target, so it reaches no empty-target guard). The zero-result branch with a
+ //! legal sibling (`ParentTargetSlot`) has no printed card with a count
+-//! follower: the printed `ParentTargetSlot` producers are Goblin Welder
+-//! (Unimplemented step), Cloak and Dagger, Entwined, and Fiery Annihilation;
++//! follower: the printed `ParentTargetSlot` producers include Cloak and Dagger,
++//! Entwined, and Fiery Annihilation;
+ //! none of them reads "that many" / "this way".
+ //!
+ //! Printed cards (Oracle text verbatim, data/card-data.json):
+@@ -33,9 +33,9 @@
+ //!   Cloudshift — "Exile target creature you control, then return that card to
+ //!     the battlefield under your control."
+ //!
+-//! The former hand-built `ParentTargetSlot` row is gone: the only printed
+-//! `ChangeZone` with a `ParentTargetSlot` target is Goblin Welder, whose chain
+-//! carries an `Unimplemented` "unbound_subject" step and no count follower.
++//! The former hand-built `ParentTargetSlot` row is gone: Goblin Welder now uses
++//! the dedicated simultaneous sacrifice-and-return node, not a partial
++//! `ChangeZone` chain with an unresolved subject.
+ 
+ use engine::game::combat::AttackTarget;
+ use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
+diff --git a/crates/phase-ai/src/policies/effect_classify.rs b/crates/phase-ai/src/policies/effect_classify.rs
+index 96277ab..7c4e7ab 100644
+--- a/crates/phase-ai/src/policies/effect_classify.rs
++++ b/crates/phase-ai/src/policies/effect_classify.rs
+@@ -487,6 +487,7 @@ pub(crate) fn effect_polarity(effect: &Effect) -> EffectPolarity {
+         | Effect::Suspect { .. }
+         | Effect::GivePlayerCounter { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ExchangeLifeTotals { .. } => EffectPolarity::Contextual,
+         // Remaining variants have no fixed polarity for target-selection purposes
+         // (their benefit/harm depends on usage context). Enumerated exhaustively
+diff --git a/crates/phase-ai/src/policies/redundancy_avoidance.rs b/crates/phase-ai/src/policies/redundancy_avoidance.rs
+index a5b80e9..e0dbcf4 100644
+--- a/crates/phase-ai/src/policies/redundancy_avoidance.rs
++++ b/crates/phase-ai/src/policies/redundancy_avoidance.rs
+@@ -644,6 +644,7 @@ fn redundancy_delta(
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 8a8f3cf..cdea977 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -13002,6 +13002,7 @@ pub fn instruction_object_reach(effect: &Effect) -> InstructionObjectReach<'_> {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -18306,6 +18307,7 @@ impl Effect {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -18619,6 +18621,7 @@ pub fn indicated_action_commit(effect: &Effect) -> IndicatedActionCommit {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -29556,6 +29559,13 @@ pub enum Effect {
+         #[serde(default = "default_target_filter_any")]
+         target_b: TargetFilter,
+     },
++    /// CR 608.2c + CR 701.21a: two linked targets; sacrifice the battlefield
++    /// permanent and return the graveyard card simultaneously if both are legal.
++    /// The battlefield controller must own the graveyard card.
++    SacrificeAndReturn {
++        target_a: TargetFilter,
++        target_b: TargetFilter,
++    },
+     /// CR 115.7: Change the target(s) of a spell or ability on the stack.
+     /// `target` filters which stack entries are valid to select (e.g. "instant or sorcery spell").
+     /// `scope` is which of its targets the wording changes: all or none, one, or any number.
+@@ -32189,7 +32199,7 @@ pub fn relative_controller_kind(
+ /// generic companion verdict is the correct one, unchanged.
+ pub fn paired_subject_filters(effect: &Effect) -> Option<[&TargetFilter; 2]> {
+     match effect {
+-        Effect::ExchangeControl { target_a, target_b } => Some([target_a, target_b]),
++        Effect::ExchangeControl { target_a, target_b } | Effect::SacrificeAndReturn { target_a, target_b } => Some([target_a, target_b]),
+         Effect::ExchangeLifeTotals { player_a, player_b } => Some([player_a, player_b]),
+         _ => None,
+     }
+@@ -36063,6 +36073,7 @@ impl Effect {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -36320,6 +36331,7 @@ impl Effect {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -36908,6 +36920,7 @@ impl Effect {
+             | Effect::MadnessCast { .. }
+             | Effect::GiftDelivery { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             // CR 115.1d + CR 115.1: the source set and the recipient are surfaced
+             // as dual target slots by `ability_utils::collect_target_slots` (the
+             // "up to two" sources slot is driven by the ability's `multi_target`
+@@ -37440,6 +37453,7 @@ impl Effect {
+             | Effect::MadnessCast { .. }
+             | Effect::GiftDelivery { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::EachDealsDamageEqualToPower { .. }
+             | Effect::EachSourceDealsDamage {
+                 recipient:
+@@ -38131,6 +38145,7 @@ impl Effect {
+             | Effect::EndTheTurn
+             | Effect::Endure { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ExchangeLifeTotals { .. }
+             | Effect::ExchangeLifeWithStat { .. }
+             | Effect::Exploit { .. }
+@@ -38383,6 +38398,7 @@ impl Effect {
+             | Effect::EndTheTurn
+             | Effect::EpicCopy { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ExchangeLifeTotals { .. }
+             | Effect::ExchangeLifeWithStat { .. }
+             | Effect::ExileFaceDownPile { .. }
+@@ -39228,6 +39244,7 @@ macro_rules! define_effect_quantity_walk {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::ManifestDread
+             | Effect::TurnFaceUp { .. }
+@@ -39583,6 +39600,7 @@ macro_rules! define_nested_definition_walk {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+@@ -39865,6 +39883,7 @@ impl Effect {
+             | Effect::DraftFromSpellbook { .. }
+             | Effect::Endure { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ExchangeLifeWithStat { .. }
+             | Effect::ExchangeLifeTotals { .. }
+             | Effect::ExileFromTopUntil { .. }
+@@ -40143,6 +40162,7 @@ impl Effect {
+             | Effect::DraftFromSpellbook { .. }
+             | Effect::Endure { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ExchangeLifeWithStat { .. }
+             | Effect::ExchangeLifeTotals { .. }
+             | Effect::ExileFromTopUntil { .. }
+@@ -40421,6 +40441,7 @@ pub fn effect_variant_name(effect: &Effect) -> &str {
+         Effect::Detain { .. } => "Detain",
+         Effect::SetRoomDoorLock { .. } => "SetRoomDoorLock",
+         Effect::ExchangeControl { .. } => "ExchangeControl",
++        Effect::SacrificeAndReturn { .. } => "SacrificeAndReturn",
+         Effect::ChangeTargets { .. } => "ChangeTargets",
+         Effect::Incubate { .. } => "Incubate",
+         Effect::Amass { .. } => "Amass",
+@@ -40688,6 +40709,7 @@ pub enum EffectKind {
+     Detain,
+     SetRoomDoorLock,
+     ExchangeControl,
++    SacrificeAndReturn,
+     ChangeTargets,
+     Incubate,
+     Amass,
+@@ -40988,6 +41010,7 @@ impl From<&Effect> for EffectKind {
+             Effect::Detain { .. } => EffectKind::Detain,
+             Effect::SetRoomDoorLock { .. } => EffectKind::SetRoomDoorLock,
+             Effect::ExchangeControl { .. } => EffectKind::ExchangeControl,
++            Effect::SacrificeAndReturn { .. } => EffectKind::SacrificeAndReturn,
+             Effect::ChangeTargets { .. } => EffectKind::ChangeTargets,
+             Effect::Incubate { .. } => EffectKind::Incubate,
+             Effect::Amass { .. } => EffectKind::Amass,
+diff --git a/crates/phase-ast/src/types/ability_visit.rs b/crates/phase-ast/src/types/ability_visit.rs
+index 2cf56a5..7069b87 100644
+--- a/crates/phase-ast/src/types/ability_visit.rs
++++ b/crates/phase-ast/src/types/ability_visit.rs
+@@ -1168,6 +1168,7 @@ where
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-ast/src/types/game_state_kinds.rs b/crates/phase-ast/src/types/game_state_kinds.rs
+index 1d58a82..f5e64ac 100644
+--- a/crates/phase-ast/src/types/game_state_kinds.rs
++++ b/crates/phase-ast/src/types/game_state_kinds.rs
+@@ -49,6 +49,11 @@ pub enum TargetSelectionConstraint {
+     /// CR 115.1 + CR 601.2c + CR 400.1: Object targets must come from the same
+     /// player-owned zone of the given kind, e.g. "from a single graveyard".
+     SameZoneOwner { zone: Zone },
++    /// CR 108.3 + 108.4 + 115.1c: the first target is controlled on the
++    /// battlefield by the owner of the second target in the named zone.
++    /// The two printed target slots are ordered; a partial announcement is
++    /// allowed until both slots carry a target.
++    ControllerOwnsZone { zone: Zone },
+     /// CR 601.2c + CR 608.2b: compare the sum of a characteristic across the
+     /// announced targets against a fixed or dynamically bound threshold.
+     Total {
+@@ -75,6 +80,9 @@ enum TargetSelectionConstraintWire {
+     SameZoneOwner {
+         zone: Zone,
+     },
++    ControllerOwnsZone {
++        zone: Zone,
++    },
+     Total {
+         property: ObjectProperty,
+         comparator: Comparator,
+@@ -97,6 +105,9 @@ impl From<TargetSelectionConstraintWire> for TargetSelectionConstraint {
+                 Self::ObjectControllers { relation }
+             }
+             TargetSelectionConstraintWire::SameZoneOwner { zone } => Self::SameZoneOwner { zone },
++            TargetSelectionConstraintWire::ControllerOwnsZone { zone } => {
++                Self::ControllerOwnsZone { zone }
++            }
+             TargetSelectionConstraintWire::Total {
+                 property,
+                 comparator,
+diff --git a/crates/phase-parser/src/parser/oracle.rs b/crates/phase-parser/src/parser/oracle.rs
+index 8d2f8f9..039744f 100644
+--- a/crates/phase-parser/src/parser/oracle.rs
++++ b/crates/phase-parser/src/parser/oracle.rs
+@@ -11995,6 +11995,7 @@ fn resolve_guards_in_effect(effect: &mut Effect) {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -13096,6 +13097,7 @@ fn demote_lifetimes_in_effect(effect: &mut Effect) {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_effect/assembly.rs b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+index f1a0357..02acdc3 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/assembly.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+@@ -2766,6 +2766,7 @@ fn optional_decline_exile_origin(
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -4564,6 +4565,16 @@ pub(crate) fn assemble_effect_chain_with_provenance(
+         {
+             def = def.target_constraint(constraint);
+         }
++        // The two independent target slots have a dependent controller/zone
++        // owner relation. Restrict this to the fully understood printed target
++        // declaration; do not infer ownership from an arbitrary "that player".
++        if matches!(&*def.effect, Effect::SacrificeAndReturn { .. }) || clause_ir.source.fragment().unwrap_or_default().trim().trim_end_matches('.')
++            .eq_ignore_ascii_case("Choose target artifact a player controls and target artifact card in that player's graveyard")
++        {
++            def = def.target_constraint(TargetSelectionConstraint::ControllerOwnsZone {
++                zone: Zone::Graveyard,
++            });
++        }
+         if !matches!(
+             &*def.effect,
+             Effect::CastCopyOfCard {
+diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+index 04c1dc5..790a392 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+@@ -1441,6 +1441,7 @@ pub(super) fn lower_delayed_player_instruction(
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_effect/lower.rs b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+index 4c9b4eb..bb3ecd3 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/lower.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+@@ -4514,6 +4514,7 @@ impl ReflexiveGateParent {
+             | Effect::Detain { .. }
+             | Effect::SetRoomDoorLock { .. }
+             | Effect::ExchangeControl { .. }
++            | Effect::SacrificeAndReturn { .. }
+             | Effect::ChangeTargets { .. }
+             | Effect::Manifest { .. }
+             | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index b06544b..bd55e6e 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -36194,7 +36194,8 @@ fn effect_reads_announced_root_slots(
+     }
+     match effect {
+         Effect::Fight { target, subject } => reads_parent(target) || reads_parent(subject),
+-        Effect::ExchangeControl { target_a, target_b } => {
++        Effect::ExchangeControl { target_a, target_b }
++        | Effect::SacrificeAndReturn { target_a, target_b } => {
+             reads_parent(target_a) || reads_parent(target_b)
+         }
+         _ => false,
+@@ -51401,6 +51402,7 @@ fn rebind_event_context_amount_counts(effect: &mut Effect, gate_qty: &QuantityRe
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+@@ -56730,6 +56732,34 @@ fn parse_cast_window_owner_life_loss(
+ /// CR 706.2, 706.6, 608.2d: assign two kept rolls to two separate
+ /// instructions. Only recognize the complete printed damage/token grammar;
+ /// an unbound "that result" elsewhere must still refuse rather than guess.
++/// CR 608.2c + 701.21a: only the complete linked, simultaneous instruction
++/// is recognized. No loose binding of arbitrary "that player" phrases.
++pub(crate) fn is_sacrifice_and_return_body(text: &str) -> bool {
++    text.trim().trim_end_matches('.').eq_ignore_ascii_case(
++        "choose target artifact a player controls and target artifact card in that player's graveyard. if both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield"
++    )
++}
++
++fn parse_sacrifice_and_return_ir(text: &str, kind: AbilityKind, ctx: &ParseContext) -> Option<EffectChainIr> {
++    if !is_sacrifice_and_return_body(text) { return None; }
++    let effect = Effect::SacrificeAndReturn {
++        target_a: TargetFilter::Typed(TypedFilter::new(TypeFilter::Artifact)),
++        target_b: TargetFilter::Typed(TypedFilter::new(TypeFilter::Artifact).properties(vec![
++            FilterProp::InZone { zone: Zone::Graveyard },
++        ])),
++    };
++    let mut builder = ClauseIrBuilder::new(text);
++    builder.clause(text, parsed_clause(effect), None, ClauseDisposition::Emit {
++        followup: None, intrinsic: None,
++    }).push();
++    Some(EffectChainIr {
++        clauses: builder.finish(), kind, continuation_kind: None,
++        player_scope_rewrite: PlayerScopeRewrite::Apply, chain_rounding: None,
++        actor: ctx.actor.clone(), in_trigger: ctx.in_trigger, repeat_until: None,
++        injected_color_choice: InjectedColorChoice::Permitted,
++    })
++}
++
+ fn parse_two_dice_assignment_ir(
+     text: &str,
+     kind: AbilityKind,
+@@ -56848,6 +56878,9 @@ fn parse_effect_chain_ir_body(
+             && enclosing_damage_context.is_none()
+             && ctx.body_scope == BodyScope::WholeAbility
+     });
++    if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
++        return ir;
++    }
+     if let Some(ir) = parse_two_dice_assignment_ir(text, kind, ctx) {
+         return ir;
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/sequence.rs b/crates/phase-parser/src/parser/oracle_effect/sequence.rs
+index 242ce8b..ca93a99 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/sequence.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/sequence.rs
+@@ -10676,6 +10676,7 @@ pub(super) fn clause_is_dig_lookback_transparent(effect: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_effect/tests.rs b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+index c579124..e7c7e38 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+@@ -88900,6 +88900,7 @@ fn effect_filter_has_chosen_color(effect: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_ir/ast.rs b/crates/phase-parser/src/parser/oracle_ir/ast.rs
+index 25ada75..b58a1e6 100644
+--- a/crates/phase-parser/src/parser/oracle_ir/ast.rs
++++ b/crates/phase-parser/src/parser/oracle_ir/ast.rs
+@@ -3824,6 +3824,7 @@ pub(crate) fn duration_governs(effect: &Effect) -> bool {
+         | Effect::Detain { .. }
+         | Effect::SetRoomDoorLock { .. }
+         | Effect::ExchangeControl { .. }
++        | Effect::SacrificeAndReturn { .. }
+         | Effect::ChangeTargets { .. }
+         | Effect::Manifest { .. }
+         | Effect::ManifestDread
+diff --git a/crates/phase-parser/src/parser/oracle_ir/doc.rs b/crates/phase-parser/src/parser/oracle_ir/doc.rs
+index a851680..1d141ef 100644
+--- a/crates/phase-parser/src/parser/oracle_ir/doc.rs
++++ b/crates/phase-parser/src/parser/oracle_ir/doc.rs
+@@ -1474,7 +1474,7 @@ fn stamp_effect_printed_slot(effect: &mut Effect, slot: usize, kind: PrintedItem
+         Effect::GoadAll { .. } => {}
+         Effect::Detain { .. } => {}
+         Effect::SetRoomDoorLock { .. } => {}
+-        Effect::ExchangeControl { .. } => {}
++        Effect::ExchangeControl { .. } | Effect::SacrificeAndReturn { .. } => {}
+         Effect::ChangeTargets { .. } => {}
+         Effect::Manifest { .. } => {}
+         Effect::ManifestDread => {}
+diff --git a/crates/phase-parser/src/parser/oracle_trigger.rs b/crates/phase-parser/src/parser/oracle_trigger.rs
+index e9a94a1..67b5070 100644
+--- a/crates/phase-parser/src/parser/oracle_trigger.rs
++++ b/crates/phase-parser/src/parser/oracle_trigger.rs
+@@ -887,6 +887,7 @@ fn cost_x_sibling_slot_still_unbound(def: &crate::types::ability::AbilityDefinit
+             TargetSelectionConstraint::DifferentTargetPlayers
+             | TargetSelectionConstraint::ObjectControllers { relation: _ }
+             | TargetSelectionConstraint::SameZoneOwner { .. }
++            | TargetSelectionConstraint::ControllerOwnsZone { .. }
+             | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => {}
+         }
+     }
+diff --git a/crates/phase-parser/src/parser/swallow_check.rs b/crates/phase-parser/src/parser/swallow_check.rs
+index 1f94e5b..077960c 100644
+--- a/crates/phase-parser/src/parser/swallow_check.rs
++++ b/crates/phase-parser/src/parser/swallow_check.rs
+@@ -5368,6 +5368,21 @@ fn detect_condition_if(
+     parsed: &ParsedAbilities,
+     diagnostics: &mut Vec<OracleDiagnostic>,
+ ) {
++    // CR 608.2b/c: the exact paired sacrifice/return node itself enforces
++    // the printed all-targets-legal gate. Do not waive a different condition,
++    // a partially parsed instruction, or any untyped target-only chain.
++    let body = original.split_once(':').map_or(original, |(_, body)| body);
++    if super::oracle_effect::is_sacrifice_and_return_body(body) {
++        let mut roots = unit_roots(parsed);
++        if let Some(def) = roots.next() {
++            if roots.next().is_none()
++                && matches!(&*def.effect, Effect::SacrificeAndReturn { .. })
++                && def.target_constraints.contains(&crate::types::game_state_kinds::TargetSelectionConstraint::ControllerOwnsZone { zone: Zone::Graveyard })
++            {
++                return;
++            }
++        }
++    }
+     // CR 614.1a / CR 701.5: cast-then-exile and counter-then-exile riders
+     // are encoded as a sub_ability `ChangeZone { destination: Exile,
+     // target: ParentTarget }` chained off the primary effect. Snapcaster,
+diff --git a/crates/phase-parser/tests/commander_welder_target_relation.rs b/crates/phase-parser/tests/commander_welder_target_relation.rs
+new file mode 100644
+index 0000000..c19a3f3
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_welder_target_relation.rs
+@@ -0,0 +1,53 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{AbilityDefinition, Effect, TargetFilter, FilterProp};
++use phase_parser::types::game_state_kinds::TargetSelectionConstraint;
++use phase_parser::types::zones::Zone;
++
++#[test]
++fn welder_declares_controller_graveyard_owner_relationship() {
++    let parsed = parse_oracle_text(
++        "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
++        "Goblin Welder",
++        &[],
++        &["Creature".into()],
++        &["Goblin".into(), "Artificer".into()],
++    );
++    fn has_relation(def: &AbilityDefinition) -> bool {
++        def.target_constraints
++            .contains(&TargetSelectionConstraint::ControllerOwnsZone {
++                zone: Zone::Graveyard,
++            })
++            || def
++                .sub_ability
++                .as_ref()
++                .is_some_and(|sub| has_relation(sub))
++    }
++    assert!(parsed.parse_warnings.is_empty(), "Welder must parse cleanly: {parsed:?}");
++    assert!(parsed.abilities.iter().any(|ability| matches!(&*ability.effect, Effect::SacrificeAndReturn { target_b: TargetFilter::Typed(filter), .. } if filter.properties.contains(&FilterProp::InZone { zone: Zone::Graveyard }))));
++    assert!(
++        parsed.abilities.iter().any(has_relation),
++        "the explicit same-player relationship must survive lowering: {parsed:?}"
++    );
++}
++
++#[test]
++fn welder_does_not_claim_partial_or_different_instructions_as_supported_exchange() {
++    for text in [
++        "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. That player sacrifices the artifact and returns the artifact card to the battlefield.",
++        "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to their hand.",
++    ] {
++        let parsed = parse_oracle_text(text, "Fixture", &[], &["Creature".into()], &[]);
++        assert!(!parsed.abilities.iter().any(|ability| matches!(&*ability.effect, Effect::SacrificeAndReturn { .. })));
++    }
++}
++
++
++#[test]
++fn independent_slot_return_fixture_keeps_the_legacy_slot_resolution_regression_reachable() {
++    let parsed = parse_oracle_text(
++        "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. Return the artifact card to the battlefield.",
++        "Slot Return Fixture", &[], &["Creature".into()], &[],
++    );
++    assert!(std::iter::successors(parsed.abilities.first(), |ability| ability.sub_ability.as_deref())
++        .any(|ability| matches!(&*ability.effect, Effect::ChangeZone { origin: None, target: TargetFilter::ParentTargetSlot { .. }, .. })), "{parsed:?}");
++}
