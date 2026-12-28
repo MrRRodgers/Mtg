@@ -1,0 +1,34 @@
+name: Review distinct-name choice interface
+on:
+  push:
+    branches: [commander-bretagard-client-review-v2]
+permissions:
+  contents: read
+jobs:
+  modal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Apply isolated candidate
+        run: |
+          printf '%s  %s\n' 4f6a8c02b0a04fffd1e916c1ea612642c2be8492d1ca3f13d228c3bc850ab810 scripts/commander-bretagard-client.patch | sha256sum -c
+          git apply --check scripts/commander-bretagard-client.patch
+          git apply scripts/commander-bretagard-client.patch
+          git diff --check
+      - name: Install locked dependencies and test
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/components/modal/__tests__/ChooseFromZoneModal.test.tsx
+      - name: Type-check
+        working-directory: client
+        run: pnpm run type-check
