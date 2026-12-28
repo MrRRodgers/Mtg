@@ -8583,6 +8583,7 @@ fn scan_ability_cost(cost: &AbilityCost, mode: ScanMode) -> Axes<'_> {
             // enums and scalars.
             match requirement {
                 SacrificeRequirement::ObjectCount { bounds: _ }
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Variable
                 | SacrificeRequirement::Aggregate {
                     stat: _,

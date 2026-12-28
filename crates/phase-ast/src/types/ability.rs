@@ -21458,6 +21458,8 @@ pub enum SacrificeAggregateStat {
     from = "SacrificeRequirementWire"
 )]
 pub enum SacrificeRequirement {
+    /// CR 201.2b + 701.21a: an exact number of permanents with pairwise distinct names.
+    DistinctNames { count: u32 },
     ObjectCount {
         bounds: CostObjectCount,
     },
@@ -21475,6 +21477,7 @@ pub enum SacrificeRequirement {
 #[derive(Deserialize)]
 #[serde(tag = "requirement", rename_all = "snake_case")]
 enum SacrificeRequirementWire {
+    DistinctNames { count: u32 },
     Count {
         #[serde(default = "default_one")]
         count: u32,
@@ -21494,6 +21497,7 @@ enum SacrificeRequirementWire {
 impl From<SacrificeRequirementWire> for SacrificeRequirement {
     fn from(wire: SacrificeRequirementWire) -> Self {
         match wire {
+            SacrificeRequirementWire::DistinctNames { count } => Self::DistinctNames { count },
             SacrificeRequirementWire::Count { count } => Self::from_legacy_count(count),
             SacrificeRequirementWire::ObjectCount { bounds } => Self::ObjectCount { bounds },
             SacrificeRequirementWire::Variable => Self::Variable,
@@ -21540,6 +21544,7 @@ impl SacrificeRequirement {
                 bounds: CostObjectCount::AtLeast { .. },
             }
             | Self::Variable
+            | Self::DistinctNames { .. }
             | Self::Aggregate { .. }
             | Self::All => None,
         }
@@ -21761,6 +21766,7 @@ impl serde::Serialize for SacrificeCost {
                 bounds: CostObjectCount::Exactly { count },
             } if *count != u32::MAX => st.serialize_field("count", count)?,
             SacrificeRequirement::ObjectCount { .. }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Aggregate { .. }
             | SacrificeRequirement::All => {
                 st.serialize_field("requirement", &self.requirement)?;

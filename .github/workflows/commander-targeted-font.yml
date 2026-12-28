@@ -1,0 +1,57 @@
+name: Commander Table Font rules verification
+on:
+  push:
+    branches: [commander-table-font]
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-font
+          rustflags: ""
+      - name: Run parser and engine behavioral tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --lib sacrifice_cost_declines_only_a_lost_filter_restriction -- --nocapture
+          cargo test --locked -p phase-parser --test commander_font_distinct_names -- --nocapture
+          cat > crates/engine/tests/commander_targeted_tmp.rs <<'RS'
+          #![recursion_limit = "512"]
+          #[path = "integration/transmutation_font_distinct_names.rs"] mod transmutation_font_distinct_names;
+          RS
+          cargo test --locked -p phase-engine --features cli --test commander_targeted_tmp -- --nocapture
+      - name: Export actual repaired rules from official Oracle data
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/commander-rules"
+          cd "$RUNNER_TEMP/commander-rules"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o AtomicCards.json
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o upstream-card-data.json
+          cd "$GITHUB_WORKSPACE"
+          if [[ -x target/debug/oracle-gen ]]; then
+            target/debug/oracle-gen --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Transmutation Font' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
+          else
+            cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Transmutation Font' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
+          fi
+          python scripts/commander-card-data-patch.py candidate --base "$RUNNER_TEMP/commander-rules/upstream-card-data.json" --generated "$RUNNER_TEMP/commander-rules/generated-repairs.json" --key 'transmutation font' --output "$RUNNER_TEMP/commander-rules/manifest.json"
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-rules/upstream-card-data.json" --manifest "$RUNNER_TEMP/commander-rules/manifest.json" --out-dir "$RUNNER_TEMP/commander-rules/patched"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-font-rule-candidate
+          path: |
+            ${{ runner.temp }}/commander-rules/manifest.json
+            ${{ runner.temp }}/commander-rules/generated-repairs.json
+          if-no-files-found: error
+          retention-days: 7

@@ -43238,6 +43238,7 @@ pub(crate) fn expand_per_counter(base: &AbilityCost, n: u32) -> AbilityCost {
                     };
                 }
                 req @ (SacrificeRequirement::Variable
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Aggregate { .. }
                 | SacrificeRequirement::All) => req.clone(),
             };

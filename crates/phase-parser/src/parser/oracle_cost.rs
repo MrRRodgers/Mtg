@@ -1282,6 +1282,20 @@ pub(crate) fn parse_single_cost_in(text: &str, channel: CostChannel) -> AbilityC
         // cost has nowhere to put a remainder and a lost restriction WIDENS the
         // set of permanents that may pay. `parse_sacrifice_cost_filter` carries
         // that rule and the two measured exemptions that keep it narrow.
+        // CR 201.2b: keep the pairwise-name restriction as a typed cost, not a
+        // broad count-only sacrifice. Only the guided activation path models it.
+        if channel == CostChannel::ActivatedAbility
+            && filter_text == "artifact tokens with different names"
+            && requirement.fixed_count() == Some(3)
+        {
+            let Some(filter) = parse_sacrifice_cost_filter("artifact tokens") else {
+                return AbilityCost::Unimplemented { description: text.to_string() };
+            };
+            return AbilityCost::Sacrifice(SacrificeCost::new(
+                filter,
+                SacrificeRequirement::DistinctNames { count: 3 },
+            ));
+        }
         let Some(filter) = parse_sacrifice_cost_filter(&filter_text) else {
             return AbilityCost::Unimplemented {
                 description: text.to_string(),
@@ -3635,6 +3649,12 @@ mod tests {
             "the decline must carry the cost's own text"
         );
 
+        let activation = parse_oracle_cost_in(font_text, CostChannel::ActivatedAbility);
+        assert!(matches!(&activation, AbilityCost::Sacrifice(SacrificeCost {
+            requirement: SacrificeRequirement::DistinctNames { count: 3 },
+            target: TargetFilter::Typed(tf),
+        }) if tf.type_filters == vec![TypeFilter::Artifact]
+            && tf.properties == vec![FilterProp::Token]), "{activation:?}");
         // Discriminator for the case above: the rider-FREE twin still parses, so
         // the assertion is about the rider and not about the branch being broken.
         let plain = parse_oracle_cost("Sacrifice three artifact tokens");
