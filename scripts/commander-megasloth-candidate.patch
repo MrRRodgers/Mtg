@@ -1,0 +1,430 @@
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 4006380..f7b19bb 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2404,6 +2404,7 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
+         | QuantityRef::EventContextPlayerCount { .. }
+         | QuantityRef::TargetObjectManaValue { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::SelfManaValue
+@@ -7570,6 +7571,12 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
+             read_object_scope(scope, StateKind::ObjectPt)
+         }
+         QuantityRef::TargetObjectManaValue { filter: _ } => reads_board_of(StateKind::ObjectPt),
++        QuantityRef::AllPlayerAndPermanentCounters => {
++            let mut profile = reads_zone_membership();
++            profile.merge(reads_board_of(StateKind::ObjectCounters));
++            profile.merge(reads_player_of(StateKind::PlayerLife));
++            profile
++        }
+         QuantityRef::PlayerCounter { scope: _, kind: _ } => reads_player_of(StateKind::PlayerLife),
+         // CR 122.1f: the target's controller's player-counter total (poison ==
+         // "poisoned"). A target-relative player-mutable read — same proxy as the
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..c5837c3 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -3789,6 +3789,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
+             ));
+             acc
+         }
++        QuantityRef::AllPlayerAndPermanentCounters => Axes::CONSERVATIVE,
+         QuantityRef::PlayerCounter { scope, kind: _ } => {
+             let mut acc = Axes {
+                 event: false,
+diff --git a/crates/engine/src/game/casting.rs b/crates/engine/src/game/casting.rs
+index d378598..856add6 100644
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -44299,6 +44299,7 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
+         | QuantityRef::PreventionDamageAmount { basis: _ }
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::Variable { .. }
+         | QuantityRef::SelfManaValue
+         | QuantityRef::Devotion { .. }
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..3e73172 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -2499,6 +2499,7 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
+                 Some(c) => format!("# of {kind_s} ({}) attached at ltb", fmt_controller(c)),
+             }
+         }
++        QuantityRef::AllPlayerAndPermanentCounters => "counters among all players and permanents".into(),
+         QuantityRef::PlayerCounter { kind, scope } => {
+             let scope_s = match scope {
+                 CountScope::Controller | CountScope::Owner => "you have",
+@@ -12775,6 +12776,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::CountersOnObjects { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+@@ -13491,6 +13493,7 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
+         }
+         QuantityRef::CommanderManaValue { .. } => ("CommanderManaValue", Handled),
+         QuantityRef::AttachmentsOnLeavingObject { .. } => ("AttachmentsOnLeavingObject", Handled),
++        QuantityRef::AllPlayerAndPermanentCounters => ("AllPlayerAndPermanentCounters", Handled),
+         QuantityRef::PlayerCounter { .. } => ("PlayerCounter", Handled),
+         QuantityRef::TargetControllerCounter { .. } => ("TargetControllerCounter", Handled),
+         QuantityRef::PartySize { .. } => ("PartySize", Handled),
+diff --git a/crates/engine/src/game/effects/add_target_replacement.rs b/crates/engine/src/game/effects/add_target_replacement.rs
+index 571f659..2bfcc59 100644
+--- a/crates/engine/src/game/effects/add_target_replacement.rs
++++ b/crates/engine/src/game/effects/add_target_replacement.rs
+@@ -460,6 +460,7 @@ fn entry_counter_reference_is_deferred(qty: &QuantityRef) -> bool {
+         | QuantityRef::PreventionDamageAmount { basis: _ }
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::SelfManaValue
+diff --git a/crates/engine/src/game/engine_replacement.rs b/crates/engine/src/game/engine_replacement.rs
+index c3694c1..6179264 100644
+--- a/crates/engine/src/game/engine_replacement.rs
++++ b/crates/engine/src/game/engine_replacement.rs
+@@ -282,6 +282,7 @@ pub(crate) fn quantity_ref_reads_battlefield(qty: &QuantityRef) -> bool {
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::PlayerCount { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::CardsExiledBySource { .. }
+diff --git a/crates/engine/src/game/filter.rs b/crates/engine/src/game/filter.rs
+index 365c62c..1a040c4 100644
+--- a/crates/engine/src/game/filter.rs
++++ b/crates/engine/src/game/filter.rs
+@@ -3890,6 +3890,7 @@ fn quantity_ref_contains_input(
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+diff --git a/crates/engine/src/game/layers.rs b/crates/engine/src/game/layers.rs
+index 3a3817c..6606eb7 100644
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -5134,6 +5134,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
+         // Direct graveyard card count (CR 404). `player` scope is irrelevant to
+         // the zone identity — any player's graveyard is still the graveyard.
+         QuantityRef::GraveyardSize { .. } => zone == Zone::Graveyard,
++        QuantityRef::AllPlayerAndPermanentCounters => zone == Zone::Battlefield,
+         // Turtle Team-Up: the deployed-Boss census reads the command-zone
+         // pile — a membership change there (deploy/clear) perturbs it.
+         QuantityRef::DeployedBossCount => zone == Zone::Command,
+@@ -5552,6 +5553,7 @@ fn quantity_ref_reads_player_state(
+         } => dimension == LayerInvalidationDimension::LifeTotal,
+         // CR 122.1 + CR 107.14: player counters, energy included, are player state.
+         QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::EnergyPaidOrLostThisTurn => {
+             dimension == LayerInvalidationDimension::PlayerCounters
+diff --git a/crates/engine/src/game/period_confirm.rs b/crates/engine/src/game/period_confirm.rs
+index 9cca38a..c68bdce 100644
+--- a/crates/engine/src/game/period_confirm.rs
++++ b/crates/engine/src/game/period_confirm.rs
+@@ -6151,6 +6151,7 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
+         | Q::CountersOn { .. }
+         | Q::CountersOnObjects { .. }
+         | Q::PlayerCounter { .. }
++        | Q::AllPlayerAndPermanentCounters
+         | Q::TargetControllerCounter { .. }
+         | Q::Power { .. }
+         | Q::BasePower { .. }
+diff --git a/crates/engine/src/game/quantity.rs b/crates/engine/src/game/quantity.rs
+index 384bdf5..253094c 100644
+--- a/crates/engine/src/game/quantity.rs
++++ b/crates/engine/src/game/quantity.rs
+@@ -2657,6 +2657,7 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::CountersOnObjects { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+@@ -3027,6 +3028,7 @@ fn quantity_ref_uses_object_count(qty: &QuantityRef) -> bool {
+         | QuantityRef::EventContextPlayerCount { .. }
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+@@ -3373,6 +3375,7 @@ fn quantity_ref_characteristic_reads(qty: &QuantityRef, depth: u32) -> Character
+         | QuantityRef::EventContextPlayerCount { .. }
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::Variable { .. }
+         // Digital-only Alchemy counter-like value; no layer writes it.
+         | QuantityRef::Intensity { .. }
+@@ -3678,6 +3681,7 @@ fn entered_object_perturbs_quantity_ref(
+         | QuantityRef::EventContextPlayerCount { .. }
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+@@ -5991,6 +5995,21 @@ fn resolve_ref_exact(
+         // scope resolves to a single player; Opponents/All may span multiple.
+         // Per-player u32 is widened to u64 before summing; the i32::try_from
+         // saturates on the (only theoretically reachable) overflow.
++        QuantityRef::AllPlayerAndPermanentCounters => {
++            let players = state.players.iter().filter(|p| !p.is_eliminated && p.is_phased_in())
++                .map(|p| {
++                    p.player_counters.values().copied().fold(
++                        p.energy.saturating_add(p.poison_counters),
++                        u32::saturating_add,
++                    )
++                })
++                .fold(0_u32, u32::saturating_add);
++            crate::game::targeting::zone_object_ids(state, Zone::Battlefield)
++                .iter()
++                .filter_map(|id| state.objects.get(id))
++                .map(|obj| counter_count_from_map(obj.counters(Reader::Ability), None))
++                .fold(u32_to_i32_saturating(players), i32::saturating_add)
++        }
+         QuantityRef::PlayerCounter { kind, scope } => {
+             let total: u64 = scoped_players(state, scope, ctx, controller)
+                 .map(|p| u64::from(p.player_counter(kind)))
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index 5e2462e..a09f387 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -22591,6 +22591,7 @@ fn quantity_ref_binding_diverges(qty: &QuantityRef, reader: BindingReader) -> bo
+         QuantityRef::LifeAboveStarting
+         | QuantityRef::PlayerCount { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::SelfManaValue
+         | QuantityRef::Devotion { .. }
+         // Turtle Team-Up: global command-zone pile census — binds identically
+diff --git a/crates/engine/tests/integration/cavern_hoard_dragon_cost_reduction.rs b/crates/engine/tests/integration/cavern_hoard_dragon_cost_reduction.rs
+index 4066547..392eb36 100644
+--- a/crates/engine/tests/integration/cavern_hoard_dragon_cost_reduction.rs
++++ b/crates/engine/tests/integration/cavern_hoard_dragon_cost_reduction.rs
+@@ -139,3 +139,50 @@ fn investigators_journal_enters_with_greatest_per_player_creature_count() {
+         "the 2/1/3 creature distribution must yield max 3, not sum 6 or fixed 1"
+     );
+ }
++
++const MEGASLOTH: &str = "This spell costs {1} less to cast for each counter among players and permanents.\nTrample\nThis creature enters tapped.";
++
++#[test]
++fn lumbering_megasloth_mixed_counter_census_actual_four_seat_cast() {
++    use engine::types::{player::PlayerCounterKind, keywords::Keyword};
++    for (extra_ticket, expected_generic) in [(0, 2), (1, 1), (20, 0)] {
++        let mut s = GameScenario::new_n_player(4, 42);
++        s.at_phase(Phase::PreCombatMain);
++        let p3 = PlayerId(3);
++        let creature = s.add_creature(P0,"Counted creature",2,2).with_plus_counters(1).id();
++        let land = s.add_land(P1,"Counted land").id();
++        let artifact = s.add_artifact_from_oracle(P2,"Counted artifact","").id();
++        let enchantment = s.add_enchantment_from_oracle(p3,"Counted enchantment","").id();
++        s.with_counter(land, CounterType::Generic("charge".into()),1);
++        s.with_counter(artifact, CounterType::Generic("charge".into()),1);
++        s.with_counter(enchantment, CounterType::Generic("quest".into()),1);
++        let graveyard = s.add_creature_to_graveyard(P0,"Excluded graveyard",2,2).id();
++        let exile = s.add_creature_to_exile(P1,"Excluded exile",2,2).id();
++        s.with_counter(graveyard, CounterType::Plus1Plus1,10);
++        s.with_counter(exile, CounterType::Time,10);
++        let sloth = s.add_creature_to_hand_from_oracle(P0,"Lumbering Megasloth",8,8,MEGASLOTH)
++            .with_mana_cost(ManaCost::Cost { generic: 10, shards: vec![ManaCostShard::Green, ManaCostShard::Green] })
++            .from_oracle_text_with_keywords(&["Trample"], MEGASLOTH)
++            .id();
++        let cost = |generic| ManaCost::Cost { generic, shards: vec![ManaCostShard::Green,ManaCostShard::Green] };
++        let mut mana = vec![ManaType::Green,ManaType::Green];
++        mana.extend(std::iter::repeat_n(ManaType::Colorless,expected_generic as usize));
++        s.with_mana_pool(P0,mana.into_iter().map(|k| ManaUnit::new(k,ObjectId(0),false,vec![])).collect());
++        let mut r = s.build();
++        r.state_mut().players[0].energy = 1;
++        r.state_mut().players[1].add_player_counters(&PlayerCounterKind::Poison, 1);
++        r.state_mut().players[2].add_player_counters(&PlayerCounterKind::Rad, 1);
++        r.state_mut().players[3].add_player_counters(&PlayerCounterKind::Experience, 1);
++        assert_eq!(display_spell_cost(r.state(),P0,sloth),Some(cost(2)), "initial census = 8, not other zones");
++        assert_eq!(r.state().objects[&creature].zone,Zone::Battlefield);
++        // A live change on the fourth seat before casting must change the price.
++        r.state_mut().players[3].add_player_counters(&PlayerCounterKind::Ticket,extra_ticket);
++        assert_eq!(display_spell_cost(r.state(),P0,sloth),Some(cost(expected_generic)));
++        let outcome = r.cast(sloth).resolve();
++        assert_eq!(outcome.zone_of(sloth),Zone::Battlefield);
++        let obj = &outcome.state().objects[&sloth];
++        assert!(obj.has_keyword(&Keyword::Trample));
++        assert!(obj.tapped, "printed tapped-entry replacement must survive");
++        assert_eq!(obj.mana_cost.mana_value(),12);
++    }
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..3679412 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -11102,6 +11102,7 @@ pub fn quantity_ref_grammar_any(
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power {
+@@ -11989,6 +11990,7 @@ fn rewrite_quantity_ref_filter_props<C>(
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power {
+@@ -14661,6 +14663,7 @@ fn quantity_ref_has_unsupported_selected_ref(qty: &QuantityRef) -> bool {
+         | QuantityRef::TriggeringScryLookCount
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::NameStickerLetterCount { .. }
+         | QuantityRef::SelfManaValue
+         | QuantityRef::CardsExiledBySource { .. }
+@@ -15655,6 +15658,8 @@ pub enum QuantityRef {
+         counter_type: Option<CounterType>,
+         filter: TargetFilter,
+     },
++    /// CR 122.1: Sum all counters on living players and phased-in battlefield permanents.
++    AllPlayerAndPermanentCounters,
+     /// CR 122.1: Count of a named player-counter kind on a player (or summed across
+     /// scoped players). Distinct from `CountersOnSelf` / `CountersOnTarget` /
+     /// `CountersOnObjects`, which count counters on *objects* — player counters
+@@ -16693,6 +16698,7 @@ impl QuantityRef {
+             | QuantityRef::CountersOn { .. }
+             | QuantityRef::CountersOnObjects { .. }
+             | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+             | QuantityRef::TargetControllerCounter { .. }
+             | QuantityRef::Variable { .. }
+             | QuantityRef::Power { .. }
+@@ -16879,6 +16885,7 @@ impl QuantityRef {
+             | QuantityRef::PlayerCount { .. }
+             | QuantityRef::EventContextPlayerCount { .. }
+             | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+             | QuantityRef::TargetControllerCounter { .. }
+             | QuantityRef::Variable { .. }
+             | QuantityRef::SelfManaValue
+@@ -16988,6 +16995,7 @@ impl QuantityRef {
+             | QuantityRef::CountersOn { .. }
+             | QuantityRef::CountersOnObjects { .. }
+             | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+             | QuantityRef::TargetControllerCounter { .. }
+             | QuantityRef::Variable { .. }
+             | QuantityRef::Power { .. }
+@@ -18034,7 +18042,8 @@ pub fn quantity_ref_object_scope_read(qty: &QuantityRef) -> ObjectScopeRead {
+         // Numbers, counters on players, and resolution/turn records.
+         | QuantityRef::LifeAboveStarting | QuantityRef::TriggeringDiscoverValue
+         | QuantityRef::TriggeringScryLookCount | QuantityRef::TriggeringScryBottomCount
+-        | QuantityRef::PlayerCounter { .. } | QuantityRef::TargetControllerCounter { .. }
++        | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. } | QuantityRef::TrackedSetSize
+         | QuantityRef::ExiledFromHandThisResolution | QuantityRef::PreviousEffectAmount { .. }
+         | QuantityRef::InstructionResultAmount { .. }
+@@ -32507,6 +32516,7 @@ fn quantity_ref_recipient_read_with(
+         | QuantityRef::TriggeringScryLookCount
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::SelfManaValue
+diff --git a/crates/phase-parser/src/parser/oracle.rs b/crates/phase-parser/src/parser/oracle.rs
+index 039744f..9ca3bcd 100644
+--- a/crates/phase-parser/src/parser/oracle.rs
++++ b/crates/phase-parser/src/parser/oracle.rs
+@@ -2569,6 +2569,7 @@ fn quantity_ref_uses_filter_prop(qty: &QuantityRef, pred: &impl Fn(&FilterProp)
+         | QuantityRef::TriggeringScryBottomCount
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..48dd17d 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -19208,6 +19208,7 @@ fn quantity_ref_reads_chain_local_result(reference: &QuantityRef) -> bool {
+         | QuantityRef::CountersOn { .. }
+         | QuantityRef::CountersOnObjects { .. }
+         | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+         | QuantityRef::TargetControllerCounter { .. }
+         | QuantityRef::Variable { .. }
+         | QuantityRef::Power { .. }
+@@ -28967,6 +28968,7 @@ fn parent_population_amount_is_plain(amount: &QuantityExpr) -> bool {
+             | QuantityRef::CountersOn { .. }
+             | QuantityRef::CountersOnObjects { .. }
+             | QuantityRef::PlayerCounter { .. }
++        | QuantityRef::AllPlayerAndPermanentCounters
+             | QuantityRef::TargetControllerCounter { .. }
+             | QuantityRef::Power { .. }
+             | QuantityRef::BasePower { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_nom/quantity.rs b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+index 2e5dd92..061fdb3 100644
+--- a/crates/phase-parser/src/parser/oracle_nom/quantity.rs
++++ b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+@@ -7268,6 +7268,12 @@ fn parse_for_each_clause_ref_with_they_controller<'a>(
+     // group size belongs to the for-each expression grammar, so ref-only
+     // consumers decline it.
+     let (input, ()) = not(parse_for_each_group_size).parse(input)?;
++    // This mixed census is not an object count; accept only the complete
++    // unqualified printed clause so additional qualifiers cannot be swallowed.
++    if matches!(input.trim().trim_end_matches('.'), "counter among players and permanents" | "counter among permanents and players") {
++        return Ok(("", QuantityRef::AllPlayerAndPermanentCounters));
++    }
++
+     alt((
+         // CR 123.6d + CR 123.6e: first, so no earlier arm can stop `alt` with a
+         // stranded remainder; its "unique vowel"/"<letter>'s" + sticker-set
+diff --git a/crates/phase-parser/src/parser/oracle_static/tests.rs b/crates/phase-parser/src/parser/oracle_static/tests.rs
+index f96734a..c14b89b 100644
+--- a/crates/phase-parser/src/parser/oracle_static/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_static/tests.rs
+@@ -7381,7 +7381,7 @@ fn static_this_spell_cost_less_for_each_energy_paid_or_lost_this_turn() {
+ #[test]
+ fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
+     for line in [
+-        "This spell costs {1} less to cast for each counter among players and permanents.",
++        "This spell costs {1} less to cast for each counter among players and permanents you control.",
+         "This spell costs {1} less to cast for each opponent you're attacking.",
+     ] {
+         let def = parse_static_line(line);
+@@ -7410,6 +7410,18 @@ fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
+     );
+ }
+ 
++#[test]
++fn static_lumbering_megasloth_counts_players_and_permanents() {
++    let def = parse_static_line("This spell costs {1} less to cast for each counter among players and permanents.").expect("counter census cost reduction");
++    assert!(matches!(def.mode, StaticMode::ModifyCost {
++        mode: CostModifyMode::Reduce,
++        amount: ManaCost::Cost { generic: 1, .. },
++        dynamic_count: Some(QuantityRef::AllPlayerAndPermanentCounters),
++        ..
++    }));
++    assert!(matches!(def.affected, Some(TargetFilter::SelfRef)));
++}
++
+ /// CR 601.2f: the type-phrase fallback must consume the WHOLE count clause. A
+ /// recognized type followed by an unparsed qualifier would otherwise count a
+ /// broader class than the text allows ("each creature" instead of "each creature
