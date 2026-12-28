@@ -1,0 +1,31 @@
+name: Isolated Commander Stalking Leonin privacy review
+on:
+  push:
+    branches: [commander-stalking-leonin-full-review-2]
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_JOBS: 1
+      RUST_MIN_STACK: 67108864
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-candidate.patch
+          git apply scripts/commander-stalking-leonin-candidate.patch
+          git add -N crates/engine/tests/integration/commander_stalking_leonin.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Actual four-seat private choice and incarnation proof
+        run: |
+          printf '#[path="integration/commander_stalking_leonin.rs"]\nmod commander_stalking_leonin;\n' > crates/engine/tests/commander_stalking_leonin_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_stalking_leonin_ci -- --nocapture

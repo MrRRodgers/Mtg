@@ -1,0 +1,1033 @@
+diff --git a/client/src/components/modal/NamedChoiceModal.tsx b/client/src/components/modal/NamedChoiceModal.tsx
+index da1f6fa..880c809 100644
+--- a/client/src/components/modal/NamedChoiceModal.tsx
++++ b/client/src/components/modal/NamedChoiceModal.tsx
+@@ -366,8 +366,8 @@ function ButtonGrid({ data, typeKey }: { data: OptionChoice["data"]; typeKey: st
+         : t("namedChoice.buttonSubtitle");
+   const title = ordersPlayers
+     ? t("zoneOpponentChooser.orderTitle")
+-    : t(CHOICE_TYPE_TITLE_KEYS.get(typeKey) ?? "namedChoice.title.fallback");
+-  const isPlayerChoice = typeKey === "Player" || typeKey === "Opponent";
++    : t(CHOICE_TYPE_TITLE_KEYS.get(typeKey === "SecretLinkedOpponent" ? "Opponent" : typeKey) ?? "namedChoice.title.fallback");
++  const isPlayerChoice = typeKey === "Player" || typeKey === "Opponent" || typeKey === "SecretLinkedOpponent";
+   const showFilter = !isPlayerChoice && data.options.length > FILTERABLE_OPTION_THRESHOLD;
+ 
+   const visibleOptions = useMemo(() => {
+diff --git a/crates/engine/src/analysis/ability_graph.rs b/crates/engine/src/analysis/ability_graph.rs
+index 9f04708..24bbaa0 100644
+--- a/crates/engine/src/analysis/ability_graph.rs
++++ b/crates/engine/src/analysis/ability_graph.rs
+@@ -2433,7 +2433,7 @@ fn fold_cost(acc: &mut NodeAcc, cost: &AbilityCost, scope: &NodeScope) {
+         | AbilityCost::ManaDynamic { printed: Some(cost), .. }
+         | AbilityCost::Waterbend { cost } => sink_mana_cost(acc, cost),
+         // Un-card: saying a phrase consumes and produces nothing on any axis.
+-        AbilityCost::SayPhrase { .. } => {}
++        AbilityCost::SayPhrase { .. } | AbilityCost::RevealChosenOpponent => {}
+         AbilityCost::ManaDynamic { printed: None, .. } => acc.net.mana[COLORLESS_INDEX] -= 1,
+         AbilityCost::NinjutsuFamily { mana_cost, .. } => sink_mana_cost(acc, mana_cost),
+         // CR 701.26a/b: tap costs consume / untap costs produce untapped state.
+diff --git a/crates/engine/src/analysis/deck_signals/free_interaction.rs b/crates/engine/src/analysis/deck_signals/free_interaction.rs
+index 2bc4557..249a729 100644
+--- a/crates/engine/src/analysis/deck_signals/free_interaction.rs
++++ b/crates/engine/src/analysis/deck_signals/free_interaction.rs
+@@ -113,6 +113,7 @@ fn alternative_cost_is_mana_free(cost: &AbilityCost) -> bool {
+         | AbilityCost::PayLife { .. }
+         | AbilityCost::Discard { .. }
+         | AbilityCost::Exile { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::ExileMaterials { .. }
+         | AbilityCost::CollectEvidence { .. }
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 4006380..9aa2863 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -4180,6 +4180,7 @@ fn legacy_choice_type(choice_type: &crate::types::ability::ChoiceType) -> bool {
+         | crate::types::ability::ChoiceType::CardPredicate { .. }
+         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
+         | crate::types::ability::ChoiceType::Player { .. }
++        | crate::types::ability::ChoiceType::SecretLinkedOpponent
+         | crate::types::ability::ChoiceType::TwoColors
+         | crate::types::ability::ChoiceType::Word
+         | crate::types::ability::ChoiceType::Artist
+@@ -7439,6 +7440,7 @@ fn rw_choice_type(choice_type: &crate::types::ability::ChoiceType) -> RwProfile
+         | crate::types::ability::ChoiceType::CardPredicate { .. }
+         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
+         | crate::types::ability::ChoiceType::Player { .. }
++        | crate::types::ability::ChoiceType::SecretLinkedOpponent
+         | crate::types::ability::ChoiceType::TwoColors
+         | crate::types::ability::ChoiceType::Word
+         | crate::types::ability::ChoiceType::Artist
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..454bcd0 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -3521,6 +3521,7 @@ fn scan_choice_type(choice: &ChoiceType, mode: ScanMode) -> Axes<'_> {
+         | ChoiceType::CardPredicate { options: _ }
+         | ChoiceType::CardPredicateGuess { options: _ }
+         | ChoiceType::Player { distinctness: _ }
++        | ChoiceType::SecretLinkedOpponent
+         | ChoiceType::TwoColors
+         | ChoiceType::Word
+         | ChoiceType::Artist
+diff --git a/crates/engine/src/game/casting.rs b/crates/engine/src/game/casting.rs
+index d378598..7373311 100644
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -34985,6 +34985,7 @@ fn substitute_defined_activation_x(
+         | AbilityCost::ManaDynamic { printed: None, .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+@@ -45888,6 +45889,7 @@ fn ability_cost_has_positive_mana_leg(cost: &AbilityCost) -> bool {
+         AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+diff --git a/crates/engine/src/game/casting_costs.rs b/crates/engine/src/game/casting_costs.rs
+index 94a5bb8..df833f4 100644
+--- a/crates/engine/src/game/casting_costs.rs
++++ b/crates/engine/src/game/casting_costs.rs
+@@ -724,6 +724,7 @@ impl ResolutionCostProjection<'_> {
+             | AbilityCost::Tap
+             | AbilityCost::Untap
+             | AbilityCost::Loyalty { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Sacrifice(_)
+             | AbilityCost::Exile { .. }
+@@ -843,6 +844,7 @@ fn resolution_target_payment_is_shareable(cost: &AbilityCost) -> bool {
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::PayLife { .. }
+         | AbilityCost::Discard { .. }
+@@ -929,6 +931,7 @@ fn resolution_target_payment_can_read_order(cost: &AbilityCost) -> bool {
+             | AbilityCost::Tap
+             | AbilityCost::Untap
+             | AbilityCost::Loyalty { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Sacrifice(_)
+             | AbilityCost::PayLife { .. }
+@@ -4496,6 +4499,7 @@ fn fixed_declaration_cost(cost: &AbilityCost) -> Option<&ManaCost> {
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -5772,6 +5776,7 @@ fn replicate_declaration_is_offerable(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(..)
+         | AbilityCost::PayLife { .. }
+@@ -5821,6 +5826,7 @@ fn remaining_required_cast_energy(
+             | AbilityCost::Tap
+             | AbilityCost::Untap
+             | AbilityCost::Loyalty { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Sacrifice(..)
+             | AbilityCost::PayLife { .. }
+@@ -14563,6 +14569,7 @@ fn graveyard_exile_leg(cost: &AbilityCost) -> Option<GraveyardExileLeg> {
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+@@ -14608,6 +14615,7 @@ fn for_each_joint_cost_leg<'a>(cost: &'a AbilityCost, visit: &mut impl FnMut(&'a
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+@@ -14681,6 +14689,7 @@ fn validate_x_mana_interactive_residual(
+             AbilityCost::Sacrifice(_)
+             | AbilityCost::Mana { .. }
+             | AbilityCost::ManaDynamic { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Untap
+             | AbilityCost::Loyalty { .. }
+@@ -15195,6 +15204,7 @@ pub(super) fn bind_announced_x_activation_legs(cost: &AbilityCost, chosen_x: u32
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+@@ -15414,6 +15424,7 @@ pub(crate) fn concretize_spell_mana_value_cost(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice { .. }
+         | AbilityCost::Discard { .. }
+@@ -15515,6 +15526,9 @@ pub(super) fn push_ability_entry(
+     // CR 602.2 + CR 601.2c: the record captured before payment is required to
+     // place the ability (see `record_activated_ability_placed`).
+     let record = super::casting::take_activation_record(&mut resolved, player)?;
++    if let Some(opponent) = resolved.context.revealed_linked_opponent {
++        resolved.set_chosen_players_recursive(&[opponent]);
++    }
+     let entry_id = ObjectId(state.next_object_id);
+     state.next_object_id += 1;
+ 
+@@ -20302,6 +20316,7 @@ pub(super) fn bounded_blight_cost_max(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -20353,6 +20368,7 @@ pub(super) fn bounded_blight_x_can_be_paid(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -30367,6 +30383,7 @@ pub fn ability_cost_has_x(cost: &crate::types::ability::AbilityCost) -> bool {
+         | AbilityCost::Reveal { .. }
+         | AbilityCost::Behold { .. }
+         | AbilityCost::GetPlayerCounters { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. } => false,
+     }
+ }
+@@ -30420,6 +30437,7 @@ pub(super) fn ability_cost_includes_x(
+         AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::ExileMaterials { .. }
+         | AbilityCost::CollectEvidence { .. }
+diff --git a/crates/engine/src/game/cost_payability.rs b/crates/engine/src/game/cost_payability.rs
+index 00833b4..e0e7d16 100644
+--- a/crates/engine/src/game/cost_payability.rs
++++ b/crates/engine/src/game/cost_payability.rs
+@@ -739,6 +739,7 @@ fn object_cost_node(cost: &AbilityCost) -> ObjectCostNode<'_> {
+         },
+         AbilityCost::Mana { .. }
+         | AbilityCost::ManaDynamic { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+@@ -1987,6 +1988,9 @@ impl AbilityCostLegPayability for AbilityCost {
+             // not the 601.2b choice-of-object gate.
+             AbilityCost::Mana { .. } => true,
+             // Un-card: saying a phrase requires that the player has opted in.
++            AbilityCost::RevealChosenOpponent => payment == ObjectLegPayment::GuidedActivation
++                && matches!(role, CostSourceRole::AbilitySource)
++                && super::costs::unrevealed_linked_opponent(state, source, player).is_some(),
+             AbilityCost::SayPhrase { .. } => state.un_actions.is_enabled(player),
+             // CR 118.3: Tap/Untap availability is enforced at payment time
+             // (the object must be in the correct state). This gate only concerns
+diff --git a/crates/engine/src/game/costs.rs b/crates/engine/src/game/costs.rs
+index 583fef1..2688119 100644
+--- a/crates/engine/src/game/costs.rs
++++ b/crates/engine/src/game/costs.rs
+@@ -1342,7 +1342,9 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
+     context: &mut crate::types::ability::SpellContext,
+     events: &mut Vec<GameEvent>,
+ ) -> Result<PaymentOutcome, EngineError> {
+-    pay_ability_cost_for_activation_with_cost_move_replacement(
++    let revealed = matches!(cost, AbilityCost::RevealChosenOpponent)
++        .then(|| unrevealed_linked_opponent(state, source_id, player)).flatten();
++    let outcome = pay_ability_cost_for_activation_with_cost_move_replacement(
+         state,
+         player,
+         source_id,
+@@ -1352,7 +1354,13 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
+         Some(&mut context.loyalty_counters_removed),
+         context.granted_activation_mana_spending.as_deref(),
+         events,
+-    )
++    )?;
++    if let Some(revealed) = revealed {
++        if matches!(outcome, PaymentOutcome::Paid) {
++            context.revealed_linked_opponent = Some(revealed);
++        }
++    }
++    Ok(outcome)
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+@@ -1676,6 +1684,14 @@ pub(crate) fn pay_counter_cost_removals(
+     CounterCostRemovalProgress::Complete
+ }
+ 
++/// CR 607.2d: the original chooser must still control the exact permanent.
++pub(crate) fn unrevealed_linked_opponent(state: &GameState, source: ObjectId, player: PlayerId) -> Option<PlayerId> {
++    let object = state.objects.get(&source)?;
++    let secret = object.secret_linked_opponent.as_ref()?;
++    (object.zone == Zone::Battlefield && object.controller == player && secret.chooser == player
++        && object.incarnation == secret.incarnation).then_some(secret.opponent)
++}
++
+ /// `cost_removed_counters` is the paying activation's ledger (CR 602.2b). `None`
+ /// is resolution scope (CR 118.12) and the `can_pay` dry run: no activation
+ /// reads the count.
+@@ -1714,6 +1730,19 @@ fn pay_ability_cost_inner(
+         ));
+     }
+     match cost {
++        AbilityCost::RevealChosenOpponent => {
++            if !matches!(scope, PaymentScope::Activation { .. }) {
++                return Ok(payment_failed("linked opponent reveal is an activation cost"));
++            }
++            let Some(opponent) = unrevealed_linked_opponent(state, source_id, player) else {
++                return Ok(payment_failed("only the original chooser can reveal an unrevealed opponent"));
++            };
++            if !dry_run {
++                let object = state.objects.get_mut(&source_id).expect("validated exact source");
++                object.secret_linked_opponent = None;
++                object.chosen_attributes.push(crate::types::ability::ChosenAttribute::Player(opponent));
++            }
++        }
+         // Un-card (no CR entry): saying the phrase is the whole payment. A
+         // cumulative-upkeep expansion of a spoken cost demands one saying per age
+         // counter (CR 702.24a), so this authority announces one `PhraseSaid` per
+@@ -4302,6 +4331,7 @@ pub(crate) fn cost_asks_for_mana(cost: &AbilityCost) -> bool {
+         AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -4360,6 +4390,7 @@ pub(crate) fn single_choice_payment(cost: &AbilityCost) -> Option<SingleChoicePa
+         | AbilityCost::Waterbend { .. }
+         | AbilityCost::NinjutsuFamily { .. }
+         | AbilityCost::PerCounter { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+@@ -4583,6 +4614,7 @@ pub(crate) fn resolution_cost_includes_impossible_event(
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::PayLife { .. }
+@@ -4672,6 +4704,7 @@ fn can_pay_resolution(
+     use crate::types::ability::{CardSelectionMode, DiscardSelfScope};
+     match cost {
+         // Un-card: saying a phrase needs no resources, only a player who opted in.
++        AbilityCost::RevealChosenOpponent => false,
+         AbilityCost::SayPhrase { .. } => state.un_actions.is_enabled(payer),
+         AbilityCost::Mana { cost: mana_cost } => {
+             can_pay_effect_mana_cost_after_auto_tap(
+@@ -5470,6 +5503,7 @@ mod tests {
+             },
+             AbilityCost::Tap => AbilityCost::Tap,
+             AbilityCost::Untap => AbilityCost::Untap,
++            AbilityCost::RevealChosenOpponent => AbilityCost::RevealChosenOpponent,
+             AbilityCost::SayPhrase { .. } => AbilityCost::say_phrase("Gotcha!"),
+             AbilityCost::Loyalty { .. } => AbilityCost::Loyalty { amount: 1 },
+             AbilityCost::Sacrifice(_) => {
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..e61c559 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -2902,6 +2902,7 @@ fn fmt_choice_type(ct: &ChoiceType) -> String {
+         ChoiceType::CardPredicate { .. } => "card predicate",
+         ChoiceType::CardPredicateGuess { .. } => "card predicate guess",
+         ChoiceType::Opponent { .. } => "opponent",
++        ChoiceType::SecretLinkedOpponent => "secret linked opponent",
+         ChoiceType::Player { .. } => "player",
+         ChoiceType::TwoColors => "two colors",
+         ChoiceType::Word => "word",
+diff --git a/crates/engine/src/game/effects/choose.rs b/crates/engine/src/game/effects/choose.rs
+index 6ddb41d..9d3d5e7 100644
+--- a/crates/engine/src/game/effects/choose.rs
++++ b/crates/engine/src/game/effects/choose.rs
+@@ -14,6 +14,7 @@ use crate::types::game_state::{
+ use crate::types::identifiers::ObjectId;
+ use crate::types::mana::ManaColor;
+ use crate::types::player::PlayerId;
++use crate::types::zones::Zone;
+ 
+ /// Rank printed creature types in the chooser's registered game deck, per copy.
+ /// Live objects deliberately do not participate: control, copying, face-down
+@@ -408,6 +409,29 @@ pub(crate) fn bind_named_choice(
+     persist_player: Option<PlayerId>,
+     inline_chooser: Option<&mut ResolvedAbility>,
+ ) -> Option<TriggerSourceContext> {
++    if matches!(choice_type, ChoiceType::SecretLinkedOpponent) {
++        // CR 607.2d + CR 400.7: the private answer is bound only to the
++        // same battlefield incarnation that supplied the prompt, and to the
++        // actual chooser. Do not publish it to last_named_choice, the public
++        // chosen attributes, a continuation, or a trigger LKI snapshot.
++        if let Some(source) = source.as_deref().filter(|source| source.is_exact_object_and_resolution()) {
++            let pin = source.prompt.identity.reference;
++            let chooser = source.prompt.controller;
++            if let Ok(raw) = choice.parse::<u8>() {
++                let opponent = PlayerId(raw);
++                if players::choosable_opponents(state, chooser).contains(&opponent) {
++                    if let Some(object) = state.objects.get_mut(&pin.object_id).filter(|object|
++                        object.incarnation == pin.incarnation && object.zone == Zone::Battlefield) {
++                        object.secret_linked_opponent = Some(crate::game::game_object::SecretLinkedOpponentChoice {
++                            chooser, opponent, incarnation: pin.incarnation,
++                        });
++                    }
++                }
++            }
++        }
++        state.last_named_choice = None;
++        return None;
++    }
+     let answer = ChoiceValue::from_choice(choice_type, choice);
+     // CR 608.2c + CR 608.2d: Apply the answer to the marked next instruction
+     // whether that instruction is still inline or parked for a player answer.
+@@ -1367,6 +1391,8 @@ pub(crate) fn compute_options(
+         // CR 608.2d: "The player can't choose an option that's illegal or impossible" —
+         // a CHOICE, not a target (CR 115.10a), so the option list is the CHOOSABLE
+         // opponents. The distinctness and restriction filters below are untouched.
++        ChoiceType::SecretLinkedOpponent => players::choosable_opponents(state, choosing_player)
++            .iter().map(|player| player.0.to_string()).collect(),
+         ChoiceType::Opponent {
+             restriction,
+             distinctness,
+@@ -1539,6 +1565,7 @@ mod tests {
+     use crate::types::card_type::CoreType;
+     use crate::types::identifiers::ObjectId;
+     use crate::types::player::PlayerId;
++use crate::types::zones::Zone;
+ 
+     fn make_choose_ability(choice_type: ChoiceType) -> ResolvedAbility {
+         ResolvedAbility::new(
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..d3f2014 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -14190,6 +14190,7 @@ fn ability_cost_reads_filter_population(
+             | AbilityCost::NinjutsuFamily { .. }
+             | AbilityCost::KeywordCostOfCastSpell { .. }
+             | AbilityCost::GetPlayerCounters { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Unimplemented { .. } => false,
+         }
+@@ -14224,6 +14225,7 @@ fn choice_type_reads_filter_population(
+         | ChoiceType::CardPredicate { .. }
+         | ChoiceType::CardPredicateGuess { .. }
+         | ChoiceType::Player { .. }
++        | ChoiceType::SecretLinkedOpponent
+         | ChoiceType::TwoColors
+         | ChoiceType::Word
+         | ChoiceType::Artist
+@@ -40520,6 +40522,7 @@ fn unless_cost_is_unpayable(cost: &AbilityCost) -> bool {
+         } => *cost == ManaCost::NoCost,
+         AbilityCost::PerCounter { base, .. } => unless_cost_is_unpayable(base),
+         // Un-card: a spoken phrase is always payable by an opted-in player.
++        AbilityCost::RevealChosenOpponent => true,
+         AbilityCost::SayPhrase { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+diff --git a/crates/engine/src/game/effects/prepare.rs b/crates/engine/src/game/effects/prepare.rs
+index 1eb2ea8..9891b05 100644
+--- a/crates/engine/src/game/effects/prepare.rs
++++ b/crates/engine/src/game/effects/prepare.rs
+@@ -530,6 +530,7 @@ pub(crate) fn strip_non_copiable_state(copy: &mut GameObject) {
+     copy.paired_with = None;
+     copy.pair_controller = None;
+     copy.chosen_attributes.clear();
++    copy.secret_linked_opponent = None;
+     copy.entered_battlefield_turn = None;
+     copy.summoning_sick = false;
+     copy.echo_due = false;
+diff --git a/crates/engine/src/game/engine_payment_choices.rs b/crates/engine/src/game/engine_payment_choices.rs
+index da00540..479bddd 100644
+--- a/crates/engine/src/game/engine_payment_choices.rs
++++ b/crates/engine/src/game/engine_payment_choices.rs
+@@ -4392,6 +4392,7 @@ pub(crate) fn fixed_unless_blight_count(cost: &AbilityCost) -> Option<u32> {
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -4704,6 +4705,7 @@ pub(crate) fn prepare_unless_selection_payment(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::PayLife { .. }
+         | AbilityCost::Exile { .. }
+diff --git a/crates/engine/src/game/game_object.rs b/crates/engine/src/game/game_object.rs
+index a02570c..572700f 100644
+--- a/crates/engine/src/game/game_object.rs
++++ b/crates/engine/src/game/game_object.rs
+@@ -1103,6 +1103,14 @@ fn perpetual_keywords(
+         }))
+ }
+ 
++/// Private choice identity, never copied as a public characteristic.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
++pub struct SecretLinkedOpponentChoice {
++    pub chooser: PlayerId,
++    pub opponent: PlayerId,
++    pub incarnation: u64,
++}
++
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct GameObject {
+     pub id: ObjectId,
+@@ -2028,6 +2036,12 @@ pub struct GameObject {
+     )]
+     pub linked_color: LinkedColor,
+ 
++    /// CR 607.2d + CR 400.7: a hidden opponent choice belongs to the exact
++    /// battlefield incarnation and to the actual player who made it.
++    /// It is not a public ChosenAttribute and is intentionally absent from LKI.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub secret_linked_opponent: Option<SecretLinkedOpponentChoice>,
++
+     /// CR 702.106a / CR 702.106f: Secretly chosen card names for face-down
+     /// hidden-agenda / double-agenda conspiracies in the command zone.
+     /// Kept secret from observers until the conspiracy is turned face up,
+@@ -2576,6 +2590,7 @@ fn _gameobject_partition_is_total(o: &GameObject) {
+         chosen_attributes: _,
+         linked_color: _,
+         secret_chosen_names: _,
++        secret_linked_opponent: _,
+         goaded_by: _,
+         detained_by: _,
+         is_suspected: _,
+@@ -4440,6 +4455,7 @@ impl GameObject {
+             chosen_attributes: Vec::new(),
+             linked_color: LinkedColor::Undefined,
+             secret_chosen_names: Vec::new(),
++            secret_linked_opponent: None,
+             goaded_by: std::collections::HashSet::new(),
+             detained_by: std::collections::HashSet::new(),
+             is_suspected: false,
+@@ -4739,6 +4755,7 @@ impl GameObject {
+         self.paired_with = None;
+         self.pair_controller = None;
+         self.chosen_attributes.clear();
++        self.secret_linked_opponent = None;
+         self.linked_color = LinkedColor::Undefined;
+         self.cast_variant_paid = None;
+         // CR 400.7d: the cast-cost-paid object (e.g. the emerge-sacrificed
+diff --git a/crates/engine/src/game/mana_sources.rs b/crates/engine/src/game/mana_sources.rs
+index 5fac8b2..66ff1e4 100644
+--- a/crates/engine/src/game/mana_sources.rs
++++ b/crates/engine/src/game/mana_sources.rs
+@@ -4153,6 +4153,7 @@ pub(super) fn graveyard_change_of_cost_node(node: &AbilityCost) -> GraveyardChan
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::PayLife { .. }
+diff --git a/crates/engine/src/game/restore_history_scan.rs b/crates/engine/src/game/restore_history_scan.rs
+index 42ec3fa..fe99e71 100644
+--- a/crates/engine/src/game/restore_history_scan.rs
++++ b/crates/engine/src/game/restore_history_scan.rs
+@@ -202,6 +202,7 @@ fn game_object_reads_last_turn_damage(obj: &GameObject) -> bool {
+         foretold: _,
+         exiled_by: _,
+         secret_chosen_names: _,
++        secret_linked_opponent: _,
+         goaded_by: _,
+         detained_by: _,
+         is_suspected: _,
+diff --git a/crates/engine/src/game/scoped_unless_poll.rs b/crates/engine/src/game/scoped_unless_poll.rs
+index fc43d88..5ae00d7 100644
+--- a/crates/engine/src/game/scoped_unless_poll.rs
++++ b/crates/engine/src/game/scoped_unless_poll.rs
+@@ -94,6 +94,7 @@ fn payment_is_deferred_selection(cost: &AbilityCost) -> bool {
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::PayLife { .. }
+         | AbilityCost::Exile { .. }
+diff --git a/crates/engine/src/game/visibility.rs b/crates/engine/src/game/visibility.rs
+index c6e63da..74950e8 100644
+--- a/crates/engine/src/game/visibility.rs
++++ b/crates/engine/src/game/visibility.rs
+@@ -2785,6 +2785,14 @@ fn filter_state_for_scope(state: &GameState, viewer: Option<PlayerId>) -> GameSt
+         }
+     }
+ 
++    // CR 607.2d: the secret belongs to the player who actually chose it,
++    // not the current controller (control of a permanent may change).
++    for (_, object) in filtered.objects.iter_mut() {
++        if object.secret_linked_opponent.is_some_and(|choice| viewer != Some(choice.chooser)) {
++            object.secret_linked_opponent = None;
++        }
++    }
++
+     // CR 400.2 + CR 400.7: the turn-scoped zone-change journal snapshots a
+     // card's identity independently of `objects`. A staged shadow may append a
+     // hand -> public-zone record before commit, so redact that record from a
+diff --git a/crates/engine/src/game/zones.rs b/crates/engine/src/game/zones.rs
+index a0c5388..47a3622 100644
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -355,6 +355,10 @@ fn zone_exit_bookkeeping(
+         state.exile_links.retain(|link| link.exiled_id != object_id);
+     }
+     if from == Zone::Battlefield {
++        // CR 400.7: a secret choice has no existence outside its original battlefield incarnation.
++        if let Some(object) = state.objects.get_mut(&object_id) {
++            object.secret_linked_opponent = None;
++        }
+         // CR 730.2d + CR 400.7: restore the surviving card's token identity
+         // before the object is reset.
+         super::merge::restore_pre_merge_tokenness_for_leave(state, object_id);
+diff --git a/crates/engine/src/types/ability.rs b/crates/engine/src/types/ability.rs
+index f669794..8abffee 100644
+--- a/crates/engine/src/types/ability.rs
++++ b/crates/engine/src/types/ability.rs
+@@ -2470,6 +2470,8 @@ pub struct GrantedActivationPaymentSnapshot {
+ /// Conditions in the sub_ability chain are evaluated against this context.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+ pub struct SpellContext {
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub revealed_linked_opponent: Option<PlayerId>,
+     /// CR 602.2a + CR 609.4b: The activated instance's payment context, captured before costs.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub granted_activation_mana_spending: Option<Box<GrantedActivationPaymentSnapshot>>,
+diff --git a/crates/engine/tests/integration/commander_stalking_leonin.rs b/crates/engine/tests/integration/commander_stalking_leonin.rs
+new file mode 100644
+index 0000000..7abaf23
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_stalking_leonin.rs
+@@ -0,0 +1,85 @@
++use engine::game::scenario::{GameScenario, P0, P1};
++use engine::game::visibility::filter_state_for_viewer;
++use engine::types::format::FormatConfig;
++use engine::types::mana::ManaCost;
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++const P2: PlayerId = PlayerId(2);
++const P3: PlayerId = PlayerId(3);
++use engine::types::zones::Zone;
++
++const LEONIN: &str = "When this creature enters, secretly choose an opponent.\nReveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once.";
++
++#[test]
++fn real_etb_answer_stays_private_and_is_replaced_by_new_incarnation() {
++    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(),4,42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let leonin = scenario.add_creature_to_hand_from_oracle(P0,"Stalking Leonin",3,3,LEONIN).with_mana_cost(ManaCost::generic(0)).id();
++    let bounce = scenario.add_spell_to_hand_from_oracle(P0,"Bounce",false,"Return target creature to its owner's hand.").with_mana_cost(ManaCost::generic(0)).id();
++    let mut r = scenario.build();
++    r.cast(leonin).choose_option("2").resolve();
++    let object = &r.state().objects[&leonin];
++    assert_eq!(object.zone, Zone::Battlefield);
++    let incarnation = object.incarnation;
++    let binding = object.secret_linked_opponent.as_ref().expect("ETB must own private choice");
++    assert_eq!((binding.chooser,binding.opponent,binding.incarnation),(P0,P2,incarnation));
++    assert!(object.chosen_attributes.is_empty());
++    assert!(r.state().last_named_choice.is_none());
++    assert_eq!(filter_state_for_viewer(r.state(),P0).objects[&leonin].secret_linked_opponent,object.secret_linked_opponent);
++    for viewer in [P1,P2,P3] {
++        assert!(filter_state_for_viewer(r.state(),viewer).objects[&leonin].secret_linked_opponent.is_none());
++    }
++    r.cast(bounce).target_object(leonin).resolve();
++    assert_eq!(r.state().objects[&leonin].zone,Zone::Hand);
++    assert!(r.state().objects[&leonin].secret_linked_opponent.is_none());
++    r.cast(leonin).choose_option("1").resolve();
++    let object=&r.state().objects[&leonin];
++    assert_ne!(object.incarnation,incarnation);
++    let binding=object.secret_linked_opponent.as_ref().expect("fresh choice");
++    assert_eq!((binding.chooser,binding.opponent,binding.incarnation),(P0,P1,object.incarnation));
++    assert!(filter_state_for_viewer(r.state(),P1).objects[&leonin].secret_linked_opponent.is_none());
++}
++
++#[test]
++fn paid_reveal_is_public_once_and_exiles_only_chosen_players_direct_attacker() {
++    use engine::game::combat::AttackTarget;
++    use engine::types::actions::GameAction;
++    use engine::types::ability::AbilityCost;
++    use engine::types::game_state::{WaitingFor,CastPaymentMode};
++    use engine::types::ability::ChosenAttribute;
++    for (choice,exiles) in [("1",true),("2",false)] {
++        let mut s=GameScenario::new_n_player(4,42);
++        s.at_phase(Phase::PreCombatMain);
++        for p in [P0,P1,P2,P3] {s.with_library_top(p,&["Library";20]);}
++        let leonin=s.add_creature_to_hand_from_oracle(P0,"Stalking Leonin",3,3,LEONIN).with_mana_cost(ManaCost::generic(0)).id();
++        let walker=s.add_planeswalker_from_oracle(P0,"Walker","Jace",5,"").id();
++        let creatures=(0..4).map(|i|s.add_creature(P1,&format!("Attacker {i}"),1,1).id()).collect::<Vec<_>>();
++        let mut r=s.build();
++        r.cast(leonin).choose_option(choice).resolve();
++        let index=r.state().objects[&leonin].abilities.iter().position(|a|matches!(a.cost.as_ref(),Some(AbilityCost::RevealChosenOpponent))).expect("typed reveal cost");
++        r.state_mut().active_player=P1;
++        r.state_mut().priority_player=P1;
++        r.state_mut().waiting_for=WaitingFor::Priority{player:P1};
++        r.advance_to_combat();
++        let attacks=[(creatures[0],AttackTarget::Player(P0)),(creatures[1],AttackTarget::Player(P0)),(creatures[2],AttackTarget::Planeswalker(walker)),(creatures[3],AttackTarget::Player(P2))];
++        r.declare_attackers(&attacks).unwrap();
++        for _ in 0..4 {
++            if r.state().priority_player==P0 {break;}
++            r.act(GameAction::PassPriority).unwrap();
++        }
++        assert_eq!(r.state().priority_player,P0);
++        r.activate(leonin,index).target_object(creatures[0]).resolve();
++        assert_eq!(r.state().objects[&creatures[0]].zone,if exiles{Zone::Exile}else{Zone::Battlefield});
++        let object=&r.state().objects[&leonin];
++        assert!(object.secret_linked_opponent.is_none());
++        let revealed=if exiles{P1}else{P2};
++        assert!(object.chosen_attributes.contains(&ChosenAttribute::Player(revealed)));
++        for viewer in [P0,P1,P2,P3] {
++            assert!(filter_state_for_viewer(r.state(),viewer).objects[&leonin].chosen_attributes.contains(&ChosenAttribute::Player(revealed)));
++        }
++        // No second activation can pay this exact incarnation's exhausted reveal cost.
++        r.state_mut().priority_player=P0;
++        r.state_mut().waiting_for=WaitingFor::Priority{player:P0};
++        assert!(r.act(GameAction::ActivateAbility{source_id:leonin,ability_index:index,payment_mode:CastPaymentMode::Auto}).is_err());
++    }
++}
+diff --git a/crates/engine/tests/integration/shard_2.rs b/crates/engine/tests/integration/shard_2.rs
+index c3c3f5a..4706098 100644
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -398,6 +398,7 @@ mod commander_draft_filler;
+ mod commander_grothama_damage_history;
+ mod commander_rain_of_riches;
+ mod commander_search_entry_counters;
++mod commander_stalking_leonin;
+ mod commander_team_formats;
+ mod commander_territorial_hellkite;
+ mod commander_triggered_fight;
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..7f2db91 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -1545,6 +1545,10 @@ pub enum ChoiceType {
+         restriction: Option<Box<PlayerFilter>>,
+         distinctness: PlayerChoiceDistinctness,
+     },
++    /// CR 607.2d: privately choose an opponent for a later linked activation.
++    /// The engine retains the answer on the exact source incarnation without
++    /// emitting an ordinary public named-choice result.
++    SecretLinkedOpponent,
+     /// "Choose a player" — selects any player in the game. `distinctness`
+     /// (CR 608.2c) governs whether this pick must exclude players already
+     /// chosen by an earlier `Opponent`/`Player` choice in the same
+@@ -2024,6 +2028,7 @@ impl Serialize for ChoiceType {
+             // variant "Player" so existing card-data JSON stays byte-stable;
+             // only emit the struct form when `distinctness` is non-default
+             // (Gluntch, the Bestower's ordinal-cued picks).
++            Self::SecretLinkedOpponent => serializer.serialize_unit_variant("ChoiceType", 23, "SecretLinkedOpponent"),
+             Self::Player { distinctness } => {
+                 if *distinctness == PlayerChoiceDistinctness::Independent {
+                     serializer.serialize_unit_variant("ChoiceType", 10, "Player")
+@@ -2158,6 +2163,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
+                 "CardName" => Ok(Self::card_name()),
+                 "LandType" => Ok(Self::LandType),
+                 "Opponent" => Ok(Self::opponent()),
++                "SecretLinkedOpponent" => Ok(Self::SecretLinkedOpponent),
+                 "Player" => Ok(Self::player()),
+                 "TwoColors" => Ok(Self::TwoColors),
+                 "Word" => Ok(Self::Word),
+@@ -2173,6 +2179,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
+                         "CardName",
+                         "LandType",
+                         "Opponent",
++                        "SecretLinkedOpponent",
+                         "Player",
+                         "TwoColors",
+                         "Word",
+@@ -3534,6 +3541,9 @@ impl ChoiceValue {
+                     .then_some(Self::CardPredicate(predicate))
+             }
+             ChoiceType::LandType => Some(Self::LandType(value.to_string())),
++            // A secret linked opponent is deliberately NOT a public
++            // ChoiceValue::Player; its dedicated handler validates and stores it.
++            ChoiceType::SecretLinkedOpponent => None,
+             ChoiceType::Opponent { .. } | ChoiceType::Player { .. } => value
+                 .parse::<u8>()
+                 .ok()
+@@ -22080,6 +22090,8 @@ pub enum AbilityCost {
+         #[serde(default = "default_say_repetitions")]
+         repetitions: u32,
+     },
++    /// CR 607.2d: reveal this incarnation’s unrevealed linked opponent as an activation cost.
++    RevealChosenOpponent,
+     Sacrifice(SacrificeCost),
+     /// CR 119.4: Pay life as an activation or additional cost. `amount` is a
+     /// `QuantityExpr` so dynamic references (e.g.
+@@ -22372,6 +22384,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool
+ 
+     match cost {
+         // Un-card: "you may say \"...\". If you do" is a direct optional payment.
++        AbilityCost::RevealChosenOpponent => false,
+         AbilityCost::SayPhrase { .. } => true,
+         AbilityCost::Mana { cost } => !cost.has_x(),
+         AbilityCost::Discard {
+@@ -22441,6 +22454,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool
+ pub fn supported_at_resolution(cost: &AbilityCost) -> bool {
+     use crate::types::ability::{BeholdCostAction, CardSelectionMode, DiscardSelfScope};
+     match cost {
++        AbilityCost::RevealChosenOpponent => false,
+         AbilityCost::Mana { .. }
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::PayLife { .. }
+@@ -22608,6 +22622,7 @@ macro_rules! define_ability_cost_quantity_walk {
+             AbilityCost::Mana { .. }
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Loyalty { .. }
+             | AbilityCost::Sacrifice(_)
+@@ -22659,6 +22674,7 @@ impl AbilityCost {
+             | AbilityCost::ManaDynamic { .. }
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Loyalty { .. }
+             | AbilityCost::Sacrifice(_)
+@@ -22854,6 +22870,7 @@ impl AbilityCost {
+             // CR 701.26a/b: tap/untap are status changes, not zone changes.
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::TapCreatures { .. }
+             | AbilityCost::Exert
+@@ -22923,6 +22940,7 @@ impl AbilityCost {
+             // cannot settle it — it must still simulate.
+             | AbilityCost::ExileWithAggregate { .. }
+             | AbilityCost::TapCreatures { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::RemoveCounter { .. }
+             | AbilityCost::PayEnergy { .. }
+@@ -23045,6 +23063,7 @@ impl AbilityCost {
+             // `CostNotPayableNow` tells the player.
+             AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Mana { .. }
+             | AbilityCost::ManaDynamic { .. }
+@@ -23096,6 +23115,7 @@ impl AbilityCost {
+             // the per-counter expansion only raises the repetition count and the
+             // ordinary unless-payment prompt pays it for an opted-in player.
+             | AbilityCost::SayPhrase { .. } => true,
++            AbilityCost::RevealChosenOpponent => false,
+             // CR 702.24a: Thought Lash-style "exile the top card of your
+             // library" is payable as a deterministic top-library cost. Other
+             // exile costs still need interactive object selection and stay
+@@ -23313,7 +23333,7 @@ impl AbilityCost {
+             AbilityCost::Tap => vec![CostCategory::TapsSelf],
+             AbilityCost::Untap => vec![CostCategory::UntapsSelf],
+             // Un-card: saying a phrase pays no resource, so it has no cost category.
+-            AbilityCost::SayPhrase { .. } => Vec::new(),
++            AbilityCost::SayPhrase { .. } | AbilityCost::RevealChosenOpponent => Vec::new(),
+             AbilityCost::Loyalty { .. } => vec![CostCategory::PaysLoyalty],
+             AbilityCost::Sacrifice(_) => {
+                 vec![CostCategory::SacrificesPermanent]
+@@ -23414,6 +23434,7 @@ impl AbilityCost {
+             | AbilityCost::ManaDynamic { .. }
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Loyalty { .. }
+             | AbilityCost::Sacrifice(_)
+@@ -23496,6 +23517,7 @@ impl AbilityCost {
+             | AbilityCost::ManaDynamic { .. }
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Loyalty { .. }
+             | AbilityCost::Sacrifice(_)
+@@ -23554,6 +23576,7 @@ impl AbilityCost {
+             | AbilityCost::ManaDynamic { .. }
+             | AbilityCost::Tap
+             | AbilityCost::Untap
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Loyalty { .. }
+             | AbilityCost::PayLife { .. }
+diff --git a/crates/phase-ast/src/types/ability_visit.rs b/crates/phase-ast/src/types/ability_visit.rs
+index 7069b87..85eac8b 100644
+--- a/crates/phase-ast/src/types/ability_visit.rs
++++ b/crates/phase-ast/src/types/ability_visit.rs
+@@ -684,6 +684,7 @@ where
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+diff --git a/crates/phase-ast/src/types/keywords.rs b/crates/phase-ast/src/types/keywords.rs
+index 65fb847..47545e8 100644
+--- a/crates/phase-ast/src/types/keywords.rs
++++ b/crates/phase-ast/src/types/keywords.rs
+@@ -487,6 +487,7 @@ pub fn is_ability_cost_supported_for_morph(cost: &AbilityCost) -> bool {
+         | AbilityCost::PerCounter { .. }
+         | AbilityCost::KeywordCostOfCastSpell { .. }
+         | AbilityCost::GetPlayerCounters { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Unimplemented { .. } => false,
+     }
+diff --git a/crates/phase-parser/src/parser/oracle.rs b/crates/phase-parser/src/parser/oracle.rs
+index 039744f..5557228 100644
+--- a/crates/phase-parser/src/parser/oracle.rs
++++ b/crates/phase-parser/src/parser/oracle.rs
+@@ -6227,6 +6227,7 @@ fn bind_printed_x_cost(cost: &mut AbilityCost, quantity: &QuantityExpr) -> bool
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+@@ -10575,6 +10576,7 @@ fn find_mandatory_cost<'a, T>(
+         | AbilityCost::Tap
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Sacrifice(_)
+         | AbilityCost::PayLife { .. }
+@@ -12698,6 +12700,7 @@ fn demote_lifetimes_in_cost(cost: &mut AbilityCost) {
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(..)
+diff --git a/crates/phase-parser/src/parser/oracle_cost.rs b/crates/phase-parser/src/parser/oracle_cost.rs
+index fc58a02..9e539db 100644
+--- a/crates/phase-parser/src/parser/oracle_cost.rs
++++ b/crates/phase-parser/src/parser/oracle_cost.rs
+@@ -1112,6 +1112,10 @@ pub(crate) fn parse_single_cost_in(text: &str, channel: CostChannel) -> AbilityC
+         return cost;
+     }
+ 
++    if lower == "reveal the player you chose" {
++        return AbilityCost::RevealChosenOpponent;
++    }
++
+     // Un-card (no CR entry): `say "<phrase>" [in a <adjective> voice]` as an
+     // activation cost (Infernal Spawn of Evil). Must precede the effect-parser
+     // fallback, whose `EffectCost { PayCost(SayPhrase) }` wrapper is unpayable.
+diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+index 76071db..7021365 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+@@ -9440,7 +9440,8 @@ pub(super) fn lower_choose_ast(ast: ChooseImperativeAst) -> Effect {
+             // number within that resolution (CR 608.2c; The Toymaker's Trap).
+             persist: matches!(
+                 choice_type,
+-                ChoiceType::CardName { .. }
++                ChoiceType::SecretLinkedOpponent
++                    | ChoiceType::CardName { .. }
+                     | ChoiceType::CreatureType { .. }
+                     | ChoiceType::CardType { .. }
+                     | ChoiceType::Labeled { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/lower.rs b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+index bb3ecd3..d648057 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/lower.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+@@ -16892,6 +16892,7 @@ fn apply_where_x_to_ability_cost(
+         | AbilityCost::NinjutsuFamily { .. }
+         | AbilityCost::Tap
+         | AbilityCost::Untap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Loyalty { .. }
+         | AbilityCost::Sacrifice(_)
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..10591aa 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -12316,6 +12316,20 @@ fn parse_effect_clause_with_damage_context_inner(
+             ctx.head_window.settle(Some(window));
+         }
+     }
++    if text.trim().trim_end_matches('.').eq_ignore_ascii_case("Exile target creature that's attacking you if it's controlled by the chosen player") {
++        let mut clause = parse_effect_clause_with_damage_context_inner("Exile target creature", ctx, damage_context);
++        if let Effect::ChangeZone { target, .. } = &mut clause.effect {
++            *target = TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Attacking {
++                defender: Some(ControllerRef::You),
++                scope: crate::types::ability::AttackDefenderMatch::DirectPlayer,
++            }]));
++            clause.condition = Some(AbilityCondition::TargetMatchesFilter {
++                filter: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::ChosenPlayer { index: 0 })),
++                use_lki: false, subject_slot: None, subject: ObjectScope::Target,
++            });
++        }
++        return clause;
++    }
+     // CR 612.1: "Change the text of <target> by replacing all instances of ..." owns its
+     // own duration, so it must run before the clause shell peels a trailing one.
+     {
+@@ -47292,6 +47306,9 @@ pub(crate) fn try_parse_named_choice_with_text(
+     original: Option<&str>,
+     has_number_choice: bool,
+ ) -> Option<ChoiceType> {
++    if lower.trim().trim_end_matches('.') == "secretly choose an opponent" {
++        return Some(ChoiceType::SecretLinkedOpponent);
++    }
+     let (rest, ()) = parse_choose_verb(lower).ok()?;
+     // Same byte offset in the original, which `TextPair` guarantees is the same
+     // length; a caller whose pair does not line up passes `None` below.
+diff --git a/crates/phase-parser/src/parser/oracle_keyword.rs b/crates/phase-parser/src/parser/oracle_keyword.rs
+index 2cab3ee..1daa9a7 100644
+--- a/crates/phase-parser/src/parser/oracle_keyword.rs
++++ b/crates/phase-parser/src/parser/oracle_keyword.rs
+@@ -873,6 +873,7 @@ fn parse_ward_cost_single(lower: &str) -> Option<WardCost> {
+             | AbilityCost::Tap
+             | AbilityCost::Untap
+             | AbilityCost::Loyalty { .. }
++            | AbilityCost::RevealChosenOpponent
+             | AbilityCost::SayPhrase { .. }
+             | AbilityCost::Sacrifice(_)
+             | AbilityCost::PayLife { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_trigger.rs b/crates/phase-parser/src/parser/oracle_trigger.rs
+index 67b5070..54f926a 100644
+--- a/crates/phase-parser/src/parser/oracle_trigger.rs
++++ b/crates/phase-parser/src/parser/oracle_trigger.rs
+@@ -7196,6 +7196,7 @@ fn reflexive_optional_cost_payable_by_resolution_prompt(cost: &AbilityCost) -> b
+         AbilityCost::Mana { .. }
+         | AbilityCost::ManaDynamic { .. }
+         | AbilityCost::Tap
++        | AbilityCost::RevealChosenOpponent
+         | AbilityCost::SayPhrase { .. }
+         | AbilityCost::Untap
+         | AbilityCost::Loyalty { .. }
