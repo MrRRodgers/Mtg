@@ -2534,6 +2534,7 @@ fn constraint_can_prune_prefix(constraint: &TargetSelectionConstraint) -> bool {
         TargetSelectionConstraint::DifferentTargetPlayers
         | TargetSelectionConstraint::ObjectControllers { .. }
         | TargetSelectionConstraint::SameZoneOwner { .. }
+        | TargetSelectionConstraint::ControllerOwnsZone { .. }
         | TargetSelectionConstraint::DistinctCardTypes { .. } => true,
     }
 }
@@ -14457,6 +14458,26 @@ fn validate_occurrence_constraints(
                         ));
                     }
                     SharedQualityRelation::DoesNotShare | SharedQualityRelation::Shares => {}
+                }
+            }
+            TargetSelectionConstraint::ControllerOwnsZone { zone } => {
+                let Some(state) = state else { continue };
+                let members = constraint_members(state, occurrences)?;
+                // One target is a valid intermediate selection. Both printed
+                // target slots are mandatory in the declaration that emits
+                // this relation. Do not equate graveyard-card controller
+                // metadata with actual ownership (CR 108.4).
+                if members.len() < 2 {
+                    continue;
+                }
+                if members.len() != 2
+                    || members[0].zone.is_some_and(|z| z != Zone::Battlefield)
+                    || members[1].zone.is_some_and(|z| z != *zone)
+                    || members[0].controller != members[1].owner
+                {
+                    return Err(EngineError::InvalidAction(
+                        "The first target's controller must own the second target in the named zone".into()
+                    ));
                 }
             }
             TargetSelectionConstraint::SameZoneOwner { zone } => {
