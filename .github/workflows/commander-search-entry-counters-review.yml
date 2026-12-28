@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 27b5ca03f618d8488647bdcda88fd62b2215f2e4de5d35c120a712ea6ae46e74 scripts/commander-search-entry-counters-candidate.patch | sha256sum --check
+          printf '%s  %s\n' c26c8373196bd2fef3321013a1524f90b2d17bdbdb636543e4ba1c84aaa562b9 scripts/commander-search-entry-counters-candidate.patch | sha256sum --check
           git apply --check scripts/commander-search-entry-counters-candidate.patch
           git apply scripts/commander-search-entry-counters-candidate.patch
           cargo fmt --all

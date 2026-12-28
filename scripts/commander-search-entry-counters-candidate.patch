@@ -1,9 +1,9 @@
 diff --git a/crates/engine/tests/integration/commander_search_entry_counters.rs b/crates/engine/tests/integration/commander_search_entry_counters.rs
 new file mode 100644
-index 0000000..fc3983f
+index 0000000..1ecd981
 --- /dev/null
 +++ b/crates/engine/tests/integration/commander_search_entry_counters.rs
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,133 @@
 +use engine::game::scenario::{GameScenario, P0};
 +use engine::types::counter::CounterType;
 +use engine::types::mana::ManaCost;
@@ -14,29 +14,134 @@ index 0000000..fc3983f
 +fn neoform_sacrifices_and_searches_exact_mana_value_with_entry_counter() {
 +    let mut scenario = GameScenario::new();
 +    scenario.at_phase(Phase::PreCombatMain);
-+    let sacrifice = scenario.add_creature(P0, "Two mana creature", 2, 2)
-+        .with_mana_cost(ManaCost::generic(2)).id();
-+    let found = scenario.add_creature_to_library_top(P0, "Three mana creature", 2, 2)
-+        .with_mana_cost(ManaCost::generic(3)).id();
-+    let decoy = scenario.add_creature_to_library_top(P0, "Four mana creature", 4, 4)
-+        .with_mana_cost(ManaCost::generic(4)).id();
++    let sacrifice = scenario
++        .add_creature(P0, "Two mana creature", 2, 2)
++        .with_mana_cost(ManaCost::generic(2))
++        .id();
++    let found = scenario
++        .add_creature_to_library_top(P0, "Three mana creature", 2, 2)
++        .with_mana_cost(ManaCost::generic(3))
++        .id();
++    let decoy = scenario
++        .add_creature_to_library_top(P0, "Four mana creature", 4, 4)
++        .with_mana_cost(ManaCost::generic(4))
++        .id();
 +    let neoform = scenario.add_spell_to_hand_from_oracle(
 +        P0, "Neoform", false,
 +        "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.",
 +    ).with_mana_cost(ManaCost::generic(0)).id();
 +    let mut runner = scenario.build();
-+    let outcome = runner.cast(neoform).sacrifice_with(&[sacrifice]).search_first_legal().resolve();
++    let outcome = runner
++        .cast(neoform)
++        .sacrifice_with(&[sacrifice])
++        .search_first_legal()
++        .resolve();
 +    assert_eq!(runner.state().objects[&sacrifice].zone, Zone::Graveyard);
 +    assert_eq!(runner.state().objects[&found].zone, Zone::Battlefield);
 +    assert_eq!(runner.state().objects[&decoy].zone, Zone::Library);
 +    outcome.assert_counters(found, CounterType::Plus1Plus1, 1);
 +    assert!(runner.state().stack.is_empty());
 +}
++
++#[test]
++fn picard_taps_seven_officers_then_delivers_spacecraft_with_seven_charge_counters() {
++    use engine::types::counter::parse_counter_type;
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let picard = scenario.add_creature_from_oracle(
++        P0, "Captain Jean-Luc Picard", 2, 3,
++        "Other creatures you control get +1/+1.\nWhenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.\nTap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.",
++    ).with_subtypes(vec!["Human", "Officer"]).id();
++    let officers: Vec<_> = (0..7)
++        .map(|i| {
++            scenario
++                .add_creature(P0, &format!("Officer {i}"), 1, 1)
++                .with_subtypes(vec!["Officer"])
++                .id()
++        })
++        .collect();
++    let found = scenario
++        .add_creature_to_library_top(P0, "Test Spacecraft", 0, 1)
++        .as_artifact()
++        .with_subtypes(vec!["Spacecraft"])
++        .id();
++    let decoy = scenario
++        .add_creature_to_library_top(P0, "Not a Spacecraft", 1, 1)
++        .as_artifact()
++        .id();
++    let mut runner = scenario.build();
++    let outcome = runner
++        .activate(picard, 0)
++        .pay_with(&officers)
++        .search_first_legal()
++        .resolve();
++    assert_eq!(runner.state().objects[&found].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&decoy].zone, Zone::Library);
++    assert!(officers.iter().all(|id| runner.state().objects[id].tapped));
++    outcome.assert_counters(found, parse_counter_type("charge"), 7);
++    assert!(runner.state().stack.is_empty());
++}
++
++#[test]
++fn vision_quest_library_delivery_gets_announced_x_counters_haste_and_one_shuffle() {
++    use engine::types::events::{GameEvent, PlayerActionKind};
++    use engine::types::identifiers::ObjectId;
++    use engine::types::keywords::Keyword;
++    use engine::types::mana::{ManaCostShard, ManaType, ManaUnit};
++    for x in [3u32, 4] {
++        let mut scenario = GameScenario::new();
++        scenario.at_phase(Phase::PreCombatMain);
++        let found = scenario
++            .add_creature_to_library_top(P0, "Artifact creature", 2, 2)
++            .as_artifact_creature()
++            .with_mana_cost(ManaCost::generic(2))
++            .id();
++        let decoy = scenario
++            .add_creature_to_library_top(P0, "Too expensive", 6, 6)
++            .as_artifact_creature()
++            .with_mana_cost(ManaCost::generic(6))
++            .id();
++        let spell = scenario.add_spell_to_hand_from_oracle(
++            P0, "Vision Quest", false,
++            "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.",
++        ).with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::X, ManaCostShard::Blue, ManaCostShard::Red], generic: 0 }).id();
++        let mut mana =
++            vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); x as usize];
++        mana.push(ManaUnit::new(ManaType::Blue, ObjectId(999), false, vec![]));
++        mana.push(ManaUnit::new(ManaType::Red, ObjectId(999), false, vec![]));
++        scenario.with_mana_pool(P0, mana);
++        let mut runner = scenario.build();
++        let outcome = runner.cast(spell).x(x).search_first_legal().resolve();
++        assert_eq!(runner.state().objects[&found].zone, Zone::Battlefield);
++        assert_eq!(runner.state().objects[&decoy].zone, Zone::Library);
++        outcome.assert_counters(found, CounterType::Plus1Plus1, x);
++        assert_eq!(
++            runner.state().objects[&found].has_keyword(&Keyword::Haste),
++            x >= 4
++        );
++        assert_eq!(
++            outcome
++                .events()
++                .iter()
++                .filter(|e| matches!(
++                    e,
++                    GameEvent::PlayerPerformedAction {
++                        player_id: P0,
++                        action: PlayerActionKind::ShuffledLibrary,
++                        ..
++                    }
++                ))
++                .count(),
++            1
++        );
++        assert!(runner.state().stack.is_empty());
++    }
++}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/sequence.rs b/crates/phase-parser/src/parser/oracle_effect/sequence.rs
-index ca93a99..936b30a 100644
+index ca93a99..6934675 100644
 --- a/crates/phase-parser/src/parser/oracle_effect/sequence.rs
 +++ b/crates/phase-parser/src/parser/oracle_effect/sequence.rs
-@@ -326,6 +326,41 @@ fn parse_search_result_put_onto_battlefield_restatement(
+@@ -326,6 +326,63 @@ fn parse_search_result_put_onto_battlefield_restatement(
      Ok((input, (agreement, referent, tapped.is_some())))
  }
  
@@ -50,7 +155,29 @@ index ca93a99..936b30a 100644
 +    else {
 +        return Err(oracle_err(input));
 +    };
-+    preceded(tag(" "), super::lower::parse_enter_counters_clause_body).parse(rest)
++    alt((
++        preceded(tag(" "), super::lower::parse_enter_counters_clause_body),
++        // Unlike a permanent's own as-enters replacement, X here reads the
++        // resolving search spell's announced value, not the found object's.
++        |input| {
++            let (input, _) = tag(" with x ").parse(input)?;
++            let (input, _) = opt(tag("additional ")).parse(input)?;
++            let (input, counter_name) = take_until(" counter").parse(input)?;
++            let (input, _) = tag(" counter").parse(input)?;
++            let (input, _) = opt(tag("s")).parse(input)?;
++            let (input, _) = tag(" on it").parse(input)?;
++            Ok((
++                input,
++                vec![(
++                    crate::types::counter::parse_counter_type(counter_name),
++                    QuantityExpr::Ref {
++                        qty: QuantityRef::CostXPaid,
++                    },
++                )],
++            ))
++        },
++    ))
++    .parse(rest)
 +}
 +
 +/// Only the next ordinary, same-sentence put-step can own a search's entry
@@ -78,7 +205,7 @@ index ca93a99..936b30a 100644
  /// CR 701.23a + CR 608.2c: The common prefix of a search-result hand delivery,
  /// retaining agreement and referent for destination-rider cohesion.
  fn parse_search_result_put_into_hand_restatement(
-@@ -349,6 +384,7 @@ fn is_search_result_put_destination_rider(remainder_trimmed: &str) -> bool {
+@@ -349,6 +406,7 @@ fn is_search_result_put_destination_rider(remainder_trimmed: &str) -> bool {
      let lower = remainder_trimmed.trim_start().to_ascii_lowercase();
      let bare = strip_search_result_subject(&lower);
      let Ok((rest, _)) = alt((
@@ -86,16 +213,22 @@ index ca93a99..936b30a 100644
          value((), parse_search_result_put_onto_battlefield_restatement),
          value((), parse_search_result_put_into_hand_restatement),
      ))
-@@ -9144,7 +9180,7 @@ pub(super) fn parse_intrinsic_continuation_ast(
+@@ -9144,7 +9202,13 @@ pub(super) fn parse_intrinsic_continuation_ast(
      ctx: &ParseContext,
  ) -> Option<ContinuationAst> {
      match effect {
 -        Effect::SearchLibrary { split, reveal, .. } => {
-+        Effect::SearchLibrary { split, reveal, target_player, count, .. } => {
++        Effect::SearchLibrary {
++            split,
++            reveal,
++            target_player,
++            count,
++            ..
++        } => {
              // CR 701.23a + CR 608.2c: When the search carries a split destination
              // (cultivate-class "put one onto the battlefield tapped and the other
              // into your hand"), the partition is handled at resolution by the
-@@ -9267,7 +9303,14 @@ pub(super) fn parse_intrinsic_continuation_ast(
+@@ -9267,7 +9331,14 @@ pub(super) fn parse_intrinsic_continuation_ast(
                  reveal: *reveal,
                  attach_host,
                  actor: Default::default(),
@@ -111,7 +244,7 @@ index ca93a99..936b30a 100644
              })
          }
          _ => None,
-@@ -11951,6 +11994,23 @@ pub(super) fn parse_followup_continuation_ast_with_search_destination(
+@@ -11951,6 +12022,23 @@ pub(super) fn parse_followup_continuation_ast_with_search_destination(
          {
              Some(ContinuationAst::SearchResultClauseHandled)
          }
@@ -137,10 +270,10 @@ index ca93a99..936b30a 100644
              destination: Zone::Exile,
 diff --git a/crates/phase-parser/tests/commander_search_entry_counters.rs b/crates/phase-parser/tests/commander_search_entry_counters.rs
 new file mode 100644
-index 0000000..5161725
+index 0000000..d625b2d
 --- /dev/null
 +++ b/crates/phase-parser/tests/commander_search_entry_counters.rs
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,74 @@
 +use phase_parser::parser::oracle::parse_oracle_text;
 +use phase_parser::types::ability::{Effect, QuantityExpr, QuantityRef};
 +use phase_parser::types::counter::{parse_counter_type, CounterType};
@@ -152,37 +285,63 @@ index 0000000..5161725
 +
 +fn counters(name: &str, text: &str, card_type: &str) -> Vec<(CounterType, QuantityExpr)> {
 +    let parsed = parse_oracle_text(text, name, &[], &[card_type.into()], &[]);
-+    let deliveries: Vec<_> = parsed.abilities.iter()
++    let deliveries: Vec<_> = parsed
++        .abilities
++        .iter()
 +        .flat_map(|ability| std::iter::successors(Some(ability), |a| a.sub_ability.as_deref()))
 +        .filter_map(|ability| match &*ability.effect {
-+            Effect::ChangeZone { destination: Zone::Battlefield, enter_with_counters, .. } => {
-+                Some(enter_with_counters.clone())
-+            },
++            Effect::ChangeZone {
++                destination: Zone::Battlefield,
++                enter_with_counters,
++                ..
++            } => Some(enter_with_counters.clone()),
 +            _ => None,
-+        }).collect();
-+    assert_eq!(deliveries.len(), 1, "{name}: expected exactly one search delivery, got {deliveries:?}; {parsed:?}");
++        })
++        .collect();
++    assert_eq!(
++        deliveries.len(),
++        1,
++        "{name}: expected exactly one search delivery, got {deliveries:?}; {parsed:?}"
++    );
 +    deliveries.into_iter().next().unwrap()
 +}
 +
 +#[test]
 +fn neoform_search_delivery_has_one_counter() {
-+    assert_eq!(counters("Neoform", NEOFORM, "Sorcery"),
-+        vec![(CounterType::Plus1Plus1, QuantityExpr::Fixed { value: 1 })]);
++    assert_eq!(
++        counters("Neoform", NEOFORM, "Sorcery"),
++        vec![(CounterType::Plus1Plus1, QuantityExpr::Fixed { value: 1 })]
++    );
 +}
 +
 +#[test]
 +fn picard_search_delivery_has_seven_charge_counters() {
-+    assert_eq!(counters("Captain Jean-Luc Picard", PICARD, "Creature"),
-+        vec![(parse_counter_type("charge"), QuantityExpr::Fixed { value: 7 })]);
++    assert_eq!(
++        counters("Captain Jean-Luc Picard", PICARD, "Creature"),
++        vec![(
++            parse_counter_type("charge"),
++            QuantityExpr::Fixed { value: 7 }
++        )]
++    );
 +}
 +
 +#[test]
 +fn vision_quest_search_delivery_has_x_counters() {
 +    let actual = counters("Vision Quest", VISION, "Sorcery");
 +    assert_eq!(actual.len(), 1);
-+    assert!(matches!(&actual[0], (CounterType::Plus1Plus1, QuantityExpr::Ref { qty: QuantityRef::Variable { name } }) if name == "X")
-+        || matches!(&actual[0], (CounterType::Plus1Plus1, QuantityExpr::Ref { qty: QuantityRef::CostXPaid })),
-+        "{actual:?}");
++    assert!(
++        matches!(&actual[0], (CounterType::Plus1Plus1, QuantityExpr::Ref { qty: QuantityRef::Variable { name } }) if name == "X")
++            || matches!(
++                &actual[0],
++                (
++                    CounterType::Plus1Plus1,
++                    QuantityExpr::Ref {
++                        qty: QuantityRef::CostXPaid
++                    }
++                )
++            ),
++        "{actual:?}"
++    );
 +}
 +
 +#[test]
