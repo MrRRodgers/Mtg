@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=cb7933ebcda9ba918efb3c0c8b6c4555fb3ec21b
+          baseline=6a01830a492e5a13f35e967325d6d7bedfd0bd75
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
              git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' &&
@@ -73,7 +73,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: jaws-browser-wasm
-          run-id: 52235713205
+          run-id: 52400004648
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/verified-commander-wasm
       - name: Check restored binding files
@@ -89,10 +89,14 @@ jobs:
                 -s "$src/engine_wasm.js" && -s "$src/engine_wasm_bg.wasm" &&
                 -s "$src/draft_wasm.js" && -s "$src/draft_wasm_bg.wasm" ]] &&
              (cd "$src" && sha256sum --check <<'SHA'
-          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
-          df2340f34bc989b1a0d13f6f1d72081270d743c1b75cf40d664430e9d5328642  engine_wasm_bg.wasm
+          dac526e542d3528cf57d9b06c8b2587b418fcb434fe79b2dff83a97f65869fb4  draft_wasm.d.ts
           0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
-          c38efa7bd07da97ce191cc2d85036a786bdba0a8feaa149d6dd3cea84b72a179  draft_wasm_bg.wasm
+          202a35041ac8ad8b93f2604659b6bf49a039a18d5cda07bc119ee879e5c43c48  draft_wasm_bg.wasm
+          ec843cd9d5ca30a25228f82659f10ad4ec401e807831e4dcf47ceefa2507494e  draft_wasm_bg.wasm.d.ts
+          9046a64b5f362170788c5b3e6cca7e23716c9aa063e33cc5fbe54e55bb0b291f  engine_wasm.d.ts
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          d456b3ace3fb14e47ea1fa4bfc6dbfe53f3ff1c8ee485d875222f8aa45266212  engine_wasm_bg.wasm.d.ts
           SHA
              ); then
             mkdir -p client/src/wasm
@@ -235,7 +239,12 @@ jobs:
             src/services/__tests__/gamePersistenceStore.test.ts \
             src/services/__tests__/gamePersistenceCleanup.test.ts \
             src/components/card/__tests__/CardPreview.test.tsx \
-            src/components/modal/__tests__/NamedChoiceModal.test.tsx
+            src/components/modal/__tests__/NamedChoiceModal.test.tsx \
+            src/audio/__tests__/AudioManager.test.ts \
+            src/audio/__tests__/AudioManagerDisabled.test.ts \
+            src/audio/__tests__/themeRegistry.test.ts \
+            src/components/chrome/__tests__/VolumeControl.test.tsx \
+            src/startup/__tests__/preloadAssets.test.ts
           pnpm build
       - name: Test iPhone WebKit snapshot recovery and Android Chrome resume against the packaged app
         working-directory: client
@@ -245,6 +254,7 @@ jobs:
           pnpm exec playwright install --with-deps webkit chromium
           pnpm exec playwright test --config playwright.commander-safari.config.ts
           pnpm exec playwright test --config playwright.commander-reopen.config.ts
+          pnpm exec playwright test --config playwright.commander-audio.config.ts
       - name: Verify the exact packaged engine and card database
         shell: bash
         run: |

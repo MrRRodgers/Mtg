@@ -118,6 +118,8 @@
     "cardDataTitle": "Datos de cartas: {{date}}"
   },
   "volume": {
+    "retryAudio": "Reintentar audio",
+    "webMediaUnavailable": "No se pudo iniciar el sonido. Toca para reintentar.",
     "deviceBlocked": "Audio no disponible — el servidor de audio del sistema no responde. Reinicia la aplicación para reintentar.",
     "mediaUnavailable": "Audio no disponible — a este sistema le faltan los componentes multimedia necesarios para reproducir sonido. Instala los paquetes de complementos de GStreamer de tu distribución y reinicia la aplicación.",
     "mute": "Silenciar",

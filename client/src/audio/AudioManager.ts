@@ -1,5 +1,6 @@
 import type { StepEffect } from "../animation/types";
 import { usePreferencesStore } from "../stores/preferencesStore";
+import { useAudioHealthStore } from "../stores/audioHealthStore";
 
 import { fetchWithCache } from "./audioCache";
 import { PLANESWALKER_THEME } from "./planeswalkerTheme";
@@ -561,15 +562,24 @@ class AudioManager {
    */
   ensurePlayback(): void {
     if (this.disabled) return;
-    this.warmUp();
-    this.preloadSfx();
-
-    if (this.ctx?.state === "suspended") {
-      this.ctx.resume();
-    }
+    this.resumeOnGesture();
+    void this.preloadSfx();
 
     if (!this.currentAudio) {
       this.setContext(this.activeContext, true);
+    }
+  }
+
+  /** Open/resume the context synchronously in the trusted gesture handler.
+   * No await (including manifest/cache lookups) may precede the unlock.
+   * A blocked context remains retryable on the next explicit gesture.
+   */
+  resumeOnGesture(): void {
+    if (this.disabled) return;
+    this.warmUp();
+    const ctx = this.ctx;
+    if (ctx && ctx.state !== "running" && ctx.state !== "closed") {
+      void ctx.resume().catch(() => {});
     }
   }
 
@@ -616,7 +626,7 @@ class AudioManager {
     const context = this.activeContext;
     const phase = this.battlefieldPhase;
     this.dispose();
-    this.warmUp();
+    this.resumeOnGesture();
     try {
       const prefs = usePreferencesStore.getState();
       const manifest = await findManifest(
@@ -714,6 +724,13 @@ class AudioManager {
       // Key by every eventType that maps to this URL
       for (const et of eventTypes) {
         this.sfxBuffers.set(et, audioBuffer);
+      }
+      // An actual playable buffer is the authority for recovery. Clear the
+      // browser-only failure status as soon as one succeeds, even if a
+      // sibling decode hangs. Never clear a native system failure here.
+      const health = useAudioHealthStore.getState();
+      if (health.unavailable === "web-media-unavailable") {
+        health.setUnavailable(null);
       }
       console.debug(`[SFX] Loaded ${url} → [${eventTypes.join(", ")}]`);
     } catch (err) {
@@ -865,7 +882,7 @@ export function initAudioOnInteraction(): void {
     document.removeEventListener("touchstart", handler);
     document.removeEventListener("keydown", handler);
 
-    audioManager.warmUp();
+    audioManager.resumeOnGesture();
     try {
       const prefs = usePreferencesStore.getState();
       const manifest = await findManifest(

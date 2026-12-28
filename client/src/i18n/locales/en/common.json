@@ -118,6 +118,8 @@
     "cardDataTitle": "Card data: {{date}}"
   },
   "volume": {
+    "retryAudio": "Retry audio",
+    "webMediaUnavailable": "Sound could not start. Tap to retry.",
     "deviceBlocked": "Audio unavailable — system audio server is not responding. Restart the app to retry.",
     "mediaUnavailable": "Audio unavailable — this system is missing the media components needed to play sound. Install your distribution's GStreamer plugin packages, then restart the app.",
     "mute": "Mute",

@@ -642,6 +642,14 @@ describe("AudioManager", () => {
     expect(musicGain.gain.value).toBe(0);
   });
 
+  it("requests unlock synchronously on the trusted gesture before async theme work", () => {
+    contextState = "suspended";
+    mockResume.mockClear();
+    audioManager.resumeOnGesture();
+    expect(mockResume).toHaveBeenCalledOnce();
+    contextState = "running";
+  });
+
   // --- initAudioOnInteraction ---
 
   it("initAudioOnInteraction attaches event listeners and removes them after first fire", () => {

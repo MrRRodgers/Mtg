@@ -12,8 +12,10 @@ import { create } from "zustand";
  *   never finished decoding a sound within the boot deadline. On Linux this is
  *   WebKitGTK with no usable GStreamer plugin set; the shell prints which
  *   plugins are missing (`src-tauri/src/media_stack.rs`).
+ * - `web-media-unavailable`: initial browser assets failed or timed out;
+ *   retry on a user gesture rather than permanently disabling audio.
  */
-export type AudioUnavailableReason = "device-wedged" | "media-unavailable";
+export type AudioUnavailableReason = "device-wedged" | "media-unavailable" | "web-media-unavailable";
 
 interface AudioHealthState {
   /** `null` while audio is healthy. */
