@@ -1,0 +1,1092 @@
+--- a/client/src/adapter/types.ts
++++ b/client/src/adapter/types.ts
+@@ -3585,7 +3585,7 @@
+         ignore_count: number;
+       };
+     }
+-  | { type: "DigChoice"; data: { mode: "Select" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
++  | { type: "DigChoice"; data: { mode: "Select" | "SelectAndReveal" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
+   | { type: "DigRestSplitChoice"; data: { player: PlayerId; library_owner: PlayerId; cards: ObjectId[]; top_count: number; bottom_count: number; scope: DigRestSplitScope; source_id?: ObjectId | null } }
+   | { type: "SurveilChoice"; data: { player: PlayerId; cards: ObjectId[] } }
+   | { type: "RevealChoice"; data: { player: PlayerId; cards: ObjectId[]; filter: unknown; optional?: boolean; decline_runs_continuation?: boolean; cardinality?: ObjectSelectionCardinality; pending_mana_ability?: unknown } }
+@@ -5772,6 +5772,7 @@
+   | "CraftMaterial"
+   | "CastCost"
+   | { UntilSourceLeaves: { return_zone: Zone } }
++  | { UntilTargetLeaves: { return_zone: Zone; anchor: { object_id: ObjectId; incarnation: number } } }
+   | { UntilOpponentBecomesMonarch: { return_zone: Zone; controller: PlayerId } }
+   | { ParadigmSource: { player: PlayerId } };
+ 
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2335,6 +2335,7 @@
+         | Duration::WhileHostOnBattlefield
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::Permanent
+         | Duration::UntilNextTurnOf { .. }
+         | Duration::UntilEndOfNextTurnOf { .. }
+@@ -5278,6 +5279,7 @@
+         | Duration::WhileHostOnBattlefield
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         // CR 611.2a: the event payload is a `TriggerDefinition`, which this
+         // module has no read/write walker for (delayed-trigger conditions are
+         // not walked either).
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -6707,7 +6707,7 @@
+         // CR 611.2b + CR 702.26f: presence-bound sibling, likewise payload-free.
+         Duration::WhileHostOnBattlefield => Axes::NONE,
+         Duration::UntilSourceExilesAnotherCard => Axes::NONE,
+-        Duration::UntilOpponentBecomesMonarch => Axes::NONE,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => Axes::NONE,
+         // CR 611.2a: the event is a trigger description, scanned as the
+         // `WhenNextEvent` delayed-trigger payload is.
+         Duration::UntilEvent { event } => {
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -1645,6 +1645,7 @@
+         Duration::WhileHostOnBattlefield => "while it remains on the battlefield".to_string(),
+         Duration::WhileControllingHost => "while its controller controls the source".to_string(),
+         Duration::UntilSourceExilesAnotherCard => "until source exiles another card".to_string(),
++        Duration::UntilTargetLeavesPlay { .. } => "until the declared target leaves the battlefield".to_string(),
+         Duration::UntilOpponentBecomesMonarch => {
+             "until an opponent becomes the monarch".to_string()
+         }
+--- a/crates/engine/src/game/effects/change_zone.rs
++++ b/crates/engine/src/game/effects/change_zone.rs
+@@ -1943,6 +1943,33 @@
+             ));
+         }
+     }
++    // CR 610.3a and CR 608.2b: the second declared target must be
++    // legal at resolution and still the same battlefield incarnation.
++    // Pin it on this delivery's duration, not the ability source.
++    let mut bound_ability;
++    let ability = if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { slot, anchor: None }) = &ability.duration {
++        let anchor = crate::game::targeting::declared_slot_referent(state, ability, *slot)
++            .filter(|referent| state.objects.get(&referent.id).is_some_and(|obj|
++                obj.zone == Zone::Battlefield && obj.incarnation == referent.pin.incarnation))
++            .map(|referent| referent.pin);
++        let Some(anchor) = anchor else {
++            state.last_effect_count = Some(0);
++            events.push(GameEvent::EffectResolved {
++                kind: EffectKind::from(&ability.effect),
++                source_id: ability.source_id,
++                subject: None,
++            });
++            return Ok(super::this_way_cause_for_zone(Zone::Exile).map(|cause| EffectResolutionResult { cause, count: 0 }));
++        };
++        bound_ability = ability.clone();
++        bound_ability.duration = Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
++            slot: *slot,
++            anchor: Some(anchor),
++        });
++        &bound_ability
++    } else {
++        ability
++    };
+     let events_before = events.len();
+     let (
+         origin,
+@@ -3522,6 +3549,14 @@
+     events: &mut Vec<GameEvent>,
+ ) -> crate::game::zone_pipeline::ZoneMoveTerminalResult {
+     let obj_id = member.object_id;
++    if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { anchor, .. }) = &ctx.duration {
++        if !anchor.is_some_and(|anchor| state.objects.get(&anchor.object_id).is_some_and(|obj|
++            obj.zone == Zone::Battlefield && obj.incarnation == anchor.incarnation)) {
++            return crate::game::zone_pipeline::ZoneMoveTerminalResult::Completed(
++                crate::types::game_state::ZoneMoveCompletion::Remained,
++            );
++        }
++    }
+     // CR 400.7 + CR 111.7 + CR 114.5 + CR 603.7c: a member that left the game,
+     // is an emblem, or is no longer in the expected origin zone stays where it
+     // is (see `zone_move_member_cannot_move`).
+--- a/crates/engine/src/game/effects/dig.rs
++++ b/crates/engine/src/game/effects/dig.rs
+@@ -131,6 +131,16 @@
+         ),
+     };
+ 
++    // CR 701.20a/e: the new staged reveal admits the verified optional
++    // one-card-to-hand, random-bottom shape only. A malformed producer must
++    // not silently revert to revealing the entire private pile.
++    let reveal_chosen = dig_source == DigSource::LibraryRevealChosen;
++    if reveal_chosen && (is_reveal || raw_keep_num != 1 || !is_up_to
++        || kept_dest != Some(Zone::Hand) || rest_dest != Some(Zone::Library)
++        || rest_order != DigRestOrder::Random || second_keep.is_some()) {
++        return Err(EffectError::InvalidParam("unsupported private dig selective reveal shape".into()));
++    }
++
+     // CR 122.1 + CR 614.1c: resolve entry-counter counts to concrete u32
+     // values up front so the prompt and the zone-move pipeline carry
+     // fully-resolved counts (mirrors the ChangeZone resolver).
+@@ -351,15 +361,19 @@
+         None
+     };
+     state.set_waiting_for(WaitingFor::DigChoice {
+-        mode: dig_choice_mode(
+-            &filter,
+-            kept_dest,
+-            rest_dest,
+-            keep_count,
+-            cards.len(),
+-            is_up_to,
+-            constraint.as_ref(),
+-        ),
++        mode: if reveal_chosen {
++            DigChoiceMode::SelectAndReveal
++        } else {
++            dig_choice_mode(
++                &filter,
++                kept_dest,
++                rest_dest,
++                keep_count,
++                cards.len(),
++                is_up_to,
++                constraint.as_ref(),
++            )
++        },
+         player: ability.controller,
+         library_owner,
+         selectable_cards,
+--- a/crates/engine/src/game/effects/force_attack.rs
++++ b/crates/engine/src/game/effects/force_attack.rs
+@@ -229,6 +229,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. }
+         | Duration::Permanent => duration,
+     }
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -12411,6 +12411,7 @@
+         | Duration::ForAsLongAs { condition: _ }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. } => false,
+     }
+ }
+@@ -14184,6 +14185,7 @@
+         | Duration::UntilNextStepOf { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::Permanent => false,
+     }
+ }
+--- a/crates/engine/src/game/engine.rs
++++ b/crates/engine/src/game/engine.rs
+@@ -25908,17 +25908,21 @@
+             GameEvent::ZoneChanged {
+                 object_id,
+                 from: Some(Zone::Battlefield),
++                record,
+                 ..
+             } => {
+                 // Find exile links where this object was the source and the exile
+                 // effect specified an automatic return when that source leaves.
+                 for link in &state.exile_links {
+-                    if link.source_id == *object_id
+-                        && matches!(
+-                            &link.kind,
+-                            crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
+-                        )
+-                    {
++                    let anchor_left = match &link.kind {
++                        crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. } =>
++                            link.source_id == *object_id,
++                        crate::types::game_state::ExileLinkKind::UntilTargetLeaves { anchor, .. } =>
++                            record.trigger_source_context().is_some_and(|source|
++                                source.identity.reference == *anchor),
++                        _ => false,
++                    };
++                    if anchor_left {
+                         to_return.push(link.clone());
+                     }
+                 }
+@@ -25971,6 +25975,7 @@
+         }
+         let return_zone = match &link.kind {
+             crate::types::game_state::ExileLinkKind::UntilSourceLeaves { return_zone }
++            | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { return_zone, .. }
+             | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch {
+                 return_zone,
+                 ..
+--- a/crates/engine/src/game/engine_resolution_choices.rs
++++ b/crates/engine/src/game/engine_resolution_choices.rs
+@@ -6975,6 +6975,7 @@
+         }
+         (
+             WaitingFor::DigChoice {
++                mode,
+                 player,
+                 library_owner,
+                 cards,
+@@ -7046,6 +7047,25 @@
+                 ));
+             }
+ 
++            // CR 701.20a/e and CR 608.2c: the private look never made
++            // the full pile public. Reveal precisely the chosen card(s)
++            // before the zone delivery, and nothing on a zero-card choice.
++            if mode == crate::types::game_state::DigChoiceMode::SelectAndReveal && !kept.is_empty() {
++                state.resolve_and_apply_information(
++                    &kept,
++                    ResolvedInformationAudience::Public,
++                    ResolvedInformationLifetime::UntilZoneChange,
++                    ResolvedInformationEdit::Reveal,
++                ).map_err(|error| EngineError::InvalidAction(error.to_string()))?;
++                let card_names = kept.iter().filter_map(|id| state.objects.get(id).map(|obj| obj.name.clone())).collect();
++                events.push(GameEvent::CardsRevealed {
++                    player,
++                    occurrences: state.disclosed_occurrences(&kept),
++                    card_ids: kept.clone(),
++                    card_names,
++                });
++            }
++
+             let mut unkept: Vec<_> = cards
+                 .iter()
+                 .filter(|id| !kept.contains(id))
+--- a/crates/engine/src/game/exile_links.rs
++++ b/crates/engine/src/game/exile_links.rs
+@@ -265,6 +265,8 @@
+                 // spell and the permanent it became, the live object while the
+                 // link exists.
+                 ExileLinkKind::TrackedBySource | ExileLinkKind::CastCost => reader == live,
++                // CR 610.3: a separate return anchor is not a CR 607 pile.
++                ExileLinkKind::UntilTargetLeaves { .. } => false,
+                 // CR 400.7d + CR 400.7j: the object these links were made for may
+                 // be a later incarnation of the one that made them.
+                 ExileLinkKind::UntilSourceLeaves { .. }
+@@ -482,6 +484,16 @@
+     creator: Option<u64>,
+     kind: ExileLinkKind,
+ ) {
++    if matches!(kind, ExileLinkKind::UntilTargetLeaves { .. }) {
++        // No CR 607 linked pile, per-turn source counter, or emblem mirror.
++        // Re-entry clears any previous link on the exiled object; dedupe an
++        // identical settlement without conflating distinct target anchors.
++        if !state.exile_links.iter().any(|link|
++            link.exiled_id == exiled_id && link.source_id == source_id && link.kind == kind) {
++            state.exile_links.push(ExileLink { exiled_id, source_id, kind, supplier: None });
++        }
++        return;
++    }
+     let live = state.objects.get(&source_id).map(|obj| obj.incarnation);
+     let departed_creator = creator.filter(|creator| live != Some(*creator));
+     // CR 607.5 + CR 607.2a: preserve the exile's provenance on the link and
+@@ -508,6 +520,7 @@
+         | (
+             ExileLinkKind::HideawayLookable { .. }
+             | ExileLinkKind::UntilOpponentBecomesMonarch { .. }
++            | ExileLinkKind::UntilTargetLeaves { .. }
+             | ExileLinkKind::ParadigmSource { .. }
+             | ExileLinkKind::Cipher
+             | ExileLinkKind::Haunt
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -805,7 +805,7 @@
+         Duration::UntilSourceExilesAnotherCard => false,
+         // CR 610.3: ended by the monarch zone-change duration in
+         // `zone_pipeline`, not by a turn boundary.
+-        Duration::UntilOpponentBecomesMonarch => false,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
+         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
+         // `casting_costs`, not by a turn boundary.
+         Duration::UntilEvent { .. } => false,
+@@ -871,7 +871,7 @@
+         // (`zone_pipeline::ExileLinkKind::UntilOpponentBecomesMonarch`), not for
+         // casting permissions — no pass revokes a permission when an opponent
+         // becomes the monarch.
+-        Duration::UntilOpponentBecomesMonarch => false,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
+         // CR 611.2a + CR 601.2i: the spell-cast expiry in `casting_costs` ends
+         // transient continuous effects only — no pass revokes a casting
+         // permission when a spell becomes cast.
+@@ -1294,6 +1294,7 @@
+                 | Duration::ForAsLongAs { .. }
+                 | Duration::UntilSourceExilesAnotherCard
+                 | Duration::UntilOpponentBecomesMonarch
++                | Duration::UntilTargetLeavesPlay { .. }
+                 | Duration::UntilEvent { .. }
+                 | Duration::Permanent => continue,
+             };
+@@ -10864,6 +10865,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
+         // `casting_costs`, not by a host lapse.
+         | Duration::UntilEvent { .. }
+--- a/crates/engine/src/game/zone_pipeline.rs
++++ b/crates/engine/src/game/zone_pipeline.rs
+@@ -9647,6 +9647,9 @@
+                 Some(d) if d.ends_when_host_leaves_play() => {
+                     Some(ExileLinkKind::UntilSourceLeaves { return_zone: from })
+                 }
++                Some(Duration::UntilTargetLeavesPlay { anchor: Some(anchor), .. }) => {
++                    Some(ExileLinkKind::UntilTargetLeaves { return_zone: from, anchor: *anchor })
++                }
+                 Some(Duration::UntilOpponentBecomesMonarch) => {
+                     exile_controller.map(|controller| ExileLinkKind::UntilOpponentBecomesMonarch {
+                         return_zone: from,
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -418,6 +418,7 @@
+                     link.kind,
+                     crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
+                         | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch { .. }
++                        | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { .. }
+                         | crate::types::game_state::ExileLinkKind::Haunt
+                         | crate::types::game_state::ExileLinkKind::CraftMaterial
+                         | crate::types::game_state::ExileLinkKind::HideawayLookable { .. }
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -5278,6 +5278,9 @@
+ pub enum ExileLinkKind {
+     /// CR 610.3: Return the exiled object when the source leaves the battlefield.
+     UntilSourceLeaves { return_zone: Zone },
++    /// CR 610.3: the exact separately targeted permanent is the return anchor.
++    /// This is not a CR 607 "exiled with" pile belonging to either permanent.
++    UntilTargetLeaves { return_zone: Zone, anchor: ObjectIncarnationRef },
+     /// CR 610.3: Return the exiled object immediately after an opponent of
+     /// `controller` becomes the monarch.
+     UntilOpponentBecomesMonarch {
+@@ -30793,6 +30796,9 @@
+     /// CR 608.2c: Select cards to keep under the effect's instructions.
+     #[default]
+     Select,
++    /// CR 701.20a/e: private look; the selected cards alone are revealed
++    /// immediately before their delivery. A declined selection reveals none.
++    SelectAndReveal,
+     /// CR 401.4: Arrange the entire pile on top of the library.
+     ReorderAllToLibraryTop,
+ }
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_calix.rs
+@@ -0,0 +1,239 @@
++//! Calix's genuine loyalty abilities, exercised through four-seat legal actions.
++use engine::ai_support::legal_actions;
++use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
++use engine::types::ability::{AbilityCost, DigRestOrder, DigSource, Duration, Effect, TargetRef};
++use engine::types::actions::GameAction;
++use engine::types::game_state::{CastPaymentMode, ExileLinkKind, WaitingFor};
++use engine::types::events::GameEvent;
++use engine::types::format::FormatConfig;
++use engine::types::identifiers::ObjectId;
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++const CALIX: &str = "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[−7]: Return all enchantment cards from your graveyard to the battlefield.";
++const P2: PlayerId = PlayerId(2);
++const P3: PlayerId = PlayerId(3);
++
++fn scenario(seed: u64) -> GameScenario {
++    let mut s = GameScenario::new_with_format(FormatConfig::commander(),4,seed);
++    s.at_phase(Phase::PreCombatMain);
++    for p in [P1, P2, P3] {
++        s.with_library_top(p, &["Filler", "Filler"]);
++    }
++    s
++}
++fn calix(s: &mut GameScenario, loyalty: u32) -> ObjectId {
++    s.add_planeswalker_from_oracle(P0, "Calix, Destiny's Hand", "Calix", loyalty, CALIX).id()
++}
++fn activate(r: &mut GameRunner, id: ObjectId, index: usize) {
++    let action = GameAction::ActivateAbility { source_id: id, ability_index: index, payment_mode: CastPaymentMode::Auto };
++    assert!(legal_actions(r.state()).iter().any(|a| matches!(a, GameAction::ActivateAbility { source_id, ability_index, .. } if *source_id == id && *ability_index == index)));
++    r.act(action).unwrap();
++}
++fn choose(r: &mut GameRunner, id: ObjectId) {
++    r.act(GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) }).unwrap();
++}
++fn pass_to(r: &mut GameRunner, p: PlayerId) {
++    for _ in 0..4 {
++        if matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == p) { return; }
++        r.act(GameAction::PassPriority).unwrap();
++    }
++    panic!("priority didn't reach {:?}", p);
++}
++
++#[test]
++fn calix_parser_lowers_all_three_exact_loyalty_abilities() {
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        CALIX, "Calix, Destiny's Hand", &[], &["Legendary".into(), "Planeswalker".into()], &["Calix".into()]);
++    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
++    assert_eq!(parsed.abilities.len(), 3);
++    assert!(matches!(parsed.abilities[0].cost, Some(AbilityCost::Loyalty { amount: 1 })));
++    assert!(matches!(&*parsed.abilities[0].effect, Effect::Dig { keep_count: Some(1), up_to: true, destination: Some(Zone::Hand), rest_destination: Some(Zone::Library), rest_order: DigRestOrder::Random, reveal: false, source: DigSource::LibraryRevealChosen, .. }));
++    assert!(matches!(parsed.abilities[1].cost, Some(AbilityCost::Loyalty { amount: -3 })));
++    assert!(matches!(parsed.abilities[1].duration, Some(Duration::UntilTargetLeavesPlay { slot: 1, anchor: None })));
++    assert!(matches!(&*parsed.abilities[1].sub_ability.as_ref().unwrap().effect, Effect::TargetOnly { .. }));
++    assert!(matches!(&*parsed.abilities[2].effect, Effect::ChangeZoneAll { origin: Some(Zone::Graveyard), destination: Zone::Battlefield, .. }));
++}
++
++#[test]
++fn calix_plus_one_private_look_optional_reveal_and_random_bottom() {
++    let mut orders = std::collections::BTreeSet::new();
++    for seed in 1..=12 {
++        let mut s = scenario(seed);
++        let walker = calix(&mut s, 4);
++        let deep1=s.add_card_to_library_top(P0,"Deep one");
++        let deep2=s.add_card_to_library_top(P0,"Deep two");
++        let no1=s.add_creature_to_library_top(P0,"Nonenchantment one",2,2).id();
++        let no2=s.add_creature_to_library_top(P0,"Nonenchantment two",2,2).id();
++        let yes1=s.add_creature_to_library_top(P0,"Enchantment one",2,2).as_enchantment().id();
++        let yes2=s.add_creature_to_library_top(P0,"Enchantment two",2,2).as_enchantment().id();
++        let mut r=s.build();
++        activate(&mut r,walker,0);
++        r.advance_until_stack_empty();
++        let WaitingFor::DigChoice { cards, selectable_cards, keep_count, up_to, .. } = &r.state().waiting_for else {
++            panic!("expected private DigChoice, got {:?}",r.state().waiting_for)
++        };
++        assert_eq!(*keep_count,1);
++        assert!(*up_to);
++        assert_eq!(cards.len(),4);
++        assert!(cards.contains(&no1)&&cards.contains(&no2)&&cards.contains(&yes1)&&cards.contains(&yes2));
++        assert!(selectable_cards.contains(&yes1)&&selectable_cards.contains(&yes2));
++        assert!(!selectable_cards.contains(&no1)&&!selectable_cards.contains(&no2));
++        assert!(cards.iter().all(|id| !r.state().revealed_cards.contains(id)), "the entire initial look is private");
++        let opponent=engine::game::visibility::filter_state_for_viewer(r.state(),P1);
++        let WaitingFor::DigChoice { cards: hidden, selectable_cards: hidden_selectable, .. }=&opponent.waiting_for else {panic!("opponent projection")};
++        assert_eq!(hidden.len(),4);
++        assert_eq!(hidden_selectable.len(),4,"eligibility count cannot leak");
++        assert!(hidden.iter().chain(hidden_selectable).all(|id| *id==ObjectId(0)));
++
++        let keep=seed%2==1;
++        let result=r.act(GameAction::SelectCards { cards: if keep {vec![yes1]} else {vec![]} }).unwrap();
++        let revealed:Vec<_>=result.events.iter().filter_map(|e| match e {
++            GameEvent::CardsRevealed { card_ids, .. }=>Some(card_ids.clone()), _=>None
++        }).flatten().collect();
++        assert_eq!(revealed,if keep {vec![yes1]} else {vec![]});
++        let library: Vec<_>=r.state().players[0].library.iter().copied().collect();
++        assert_eq!(&library[..2], &[deep2,deep1], "do not shuffle untouched deeper cards");
++        let mut expected=vec![no1,no2,yes2];
++        if !keep {expected.push(yes1);}
++        let mut rest=library[2..].to_vec();
++        rest.sort(); expected.sort();
++        assert_eq!(rest,expected);
++        if keep {
++            assert_eq!(r.state().objects[&yes1].zone, Zone::Hand);
++            orders.insert(library[2..].to_vec());
++        }
++    }
++    assert!(orders.len()>1, "fixed order is not random order");
++}
++
++struct Board { r:GameRunner, walker:ObjectId, victim:ObjectId, anchor:ObjectId, other_anchor:ObjectId, other_victim:ObjectId, own_creature:ObjectId, destroy_walker:ObjectId, destroy_anchor:ObjectId, destroy_other:ObjectId, blink_anchor:ObjectId, destroy_victim:ObjectId, steal_anchor:ObjectId }
++fn board() -> Board {
++    let mut s=scenario(42);
++    s.with_library_top(P0,&["Filler","Filler"]);
++    let walker=calix(&mut s,4);
++    let victim=s.add_creature(P2,"Victim",3,3).id();
++    let other_victim=s.add_enchantment_from_oracle(P3,"Other Victim","").id();
++    let anchor=s.add_enchantment_from_oracle(P0,"Anchor","").id();
++    let other_anchor=s.add_enchantment_from_oracle(P0,"Other anchor","").id();
++    let own_creature=s.add_creature(P0,"Own creature",2,2).id();
++    let destroy_walker=s.add_spell_to_hand_from_oracle(P1,"Destroy Walker",true,"Destroy target planeswalker.").id();
++    let destroy_anchor=s.add_spell_to_hand_from_oracle(P1,"Destroy Anchor",true,"Destroy target enchantment.").id();
++    let destroy_other=s.add_spell_to_hand_from_oracle(P1,"Destroy Other",true,"Destroy target enchantment.").id();
++    let blink_anchor=s.add_spell_to_hand_from_oracle(P1,"Blink Anchor",true,"Exile target enchantment, then return it to the battlefield under its owner's control.").id();
++    let destroy_victim=s.add_spell_to_hand_from_oracle(P1,"Destroy Victim",true,"Destroy target creature.").id();
++    let steal_anchor=s.add_spell_to_hand_from_oracle(P1,"Steal Anchor",true,"Gain control of target enchantment.").id();
++    Board {r:s.build(),walker,victim,anchor,other_anchor,other_victim,own_creature,destroy_walker,destroy_anchor,destroy_other,blink_anchor,destroy_victim,steal_anchor}
++}
++fn announce(b:&mut Board) {
++    activate(&mut b.r,b.walker,1);
++    let WaitingFor::TargetSelection{target_slots,..}=&b.r.state().waiting_for else {panic!("missing target prompt")};
++    assert_eq!(target_slots.len(),2);
++    let victims=&target_slots[0].legal_targets;
++    let anchors=&target_slots[1].legal_targets;
++    assert!(victims.contains(&TargetRef::Object(b.victim))&&victims.contains(&TargetRef::Object(b.other_victim)));
++    assert!(!victims.contains(&TargetRef::Object(b.own_creature))&&!victims.contains(&TargetRef::Object(b.anchor)));
++    assert!(anchors.contains(&TargetRef::Object(b.anchor))&&anchors.contains(&TargetRef::Object(b.other_anchor)));
++    assert!(!anchors.contains(&TargetRef::Object(b.other_victim))&&!anchors.contains(&TargetRef::Object(b.own_creature)));
++    choose(&mut b.r,b.victim);
++    choose(&mut b.r,b.anchor);
++}
++#[test]
++fn calix_minus_three_exact_anchor_and_independent_calix() {
++    let mut b=board(); announce(&mut b); b.r.advance_until_stack_empty();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    assert_eq!(b.r.state().objects[&b.anchor].zone,Zone::Battlefield);
++    assert!(b.r.state().exile_links.iter().any(|l| l.source_id==b.walker&&l.exiled_id==b.victim&&matches!(l.kind,ExileLinkKind::UntilTargetLeaves { anchor, .. } if anchor.object_id==b.anchor)));
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_other).target_object(b.other_anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_walker).target_object(b.walker).resolve();
++    assert_eq!(b.r.state().objects[&b.walker].zone,Zone::Graveyard);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_anchor).target_object(b.anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++    assert_eq!(b.r.state().objects[&b.victim].controller,P2);
++    assert!(b.r.state().stack.is_empty());
++    assert!(!b.r.state().exile_links.iter().any(|l|l.exiled_id==b.victim));
++}
++#[test]
++fn calix_does_not_exile_on_illegal_or_reentered_anchor() {
++    for blink in [false,true] {
++        let mut b=board(); announce(&mut b);
++        pass_to(&mut b.r,P1);
++        let spell=if blink {b.blink_anchor} else {b.destroy_anchor};
++        b.r.cast(spell).target_object(b.anchor).resolve();
++        b.r.advance_until_stack_empty();
++        assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++        assert!(!b.r.state().exile_links.iter().any(|l|l.exiled_id==b.victim));
++    }
++}
++#[test]
++fn calix_minus_seven_returns_only_own_enchantments() {
++    let mut s=scenario(1);
++    s.with_library_top(P0,&["Filler","Filler"]);
++    let walker=calix(&mut s,8);
++    let yes=s.add_creature_to_graveyard(P0,"Enchantment creature",2,2).as_enchantment().id();
++    let no=s.add_creature_to_graveyard(P0,"Creature",2,2).id();
++    let other=s.add_creature_to_graveyard(P2,"Their enchantment",2,2).as_enchantment().id();
++    let mut r=s.build();
++    activate(&mut r,walker,2);r.advance_until_stack_empty();
++    assert_eq!(r.state().objects[&yes].zone,Zone::Battlefield);
++    assert_eq!(r.state().objects[&no].zone,Zone::Graveyard);
++    assert_eq!(r.state().objects[&other].zone,Zone::Graveyard);
++}
++
++#[test]
++fn calix_can_leave_before_the_ability_resolves_but_anchor_must_stay() {
++    let mut b=board();announce(&mut b);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_walker).target_object(b.walker).resolve();
++    b.r.advance_until_stack_empty();
++    assert_eq!(b.r.state().objects[&b.walker].zone,Zone::Graveyard);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.blink_anchor).target_object(b.anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.anchor].zone,Zone::Battlefield);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++}
++
++#[test]
++fn calix_does_not_retarget_an_illegal_exile_victim() {
++    let mut b=board(); announce(&mut b);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_victim).target_object(b.victim).resolve();
++    b.r.advance_until_stack_empty();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Graveyard);
++    assert_eq!(b.r.state().objects[&b.other_victim].zone,Zone::Battlefield);
++    assert!(b.r.state().exile_links.is_empty());
++}
++#[test]
++fn calix_control_change_before_and_after_resolution_is_distinct() {
++    for before in [false,true] {
++        let mut b=board();announce(&mut b);
++        if !before {b.r.advance_until_stack_empty();}
++        pass_to(&mut b.r,P1);
++        b.r.cast(b.steal_anchor).target_object(b.anchor).resolve();
++        b.r.advance_until_stack_empty();
++        assert_eq!(b.r.state().objects[&b.anchor].controller,P1);
++        assert_eq!(b.r.state().objects[&b.victim].zone,if before {Zone::Battlefield} else {Zone::Exile});
++        if !before {
++            pass_to(&mut b.r,P1);
++            b.r.cast(b.destroy_anchor).target_object(b.anchor).resolve();
++            assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++        }
++    }
++}
++#[test]
++fn calix_minus_three_is_unavailable_without_own_enchantment() {
++    let mut s=scenario(42);
++    s.with_library_top(P0,&["Filler","Filler"]);
++    let walker=calix(&mut s,4);
++    s.add_creature(P1,"Victim",2,2);
++    s.add_enchantment_from_oracle(P2,"Opposing enchantment","");
++    let r=s.build();
++    assert!(!legal_actions(r.state()).iter().any(|a|matches!(a,GameAction::ActivateAbility{source_id,ability_index:1,..} if *source_id==walker)));
++}
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -394,6 +394,7 @@
+ mod command_the_dreadhorde_production;
+ mod command_the_stage;
+ mod commander_cait;
++mod commander_calix;
+ mod commander_draft_deck_legality;
+ mod commander_draft_filler;
+ mod commander_feather;
+--- a/crates/phase-ast/data/confirmed-misparses.toml
++++ b/crates/phase-ast/data/confirmed-misparses.toml
+@@ -227,7 +227,6 @@
+   { key = "cackling observer", class = "wrong_zone", clauses = ["When Cackling Observer enters, target opponent reveals each nonland card in their hand.", "You choose one of those cards and exile it."] },
+   { key = "caldera breaker", class = "wrong_player", clauses = ["When Caldera Breaker dies, put all cards exiled with it onto the battlefield under their owner's control."] },
+   { key = "calim, djinn emperor", class = "cost_wrong", clauses = ["Calim's Breath — {1}{U}, Discard Calim: Tap up to one target nonland permanent.", "Then you may exile two other cards named Calim, Djinn Emperor from your graveyard.", "When you discard Calim, conjure a card named Calim, Djinn Emperor into your library seventh from the top."] },
+-  { key = "calix, destiny's hand", class = "wrong_duration", clauses = ["Put the rest on the bottom of your library in a random order.", "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield."] },
+   { key = "call to the kindred", class = "wrong_count", clauses = ["If you do, you may put a creature card that shares a creature type with enchanted creature from among them onto the battlefield,", "then you put the rest of those cards on the bottom of your library in any order."] },
+   { key = "callous giant", class = "dropped_qualifier", clauses = ["If a source would deal 3 or less damage to this creature, prevent that damage."] },
+   { key = "calming licid", class = "missing_effect", clauses = ["{W}, {T}: This creature loses this ability and becomes an Aura enchantment with enchant creature."] },
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -4990,6 +4990,15 @@
+     /// CR 610.3: The exiled object returns to its previous zone immediately
+     /// after an opponent of the source's controller becomes the monarch.
+     UntilOpponentBecomesMonarch,
++    /// CR 610.3 + CR 608.2b + CR 400.7: an exile is bounded by another
++    /// explicitly declared target leaving the battlefield, not the ability's
++    /// printed source. The resolver pins the legal target's incarnation before
++    /// delivering the zone change; a missing or illegal target never exiles.
++    UntilTargetLeavesPlay {
++        slot: usize,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        anchor: Option<ObjectIncarnationRef>,
++    },
+     /// CR 611.2a + CR 601.2i: the effect lasts until the stated event occurs
+     /// ("until a player casts a creature spell"); for a spell-cast event, that
+     /// is the moment the spell becomes cast. The payload describes the event
+@@ -5024,6 +5033,7 @@
+             | Self::UntilNextStepOf { .. }
+             | Self::ForAsLongAs { .. }
+             | Self::UntilSourceExilesAnotherCard
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => None,
+         }
+@@ -5060,6 +5070,7 @@
+             | Self::ForAsLongAs { .. }
+             | Self::UntilSourceExilesAnotherCard
+             | Self::UntilOpponentBecomesMonarch
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => false,
+         }
+@@ -5086,6 +5097,7 @@
+             | Self::UntilNextStepOf { .. }
+             | Self::UntilSourceExilesAnotherCard
+             | Self::UntilOpponentBecomesMonarch
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => false,
+         }
+@@ -25488,6 +25500,10 @@
+     #[default]
+     Library,
+     PriorLook,
++    /// CR 701.20e + CR 701.20a: a fresh PRIVATE library look, followed by
++    /// publicly revealing only the selected card before moving it. Distinct
++    /// from a whole-pile public Reveal and a plain private look.
++    LibraryRevealChosen,
+ }
+ 
+ impl DigSource {
+@@ -50379,6 +50395,7 @@
+         Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+         | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. })
+         | Some(Duration::Permanent) => ReplacementDurationExpiry::Unsupported,
+         // CR 611.2a: the event deadline is ended by the spell-cast expiry in
+         // `casting_costs`, which ends transient continuous effects only; no
+--- a/crates/phase-parser/src/parser/oracle.rs
++++ b/crates/phase-parser/src/parser/oracle.rs
+@@ -14212,6 +14212,16 @@
+             self_exile_origin: None,
+         });
+     let mut ir = parse_ability_ir_with_context(effect_text, AbilityKind::Activated, ctx);
++    // CR 701.20e/a: the exact Calix-class loyalty text first looks at a
++    // private pile, then reveals one optional qualifying card. The previous
++    // fused Dig incorrectly treated the continuation's "reveal" as making
++    // all four public. Arm a narrow typed post-assembly transform, without
++    // changing other look/reveal grammar until separately verified.
++    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
++        "Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order"
++    ) {
++        ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
++    }
+     ctx.pending_printed_activation_body = previous_body;
+     ir.shell.cost = Some(cost);
+     ir.shell.description = Some(description.to_string());
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -6804,6 +6804,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. }
+         | Duration::Permanent => None,
+     }
+@@ -46723,7 +46724,56 @@
+     Some(clause)
+ }
+ 
++/// CR 115.1c + CR 610.3: Calix-class targeting has two separate announced
++/// roles. The exile runs on the first target only; the second target names
++/// the lifetime and never moves. Keep this exact grammar narrow so an
++/// unmodeled "until" suffix cannot silently become an ordinary exile.
++fn try_parse_exile_until_target_enchantment_leaves(
++    tp: TextPair<'_>,
++    ctx: &mut ParseContext,
++) -> Option<ParsedEffectClause> {
++    let suffix = " until target enchantment you control leaves the battlefield";
++    let body_lower = tp.lower.strip_suffix(suffix)?;
++    if body_lower != "exile target creature or enchantment you don't control" {
++        return None;
++    }
++    let body = tp.slice(0, body_lower.len()).trim_end();
++    let ast = parse_imperative_family_ast(body.original, body.lower, ctx)?;
++    let mut clause = lower_imperative_family_ast(ast);
++    if clause.sub_ability.is_some() {
++        return None;
++    }
++    let Effect::ChangeZone { origin, target, destination: Zone::Exile, .. } = &mut clause.effect else {
++        return None;
++    };
++    // "You don't control" means not controlled by the activator, including
++    // teammates in team formats. Do not collapse it to an opponent filter.
++    *origin = Some(Zone::Battlefield);
++    *target = TargetFilter::And { filters: vec![
++        TargetFilter::Or { filters: vec![
++            TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature)),
++            TargetFilter::Typed(TypedFilter::new(TypeFilter::Enchantment)),
++        ] },
++        TargetFilter::Not { filter: Box::new(TargetFilter::Typed(
++            TypedFilter::new(TypeFilter::Permanent).controller(ControllerRef::You),
++        )) },
++    ] };
++    clause.duration = Some(Duration::UntilTargetLeavesPlay { slot: 1, anchor: None });
++    let (target, rest) = parse_target("target enchantment you control");
++    if !rest.trim().is_empty() || matches!(target, TargetFilter::None | TargetFilter::Any) {
++        return None;
++    }
++    clause.sub_ability = Some(Box::new(AbilityDefinition::new(
++        AbilityKind::Spell,
++        Effect::TargetOnly { target },
++    )));
++    Some(clause)
++}
++
+ fn parse_imperative_effect_inner(tp: TextPair, ctx: &mut ParseContext) -> ParsedEffectClause {
++    if let Some(clause) = try_parse_exile_until_target_enchantment_leaves(tp, ctx) {
++        return clause;
++    }
+     if let Some(clause) = try_parse_exile_until_opponent_becomes_monarch_clause(tp, ctx) {
+         return clause;
+     }
+@@ -53661,6 +53711,29 @@
+             AbilityRootTransform::SetDescription(description) => {
+                 def.description = Some(description.clone());
+             }
++            AbilityRootTransform::RevealOnlyChosenDig => {
++                match &mut *def.effect {
++                    Effect::Dig {
++                        count: QuantityExpr::Fixed { value: 4 },
++                        keep_count: Some(1),
++                        up_to: true,
++                        destination: Some(Zone::Hand),
++                        rest_destination: Some(Zone::Library),
++                        rest_order: DigRestOrder::Random,
++                        reveal, source, ..
++                    } if def.sub_ability.is_none() => {
++                        *reveal = false;
++                        *source = crate::types::ability::DigSource::LibraryRevealChosen;
++                    }
++                    _ => {
++                        *def.effect = Effect::unimplemented(
++                            "private_dig_reveal_chosen",
++                            "Look at the top four cards; reveal the chosen enchantment only",
++                        );
++                        def.sub_ability = None;
++                    }
++                }
++            }
+             AbilityRootTransform::InsteadOverrideResidual {
+                 fragment,
+                 condition_policy,
+--- a/crates/phase-parser/src/parser/oracle_ir/effect_chain.rs
++++ b/crates/phase-parser/src/parser/oracle_ir/effect_chain.rs
+@@ -547,6 +547,9 @@
+     SetMinXValue(u32),
+     /// Preserve the complete printed source text for this multi-line ability.
+     SetDescription(String),
++    /// CR 701.20e/a: exact printed private look followed by a reveal of
++    /// the optional chosen card, not a public reveal of the entire pile.
++    RevealOnlyChosenDig,
+     /// CR 614.6 + CR 614.15: replace an unbindable self-replacement's final
+     /// lowered root with the explicit honest-failure floor.
+     InsteadOverrideResidual {
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -9881,6 +9881,7 @@
+         | Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+         | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. })
+         | Some(Duration::Permanent) => {}
+         // CR 611.2a + CR 601.2i: no replacement expiry ends at a spell-cast
+         // event, so the definition is declined rather than left unbounded.
+@@ -16457,7 +16458,8 @@
+         | Some(Duration::WhileHostOnBattlefield)
+         | Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+-        | Some(Duration::UntilOpponentBecomesMonarch) => StatedClauseExpiry::Durable,
++        | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. }) => StatedClauseExpiry::Durable,
+         // CR 611.2a + CR 601.2i: no replacement expiry ends at a spell-cast
+         // event, so the clause is unsupported rather than durable.
+         Some(Duration::UntilEvent { .. }) => StatedClauseExpiry::Unsupported,
+--- /dev/null
++++ b/protocol/changes/a56bed67-dc5b-495a-96c8-ab200c8b3d43.json
+@@ -0,0 +1,7 @@
++{
++  "surfaces": [
++    "full",
++    "wire"
++  ],
++  "reason": "CR 610.3: Calix exile duration names a separate targeted battlefield incarnation; Duration::UntilTargetLeavesPlay and ExileLinkKind::UntilTargetLeaves and DigSource::LibraryRevealChosen/DigChoiceMode::SelectAndReveal add full-game and P2P wire tags, old local saves remain readable."
++}
+--- /dev/null
++++ b/scripts/commander-calix-regression.mjs
+@@ -0,0 +1,150 @@
++/** Actual packaged WASM & card-data, legal four-player Commander decks.
++ * Drive ordinary legal land/spell/activation actions. Do not mutate fixtures.
++ * Usage: node commander-calix-regression.mjs JS WASM DB [--old-data].
++ */
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { pathToFileURL } from 'node:url';
++const [js, wasm, db] = process.argv.slice(2);
++assert(js && wasm && db);
++const oldData = process.argv.includes('--old-data');
++const e = await import(pathToFileURL(resolve(js)).href);
++await e.default({ module_or_path: await WebAssembly.compile(await readFile(wasm)) });
++assert(e.load_card_database(await readFile(db)) > 36000);
++const config = e.getFormatRegistry().find(x => x.format === 'Commander').default_config;
++const calixName = "Calix, Destiny's Hand";
++const anchorNames = ['Seal of Cleansing', 'Seal of Primordium'];
++const creatures = ['Goblin Piker','Goblin Roughrider','Goblin Assailant','Goblin Mountaineer','Raging Goblin','Monastery Swiftspear','Goblin Raider'];
++const basic = (commander, land) => ({ commander: [commander], main_deck: Array(99).fill(land), sideboard: [] });
++const decks = [
++  { commander: ['Sythis, Harvest\'s Hand'], main_deck: [calixName, ...anchorNames, ...Array(48).fill('Forest'), ...Array(48).fill('Plains')], sideboard: [] },
++  basic('Isamaru, Hound of Konda','Plains'),
++  { commander: ['Zurgo Bellstriker'], main_deck: [...creatures,...Array(99-creatures.length).fill('Mountain')], sideboard: [] },
++  basic('Skrelv, Defector Mite','Plains')
++];
++for (const d of decks) {
++  const c = e.evaluate_deck_compatibility_js({ ...d, selected_format: 'Commander', selected_match_type: 'Bo1', player_count: 4, summary_only: false });
++  assert.equal(c.selected_format_compatible, true, JSON.stringify(c));
++  if (d === decks[0]) {
++    const gaps = c.coverage.unsupported_cards.find(x => x.name === calixName)?.gaps ?? [];
++    if (oldData) assert(gaps.length > 0, 'prior card data must retain the explicit warning');
++    else assert.deepEqual(gaps, [], 'the repaired full printed card must be supported');
++    console.log({ gaps, oldData });
++  }
++}
++const exact = () => JSON.parse(e.export_game_state_json()).state;
++const s = () => e.get_game_state().state;
++const init = seed => { e.clear_game_state(); e.initialize_game({ player: decks[0], opponent: decks[1], ai_decks: decks.slice(2), ai_difficulties: ['Medium','Medium','Medium'] }, seed, config, { match_type: 'Bo1' }, 4, 0); };
++const on = (g,id) => g.objects[id]?.zone === 'Battlefield';
++let state, seed, walker, anchor, victim, sythis, opponentCommanders;
++for (seed=1;seed<=1000;seed++) {
++  init(seed);
++  const g = exact();
++  const early = seat => [...g.players[seat].hand,...g.players[seat].library.slice(0,12)];
++  const early0=early(0), early2=early(2);
++  walker = early0.find(id=>g.objects[id]?.name===calixName);
++  anchor = early0.find(id=>anchorNames.includes(g.objects[id]?.name));
++  victim = early2.find(id=>creatures.includes(g.objects[id]?.name));
++  sythis = Object.values(g.objects).find(o=>o.name==="Sythis, Harvest's Hand"&&o.owner===0)?.id;
++  opponentCommanders=[1,3].map(seat=>Object.values(g.objects).find(o=>o.name===decks[seat].commander[0]&&o.owner===seat)?.id);
++  if(walker&&anchor&&victim&&sythis&&opponentCommanders.every(Boolean)){state=g;break;}
++}
++assert(state,'a legal seed should draw Calix, a Seal, and an opposing creature');
++console.log({ seed, anchor:state.objects[anchor].name, victim:state.objects[victim].name });
++const submit = (actor,action) => {
++  const r=e.submit_action(actor,action);
++  assert.equal(r.status,'applied',JSON.stringify({actor,action,status:r.status,result:r.result}));
++  return r;
++};
++for(let p=0;p<4;p++) submit(p,{type:'MulliganDecision',data:{choice:{type:'Keep'}}});
++let started=false, selected=0, exiled=false, sealStarted=false, sealChosen=false, witnessLink=false, actions=0;
++for(;actions<2000;actions++){
++  const g=s(), q=g.waiting_for, actor=q.data?.player??q.data?.pending?.[0]?.player;
++  assert(actor!=null,JSON.stringify(q));
++  if(actions%200===0) console.log({actions,turn:g.turn_number,phase:g.phase,started,selected,walker:g.objects[walker]?.zone,anchor:g.objects[anchor]?.zone,sythis:g.objects[sythis]?.zone,victim:g.objects[victim]?.zone});
++  if(oldData&&started&&g.objects[victim]?.zone==='Exile'&&selected<2){
++    assert.fail('old data omitted the mandatory second target');
++  }
++  if(started&&selected===2&&g.objects[victim]?.zone==='Exile'&&!exiled){
++    exiled=true;
++    assert(on(g,anchor)&&on(g,walker),'only chosen victim must move');
++    const link=exact().exile_links.find(x=>x.exiled_id===victim);
++    assert.equal(link.source_id,walker,'source provenance belongs to Calix');
++    assert.equal(link.kind.UntilTargetLeaves.anchor.object_id,anchor,'return lifetime belongs to chosen enchantment');
++    // Prove the NEW typed link survives an actual local autosave/reopen.
++    const checkpoint=e.export_game_state_json();
++    e.clear_game_state();
++    e.restore_game_state(checkpoint);
++    e.resume_restored_game_state();
++    assert.deepEqual(exact().exile_links.find(x=>x.exiled_id===victim),link);
++    assert.equal(exact().objects[victim].zone,'Exile');
++    witnessLink=true;
++    console.log({ exiled:true, restored:true, link });
++  }
++  if(sealChosen&&!on(g,anchor)){
++    assert(on(g,victim),'CR 610.3: sacrificing the exact enchantment must return the victim immediately, before the Seal ability resolves');
++    assert(g.stack.length>0,'return must occur while the Seal ability is still on the stack');
++    assert(on(g,walker),'Calix does not need to leave');
++    assert.equal(g.objects[victim].controller,2);
++    console.log({ returnedImmediately:true, stackDepth:g.stack.length });
++    break;
++  }
++  const legal=e.get_legal_actions_for_viewer_js(actor).actions;
++  let a;
++  if(q.type==='Priority'){
++    if(!started&&actor===0&&on(g,walker)&&on(g,anchor)&&on(g,sythis)&&on(g,victim)&&opponentCommanders.every(id=>on(g,id))){
++      a=legal.find(a=>a.type==='ActivateAbility'&&a.data.source_id===walker&&a.data.ability_index===1);
++      if(a)started=true;
++    }
++    if(exiled&&actor===0&&!sealStarted){
++      a=legal.find(a=>a.type==='ActivateAbility'&&a.data.source_id===anchor&&a.data.ability_index===0);
++      if(a)sealStarted=true;
++    }
++    if(!a&&!started){
++      a=legal.find(a=>a.type==='PlayLand');
++      if(!a&&actor===0)a=legal.find(a=>a.type==='CastSpell'&&[walker,anchor,sythis].includes(a.data.object_id)&&!on(g,a.data.object_id));
++      if(!a&&actor===2&&!on(g,victim))a=legal.find(a=>a.type==='CastSpell'&&a.data.object_id===victim);
++      if(!a&&[1,3].includes(actor)){
++        const id=opponentCommanders[actor===1?0:1];
++        if(!on(g,id))a=legal.find(a=>a.type==='CastSpell'&&a.data.object_id===id);
++      }
++    }
++    a??=legal.find(a=>a.type==='PassPriority');
++  }else if(q.type==='TargetSelection'){
++    const targets=legal.filter(a=>a.type==='ChooseTarget').map(a=>a.data.target?.Object);
++    let target;
++    if(sealStarted&&!sealChosen){target=sythis;sealChosen=true;}
++    else{
++      assert(started&&!exiled&&actor===0&&selected<2,JSON.stringify({q,actor,selected,exiled}));
++      if(selected===0){
++        assert(targets.includes(victim)&&!targets.includes(anchor)&&!targets.includes(sythis),'first target must be opposing creature/enchantment');
++        target=victim;
++      }else{
++        assert(targets.includes(anchor)&&targets.includes(sythis)&&!targets.includes(victim),'second target must be own enchantment');
++        target=anchor;
++      }
++      selected++;
++    }
++    a=legal.find(a=>a.type==='ChooseTarget'&&a.data.target?.Object===target);
++    assert(a,JSON.stringify({q,targets,target}));
++  }else if(q.type==='DeclareAttackers')a={type:'DeclareAttackers',data:{attacks:[]}};
++  else if(q.type==='DeclareBlockers')a={type:'DeclareBlockers',data:{assignments:[]}};
++  else if(q.type==='DiscardChoice'){
++    const cards=q.data.cards.filter(id=>['Plains','Forest','Mountain'].includes(g.objects[id]?.name));
++    a={type:'SelectCards',data:{cards:cards.slice(0,q.data.count)}};
++  }else{
++    a=legal.find(a=>['ChooseCommanderZone','ChooseManaColor','ChooseReplacement','OrderTriggers','SelectCards'].includes(a.type));
++  }
++  assert(a,JSON.stringify({q,actor,started,selected,exiled,sealStarted}));
++  submit(actor,a);
++  if(started&&selected===1&&oldData&&s().waiting_for.type==='Priority'){
++    assert.fail('old data omitted the mandatory second target');
++  }
++}
++const g=exact();
++assert(started&&selected===2&&witnessLink&&sealChosen&&on(g,victim)&&!on(g,anchor),'complete legal exile, chosen anchor sacrifice and immediate return required');
++assert.equal(g.objects[victim].controller,2);
++assert(!g.exile_links.some(x=>x.exiled_id===victim),'completed link must be consumed');
++console.log(JSON.stringify({seed,actions,targets:selected,anchor:g.objects[anchor].name,victim:g.objects[victim].name,returned:true}));
++e.clear_game_state();
+--- /dev/null
++++ b/scripts/commander-calix-save-compat-regression.mjs
+@@ -0,0 +1,80 @@
++/** Compatibility gate: old deployed WASM writes real local snapshots; new
++ * packaged WASM opens them through the same restore + automation entry points
++ * the client worker uses. Test a legal Commander match after actions plus an
++ * active target-selection state. No state injection into a legal match.
++ * Usage: node script OLD_JS OLD_WASM NEW_JS NEW_WASM OLD_DB NEW_DB
++ */
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { pathToFileURL } from 'node:url';
++const [oldJs,oldWasm,newJs,newWasm,oldDb,newDb]=process.argv.slice(2);
++assert(oldJs&&oldWasm&&newJs&&newWasm&&oldDb&&newDb);
++const load=async(js,wasm,db)=>{
++  const e=await import(pathToFileURL(resolve(js)).href);
++  await e.default({module_or_path:await WebAssembly.compile(await readFile(wasm))});
++  assert(e.load_card_database(await readFile(db))>36000);
++  return e;
++};
++const old=await load(oldJs,oldWasm,oldDb);
++const config=old.getFormatRegistry().find(x=>x.format==='Commander').default_config;
++const main={commander:["Sythis, Harvest's Hand"], main_deck:["Calix, Destiny's Hand",...Array(49).fill('Forest'),...Array(49).fill('Plains')],sideboard:[]};
++const basic=(cmd,land)=>({commander:[cmd],main_deck:Array(99).fill(land),sideboard:[]});
++const decks=[main,basic('Isamaru, Hound of Konda','Plains'),basic('Zurgo Bellstriker','Mountain'),basic('Skrelv, Defector Mite','Plains')];
++for(const d of decks){
++  assert.equal(old.evaluate_deck_compatibility_js({...d,selected_format:'Commander',selected_match_type:'Bo1',player_count:4,summary_only:false}).selected_format_compatible,true);
++}
++old.initialize_game({player:decks[0],opponent:decks[1],ai_decks:decks.slice(2),ai_difficulties:['Medium','Medium','Medium']},42,config,{match_type:'Bo1'},4,0);
++const submit=(e,p,a)=>assert.equal(e.submit_action(p,a).status,'applied',JSON.stringify({p,a}));
++for(let p=0;p<4;p++)submit(old,p,{type:'MulliganDecision',data:{choice:{type:'Keep'}}});
++let played=false;
++for(let i=0;i<120&&!played;i++){
++  const g=old.get_game_state().state,q=g.waiting_for,p=q.data?.player;
++  assert(p!=null, JSON.stringify(q));
++  const legal=old.get_legal_actions_for_viewer_js(p).actions;
++  const land=p===0&&legal.find(a=>a.type==='PlayLand');
++  if(land){submit(old,p,land);played=true;break;}
++  const pass=legal.find(a=>a.type==='PassPriority');
++  assert(pass,JSON.stringify(q));submit(old,p,pass);
++}
++assert(played,'old legal Commander game must take a real action before save');
++const ordinary=old.export_game_state_json();
++const ordinaryState=JSON.parse(ordinary).state;
++assert.equal(ordinaryState.players.length,4);
++assert(ordinaryState.players.every(p=>p.life===40));
++assert(ordinaryState.objects&&Object.values(ordinaryState.objects).some(o=>o.zone==='Battlefield'&&o.controller===0&&o.card_types?.core_types.includes('Land')));
++old.clear_game_state();
++// This real engine-authored four-seat pending-spell fixture is loaded and then
++// rewritten with the exact OLD deployed engine to witness previous-save decode.
++old.restore_game_state(await readFile(new URL('../client/e2e/fixtures/phoneTargetSave.json',import.meta.url),'utf8'));
++const mid=old.export_game_state_json(), midState=JSON.parse(mid).state;
++assert.equal(midState.waiting_for.type,'TargetSelection');
++const oldTargets=old.get_legal_actions_for_viewer_js(0).actions.filter(a=>a.type==='ChooseTarget');
++assert(oldTargets.some(a=>a.data.target?.Player===1));
++old.clear_game_state();
++const next=await load(newJs,newWasm,newDb);
++const snapshot=e=>JSON.parse(e.export_game_state_json()).state;
++const compare=(before,after)=>{
++  for(const k of ['turn_number','active_player','phase','priority_player'])assert.deepEqual(after[k],before[k],k);
++  assert.deepEqual(after.players.map(p=>({life:p.life,hand:p.hand,library:p.library,graveyard:p.graveyard})),before.players.map(p=>({life:p.life,hand:p.hand,library:p.library,graveyard:p.graveyard})));
++  assert.equal(after.waiting_for.type,before.waiting_for.type);
++};
++next.restore_game_state(ordinary);
++next.resume_restored_game_state();
++compare(ordinaryState,snapshot(next));
++const ordinaryQ=next.get_game_state().state.waiting_for, ordinaryActor=ordinaryQ.data.player;
++const nextLegal=next.get_legal_actions_for_viewer_js(ordinaryActor).actions;
++const pass=nextLegal.find(a=>a.type==='PassPriority');
++assert(pass);submit(next,ordinaryActor,pass);
++console.log('Old deployed engine legal four-seat Commander save loaded with identical hold/hand/life/turn and accepted another action');
++next.clear_game_state();
++next.restore_game_state(mid);
++next.resume_restored_game_state();
++compare(midState,snapshot(next));
++const newTargets=next.get_legal_actions_for_viewer_js(0).actions.filter(a=>a.type==='ChooseTarget');
++assert.deepEqual(newTargets,oldTargets,'same target choices after old→new restart');
++const target=newTargets.find(a=>a.data.target?.Player===1);
++assert(target);submit(next,0,target);
++assert(snapshot(next).stack.some(entry=>entry.kind.type==='Spell'&&entry.kind.data.ability?.targets?.some(t=>t.Player===1)));
++console.log('Old deployed engine pending-target save restored and accepted the same target choice');
++next.clear_game_state();
