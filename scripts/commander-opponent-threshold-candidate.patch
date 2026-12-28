@@ -441,7 +441,7 @@ index 0000000..3ff3cb8
 +    assert!(offered(&r,trap), "third cast by one opponent qualifies");
 +    // CR 115.1: any number of targets includes zero. The player starts with
 +    // no mana; only the elected zero-mana alternative makes this cast legal.
-+    r.cast(trap).resolve();
++    r.cast(trap).accept_optional().resolve();
 +    assert_eq!(r.state().objects[&trap].zone, Zone::Graveyard);
 +}
 +

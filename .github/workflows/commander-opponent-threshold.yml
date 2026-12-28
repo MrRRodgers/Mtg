@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' c5b557ca6e45cde3432a066dfba0c5416acad6e3a43b3546112fb5f81256ac73 scripts/commander-opponent-threshold-candidate.patch | sha256sum --check
+          printf '%s  %s\n' 8160df65bab2d7eeb42167de09c836c7e6fd71ea0ca129d99667fbe39f3c1ff2 scripts/commander-opponent-threshold-candidate.patch | sha256sum --check
           git apply --check scripts/commander-opponent-threshold-candidate.patch
           git apply scripts/commander-opponent-threshold-candidate.patch
       - name: Test the full parsed card and preserve strict overlays
