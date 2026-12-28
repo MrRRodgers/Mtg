@@ -6466,7 +6466,7 @@ fn stored_entrant_under_entry_controller(
 ///   counter" path that reads it before the layer pass runs.
 ///
 /// Both apply only the entrant's allowlisted own statics
-/// ([`entry_projection_allowlisted`]) through the layer pass's own applier.
+/// ([`entry_projection_allowlisted_for`]) through the layer pass's own applier.
 /// A projection exists only when it is proven for the consumer
 /// ([`entry_projection_proven_for`]); otherwise there is none and the consumer
 /// reads the entrant as staged. Other entrants are not projected.
@@ -7400,6 +7400,80 @@ fn entry_projection_allowlisted(def: &crate::types::ability::StaticDefinition) -
         })
 }
 
+/// A zone-scoped recipient selector whose verdict on the detached entrant is
+/// decidable from its own type line, zone, controller, owner and token status.
+/// Only positive type tests are admitted; no opaque references, conditions,
+/// counters, quantities, or other-object reads can affect this verdict.
+fn entry_projection_zone_recipient(filter: &TargetFilter) -> bool {
+    match filter {
+        TargetFilter::Or { filters } => {
+            !filters.is_empty() && filters.iter().all(entry_projection_zone_recipient)
+        }
+        TargetFilter::Typed(typed) => {
+            matches!(typed.controller, None | Some(ControllerRef::You))
+                && !typed.type_filters.is_empty()
+                && typed
+                    .type_filters
+                    .iter()
+                    .all(|ty| matches!(ty, TypeFilter::Creature | TypeFilter::Subtype(_)))
+                && typed.properties.iter().any(|prop| {
+                    matches!(
+                        prop,
+                        FilterProp::InZone { .. } | FilterProp::InAnyZone { .. }
+                    )
+                })
+                && typed.properties.iter().all(|prop| {
+                    matches!(
+                        prop,
+                        FilterProp::InZone { .. }
+                            | FilterProp::InAnyZone { .. }
+                            | FilterProp::NonToken
+                            | FilterProp::RepresentedByCard
+                            | FilterProp::Owned {
+                                controller: ControllerRef::You,
+                            }
+                    )
+                })
+        }
+        _ => false,
+    }
+}
+
+/// CR 614.12 + CR 613.8: a single additive chosen-creature-type writer with
+/// zone-scoped recipients can also be evaluated exactly. The entrant's other
+/// admitted own type writers must be self-only, whose unconditional writes
+/// can be applied first. A second recipient-dependent write could introduce
+/// layer-4 dependency ordering, so that combination remains unproven.
+fn entry_projection_zone_type_static(def: &crate::types::ability::StaticDefinition) -> bool {
+    def.mode == StaticMode::Continuous
+        && def.condition.is_none()
+        && !def.characteristic_defining
+        && matches!(&def.affected, Some(TargetFilter::Or { .. }))
+        && def
+            .affected
+            .as_ref()
+            .is_some_and(entry_projection_zone_recipient)
+        && matches!(
+            def.modifications.as_slice(),
+            [ContinuousModification::AddChosenSubtype {
+                kind: crate::types::ability::ChosenSubtypeKind::CreatureType,
+            }]
+        )
+}
+
+fn entry_projection_allowlisted_for(
+    def: &crate::types::ability::StaticDefinition,
+    statics: &[crate::types::ability::StaticDefinition],
+) -> bool {
+    entry_projection_allowlisted(def)
+        || (entry_projection_zone_type_static(def)
+            && statics
+                .iter()
+                .filter(|def| entry_projection_zone_type_static(def))
+                .count()
+                == 1)
+}
+
 /// Whether an own static can apply to the entrant itself. An "other" filter
 /// excludes its source, and "enchanted/equipped" names the object an Aura or
 /// Equipment is attached to (CR 303.4 + CR 301.5), never the attachment;
@@ -7424,7 +7498,9 @@ pub(crate) fn entry_projection_unprojected_writes(
 ) -> CharacteristicKinds {
     statics
         .iter()
-        .filter(|def| static_can_apply_to_entrant(def) && !entry_projection_allowlisted(def))
+        .filter(|def| {
+            static_can_apply_to_entrant(def) && !entry_projection_allowlisted_for(def, statics)
+        })
         .flat_map(|def| def.modifications.iter())
         .fold(CharacteristicKinds::EMPTY, |writes, modification| {
             writes.union(crate::game::layers::modification_characteristic_writes(
@@ -7465,7 +7541,7 @@ pub(crate) fn entry_projection_reads_choices(
     entrant: &crate::game::game_object::GameObject,
 ) -> bool {
     entrant.static_definitions.as_slice().iter().any(|def| {
-        entry_projection_allowlisted(def)
+        entry_projection_allowlisted_for(def, entrant.static_definitions.as_slice())
             && def.modifications.iter().any(|modification| {
                 matches!(
                     modification,
@@ -7487,12 +7563,12 @@ fn is_color_modification(modification: &ContinuousModification) -> bool {
 }
 
 /// CR 614.12: apply the entrant's allowlisted own statics
-/// ([`entry_projection_allowlisted`]) that function on the battlefield, types
+/// ([`entry_projection_allowlisted_for`]) that function on the battlefield, types
 /// (CR 613.1d) before colours (CR 613.1e), then derive the intrinsic mana
 /// abilities of its basic land types (CR 305.6) as the layer pass does. Each
-/// writes only the chosen subtype, the chosen colour or every creature type and
-/// reads no characteristic, so their order within a layer doesn't change the
-/// result.
+/// writes only the chosen subtype, the chosen colour or every creature type.
+/// The scoped additive creature-type writer is evaluated on the detached
+/// entrant after the unconditional self-only type writers.
 fn apply_entrant_own_statics(
     state: &GameState,
     entrant: &mut crate::game::game_object::GameObject,
@@ -7504,12 +7580,33 @@ fn apply_entrant_own_statics(
         .as_slice()
         .iter()
         .filter(|def| {
-            entry_projection_allowlisted(def)
+            entry_projection_allowlisted_for(def, statics.as_slice())
                 && crate::game::functioning_abilities::static_functions_in_zone(entrant, def)
         })
         .collect();
+    // Self-only additive effects cannot depend on the selected static. A
+    // recipient that does read subtype membership must see their writes.
+    let ctx = FilterContext::from_source_with_controller(entrant.id, entrant.controller);
     for color_layer in [false, true] {
-        for def in &applicable {
+        for def in applicable
+            .iter()
+            .filter(|def| entry_projection_allowlisted(def))
+            .chain(
+                applicable
+                    .iter()
+                    .filter(|def| entry_projection_zone_type_static(def)),
+            )
+        {
+            if entry_projection_zone_type_static(def)
+                && !matches_target_filter_on_object(
+                    state,
+                    entrant,
+                    def.affected.as_ref().expect("zone-scoped recipient"),
+                    &ctx,
+                )
+            {
+                continue;
+            }
             for modification in &def.modifications {
                 if is_color_modification(modification) != color_layer {
                     continue;
@@ -34277,6 +34374,85 @@ mod entry_projection_tests {
         self_static(ContinuousModification::AddChosenSubtype {
             kind: ChosenSubtypeKind::CreatureType,
         })
+    }
+
+    /// The compound zone recipient is matched on the detached battlefield
+    /// entrant, not on the old-zone live object. In particular, a token copy
+    /// of a source with this ability only qualifies if it is already a Sliver.
+    #[test]
+    fn entry_projection_zone_recipients_respect_token_status_and_subtype() {
+        use crate::game::scenario_db::GameScenarioDbExt;
+
+        let db = crate::test_support::shared_card_db();
+        let mut scenario = GameScenario::new_n_player(2, 9783);
+        let id = scenario.add_real_card(P0, "Rukarumel, Biologist", Zone::Hand, db);
+        let mut state = scenario.state;
+        state.all_creature_types = ["Human", "Wizard", "Sliver", "Angel"]
+            .map(str::to_string)
+            .to_vec();
+        let source = &state.objects[&id];
+        assert!(crate::game::replacement::object_has_pre_entry_choice(
+            source
+        ));
+        assert!(entry_projection_proven_for(
+            source.static_definitions.as_slice(),
+            ENTRY_CONSUMER_READS,
+        ));
+        let consumer = TargetFilter::Typed(TypedFilter::creature().subtype("Angel".to_string()));
+        let choices = [ChosenAttribute::CreatureType("Angel".to_string())];
+        for (is_token, sliver, expected) in [
+            (false, false, true),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let mut staged = source.clone();
+            staged.is_token = is_token;
+            if sliver {
+                staged.card_types.subtypes.push("Sliver".to_string());
+            }
+            let projected =
+                EntryProjection::proposed(&state, staged, &choices, Some(P1), &consumer)
+                    .expect("the zone-scoped additive chosen-type projection must be proven");
+            assert_eq!(
+                projected.controller, P1,
+                "entry controller, not stored controller"
+            );
+            assert_eq!(projected.zone, Zone::Battlefield);
+            assert_eq!(
+                projected.card_types.subtypes.iter().any(|s| s == "Angel"),
+                expected,
+                "token={is_token}, Sliver={sliver}",
+            );
+        }
+
+        // More than one recipient-dependent subtype writer is not admitted by
+        // this bounded proof; neither is a negative subtype selector.
+        let static_def = source
+            .static_definitions
+            .as_slice()
+            .iter()
+            .find(|def| entry_projection_zone_type_static(def))
+            .expect("actual printed Rukarumel static is the newly covered shape");
+        assert!(!entry_projection_proven_for(
+            &[static_def.clone(), static_def.clone()],
+            ENTRY_CONSUMER_READS,
+        ));
+        let mut negative = static_def.clone();
+        negative.affected = Some(TargetFilter::Or {
+            filters: vec![TargetFilter::Typed(
+                TypedFilter::default()
+                    .with_type(TypeFilter::Non(Box::new(TypeFilter::Subtype(
+                        "Angel".to_string(),
+                    ))))
+                    .properties(vec![FilterProp::InZone {
+                        zone: Zone::Battlefield,
+                    }]),
+            )],
+        });
+        assert!(!entry_projection_proven_for(
+            &[negative],
+            ENTRY_CONSUMER_READS
+        ));
     }
 
     /// CR 614.12 allowlist: the entrant's own unconditional SelfRef add-chosen

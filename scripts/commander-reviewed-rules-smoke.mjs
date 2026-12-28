@@ -18,6 +18,11 @@ await engine.default({ module_or_path: await WebAssembly.compile(wasm) });
 assert(engine.load_card_database(await readFile(dataPath)) > 36_000, "real database required");
 const fixtures = [
   {
+    commander: ["Rukarumel, Biologist"],
+    main_deck: ["Arcane Adaptation", "Leyline of Transformation", ...Array(97).fill("Island")],
+    sideboard: [],
+  },
+  {
     commander: ["Krenko, Mob Boss"],
     main_deck: ["Rain of Riches", "Territorial Hellkite", "Steel Hellkite", ...Array(96).fill("Mountain")],
     sideboard: [],
@@ -51,4 +56,15 @@ for (const deck of fixtures) {
   console.log(deck.commander[0], JSON.stringify(verdict.coverage));
   assert.equal(verdict.coverage.supported_unique, verdict.coverage.total_unique, "Incomplete card rules remain in exact build");
 }
+const unproven = engine.evaluate_deck_compatibility_js({
+  commander: ["Rukarumel, Biologist"],
+  main_deck: ["Arcane Adaptation", "Leyline of Transformation", "Conspiracy", ...Array(96).fill("Island")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(unproven.selected_format_compatible, true, JSON.stringify(unproven));
+assert.equal(unproven.coverage.total_unique, 5);
+assert.equal(unproven.coverage.supported_unique, 4);
+assert.deepEqual(unproven.coverage.unsupported_cards.map((card) => card.name), ["Conspiracy"]);
+assert.deepEqual(unproven.coverage.unsupported_cards[0].gaps, ["Replacement:as_enters_projection"]);
+console.log("Unproven Conspiracy entry replacement remains separately warned.");
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");
