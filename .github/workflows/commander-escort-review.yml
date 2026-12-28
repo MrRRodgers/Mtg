@@ -1,0 +1,59 @@
+name: Review Otherworldly Escort rules
+on:
+  push:
+    branches: [commander-escort-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply narrow candidate
+        run: |
+          python scripts/commander-escort-candidate.py
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --check
+      - name: Exercise actual four-seat dies trigger and return
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_escort_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/accursed_witch_dies_return_anaphor.rs"]
+          mod accursed_witch_dies_return_anaphor;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_escort_ci commander_otherworldly_escort -- --nocapture
+          rm crates/engine/tests/commander_escort_ci.rs
+      - name: Export exact verified card
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-escort"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Otherworldly Escort" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-escort-reviewed-export
+          path: ${{ runner.temp }}/commander-escort/
+          if-no-files-found: error
+          retention-days: 7
