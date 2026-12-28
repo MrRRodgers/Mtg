@@ -1,0 +1,515 @@
+diff --git a/crates/engine/src/game/deck_validation.rs b/crates/engine/src/game/deck_validation.rs
+index 4eddbec..bfa8f9c 100644
+--- a/crates/engine/src/game/deck_validation.rs
++++ b/crates/engine/src/game/deck_validation.rs
+@@ -12783,17 +12783,18 @@ mod tests {
+     }
+ 
+     /// The one intentional report/deck divergence, exercised with printed card
+-    /// data: Arcane Adaptation's "As this enchantment enters, choose a creature
+-    /// type" is a CR 614.12 entry projection whose own static reads the chosen
+-    /// type outside the entry-consumer allowlist, so the deck verdict fails
++    /// data: Conspiracy's "As this enchantment enters, choose a creature
++    /// type" is a CR 614.12 entry projection whose own static replaces the creature type
++    /// outside the entry-consumer allowlist, so the deck verdict fails
+     /// closed while the published report keeps its historical policy and passes
+     /// the card (issue #9972). Metallic Mimic, the same shape on the allowlist,
+     /// passes both surfaces.
+     #[test]
+-    fn printed_arcane_adaptation_entry_gap_splits_deck_and_report() {
++    fn printed_conspiracy_entry_gap_splits_deck_and_report() {
+         use crate::game::coverage::ENTRY_PROJECTION_GAP;
+-        const ARCANE: &str = "Arcane Adaptation";
++        const CONSPIRACY: &str = "Conspiracy";
+         const ALLOWLISTED: &str = "Metallic Mimic";
++        const SCOPED: &str = "Rukarumel, Biologist";
+         let shared = crate::test_support::shared_card_db();
+         let printed = |name: &str| {
+             let face = shared
+@@ -12801,49 +12802,51 @@ mod tests {
+                 .unwrap_or_else(|| panic!("integration fixture carries {name}"));
+             serde_json::to_value(face).expect("printed face serializes")
+         };
+-        let arcane: crate::types::card::CardFace =
+-            serde_json::from_value(printed(ARCANE)).expect("printed face deserializes");
++        let conspiracy: crate::types::card::CardFace =
++            serde_json::from_value(printed(CONSPIRACY)).expect("printed face deserializes");
+         assert!(
+-            arcane
++            conspiracy
+                 .replacements
+                 .iter()
+                 .any(|def| crate::game::replacement::as_enters_choice_type(def).is_some()),
+-            "reach: {ARCANE}'s printed as-enters choice is the entry projection"
++            "reach: {CONSPIRACY}'s printed as-enters choice is the entry projection"
+         );
+ 
+         let mut cards = Map::new();
+         insert_planechase_card(&mut cards, "Plains", &["Basic"], &["Land"]);
+-        cards.insert(ARCANE.to_lowercase(), printed(ARCANE));
++        cards.insert(CONSPIRACY.to_lowercase(), printed(CONSPIRACY));
+         cards.insert(ALLOWLISTED.to_lowercase(), printed(ALLOWLISTED));
++        cards.insert(SCOPED.to_lowercase(), printed(SCOPED));
+         let db = CardDatabase::from_json_str(&Value::Object(cards).to_string()).unwrap();
+ 
+         let request = DeckCompatibilityRequest {
+             main_deck: vec![
+                 "Plains".to_string(),
+-                ARCANE.to_string(),
++                CONSPIRACY.to_string(),
+                 ALLOWLISTED.to_string(),
++                SCOPED.to_string(),
+             ],
+             ..Default::default()
+         };
+         let coverage = evaluate_deck_compatibility(&db, &request)
+             .coverage
+             .expect("coverage present");
+-        assert_eq!(coverage.total_unique, 3);
++        assert_eq!(coverage.total_unique, 4);
+         assert_eq!(
+-            coverage.supported_unique, 2,
++            coverage.supported_unique, 3,
+             "the allowlisted printed face passes the deck verdict"
+         );
+         assert_eq!(coverage.unsupported_cards.len(), 1);
+         let unsupported = &coverage.unsupported_cards[0];
+-        assert_eq!(unsupported.name, ARCANE);
++        assert_eq!(unsupported.name, CONSPIRACY);
+         assert_eq!(unsupported.gaps, vec![ENTRY_PROJECTION_GAP.to_string()]);
+ 
+         let report = crate::game::coverage::analyze_coverage(&db);
+         let report_card = report
+             .cards
+             .iter()
+-            .find(|card| card.card_name == ARCANE)
+-            .expect("printed Arcane Adaptation in the published report");
++            .find(|card| card.card_name == CONSPIRACY)
++            .expect("printed Conspiracy in the published report");
+         assert!(
+             report_card.supported,
+             "the report excludes the entry-projection check: {:?}",
+diff --git a/crates/engine/src/game/filter.rs b/crates/engine/src/game/filter.rs
+index 6d61741..7a7babc 100644
+--- a/crates/engine/src/game/filter.rs
++++ b/crates/engine/src/game/filter.rs
+@@ -6466,7 +6466,7 @@ fn stored_entrant_under_entry_controller(
+ ///   counter" path that reads it before the layer pass runs.
+ ///
+ /// Both apply only the entrant's allowlisted own statics
+-/// ([`entry_projection_allowlisted`]) through the layer pass's own applier.
++/// ([`entry_projection_allowlisted_for`]) through the layer pass's own applier.
+ /// A projection exists only when it is proven for the consumer
+ /// ([`entry_projection_proven_for`]); otherwise there is none and the consumer
+ /// reads the entrant as staged. Other entrants are not projected.
+@@ -7400,6 +7400,79 @@ fn entry_projection_allowlisted(def: &crate::types::ability::StaticDefinition) -
+         })
+ }
+ 
++/// A zone-scoped recipient selector whose verdict on the detached entrant is
++/// decidable from its own type line, zone, controller, owner and token status.
++/// Only positive type tests are admitted; no opaque references, conditions,
++/// counters, quantities, or other-object reads can affect this verdict.
++fn entry_projection_zone_recipient(filter: &TargetFilter) -> bool {
++    match filter {
++        TargetFilter::Or { filters } => {
++            !filters.is_empty() && filters.iter().all(entry_projection_zone_recipient)
++        }
++        TargetFilter::Typed(typed) => {
++            matches!(typed.controller, None | Some(ControllerRef::You))
++                && !typed.type_filters.is_empty()
++                && typed.type_filters.iter().all(|ty| {
++                    matches!(ty, TypeFilter::Creature | TypeFilter::Subtype(_))
++                })
++                && typed.properties.iter().any(|prop| {
++                    matches!(
++                        prop,
++                        FilterProp::InZone { .. } | FilterProp::InAnyZone { .. }
++                    )
++                })
++                && typed.properties.iter().all(|prop| {
++                    matches!(
++                        prop,
++                        FilterProp::InZone { .. }
++                            | FilterProp::InAnyZone { .. }
++                            | FilterProp::NonToken
++                            | FilterProp::RepresentedByCard
++                            | FilterProp::Owned {
++                                controller: ControllerRef::You,
++                            }
++                    )
++                })
++        }
++        _ => false,
++    }
++}
++
++/// CR 614.12 + CR 613.8: a single additive chosen-creature-type writer with
++/// zone-scoped recipients can also be evaluated exactly. The entrant's other
++/// admitted own type writers must be self-only, whose unconditional writes
++/// can be applied first. A second recipient-dependent write could introduce
++/// layer-4 dependency ordering, so that combination remains unproven.
++fn entry_projection_zone_type_static(def: &crate::types::ability::StaticDefinition) -> bool {
++    def.mode == StaticMode::Continuous
++        && def.condition.is_none()
++        && !def.characteristic_defining
++        && matches!(&def.affected, Some(TargetFilter::Or { .. }))
++        && def
++            .affected
++            .as_ref()
++            .is_some_and(entry_projection_zone_recipient)
++        && matches!(
++            def.modifications.as_slice(),
++            [ContinuousModification::AddChosenSubtype {
++                kind: crate::types::ability::ChosenSubtypeKind::CreatureType,
++            }]
++        )
++}
++
++fn entry_projection_allowlisted_for(
++    def: &crate::types::ability::StaticDefinition,
++    statics: &[crate::types::ability::StaticDefinition],
++) -> bool {
++    entry_projection_allowlisted(def)
++        || (entry_projection_zone_type_static(def)
++            && statics
++                .iter()
++                .filter(|def| entry_projection_zone_type_static(def))
++                .count()
++                == 1)
++}
++
+ /// Whether an own static can apply to the entrant itself. An "other" filter
+ /// excludes its source, and "enchanted/equipped" names the object an Aura or
+ /// Equipment is attached to (CR 303.4 + CR 301.5), never the attachment;
+@@ -7424,7 +7497,9 @@ pub(crate) fn entry_projection_unprojected_writes(
+ ) -> CharacteristicKinds {
+     statics
+         .iter()
+-        .filter(|def| static_can_apply_to_entrant(def) && !entry_projection_allowlisted(def))
++        .filter(|def| {
++            static_can_apply_to_entrant(def) && !entry_projection_allowlisted_for(def, statics)
++        })
+         .flat_map(|def| def.modifications.iter())
+         .fold(CharacteristicKinds::EMPTY, |writes, modification| {
+             writes.union(crate::game::layers::modification_characteristic_writes(
+@@ -7465,7 +7540,7 @@ pub(crate) fn entry_projection_reads_choices(
+     entrant: &crate::game::game_object::GameObject,
+ ) -> bool {
+     entrant.static_definitions.as_slice().iter().any(|def| {
+-        entry_projection_allowlisted(def)
++        entry_projection_allowlisted_for(def, entrant.static_definitions.as_slice())
+             && def.modifications.iter().any(|modification| {
+                 matches!(
+                     modification,
+@@ -7487,12 +7562,12 @@ fn is_color_modification(modification: &ContinuousModification) -> bool {
+ }
+ 
+ /// CR 614.12: apply the entrant's allowlisted own statics
+-/// ([`entry_projection_allowlisted`]) that function on the battlefield, types
++/// ([`entry_projection_allowlisted_for`]) that function on the battlefield, types
+ /// (CR 613.1d) before colours (CR 613.1e), then derive the intrinsic mana
+ /// abilities of its basic land types (CR 305.6) as the layer pass does. Each
+-/// writes only the chosen subtype, the chosen colour or every creature type and
+-/// reads no characteristic, so their order within a layer doesn't change the
+-/// result.
++/// writes only the chosen subtype, the chosen colour or every creature type.
++/// The scoped additive creature-type writer is evaluated on the detached
++/// entrant after the unconditional self-only type writers.
+ fn apply_entrant_own_statics(
+     state: &GameState,
+     entrant: &mut crate::game::game_object::GameObject,
+@@ -7504,12 +7579,33 @@ fn apply_entrant_own_statics(
+         .as_slice()
+         .iter()
+         .filter(|def| {
+-            entry_projection_allowlisted(def)
++            entry_projection_allowlisted_for(def, statics.as_slice())
+                 && crate::game::functioning_abilities::static_functions_in_zone(entrant, def)
+         })
+         .collect();
++    // Self-only additive effects cannot depend on the selected static. A
++    // recipient that does read subtype membership must see their writes.
++    let ctx = FilterContext::from_source_with_controller(entrant.id, entrant.controller);
+     for color_layer in [false, true] {
+-        for def in &applicable {
++        for def in applicable
++            .iter()
++            .filter(|def| entry_projection_allowlisted(def))
++            .chain(
++                applicable
++                    .iter()
++                    .filter(|def| entry_projection_zone_type_static(def)),
++            )
++        {
++            if entry_projection_zone_type_static(def)
++                && !matches_target_filter_on_object(
++                    state,
++                    entrant,
++                    def.affected.as_ref().expect("zone-scoped recipient"),
++                    &ctx,
++                )
++            {
++                continue;
++            }
+             for modification in &def.modifications {
+                 if is_color_modification(modification) != color_layer {
+                     continue;
+@@ -34279,6 +34375,73 @@ mod entry_projection_tests {
+         })
+     }
+ 
++    /// The compound zone recipient is matched on the detached battlefield
++    /// entrant, not on the old-zone live object. In particular, a token copy
++    /// of a source with this ability only qualifies if it is already a Sliver.
++    #[test]
++    fn entry_projection_zone_recipients_respect_token_status_and_subtype() {
++        use crate::game::scenario_db::GameScenarioDbExt;
++
++        let db = crate::test_support::shared_card_db();
++        let mut scenario = GameScenario::new_n_player(2, 9783);
++        let id = scenario.add_real_card(P0, "Rukarumel, Biologist", Zone::Hand, db);
++        let mut state = scenario.state;
++        state.all_creature_types = ["Human", "Wizard", "Sliver", "Angel"]
++            .map(str::to_string)
++            .to_vec();
++        let source = &state.objects[&id];
++        assert!(crate::game::replacement::object_has_pre_entry_choice(source));
++        assert!(entry_projection_proven_for(
++            source.static_definitions.as_slice(),
++            ENTRY_CONSUMER_READS,
++        ));
++        let consumer = TargetFilter::Typed(TypedFilter::creature().subtype("Angel".to_string()));
++        let choices = [ChosenAttribute::CreatureType("Angel".to_string())];
++        for (is_token, sliver, expected) in
++            [(false, false, true), (true, false, false), (true, true, true)]
++        {
++            let mut staged = source.clone();
++            staged.is_token = is_token;
++            if sliver {
++                staged.card_types.subtypes.push("Sliver".to_string());
++            }
++            let projected = EntryProjection::proposed(&state, staged, &choices, Some(P1), &consumer)
++                .expect("the zone-scoped additive chosen-type projection must be proven");
++            assert_eq!(
++                projected.controller, P1,
++                "entry controller, not stored controller"
++            );
++            assert_eq!(projected.zone, Zone::Battlefield);
++            assert_eq!(
++                projected.card_types.subtypes.iter().any(|s| s == "Angel"),
++                expected,
++                "token={is_token}, Sliver={sliver}",
++            );
++        }
++
++        // More than one recipient-dependent subtype writer is not admitted by
++        // this bounded proof; neither is a negative subtype selector.
++        let static_def = source
++            .static_definitions
++            .as_slice()
++            .iter()
++            .find(|def| entry_projection_zone_type_static(def))
++            .expect("actual printed Rukarumel static is the newly covered shape");
++        assert!(!entry_projection_proven_for(
++            &[static_def.clone(), static_def.clone()],
++            ENTRY_CONSUMER_READS,
++        ));
++        let mut negative = static_def.clone();
++        negative.affected = Some(TargetFilter::Or {
++            filters: vec![TargetFilter::Typed(
++                TypedFilter::default()
++                    .with_type(TypeFilter::Non(Box::new(TypeFilter::Subtype("Angel".to_string()))))
++                    .properties(vec![FilterProp::InZone { zone: Zone::Battlefield }]),
++            )],
++        });
++        assert!(!entry_projection_proven_for(&[negative], ENTRY_CONSUMER_READS));
++    }
++
+     /// CR 614.12 allowlist: the entrant's own unconditional SelfRef add-chosen
+     /// subtype / add-chosen colour / add-every-creature-type statics are projected
+     /// exactly; every other own static that can apply to the entrant is an
+diff --git a/crates/engine/tests/integration/giada_metallic_mimic.rs b/crates/engine/tests/integration/giada_metallic_mimic.rs
+index 964adc3..b4b685a 100644
+--- a/crates/engine/tests/integration/giada_metallic_mimic.rs
++++ b/crates/engine/tests/integration/giada_metallic_mimic.rs
+@@ -45,6 +45,8 @@ This creature is the chosen type in addition to its other types.\n\
+ Each other creature you control of the chosen type enters with an additional \
+ +1/+1 counter on it.";
+ 
++const RUKARUMEL: &str = "As Rukarumel enters, choose a creature type.\nSlivers you control and nontoken creatures you control are the chosen type in addition to their other creature types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.\n{3}, {T}: Create a 1/1 colorless Sliver creature token.";
++
+ /// Cast `id` from hand (zero-cost scenario card), resolve it, and answer every
+ /// as-enters creature-type prompt with `chosen`. Returns how many such prompts
+ /// the engine raised.
+@@ -99,6 +101,146 @@ fn giada_board() -> GameScenario {
+     scenario
+ }
+ 
++/// CR 614.12: Rukarumel's chosen type applies to its own entry, so an
++/// existing chosen-type replacement sees it before the first live layer pass.
++#[test]
++fn rukarumel_choosing_angel_gets_giadas_counter_and_changes_other_creatures() {
++    for (chosen, expected_counter) in [("Angel", 1), ("Sliver", 0)] {
++        let mut scenario = giada_board();
++        let rukarumel = scenario
++            .add_creature_to_hand_from_oracle(P0, "Rukarumel, Biologist", 3, 3, RUKARUMEL)
++            .as_legendary()
++            .with_subtypes(vec!["Human", "Wizard"])
++            .id();
++        let bear = scenario
++            .add_creature_to_hand(P0, "Runeclaw Bear", 2, 2)
++            .with_subtypes(vec!["Bear"])
++            .id();
++        let own_card = scenario
++            .add_creature_to_library_top(P0, "Own Elf card", 2, 2)
++            .with_subtypes(vec!["Elf"])
++            .id();
++        let enemy = scenario
++            .add_creature(P1, "Opponent Bear", 2, 2)
++            .with_subtypes(vec!["Bear"])
++            .id();
++        let sliver_spell = scenario
++            .add_spell_to_hand_from_oracle(
++                P0,
++                "Make Sliver",
++                false,
++                "Create a 1/1 colorless Sliver creature token.",
++            )
++            .id();
++        let bear_spell = scenario
++            .add_spell_to_hand_from_oracle(
++                P0,
++                "Make Bear",
++                false,
++                "Create a 2/2 green Bear creature token.",
++            )
++            .id();
++        let mut runner = scenario.build();
++        runner.state_mut().all_creature_types =
++            ["Angel", "Sliver", "Human", "Wizard", "Bear", "Elf"]
++                .into_iter()
++                .map(str::to_string)
++                .collect();
++
++        let prompts = cast_and_choose(&mut runner, rukarumel, chosen);
++        assert!(prompts > 0, "the real pre-entry choice must be made");
++        let obj = &runner.state().objects[&rukarumel];
++        assert_eq!(obj.zone, Zone::Battlefield);
++        assert_eq!(obj.chosen_creature_type(), Some(chosen));
++        assert!(obj.card_types.subtypes.iter().any(|s| s == chosen));
++        assert!(obj.card_types.subtypes.iter().any(|s| s == "Human"));
++        assert_eq!(p1p1(&runner, rukarumel), expected_counter);
++        let has_type = |id| {
++            runner.state().objects[&id]
++                .card_types
++                .subtypes
++                .iter()
++                .any(|s| s == chosen)
++        };
++        assert!(has_type(own_card));
++        assert!(!has_type(enemy));
++        assert!(has_type(bear));
++        runner.cast(bear).resolve();
++        assert_eq!(runner.state().objects[&bear].zone, Zone::Battlefield);
++        assert!(runner.state().objects[&bear]
++            .card_types
++            .subtypes
++            .iter()
++            .any(|s| s == chosen));
++        assert_eq!(p1p1(&runner, bear), 2 * expected_counter);
++        runner.cast(sliver_spell).resolve();
++        runner.cast(bear_spell).resolve();
++        let token = |subtype: &str| {
++            runner
++                .state()
++                .objects
++                .values()
++                .find(|obj| {
++                    obj.zone == Zone::Battlefield
++                        && obj.is_token
++                        && obj.card_types.subtypes.iter().any(|s| s == subtype)
++                })
++                .map(|obj| obj.id)
++                .expect("the named token entered")
++        };
++        let sliver = token("Sliver");
++        let bear_token = token("Bear");
++        assert!(runner.state().objects[&sliver]
++            .card_types
++            .subtypes
++            .iter()
++            .any(|s| s == chosen));
++        assert!(!runner.state().objects[&bear_token]
++            .card_types
++            .subtypes
++            .iter()
++            .any(|s| s == chosen));
++        assert_eq!(p1p1(&runner, sliver), 3 * expected_counter);
++        assert_eq!(p1p1(&runner, bear_token), 0);
++    }
++}
++
++/// Actual full-export Commander deck verdict: three scoped additive type
++/// writers are covered, but the unrelated replacement-type Conspiracy is
++/// still rejected by the same entry-projection guard.
++#[test]
++fn rukarumel_commander_coverage_preserves_unproven_conspiracy() {
++    use engine::game::coverage::ENTRY_PROJECTION_GAP;
++    use engine::game::deck_validation::{evaluate_deck_compatibility, DeckCompatibilityRequest};
++    let db = crate::support::shared_card_db().expect("real card database required");
++    for negative in [false, true] {
++        let mut main = vec!["Arcane Adaptation".to_string(), "Leyline of Transformation".to_string()];
++        if negative {
++            main.push("Conspiracy".to_string());
++        }
++        main.resize(99, "Island".to_string());
++        let req: DeckCompatibilityRequest = serde_json::from_value(serde_json::json!({
++            "commander": ["Rukarumel, Biologist"],
++            "main_deck": main, "sideboard": [],
++            "selected_format": "Commander", "selected_match_type": "Bo1", "player_count": 4,
++            "summary_only": false
++        })).expect("actual Commander request");
++        let result = evaluate_deck_compatibility(db, &req);
++        assert_eq!(result.selected_format_compatible, Some(true));
++        assert!(result.unknown_cards.is_empty());
++        let coverage = result.coverage.expect("detailed coverage");
++        assert_eq!(coverage.total_unique, if negative { 5 } else { 4 });
++        assert_eq!(coverage.supported_unique, 4);
++        if negative {
++            assert_eq!(coverage.unsupported_cards.len(), 1);
++            assert_eq!(coverage.unsupported_cards[0].name, "Conspiracy");
++            assert_eq!(coverage.unsupported_cards[0].gaps, vec![ENTRY_PROJECTION_GAP.to_string()]);
++        } else {
++            assert!(coverage.unsupported_cards.is_empty());
++        }
++    }
++}
++
+ #[test]
+ fn metallic_mimic_choosing_angel_gets_giadas_counter() {
+     let mut scenario = giada_board();
+@@ -1293,7 +1435,6 @@ fn entry_projection_coverage_over_the_export() {
+     assert_eq!(
+         named(ENTRY_PROJECTION_GAP),
+         [
+-            "Arcane Adaptation",
+             "Ashes of the Fallen",
+             "Ashling's Prerogative",
+             "Bicycle Elemental",
+@@ -1306,7 +1447,6 @@ fn entry_projection_coverage_over_the_export() {
+             "Greymond, Avacyn's Stalwart",
+             "Kindred Boon",
+             "Lavabrink Venturer",
+-            "Leyline of Transformation",
+             "Lifecraft Engine",
+             "Order of the Stars",
+             "Painter's Servant",
+@@ -1314,7 +1454,6 @@ fn entry_projection_coverage_over_the_export() {
+             "Primal Plasma",
+             "Realmwright",
+             "Riders of Gavony",
+-            "Rukarumel, Biologist",
+             "Serra's Emissary",
+             "Shifting Sky",
+             "Shimmer",
