@@ -1,0 +1,1594 @@
+diff --git a/crates/engine/src/analysis/ability_graph.rs b/crates/engine/src/analysis/ability_graph.rs
+index 9f04708..04ecdef 100644
+--- a/crates/engine/src/analysis/ability_graph.rs
++++ b/crates/engine/src/analysis/ability_graph.rs
+@@ -4652,6 +4652,7 @@ mod tests {
+                 tapped: false,
+                 count: fixed(3),
+                 extra_keywords: Vec::new(),
++                attachment_hosts: None,
+                 additional_modifications: Vec::new(),
+             },
+             Effect::CreateTokenCopyFromPool {
+diff --git a/crates/engine/src/analysis/resource.rs b/crates/engine/src/analysis/resource.rs
+index 33cd6d2..ba213aa 100644
+--- a/crates/engine/src/analysis/resource.rs
++++ b/crates/engine/src/analysis/resource.rs
+@@ -27871,6 +27871,7 @@ mod tests {
+                     tapped: false,
+                     count: QuantityExpr::Fixed { value: 1 },
+                     extra_keywords: vec![],
++                    attachment_hosts: None,
+                     additional_modifications: vec![],
+                 },
+                 vec![],
+diff --git a/crates/engine/src/database/embalm_eternalize.rs b/crates/engine/src/database/embalm_eternalize.rs
+index 9941545..904ae8e 100644
+--- a/crates/engine/src/database/embalm_eternalize.rs
++++ b/crates/engine/src/database/embalm_eternalize.rs
+@@ -188,6 +188,7 @@ fn token_copy_ability(
+         tapped: false,
+         count: QuantityExpr::Fixed { value: 1 },
+         extra_keywords: vec![],
++        attachment_hosts: None,
+         additional_modifications: overrides,
+     };
+ 
+diff --git a/crates/engine/src/database/synthesis.rs b/crates/engine/src/database/synthesis.rs
+index 2497904..0da289d 100644
+--- a/crates/engine/src/database/synthesis.rs
++++ b/crates/engine/src/database/synthesis.rs
+@@ -4048,6 +4048,7 @@ fn offspring_etb_copy_trigger_for_ordinal(origin_ordinal: u32) -> TriggerDefinit
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![
+                 ContinuousModification::SetPower { value: 1 },
+                 ContinuousModification::SetToughness { value: 1 },
+@@ -4247,6 +4248,7 @@ fn install_etb_copy_on_additional_cost(face: &mut CardFace, spec: EtbCopyOnAddit
+             tapped: false,
+             count: spec.count,
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: spec.additional_modifications,
+         },
+     );
+@@ -5791,6 +5793,7 @@ fn build_double_team_trigger() -> TriggerDefinition {
+             tapped: true,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         },
+     )
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 4006380..621d913 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -6433,6 +6433,7 @@ fn rw_effect(
+             tapped: _,
+             count,
+             extra_keywords: _,
++            attachment_hosts: _,
+             additional_modifications: _,
+         } => {
+             let mut p = RwProfile::empty();
+@@ -9464,6 +9465,7 @@ mod tests {
+             tapped: false,
+             count: qfix(1),
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+@@ -9522,6 +9524,7 @@ mod tests {
+             tapped: false,
+             count: qfix(1),
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..ddbfda4 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -1651,6 +1651,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
+             source_filter,
+             count,
+             extra_keywords,
++            attachment_hosts,
+             additional_modifications,
+             enters_attacking: _,
+             attack_destination,
+@@ -1672,6 +1673,10 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
+                         mode,
+                     ));
+                 }
++                if let Some(filter) = attachment_hosts {
++                    acc = acc.or(scan_target_filter(filter,FilterReadContext::LiveBoardCensus,mode));
++                }
++
+                 acc = acc.or(scan_quantity_expr(count, mode));
+                 for kw in extra_keywords {
+                     acc = acc.or(scan_keyword(kw, mode));
+@@ -14235,6 +14240,7 @@ mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+@@ -14297,6 +14303,7 @@ mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+@@ -18331,6 +18338,7 @@ mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         }
+     }
+diff --git a/crates/engine/src/game/ability_utils.rs b/crates/engine/src/game/ability_utils.rs
+index e82dad8..ab2ac1a 100644
+--- a/crates/engine/src/game/ability_utils.rs
++++ b/crates/engine/src/game/ability_utils.rs
+@@ -24119,6 +24119,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -24197,6 +24198,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..af49c6a 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -4986,9 +4986,12 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
+             enters_attacking,
+             attack_destination,
+             count,
++            attachment_hosts,
+             ..
+         } => {
+             d.push(("copies".into(), fmt_target(target)));
++            if let Some(hosts)=attachment_hosts { d.push(("attachment_hosts".into(),fmt_target(hosts))); }
++
+             if !matches!(count, QuantityExpr::Fixed { value: 1 }) {
+                 d.push(("count".into(), fmt_quantity(count)));
+             }
+@@ -20147,6 +20150,7 @@ mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+diff --git a/crates/engine/src/game/effects/become_copy.rs b/crates/engine/src/game/effects/become_copy.rs
+index f7dfff3..54131aa 100644
+--- a/crates/engine/src/game/effects/become_copy.rs
++++ b/crates/engine/src/game/effects/become_copy.rs
+@@ -2363,6 +2363,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(clone)],
+diff --git a/crates/engine/src/game/effects/copy_spell.rs b/crates/engine/src/game/effects/copy_spell.rs
+index dd314d9..d6a99de 100644
+--- a/crates/engine/src/game/effects/copy_spell.rs
++++ b/crates/engine/src/game/effects/copy_spell.rs
+@@ -2773,6 +2773,7 @@ mod tests {
+                     qty: crate::types::ability::QuantityRef::AdditionalCostPaymentCount,
+                 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+diff --git a/crates/engine/src/game/effects/copy_token_blocking.rs b/crates/engine/src/game/effects/copy_token_blocking.rs
+index 15751a2..c30a553 100644
+--- a/crates/engine/src/game/effects/copy_token_blocking.rs
++++ b/crates/engine/src/game/effects/copy_token_blocking.rs
+@@ -73,6 +73,7 @@ pub fn resolve(
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         let copy_ability =
+diff --git a/crates/engine/src/game/effects/create_token_copy_from_pool.rs b/crates/engine/src/game/effects/create_token_copy_from_pool.rs
+index 368e86a..b28e199 100644
+--- a/crates/engine/src/game/effects/create_token_copy_from_pool.rs
++++ b/crates/engine/src/game/effects/create_token_copy_from_pool.rs
+@@ -167,6 +167,7 @@ pub fn resolve(
+             source_id: ability.source_id,
+             controller: ability.controller,
+             // Pool-drawn values name no donor object; empty mods are stamp-proof.
++            required_host: None,
+             donor: None,
+             // CR 707.8a: a format-pool copy is built from one card face, so it carries no
+             // other face; a double-faced pool card (Momir) is not modeled as double-faced.
+diff --git a/crates/engine/src/game/effects/each_player_copy_chosen.rs b/crates/engine/src/game/effects/each_player_copy_chosen.rs
+index 2a1fb19..4293378 100644
+--- a/crates/engine/src/game/effects/each_player_copy_chosen.rs
++++ b/crates/engine/src/game/effects/each_player_copy_chosen.rs
+@@ -262,6 +262,7 @@ pub(crate) fn drive_from_copy(
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: params.copy_modifications.clone(),
+         },
+         vec![],
+diff --git a/crates/engine/src/game/effects/encore.rs b/crates/engine/src/game/effects/encore.rs
+index 7434eba..b435fe5 100644
+--- a/crates/engine/src/game/effects/encore.rs
++++ b/crates/engine/src/game/effects/encore.rs
+@@ -80,6 +80,7 @@ pub fn resolve(
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![Keyword::Haste],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         let copy_ability =
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..f076ecc 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -6507,6 +6507,23 @@ fn settle_reflexive_zone_change_event(condition: &mut Option<AbilityCondition>)
+ /// consumed across the whole body on the clone so resolving the resulting stack
+ /// object cannot create itself again; every other chain condition remains
+ /// intact.
++/// CR 603.12 + CR 608.2h: a reflexive attached-copy instruction owns
++/// the sacrifice event, not the enclosing attack event. The departure
++/// observation carries the exact copiable values even if the card returns.
++fn reflexive_attached_copy_event(state: &GameState, reflexive: &ResolvedAbility, parent: &ResolvedAbility) -> Option<GameEvent> {
++    if !matches!(reflexive.effect, Effect::CopyTokenOf { attachment_hosts: Some(_), target: TargetFilter::TriggeringSource, .. }) {
++        return None;
++    }
++    let AbilityCondition::ZoneChangedThisWay { filter, destination: None, arrival_controller: None } =
++        reflexive.condition.as_ref()?.zone_changed_this_way_head()? else {return None};
++    let ids=zone_changed_this_way_matching_ids(state,parent,filter,&None);
++    let [id]=ids.as_slice() else{return None};
++    let prior=state.objects.get(id)?.incarnation.checked_sub(1)?;
++    let record=state.incarnation_departure_record(crate::types::identifiers::ObjectIncarnationRef::of(*id,prior))?;
++    if record.from_zone!=Some(Zone::Battlefield) {return None;}
++    Some(GameEvent::ZoneChanged { object_id:*id, from:record.from_zone, to:record.to_zone, record:Box::new(record.clone()) })
++}
++
+ fn build_reflexive_pending_trigger(
+     state: &mut GameState,
+     reflexive: &ResolvedAbility,
+@@ -6549,13 +6566,15 @@ fn build_reflexive_pending_trigger(
+     // CR 603.3b: a reflexive joins the same APNAP ordering machinery as every
+     // other pending trigger, so it needs its own live ordering timestamp.
+     let timestamp = u32::try_from(state.next_timestamp()).unwrap_or(u32::MAX);
++    let trigger_event = reflexive_attached_copy_event(state, reflexive, parent.unwrap_or(reflexive))
++        .or_else(|| state.current_trigger_event.clone());
+     crate::game::triggers::PendingTrigger {
+         source_id,
+         controller,
+         condition: None,
+         target_constraints: ability.target_constraints.clone(),
+         distribute: ability.distribute.clone(),
+-        trigger_event: state.current_trigger_event.clone(),
++        trigger_event,
+         modal: ability.modal.clone(),
+         mode_abilities: ability.mode_abilities.clone(),
+         description,
+@@ -6796,6 +6815,12 @@ fn try_materialize_reflexive_trigger_inner(
+     {
+         return Ok(None);
+     }
++    if creates_reflexive_trigger
++        && matches!(reflexive.effect, Effect::CopyTokenOf { attachment_hosts: Some(_), target: TargetFilter::TriggeringSource, .. })
++        && reflexive_attached_copy_event(state, reflexive, parent.unwrap_or(reflexive)).is_none()
++    {
++        return Ok(Some(ResolutionProgress::Complete));
++    }
+     if creates_reflexive_trigger
+         && reflexive_zone_change_entry_suppressed(state, reflexive, parent.unwrap_or(reflexive))
+     {
+@@ -63996,6 +64021,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(equipped)],
+@@ -64084,6 +64110,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             copied_sources
+@@ -64157,6 +64184,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(copied_source)],
+@@ -64241,6 +64269,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+diff --git a/crates/engine/src/game/effects/myriad.rs b/crates/engine/src/game/effects/myriad.rs
+index f1a3d54..a3464cf 100644
+--- a/crates/engine/src/game/effects/myriad.rs
++++ b/crates/engine/src/game/effects/myriad.rs
+@@ -51,6 +51,7 @@ pub fn resolve(
+             tapped: true,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         let copy_ability =
+diff --git a/crates/engine/src/game/effects/populate.rs b/crates/engine/src/game/effects/populate.rs
+index f29bac0..6448970 100644
+--- a/crates/engine/src/game/effects/populate.rs
++++ b/crates/engine/src/game/effects/populate.rs
+@@ -81,6 +81,7 @@ pub fn create_token_copy(
+             tapped: false,
+             count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         },
+         vec![TargetRef::Object(token_to_copy)],
+diff --git a/crates/engine/src/game/effects/token.rs b/crates/engine/src/game/effects/token.rs
+index b45de48..93f471a 100644
+--- a/crates/engine/src/game/effects/token.rs
++++ b/crates/engine/src/game/effects/token.rs
+@@ -3507,6 +3507,8 @@ pub(crate) fn commit_liminal_token_entry_with_replacement_state(
+         TokenEntryMode::Standard => crate::game::zone_pipeline::EnteringAuraHosts::NotApplicable,
+     };
+ 
++    let hosts=super::token_copy::restrict_required_copy_host(
++        state, hosts, entry.copy_resume.as_ref().and_then(|copy|copy.required_host), entry.controller);
+     // CR 303.4g: "If an Aura is entering the battlefield and there is no legal
+     // object or player for it to enchant, the Aura remains in its current zone,
+     // unless that zone is the stack. In that case, the Aura is put into its
+@@ -4877,6 +4879,7 @@ fn try_resolve_copy_batch(
+         tapped: false,
+         count: QuantityExpr::Fixed { value: 1 },
+         extra_keywords,
++        attachment_hosts: _,
+         additional_modifications,
+     } = &sub.effect
+     else {
+@@ -9898,6 +9901,7 @@ mod tests {
+                 sacrifice_at: None,
+                 source_id: voice,
+                 controller: PlayerId(0),
++                required_host: None,
+                 donor: None,
+             };
+             let spec = copy_probe_spec_for(voice, PlayerId(0), None, &copy.values);
+@@ -12039,6 +12043,7 @@ mod tests {
+                     source_id,
+                     controller: PlayerId(0),
+                     // Liminal resume carries values only; empty mods are stamp-proof.
++                    required_host: None,
+                     donor: None,
+                     // Single-faced fixture values: no other face to carry.
+                     double_faced: None,
+diff --git a/crates/engine/src/game/effects/token_copy.rs b/crates/engine/src/game/effects/token_copy.rs
+index 3da2b86..e9aa243 100644
+--- a/crates/engine/src/game/effects/token_copy.rs
++++ b/crates/engine/src/game/effects/token_copy.rs
+@@ -360,6 +360,7 @@ pub(crate) fn resolve_copy_token_specs(
+             controller: ability.controller,
+             // CR 608.2h + CR 707.9b: carry the donor incarnation Step 1
+             // bound so donor-referential exceptions halve donor values.
++            required_host: None,
+             donor: Some(source.incarnation),
+             double_faced,
+         });
+@@ -436,6 +437,18 @@ pub(crate) fn resolve_blocking_attackers(
+     Ok(())
+ }
+ 
++/// Restrict the entry's already-consulted legal host set to the specifically
++/// named exact incarnation. Never offer a substitute or an extra target choice.
++pub(super) fn restrict_required_copy_host(state:&GameState, mut hosts:crate::game::zone_pipeline::EnteringAuraHosts, required:Option<ObjectIncarnationRef>, controller:PlayerId)->crate::game::zone_pipeline::EnteringAuraHosts {
++    let Some(pin)=required else{return hosts};
++    use crate::game::zone_pipeline::{EnteringAuraHosts,EnteringAuraEntrant};
++    match &mut hosts {
++        EnteringAuraHosts::Hosts{legal_targets,..}=>legal_targets.retain(|target|pin.is_current(state)&&*target==TargetRef::Object(pin.object_id)),
++        EnteringAuraHosts::NotApplicable=>return EnteringAuraHosts::Hosts{controller,legal_targets:vec![],entrant:EnteringAuraEntrant::Stored,judged_on:None},
++    }
++    hosts
++}
++
+ fn finish_copy_token_batches(
+     state: &mut GameState,
+     ability: &ResolvedAbility,
+@@ -511,6 +524,32 @@ fn collect_copy_batches(
+     // Steps 1–2 (copy-source resolution + spec build) are the shared
+     // `resolve_copy_token_specs`, also read by the in-event token substitutes.
+     let mut specs = resolve_copy_token_specs(state, ability, entry)?;
++    if let Effect::CopyTokenOf { attachment_hosts: Some(host_filter), .. } = &ability.effect {
++        let host_ctx = FilterContext::from_ability(ability);
++        let hosts: Vec<_> = state.battlefield_phased_in_ids().into_iter()
++            .filter(|id| matches_target_filter(state,*id,host_filter,&host_ctx))
++            .filter_map(|id| state.objects.get(&id).map(ObjectIncarnationRef::from_object))
++            .collect();
++        let mut attached = Vec::new();
++        for spec in specs {
++            // CR 303.4i: no token is proposed for an incompatible host.
++            // The same projected characteristic authority judges the copied
++            // Aura before creation as the real entry pipeline uses.
++            let mut projection = GameObject::new(ObjectId(u64::MAX),CardId(0),token_owner,spec.values.name.clone(),Zone::Battlefield);
++            super::token::materialize_token_copy_body(&mut projection,&spec,
++                &ResolvedCopyBodyModifications::Folded{ modifications:spec.additional_modifications.clone(),all_creature_types:state.all_creature_types.clone()},
++                state.turn_number,0,spec.tapped);
++            if !projection.card_types.subtypes.iter().any(|subtype| subtype=="Aura") {continue;}
++            for &pin in &hosts {
++                if super::attach::can_attach_to_object_projected(state,projection.id,Some(&projection),pin.object_id) {
++                    let mut copy=spec.clone();
++                    copy.required_host=Some(pin);
++                    attached.push(copy);
++                }
++            }
++        }
++        specs=attached;
++    }
+     if let Some(attacker) = blocking_attacker {
+         for spec in &mut specs {
+             spec.set_blocking_attacker_ref(Some(attacker));
+@@ -1528,6 +1567,9 @@ fn propose_copy_batch(state: &mut GameState, mut batch: PendingCopyTokenBatch) -
+         }
+     }
+     let mut spec = copy_entry_probe_spec(&batch.copy, &state.all_creature_types);
++    if let Some(pin)=batch.copy.required_host {
++        spec.attach_to=crate::types::token_spec::TokenHostRequest::Bound(crate::game::game_object::AttachTarget::Object(pin.object_id));
++    }
+     spec.tapped = batch.copy.tapped;
+     spec.enters_attacking = batch.copy.enters_attacking;
+     spec.set_blocking_intent(batch.copy.blocking_choice, batch.copy.blocking_attacker);
+@@ -1980,6 +2022,7 @@ fn apply_copy_token_batch_on_board(
+         sacrifice_at,
+         source_id,
+         controller,
++        required_host,
+         donor,
+         double_faced,
+     } = copy;
+@@ -2097,6 +2140,7 @@ fn apply_copy_token_batch_on_board(
+                 sacrifice_at: sacrifice_at.clone(),
+                 source_id,
+                 controller,
++                required_host,
+                 donor,
+                 double_faced: double_faced.clone(),
+             });
+@@ -2234,6 +2278,7 @@ fn apply_copy_token_batch_on_board(
+             sacrifice_at: sacrifice_at.clone(),
+             source_id,
+             controller,
++            required_host,
+             donor,
+             double_faced: double_faced.clone(),
+         });
+@@ -2477,6 +2522,7 @@ fn apply_copy_token_batch_on_board(
+             ),
+             None => crate::game::zone_pipeline::EnteringAuraHosts::NotApplicable,
+         };
++        let hosts=restrict_required_copy_host(state, hosts, required_host, controller);
+         if matches!(
+             &hosts,
+             crate::game::zone_pipeline::EnteringAuraHosts::Hosts { legal_targets, .. }
+@@ -2989,6 +3035,7 @@ pub(crate) fn continue_copy_token_after_entry_payment(
+             ),
+             None => crate::game::zone_pipeline::EnteringAuraHosts::NotApplicable,
+         };
++        let hosts=restrict_required_copy_host(state, hosts, tail.copy.required_host, tail.copy.controller);
+         if matches!(
+             &hosts,
+             crate::game::zone_pipeline::EnteringAuraHosts::Hosts { legal_targets, .. }
+@@ -4116,6 +4163,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         };
+@@ -4235,6 +4283,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         }
+@@ -4571,6 +4620,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![
+                     ContinuousModification::SetPower { value: 4 },
+                     ContinuousModification::SetToughness { value: 4 },
+@@ -4660,6 +4710,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::SetCardTypes {
+                     core_types: vec![CoreType::Enchantment],
+                 }],
+@@ -4757,6 +4808,7 @@ mod tests {
+                     tapped: false,
+                     count: QuantityExpr::Fixed { value: 1 },
+                     extra_keywords: vec![],
++                    attachment_hosts: None,
+                     additional_modifications: vec![ContinuousModification::RemoveType {
+                         core_type: CoreType::Creature,
+                     }],
+@@ -4905,6 +4957,7 @@ mod tests {
+                         tapped: false,
+                         count: QuantityExpr::Fixed { value: 1 },
+                         extra_keywords: vec![],
++                        attachment_hosts: None,
+                         additional_modifications: vec![modification.clone()],
+                     },
+                     vec![],
+@@ -4990,6 +5043,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5071,6 +5125,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5165,6 +5220,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5287,6 +5343,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5422,6 +5479,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5483,6 +5541,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 3 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5535,6 +5594,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5602,6 +5662,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(target_id)],
+@@ -5681,6 +5742,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(food)],
+@@ -5731,6 +5793,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             // The chosen opponent target.
+@@ -5781,6 +5844,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5821,6 +5885,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5896,6 +5961,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 2 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -5965,6 +6031,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6027,6 +6094,7 @@ mod tests {
+                 tapped: true,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6066,6 +6134,7 @@ mod tests {
+                 tapped: true,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(source_id)],
+@@ -6121,6 +6190,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![Keyword::Haste],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(source_id)],
+@@ -6189,6 +6259,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![Keyword::Haste],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(bear_a), TargetRef::Object(bear_b)],
+@@ -6251,6 +6322,7 @@ mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         let ability = ResolvedAbility::new(effect, targets, vat, PlayerId(0));
+@@ -6327,6 +6399,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6399,6 +6472,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6501,6 +6575,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6588,6 +6663,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6647,6 +6723,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -6725,6 +6802,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::RemoveSupertype {
+                     supertype: Supertype::Legendary,
+                 }],
+@@ -6792,6 +6870,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::AddSupertype {
+                     supertype: Supertype::Legendary,
+                 }],
+@@ -6856,6 +6935,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::RemoveSupertype {
+                     supertype: Supertype::Legendary,
+                 }],
+@@ -7159,6 +7239,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::AddCounterOnEnter {
+                     counter_type: CounterType::Plus1Plus1,
+                     count: QuantityExpr::Fixed { value: 1 },
+@@ -7238,6 +7319,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 2 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::AddCounterOnEnter {
+                     counter_type: CounterType::Plus1Plus1,
+                     count: QuantityExpr::Fixed { value: 1 },
+@@ -7358,6 +7440,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::AddCounterOnEnter {
+                     counter_type: CounterType::Plus1Plus1,
+                     count: QuantityExpr::Fixed { value: 1 },
+@@ -7428,6 +7511,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![TargetRef::Object(source_id)],
+@@ -7499,6 +7583,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![
+                     ContinuousModification::RemoveSupertype {
+                         supertype: crate::types::card_type::Supertype::Legendary,
+@@ -7626,6 +7711,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![ContinuousModification::RemoveSupertype {
+                     supertype: Supertype::Legendary,
+                 }],
+@@ -7737,6 +7823,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![
+                     ContinuousModification::SetPower { value: 1 },
+                     ContinuousModification::SetToughness { value: 1 },
+@@ -7859,6 +7946,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+@@ -7931,6 +8019,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![
+                     ContinuousModification::SetPowerDynamic {
+                         value: QuantityExpr::DivideRounded {
+@@ -8272,6 +8361,7 @@ mod tests {
+                     tapped: false,
+                     count: QuantityExpr::Fixed { value: 1 },
+                     extra_keywords: vec![],
++                    attachment_hosts: None,
+                     additional_modifications: vec![],
+                 },
+                 vec![],
+@@ -8815,6 +8905,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+         };
+         let mut events = Vec::new();
+diff --git a/crates/engine/src/game/engine_debug.rs b/crates/engine/src/game/engine_debug.rs
+index 3b5cb59..a07546b 100644
+--- a/crates/engine/src/game/engine_debug.rs
++++ b/crates/engine/src/game/engine_debug.rs
+@@ -802,6 +802,7 @@ pub fn apply_debug_action(
+                             .expect("debug create count is bounded below i32::MAX"),
+                     },
+                     extra_keywords: vec![],
++                    attachment_hosts: None,
+                     additional_modifications: nonlegendary
+                         .then_some(ContinuousModification::RemoveSupertype {
+                             supertype: Supertype::Legendary,
+@@ -1287,6 +1288,7 @@ fn route_debug_token_to_battlefield(
+         source_id: object_id,
+         controller: staged.controller,
+         // Debug-token route stages no donor; empty mods are stamp-proof.
++        required_host: None,
+         donor: None,
+         // The debug sandbox stages one printed face as a token; no copy effect creates
+         // it (CR 707.8a).
+diff --git a/crates/engine/src/game/engine_replacement.rs b/crates/engine/src/game/engine_replacement.rs
+index c3694c1..2cbf456 100644
+--- a/crates/engine/src/game/engine_replacement.rs
++++ b/crates/engine/src/game/engine_replacement.rs
+@@ -4972,6 +4972,7 @@ fn handle_entry_copy_choice(
+             sacrifice_at: duration,
+             source_id,
+             controller: player,
++            required_host: None,
+             donor,
+             double_faced: None,
+         };
+@@ -6135,6 +6136,7 @@ fn apply_copy_target_choice(
+                 sacrifice_at: duration,
+                 source_id,
+                 controller: player,
++                required_host: None,
+                 donor: Some(ObjectIncarnationRef::from_object(target)),
+                 double_faced: None,
+             };
+@@ -15075,6 +15077,7 @@ mod tests {
+                 source_id: entering_aura,
+                 controller: PlayerId(0),
+                 // Test-only Treasure tail stages no donor; empty mods are stamp-proof.
++                required_host: None,
+                 donor: None,
+                 // Single-faced fixture values: no other face to carry.
+                 double_faced: None,
+diff --git a/crates/engine/src/game/engine_tests.rs b/crates/engine/src/game/engine_tests.rs
+index 7e620f4..dab2ea8 100644
+--- a/crates/engine/src/game/engine_tests.rs
++++ b/crates/engine/src/game/engine_tests.rs
+@@ -12835,6 +12835,7 @@ fn mint_copy(
+             sacrifice_at: None,
+             source_id: ObjectId(0),
+             controller: owner,
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         }),
+diff --git a/crates/engine/src/game/filter.rs b/crates/engine/src/game/filter.rs
+index 365c62c..94a63fa 100644
+--- a/crates/engine/src/game/filter.rs
++++ b/crates/engine/src/game/filter.rs
+@@ -18416,6 +18416,7 @@ mod tests {
+                 source_id: copied,
+                 controller: PlayerId(0),
+                 // Test-only enter-as-copy fixture stages no donor.
++                required_host: None,
+                 donor: None,
+             }));
+         }
+@@ -32363,6 +32364,7 @@ mod tests {
+                 source_id: ObjectId(0),
+                 controller: PlayerId(0),
+                 // Test-only enter-as-copy fixture stages no donor; empty mods are stamp-proof.
++                required_host: None,
+                 donor: None,
+                 // Single-faced fixture values: no other face to carry.
+                 double_faced: None,
+@@ -34753,6 +34755,7 @@ mod entry_projection_tests {
+                             sacrifice_at: None,
+                             source_id: card,
+                             controller: P0,
++                            required_host: None,
+                             donor: None,
+                             double_faced: None,
+                         }));
+diff --git a/crates/engine/src/game/public_state.rs b/crates/engine/src/game/public_state.rs
+index 9dcfabf..a8a4bae 100644
+--- a/crates/engine/src/game/public_state.rs
++++ b/crates/engine/src/game/public_state.rs
+@@ -1028,6 +1028,7 @@ mod tests {
+                 tapped: false,
+                 count: crate::types::ability::QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             },
+             vec![],
+diff --git a/crates/engine/src/game/replacement.rs b/crates/engine/src/game/replacement.rs
+index 5e2ff45..4792bf7 100644
+--- a/crates/engine/src/game/replacement.rs
++++ b/crates/engine/src/game/replacement.rs
+@@ -8117,6 +8117,7 @@ fn create_entry_copy_spec_for_replacement(
+         controller,
+         // Forwards BecomeCopy mods, but no BecomeCopy+halving card exists, so the
+         // None fallback (today's token-id read) preserves behavior on this route.
++        required_host: None,
+         donor: None,
+         // CR 707.8 + CR 707.8a: a token that enters as a copy of a double-faced object
+         // through a replacement effect takes only the face that's up.
+@@ -27660,6 +27661,7 @@ mod tests {
+             source_id: ObjectId(40),
+             controller: PlayerId(0),
+             // Test-only enter-as-copy fixture stages no donor.
++            required_host: None,
+             donor: None,
+         };
+         for (entrant_abilities, expected) in [
+@@ -27862,6 +27864,7 @@ mod tests {
+                 qty: QuantityRef::EventContextAmount,
+             },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+ 
+@@ -41301,6 +41304,7 @@ mod tests {
+             sacrifice_at: Some(Duration::UntilEndOfCombat),
+             source_id: donor,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         };
+@@ -42178,6 +42182,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id: donor,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         };
+diff --git a/crates/engine/src/game/stack.rs b/crates/engine/src/game/stack.rs
+index f5a00fd..c6798fe 100644
+--- a/crates/engine/src/game/stack.rs
++++ b/crates/engine/src/game/stack.rs
+@@ -12556,6 +12556,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             };
+             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));
+@@ -14758,6 +14759,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             };
+             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));
+@@ -15026,6 +15028,7 @@ mod tests {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![],
+             };
+             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index 5e2462e..be630b8 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -51116,6 +51116,7 @@ pub mod tests {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         assert!(
+diff --git a/crates/engine/src/game/triggers_ordering_parity_tests.rs b/crates/engine/src/game/triggers_ordering_parity_tests.rs
+index 3b0281c..3f990ec 100644
+--- a/crates/engine/src/game/triggers_ordering_parity_tests.rs
++++ b/crates/engine/src/game/triggers_ordering_parity_tests.rs
+@@ -1627,6 +1627,7 @@ fn n_d2_commander_intervening_if_is_fed_by_a_sibling_membership_write() {
+         tapped: false,
+         count: qfix(1),
+         extra_keywords: vec![],
++        attachment_hosts: None,
+         additional_modifications: vec![],
+     };
+     let ev = shared_etb_event();
+diff --git a/crates/engine/src/types/game_state.rs b/crates/engine/src/types/game_state.rs
+index 7c440fb..f3c60e5 100644
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -62982,6 +62982,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id: object_id,
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         });
+@@ -63354,6 +63355,7 @@ mod tests {
+                         source_id: ObjectId(42),
+                         controller: PlayerId(0),
+                         // Test batch: no donor in scope (no dynamic P/T mods).
++                        required_host: None,
+                         donor: None,
+                         // Single-faced fixture values: no other face to carry.
+                         double_faced: None,
+@@ -74303,6 +74305,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         a.stack.push_back(entry(20, copy_effect.clone()));
+@@ -74405,6 +74408,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         };
+         let fixture = |effect: Effect| {
+diff --git a/crates/engine/src/types/proposed_event.rs b/crates/engine/src/types/proposed_event.rs
+index 154827a..e13e2a1 100644
+--- a/crates/engine/src/types/proposed_event.rs
++++ b/crates/engine/src/types/proposed_event.rs
+@@ -546,6 +546,9 @@ pub struct CopyTokenSpec {
+     /// `None` where no donor is in scope; consumers fall back to the token id.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub donor: Option<ObjectIncarnationRef>,
++    /// CR 303.4i: the named host of this token, exact across choices.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub required_host: Option<ObjectIncarnationRef>,
+     /// CR 707.8a: both faces when the copy source is a double-faced permanent or
+     /// card; `None` for a single-faced source and for every producer that is not
+     /// an effect creating a token copy (each states why at its literal).
+@@ -3135,6 +3138,7 @@ mod tests {
+             sacrifice_at: None,
+             source_id: ObjectId(1),
+             controller: PlayerId(0),
++            required_host: None,
+             donor: None,
+             double_faced: None,
+         }
+diff --git a/crates/engine/tests/integration/commander_three_dog.rs b/crates/engine/tests/integration/commander_three_dog.rs
+new file mode 100644
+index 0000000..07cd0c5
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_three_dog.rs
+@@ -0,0 +1,83 @@
++use engine::game::combat::AttackTarget;
++use engine::game::game_object::AttachTarget;
++use engine::game::object_reads::Reader;
++use engine::game::scenario::{GameScenario,P0,P1};
++use engine::types::actions::GameAction;
++use engine::types::ability::Effect;
++use engine::types::events::GameEvent;
++use engine::types::game_state::WaitingFor;
++use engine::types::identifiers::ObjectId;
++use engine::types::keywords::Keyword;
++use engine::types::mana::{ManaCost,ManaPool,ManaType,ManaUnit};
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++const ORACLE:&str="Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.";
++#[test]
++fn three_dog_four_player_actual_attack_cost_exact_sacrificed_aura_lki_and_legal_hosts(){
++    for (mana,accept,has_aura,pick_second,remove_attacker) in [(3,true,true,false,false),(3,true,true,true,true),(3,false,true,false,false),(1,true,true,false,false),(3,true,false,false,false)] {
++        let mut s=GameScenario::new_n_player(4,42); s.at_phase(Phase::PreCombatMain);
++        let dog=s.add_creature_from_oracle(P0,"Three Dog, Galaxy News DJ",1,5,ORACLE).id();
++        let a=s.add_creature(P0,"Attacking bear",2,2).id();
++        let shroud=s.add_creature_from_oracle(P0,"Shroud attacker",2,2,"Shroud").id();
++        let forbidden=s.add_creature_from_oracle(P0,"Protected attacker",2,2,"Protection from enchantments").id();
++        let non=s.add_creature(P0,"Nonattacking bear",2,2).id();
++        let opp=s.add_creature(PlayerId(3),"Opposing bear",2,2).id();
++        let aura=s.add_spell_to_hand(P0,"Aura A",false).as_enchantment().with_subtypes(vec!["Aura"]).from_oracle_text_with_keywords(&["Enchant"],"Enchant creature\nEnchanted creature gets +2/+2.").with_mana_cost(ManaCost::generic(0)).id();
++        let other=s.add_spell_to_hand(P0,"Aura B",false).as_enchantment().with_subtypes(vec!["Aura"]).from_oracle_text_with_keywords(&["Enchant"],"Enchant creature\nEnchanted creature gets +0/+3 and has vigilance.").with_mana_cost(ManaCost::generic(0)).id();
++        let mut r=s.build();
++        r.cast(aura).target_object(if has_aura{dog}else{non}).resolve();
++        r.cast(other).target_object(if has_aura{dog}else{non}).resolve();
++        r.advance_to_combat();
++        r.state_mut().players[0].mana_pool=ManaPool::from_units((0..mana).map(|_|ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![])).collect());
++        let chosen=if pick_second{other}else{aura};
++        let expected=mana>=2&&accept&&has_aura;
++        let mut events=r.declare_attackers(&[(dog,AttackTarget::Player(P1)),(a,AttackTarget::Player(P1)),(shroud,AttackTarget::Player(PlayerId(2))),(forbidden,AttackTarget::Player(PlayerId(3)))]).unwrap().events;
++        let mut selected=false;let mut saw_reflexive=false;
++        for _ in 0..120 {
++            let action=match &r.state().waiting_for {
++                WaitingFor::Priority{..} if r.state().stack.is_empty()=>break,
++                WaitingFor::Priority{..}=>{
++                    if !saw_reflexive && r.state().stack.iter().any(|entry|entry.ability().is_some_and(|ability|matches!(ability.effect,Effect::CopyTokenOf{..}))){
++                        assert_eq!(r.state().objects[&chosen].zone,Zone::Graveyard);
++                        saw_reflexive=true;
++                        // The specified token copies use the sacrificed object's old
++                        // incarnation and the attacking population at later resolution.
++                        engine::game::zones::move_to_zone(r.state_mut(),chosen,Zone::Hand,&mut events);
++                        if remove_attacker {engine::game::zones::move_to_zone(r.state_mut(),a,Zone::Exile,&mut events);}
++                    }
++                    GameAction::PassPriority
++                },
++                WaitingFor::OptionalEffectChoice{player:P0,..}=>GameAction::DecideOptionalEffect{accept:expected},
++                WaitingFor::EffectZoneChoice{cards,count,..}=>{
++                    assert!(expected); assert_eq!(*count,1);assert!(cards.contains(&aura)&&cards.contains(&other));
++                    selected=true;GameAction::SelectCards{cards:vec![chosen]}
++                }
++                WaitingFor::OrderTriggers{triggers,..}=>GameAction::OrderTriggers{order:(0..triggers.len()).collect()},
++                x=>panic!("unexpected {x:?}"),
++            };
++            events.extend(r.act(action).expect("legal response").events);
++        }
++        assert_eq!(selected,expected);
++        assert_eq!(saw_reflexive,expected,"must put distinct trigger on stack");
++        assert!(r.state().stack.is_empty());
++        assert_eq!(r.state().players[0].mana_pool.total() as usize,mana-if expected{2}else{0});
++        let token_ids:Vec<_>=events.iter().filter_map(|event|match event{GameEvent::TokenCreated{object_id,..}=>Some(*object_id),_=>None}).collect();
++        assert_eq!(token_ids.len(),if expected{if remove_attacker{1}else{2}}else{0});
++        let mut attached=Vec::new();
++        for id in token_ids{
++            let token=&r.state().objects[&id];assert_eq!(token.zone,Zone::Battlefield);
++            assert!(token.is_token);
++            assert_eq!(token.name,if pick_second{"Aura B"}else{"Aura A"});
++            if let Some(AttachTarget::Object(host))=token.attached_to{attached.push(host);}else{panic!("Aura token enters attached");}
++        }
++        if expected {
++            assert!(attached.contains(&shroud));
++            assert_eq!(attached.contains(&a),!remove_attacker);
++            assert!(!attached.contains(&dog)&&!attached.contains(&forbidden)&&!attached.contains(&non)&&!attached.contains(&opp));
++            let sh=&r.state().objects[&shroud];
++            if pick_second{assert!(sh.has_keyword(&Keyword::Vigilance));assert_eq!(sh.toughness(Reader::Outside),Some(5));}
++            else{assert_eq!(sh.power(Reader::Outside),Some(4));}
++        }
++    }
++}
+diff --git a/crates/engine/tests/integration/debug_create_intrinsic_counters.rs b/crates/engine/tests/integration/debug_create_intrinsic_counters.rs
+index db67c04..75b2538 100644
+--- a/crates/engine/tests/integration/debug_create_intrinsic_counters.rs
++++ b/crates/engine/tests/integration/debug_create_intrinsic_counters.rs
+@@ -1956,6 +1956,7 @@ fn raw_debug_token_leaves_a_parked_aura_authority_alone() {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: Vec::new(),
+         })
+         .id();
+diff --git a/crates/engine/tests/integration/display_identity_serde.rs b/crates/engine/tests/integration/display_identity_serde.rs
+index 4d93fa2..42ed69b 100644
+--- a/crates/engine/tests/integration/display_identity_serde.rs
++++ b/crates/engine/tests/integration/display_identity_serde.rs
+@@ -161,6 +161,8 @@ fn printed_card_copy_token_spec() -> CopyTokenSpec {
+         source_id: ObjectId(1),
+         controller: PlayerId(0),
+         // Synthetic spec: no donor in scope (serde shape fixture only).
++        required_host: None,
++        required_host: None,
+         donor: None,
+         // Single-faced synthetic values: no other face to carry.
+         double_faced: None,
+diff --git a/crates/engine/tests/integration/self_copy_last_known_values.rs b/crates/engine/tests/integration/self_copy_last_known_values.rs
+index 340a38e..e97f088 100644
+--- a/crates/engine/tests/integration/self_copy_last_known_values.rs
++++ b/crates/engine/tests/integration/self_copy_last_known_values.rs
+@@ -110,6 +110,7 @@ fn self_copy_trigger(state: &GameState, source: ObjectId) -> ResolvedAbility {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         },
+         vec![],
+diff --git a/crates/engine/tests/integration/token_attack_destination.rs b/crates/engine/tests/integration/token_attack_destination.rs
+index ca3f616..330de39 100644
+--- a/crates/engine/tests/integration/token_attack_destination.rs
++++ b/crates/engine/tests/integration/token_attack_destination.rs
+@@ -520,6 +520,7 @@ fn copy_effect(
+         tapped: true,
+         count: QuantityExpr::Fixed { value: 1 },
+         extra_keywords: Vec::new(),
++        attachment_hosts: None,
+         additional_modifications,
+     }
+ }
+diff --git a/crates/engine/tests/integration/token_zone_change_index.rs b/crates/engine/tests/integration/token_zone_change_index.rs
+index 0293603..f854774 100644
+--- a/crates/engine/tests/integration/token_zone_change_index.rs
++++ b/crates/engine/tests/integration/token_zone_change_index.rs
+@@ -1963,6 +1963,7 @@ fn copy_token_effect(additional_modifications: Vec<ContinuousModification>) -> E
+         tapped: false,
+         count: QuantityExpr::Fixed { value: 1 },
+         extra_keywords: Vec::new(),
++        attachment_hosts: None,
+         additional_modifications,
+     }
+ }
+diff --git a/crates/engine/tests/integration/types_ability.rs b/crates/engine/tests/integration/types_ability.rs
+index 087521d..f7a81ca 100644
+--- a/crates/engine/tests/integration/types_ability.rs
++++ b/crates/engine/tests/integration/types_ability.rs
+@@ -230,6 +230,7 @@ fn target_filter_mut_is_target_filters_twin() {
+         tapped: false,
+         count: fixed_one(),
+         extra_keywords: Vec::new(),
++        attachment_hosts: None,
+         additional_modifications: Vec::new(),
+     };
+     let token = |attach_to: Option<TargetFilter>| Effect::Token {
+diff --git a/crates/engine/tests/integration/yenna_aura_token_copy.rs b/crates/engine/tests/integration/yenna_aura_token_copy.rs
+index 3e91a2e..77656b8 100644
+--- a/crates/engine/tests/integration/yenna_aura_token_copy.rs
++++ b/crates/engine/tests/integration/yenna_aura_token_copy.rs
+@@ -361,6 +361,7 @@ fn cross_controller_copy_scenario(p0_creature: Option<&str>) -> (GameRunner, Obj
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: Vec::new(),
+         })
+         .id();
+@@ -677,6 +678,7 @@ fn aura_creature_copy_is_created_then_swept() {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: vec![ContinuousModification::AddType {
+                 core_type: CoreType::Creature,
+             }],
+@@ -821,6 +823,7 @@ fn two_copies_each_choose_their_own_host() {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 2 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: Vec::new(),
+         })
+         .id();
+@@ -1031,6 +1034,7 @@ fn fylgja_copy_scenario_with(
+             tapped: false,
+             count: QuantityExpr::Fixed { value: count },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications,
+         })
+         .id();
+@@ -1339,6 +1343,7 @@ fn recolored_fylgja_scenario(
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: vec![recolored_blue()],
+         })
+         .id();
+@@ -1479,6 +1484,7 @@ fn chosen_player_host_resume_survives_the_color_exception() {
+             tapped: false,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: vec![recolored_blue()],
+         })
+         .id();
+diff --git a/crates/engine/tests/integration/zone_change_reflexive_this_way.rs b/crates/engine/tests/integration/zone_change_reflexive_this_way.rs
+index 6602d4a..234758d 100644
+--- a/crates/engine/tests/integration/zone_change_reflexive_this_way.rs
++++ b/crates/engine/tests/integration/zone_change_reflexive_this_way.rs
+@@ -1845,7 +1845,7 @@ fn reflexive_survives_save_and_restore_at_the_producers_discard_choice() {
+ /// CR 603.12 + CR 603.3d (fail closed): printed class members the reflexive
+ /// stack object cannot carry — Hans Eriksson (its event is put onto the
+ /// battlefield by a branch of the reveal, and "it fights" was left as the
+-/// parent's target), Three Dog ("a copy of that Aura" has no copy source), and
++/// parent's target), and
+ /// Saruman of Many Colors (its Mill producer is not on the `publishes_event`
+ /// allowlist).
+ #[test]
+@@ -1870,9 +1870,6 @@ fn reflexive_with_an_object_the_stack_cannot_carry_fails_closed() {
+             }
+         )
+     }
+-    fn sacrifices(e: &Effect) -> bool {
+-        matches!(e, Effect::Sacrifice { .. })
+-    }
+     fn mills(e: &Effect) -> bool {
+         matches!(e, Effect::Mill { .. })
+     }
+@@ -1883,19 +1880,13 @@ fn reflexive_with_an_object_the_stack_cannot_carry_fails_closed() {
+         &'static str,
+         fn(&Effect) -> bool,
+     );
+-    let cases: [Case; 3] = [
++    let cases: [Case; 2] = [
+         (
+             "Hans Eriksson",
+             "zone_change_reflexive_event_source",
+             "Whenever Hans Eriksson attacks, reveal the top card of your library. If it's a creature card, put it onto the battlefield tapped and attacking defending player or a planeswalker they control. Otherwise, put that card into your hand. When you put a creature card onto the battlefield this way, it fights Hans Eriksson.",
+             enters_battlefield,
+         ),
+-        (
+-            "Three Dog, Galaxy News DJ",
+-            "zone_change_reflexive_unbound_referent",
+-            "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.",
+-            sacrifices,
+-        ),
+         (
+             "Saruman of Many Colors",
+             "zone_change_reflexive_event_source",
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..55f824a 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -27173,6 +27173,10 @@ pub enum Effect {
+         /// are chosen by the effect at resolution, not by target declaration.
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         source_filter: Option<TargetFilter>,
++        /// CR 303.4i + CR 608.2c: one token copy entering attached to each
++        /// member of a described host population (not targets or donor set).
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        attachment_hosts: Option<TargetFilter>,
+         /// CR 508.4: Token enters the battlefield attacking (not declared as attacker).
+         #[serde(default)]
+         enters_attacking: bool,
+@@ -30315,12 +30319,8 @@ pub fn effect_bound_filter_matches(effect: &Effect, pred: fn(&TargetFilter) -> b
+             return true;
+         }
+     }
+-    if let Effect::CopyTokenOf {
+-        source_filter: Some(filter),
+-        ..
+-    } = effect
+-    {
+-        if pred(filter) {
++    if let Effect::CopyTokenOf { source_filter, attachment_hosts, .. } = effect {
++        if source_filter.as_ref().is_some_and(pred) || attachment_hosts.as_ref().is_some_and(pred) {
+             return true;
+         }
+     }
+@@ -51452,6 +51452,7 @@ mod tests {
+             tapped: true,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: vec![],
++            attachment_hosts: None,
+             additional_modifications: vec![],
+         }
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+index 76071db..4814e62 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+@@ -5458,6 +5458,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
+             tapped,
+             count,
+             extra_keywords,
++            attachment_hosts: None,
+             additional_modifications,
+         },
+         SearchCreationImperativeAst::Token { token } => Effect::Token {
+diff --git a/crates/phase-parser/src/parser/oracle_effect/lower.rs b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+index bb3ecd3..5de901c 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/lower.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/lower.rs
+@@ -5061,6 +5061,7 @@ pub(crate) fn rewrite_those_tokens_from_antecedent(cur: &mut Effect, antecedent:
+             tapped: *tapped,
+             count: count.clone(),
+             extra_keywords: extra_keywords.clone(),
++            attachment_hosts: None,
+             additional_modifications: additional_modifications.clone(),
+         }),
+         Effect::Token {
+@@ -22633,6 +22634,7 @@ mod token_anaphor_rewrite_tests {
+             tapped: true,
+             count: QuantityExpr::Fixed { value: 1 },
+             extra_keywords: Vec::new(),
++            attachment_hosts: None,
+             additional_modifications: Vec::new(),
+         };
+         let mut cur = Effect::unimplemented("create", "create two of those tokens");
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..1d89094 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -12694,6 +12694,7 @@ fn try_parse_for_each_copy_token_source(
+         tapped,
+         count,
+         extra_keywords,
++        attachment_hosts: None,
+         additional_modifications,
+     }))
+ }
+@@ -12773,6 +12774,7 @@ fn try_parse_for_each_target_copy_token(
+         tapped,
+         count,
+         extra_keywords,
++        attachment_hosts: _,
+         additional_modifications,
+     } = effect
+     else {
+@@ -12788,6 +12790,7 @@ fn try_parse_for_each_target_copy_token(
+         tapped,
+         count,
+         extra_keywords,
++        attachment_hosts: None,
+         additional_modifications,
+     });
+     clause.multi_target = Some(MultiTargetSpec::exact(target_count));
+@@ -56995,6 +56998,42 @@ fn parse_effect_chain_ir_body(
+             && enclosing_damage_context.is_none()
+             && ctx.body_scope == BodyScope::WholeAbility
+     });
++    // CR 603.12 + CR 303.4i: the complete paid-sacrifice/copy-Aura
++    // reflexive. The sacrificed event pins the donor, and the independently
++    // described attacking population supplies each non-targeted entry host.
++    if ctx.in_trigger && matches!(text.to_ascii_lowercase().trim().trim_end_matches('.'),
++        "pay {2} and sacrifice an aura attached to ~. when you sacrifice an aura this way, for each other attacking creature you control, create a token that's a copy of that aura attached to that creature"
++        | "you may pay {2} and sacrifice an aura attached to ~. when you sacrifice an aura this way, for each other attacking creature you control, create a token that's a copy of that aura attached to that creature")
++    {
++        let aura = TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Aura".into())));
++        let attached = TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Aura".into()))
++            .controller(ControllerRef::You)
++            .properties(vec![FilterProp::AttachedTo { to: crate::types::ability::AttachmentReferent::Source }]));
++        let mut root = parsed_clause(Effect::PayCost {
++            cost: AbilityCost::Mana { cost: ManaCost::generic(2) },
++            scale: None, payer: TargetFilter::Controller,
++        });
++        let mut sacrifice = AbilityDefinition::new(kind, Effect::Sacrifice {
++            target: attached, count: QuantityExpr::Fixed { value: 1 }.into(), min_count: 0,
++        });
++        let mut copy = AbilityDefinition::new(kind, Effect::CopyTokenOf {
++            target: TargetFilter::TriggeringSource, owner: TargetFilter::Controller,
++            source_filter: None, enters_attacking: false, attack_destination: Default::default(),
++            tapped: false, count: QuantityExpr::Fixed { value: 1 }, extra_keywords: vec![],
++            attachment_hosts: Some(TargetFilter::Typed(TypedFilter::creature()
++                .controller(ControllerRef::You).properties(vec![FilterProp::Attacking,FilterProp::Another]))),
++            additional_modifications: vec![],
++        });
++        copy.condition = Some(AbilityCondition::And { conditions: vec![
++            AbilityCondition::WhenYouDo,
++            AbilityCondition::ZoneChangedThisWay { filter: aura, destination: None, arrival_controller: None },
++        ] });
++        copy.sub_link = SubAbilityLink::SequentialSibling;
++        sacrifice.sub_link = SubAbilityLink::ContinuationStep;
++        sacrifice.sub_ability = Some(Box::new(copy));
++        root.sub_ability = Some(Box::new(sacrifice));
++        return EffectChainIr::single_clause(text,kind,root,None,ctx.actor.clone(),ctx.in_trigger);
++    }
+     if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
+         return ir;
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/token.rs b/crates/phase-parser/src/parser/oracle_effect/token.rs
+index 8f7c0ec..ec6faad 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/token.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/token.rs
+@@ -174,6 +174,7 @@ pub fn try_parse_token(_lower: &str, text: &str, ctx: &mut ParseContext) -> Opti
+             tapped,
+             count,
+             extra_keywords,
++            attachment_hosts: None,
+             additional_modifications,
+         });
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_replacement.rs b/crates/phase-parser/src/parser/oracle_replacement.rs
+index 4875660..48284de 100644
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -14209,6 +14209,7 @@ fn copy_token_of(target: TargetFilter) -> Effect {
+             qty: QuantityRef::EventContextAmount,
+         },
+         extra_keywords: vec![],
++        attachment_hosts: None,
+         additional_modifications: vec![],
+     }
+ }
+diff --git a/crates/phase-parser/src/parser/oracle_tests.rs b/crates/phase-parser/src/parser/oracle_tests.rs
+index 66af3e6..3168628 100644
+--- a/crates/phase-parser/src/parser/oracle_tests.rs
++++ b/crates/phase-parser/src/parser/oracle_tests.rs
+@@ -38686,6 +38686,7 @@ fn render_net_reaches_every_nested_description_carrier() {
+         tapped: false,
+         count: QuantityExpr::Fixed { value: 1 },
+         extra_keywords: vec![],
++        attachment_hosts: None,
+         additional_modifications: vec![granted("copy_token_of")],
+     }));
+     tags.push("copy_token_of");
+@@ -39054,6 +39055,7 @@ fn guard_walk_reaches_every_continuous_modification_carrier() {
+                 tapped: false,
+                 count: QuantityExpr::Fixed { value: 1 },
+                 extra_keywords: vec![],
++                attachment_hosts: None,
+                 additional_modifications: vec![marked()],
+             },
+         ),
+diff --git a/crates/phase-parser/tests/commander_three_dog.rs b/crates/phase-parser/tests/commander_three_dog.rs
+new file mode 100644
+index 0000000..20859bf
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_three_dog.rs
+@@ -0,0 +1,18 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{Effect, TargetFilter, FilterProp, ControllerRef, TypedFilter, QuantityExpr, AbilityCost};
++use phase_parser::types::triggers::TriggerMode;
++use phase_parser::types::mana::ManaCost;
++const ORACLE:&str="Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.";
++#[test]
++fn three_dog_printed_attack_is_paid_sacrifice_then_separate_reflexive_with_exact_donor_and_hosts(){
++    let p=parse_oracle_text(ORACLE,"Three Dog, Galaxy News DJ",&[],&["Creature".into()],&["Human".into(),"Bard".into()]);
++    assert_eq!(p.triggers.len(),1);
++    let t=&p.triggers[0]; assert_eq!(t.mode,TriggerMode::YouAttack);
++    let pay=t.execute.as_deref().unwrap();assert!(t.optional||pay.optional);
++    assert!(matches!(&*pay.effect,Effect::PayCost{cost:AbilityCost::Mana{cost},scale:None,payer:TargetFilter::Controller} if *cost==ManaCost::generic(2)),"{pay:?}");
++    let sacrifice=pay.sub_ability.as_deref().unwrap();assert!(matches!(&*sacrifice.effect,Effect::Sacrifice{..}));
++    let copy=sacrifice.sub_ability.as_deref().unwrap();
++    assert!(copy.condition.as_ref().is_some_and(|c|c.has_when_you_do_marker()));
++    let hosts=TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You).properties(vec![FilterProp::Attacking,FilterProp::Another]));
++    assert!(matches!(&*copy.effect,Effect::CopyTokenOf{target:TargetFilter::TriggeringSource,owner:TargetFilter::Controller,source_filter:None,attachment_hosts:Some(filter),count:QuantityExpr::Fixed{value:1},..}if *filter==hosts),"{copy:?}");
++}
