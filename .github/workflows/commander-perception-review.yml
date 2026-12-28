@@ -1,0 +1,43 @@
+name: Review printed Perception Bobblehead
+on:
+  push:
+    branches: [commander-perception-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+      - name: Apply isolated exact patch
+        run: |
+          set -euo pipefail
+          echo 'fd1778a1df281dedce6fb25746efdd4285fa65f643f558454f02a2ae14b8b019  commander-perception-review.patch' | sha256sum -c
+          git apply --check commander-perception-review.patch
+          git apply commander-perception-review.patch
+          cargo fmt --all
+          git diff --check
+      - name: Verify printed card and private casting across four seats
+        run: cargo test --locked -p phase-engine --test integration_4 perception_bobblehead -- --nocapture
+      - name: Export exact card and reviewed patch
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/perception"
+          mkdir -p "$out"
+          curl -fsSL --retry 3 https://mtgjson.com/api/v5/AtomicCards.json.bz2 -o "$out/AtomicCards.json.bz2"
+          bzip2 -dc "$out/AtomicCards.json.bz2" > "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Perception Bobblehead" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum generated.json verified.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-perception-reviewed
+          path: |
+            ${{ runner.temp }}/perception/generated.json
+            ${{ runner.temp }}/perception/verified.patch
+            ${{ runner.temp }}/perception/SHA256SUMS
