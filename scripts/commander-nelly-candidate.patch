@@ -293,12 +293,13 @@ index 67b5070..b4118e2 100644
  }
 diff --git a/crates/phase-parser/tests/commander_nelly.rs b/crates/phase-parser/tests/commander_nelly.rs
 new file mode 100644
-index 0000000..711664e
+index 0000000..198e8b6
 --- /dev/null
 +++ b/crates/phase-parser/tests/commander_nelly.rs
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +use phase_parser::parser::oracle::parse_oracle_text;
-+use phase_parser::types::ability::{ControllerRef, DamageKindFilter, DamageReceivedGrouping, Effect, PlayerFilter, TargetFilter, TriggerMode, TypedFilter};
++use phase_parser::types::triggers::TriggerMode;
++use phase_parser::types::ability::{ControllerRef, DamageKindFilter, DamageReceivedGrouping, Effect, PlayerFilter, TargetFilter, TypedFilter};
 +
 +#[test]
 +fn nelly_borca_binds_damage_dealing_controller_not_recipient() {
