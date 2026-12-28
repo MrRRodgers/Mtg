@@ -2199,6 +2199,7 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
             format!("# of counter kinds among {}", fmt_target(filter))
         }
         QuantityRef::VoteCount { choice_index } => format!("# of votes for choice {choice_index}"),
+        QuantityRef::DieResultAtIndex { index } => format!("kept die result {}", index + 1),
         QuantityRef::DieResultCount { filter, tally } => {
             let noun = match tally {
                 DieResultTally::EveryResult => "die results",
@@ -5104,6 +5105,7 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
         | Effect::RuntimeHandled { .. }
         | Effect::ChangeTargets { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::Forage
         | Effect::CompletePlayerAction { .. }
         | Effect::Harness
@@ -12853,6 +12855,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DistinctColorsAmong { .. }
         | QuantityRef::DistinctCounterKindsAmong { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => Handled,
@@ -13348,6 +13351,7 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         }
         QuantityRef::DistinctCounterKindsAmong { .. } => ("DistinctCounterKindsAmong", Handled),
         QuantityRef::VoteCount { .. } => ("VoteCount", Handled),
+        QuantityRef::DieResultAtIndex { .. } => ("DieResultAtIndex", Handled),
         QuantityRef::DieResultCount { .. } => ("DieResultCount", Handled),
         QuantityRef::CoinFlipCount { .. } => ("CoinFlipCount", Handled),
         QuantityRef::PreviousEffectAmount { .. } => ("PreviousEffectAmount", Handled),

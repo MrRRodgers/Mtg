@@ -171,6 +171,7 @@ pub mod put_chosen_counter;
 #[path = "epic_tests.rs"]
 mod epic_tests;
 pub mod exchange_control;
+mod sacrifice_and_return;
 // Tests for `intensify` live in a sibling file (declared here, not in
 // `intensify.rs`, so `intensify.rs` stays implementation-only).
 pub mod cloak;
@@ -8543,6 +8544,7 @@ fn effect_enters_battlefield(effect: &Effect) -> bool {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::TurnFaceUp { .. }
         | Effect::TurnFaceDown { .. }
@@ -9206,6 +9208,7 @@ impl MovedObjectsSource {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -9696,6 +9699,7 @@ fn effect_may_name_moved_objects(effect: &Effect, source: MovedObjectsSource) ->
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -10055,6 +10059,7 @@ fn node_with_entry_modifications(
         | Effect::Endure { .. }
         | Effect::EpicCopy { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ExchangeLifeTotals { .. }
         | Effect::ExchangeLifeWithStat { .. }
         | Effect::ExileFaceDownPile { .. }
@@ -12728,6 +12733,7 @@ fn audit_later_instruction(effect: &Effect) -> LaterInstructionAudit<'_> {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -13949,7 +13955,8 @@ fn effect_fields_read_filter_population(
         Effect::Goad { target } => has_filter(target),
         Effect::Detain { target } => has_filter(target),
         Effect::SetRoomDoorLock { target, .. } => has_filter(target),
-        Effect::ExchangeControl { target_a, target_b } => {
+        Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b } => {
             has_filter(target_a) || has_filter(target_b)
         }
         Effect::ChangeTargets {
@@ -18570,6 +18577,7 @@ fn resolve_legacy_effect(
         Effect::Goad { .. } | Effect::GoadAll { .. } => goad::resolve(state, ability, events),
         Effect::Detain { .. } => detain::resolve(state, ability, events),
         Effect::SetRoomDoorLock { .. } => set_room_door_lock::resolve(state, ability, events),
+        Effect::SacrificeAndReturn { .. } => sacrifice_and_return::resolve(state, ability, events),
         Effect::ExchangeControl { .. } => exchange_control::resolve(state, ability, events),
         Effect::Attach { .. } => attach::resolve(state, ability, events),
         Effect::UnattachAll { .. } => attach::resolve_unattach_all(state, ability, events),
@@ -28314,6 +28322,7 @@ fn target_choice_positions_read_created_referent(
             TargetSelectionConstraint::DifferentTargetPlayers
             | TargetSelectionConstraint::ObjectControllers { relation: _ }
             | TargetSelectionConstraint::SameZoneOwner { zone: _ }
+            | TargetSelectionConstraint::ControllerOwnsZone { .. }
             | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => false,
         });
     let modal_reads = modal.is_some_and(
@@ -43238,6 +43247,7 @@ pub(crate) fn expand_per_counter(base: &AbilityCost, n: u32) -> AbilityCost {
                     };
                 }
                 req @ (SacrificeRequirement::Variable
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Aggregate { .. }
                 | SacrificeRequirement::All) => req.clone(),
             };

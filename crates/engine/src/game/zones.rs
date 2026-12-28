@@ -2814,6 +2814,7 @@ fn list_slot_verb(kind: EffectKind) -> EffectKind {
         | EffectKind::Detain
         | EffectKind::SetRoomDoorLock
         | EffectKind::ExchangeControl
+        | EffectKind::SacrificeAndReturn
         | EffectKind::ChangeTargets
         | EffectKind::Incubate
         | EffectKind::Amass

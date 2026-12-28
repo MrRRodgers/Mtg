@@ -3086,6 +3086,8 @@ export type TargetSelectionConstraint =
   // CR 115.1 + CR 601.2c + CR 400.1: object targets must come from the same
   // player-owned zone of the given kind.
   | { type: "SameZoneOwner"; zone: Zone }
+  // Ordered linked targets: the controller of target one owns target two in this zone.
+  | { type: "ControllerOwnsZone"; zone: Zone }
   // CR 601.2c: the engine checks the chosen targets' property total against
   // `value` with `comparator`. Mana value follows CR 202.3; power follows
   // CR 208.1, with negative values summed as CR 107.1b allows. `value` is an

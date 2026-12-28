@@ -88900,6 +88900,7 @@ fn effect_filter_has_chosen_color(effect: &Effect) -> bool {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread

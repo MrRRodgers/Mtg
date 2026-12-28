@@ -5368,6 +5368,21 @@ fn detect_condition_if(
     parsed: &ParsedAbilities,
     diagnostics: &mut Vec<OracleDiagnostic>,
 ) {
+    // CR 608.2b/c: the exact paired sacrifice/return node itself enforces
+    // the printed all-targets-legal gate. Do not waive a different condition,
+    // a partially parsed instruction, or any untyped target-only chain.
+    let body = original.split_once(':').map_or(original, |(_, body)| body);
+    if super::oracle_effect::is_sacrifice_and_return_body(body) {
+        let mut roots = unit_roots(parsed);
+        if let Some(def) = roots.next() {
+            if roots.next().is_none()
+                && matches!(&*def.effect, Effect::SacrificeAndReturn { .. })
+                && def.target_constraints.contains(&crate::types::game_state_kinds::TargetSelectionConstraint::ControllerOwnsZone { zone: Zone::Graveyard })
+            {
+                return;
+            }
+        }
+    }
     // CR 614.1a / CR 701.5: cast-then-exile and counter-then-exile riders
     // are encoded as a sub_ability `ChangeZone { destination: Exile,
     // target: ParentTarget }` chained off the primary effect. Snapcaster,

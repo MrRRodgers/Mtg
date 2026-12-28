@@ -819,7 +819,7 @@ pub fn sacrifice_cost_bounds(
     match requirement {
         SacrificeRequirement::ObjectCount {
             bounds: CostObjectCount::Exactly { count },
-        } => Some((*count as usize, *count as usize)),
+        } | SacrificeRequirement::DistinctNames { count } => Some((*count as usize, *count as usize)),
         SacrificeRequirement::ObjectCount {
             bounds: bounds @ CostObjectCount::AtLeast { .. },
         } => Some((bounds.min_count(), eligible_len)),
@@ -839,6 +839,62 @@ pub(super) fn exile_cost_bounds(count: u32, eligible_len: usize) -> (usize, usiz
     } else {
         (count as usize, count as usize)
     }
+}
+
+/// CR 201.2b: every selected permanent must have a name, and no name
+/// may occur on two objects. Use the same effective-name authority as other
+/// shared-quality selection constraints.
+pub(crate) fn sacrifice_names_are_distinct(state: &GameState, chosen: &[ObjectId]) -> bool {
+    let mut names = std::collections::HashSet::new();
+    chosen.iter().all(|id| {
+        state.objects.get(id).is_some_and(|object| {
+            let values = super::filter::object_shared_quality_values_public(
+                object,
+                &crate::types::ability::SharedQuality::Name,
+                &state.all_creature_types,
+            );
+            !values.is_empty() && values.into_iter().all(|name| names.insert(name))
+        })
+    })
+}
+
+/// Find an exact, legal witness in the full candidate pool; split-card name
+/// sets must be pairwise disjoint. Discard only interchangeable identical sets.
+pub(crate) fn distinct_sacrifice_names_witness(
+    state: &GameState,
+    candidates: &[ObjectId],
+    count: usize,
+) -> Option<Vec<ObjectId>> {
+    let mut unique = std::collections::HashSet::new();
+    let pool: Vec<_> = candidates.iter().filter_map(|id| {
+        let object = state.objects.get(id)?;
+        let mut names: Vec<_> = super::filter::object_shared_quality_values_public(
+            object,
+            &crate::types::ability::SharedQuality::Name,
+            &state.all_creature_types,
+        ).into_iter().collect();
+        names.sort_unstable();
+        if names.is_empty() || !unique.insert(names) { return None; }
+        Some(*id)
+    }).collect();
+    fn walk(
+        state: &GameState,
+        pool: &[ObjectId],
+        count: usize,
+        selected: &mut Vec<ObjectId>,
+    ) -> bool {
+        if selected.len() == count { return true; }
+        if pool.len() < count - selected.len() { return false; }
+        for (i, &id) in pool.iter().enumerate() {
+            selected.push(id);
+            if sacrifice_names_are_distinct(state, selected) &&
+                walk(state, &pool[i+1..], count, selected) { return true; }
+            selected.pop();
+        }
+        false
+    }
+    let mut selected = Vec::new();
+    walk(state, &pool, count, &mut selected).then_some(selected)
 }
 
 /// Emit `BecomesTarget` events for each target at target declaration.
@@ -44265,6 +44321,7 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,

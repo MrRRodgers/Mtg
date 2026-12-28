@@ -35,7 +35,7 @@ use crate::types::card_type::CoreType;
 use crate::types::counter::CounterType;
 use crate::types::game_state::{
     ActionResult, AutoMayChoice, CastPaymentMode, CastingVariant, CombatDamageAssignmentMode,
-    ConvokeMode, CounterCostChoice, CounterMoveChoice, CounterRemovalBudget,
+    ConvokeMode, CostResume, CounterCostChoice, CounterMoveChoice, CounterRemovalBudget,
     CounterRemovalResponse, GameState, ManaChoice, ManaChoiceContext, ManaChoicePrompt,
     MayTriggerAutoChoiceScope, OutsideGameChoiceSource, PayCostKind, PendingCast, PileSide,
     PtDirection, ShardChoice, ShardOptions, TargetEffectDetail, WaitingFor,
@@ -5440,6 +5440,12 @@ fn selection_projection(
             ..
         } => {
             let constraint = match kind {
+                PayCostKind::Sacrifice if distinct_sacrifice_prompt_count(waiting_for).is_some() => {
+                    SelectionConstraint::EngineValidatedCount {
+                        min: (*min_count).try_into().unwrap_or(u32::MAX),
+                        max: (*count).try_into().unwrap_or(u32::MAX),
+                    }
+                }
                 PayCostKind::TapCreatures {
                     mode: TapCreaturesSelectionMode::Aggregate(aggregate),
                     ..
@@ -8918,6 +8924,16 @@ fn compare_aggregate(comparator: AggregateComparator, lhs: i32, rhs: i32) -> boo
     }
 }
 
+fn distinct_sacrifice_prompt_count(waiting: &WaitingFor) -> Option<usize> {
+    match waiting {
+        WaitingFor::PayCost {
+            kind: PayCostKind::Sacrifice,
+            resume: CostResume::Spell { spell } | CostResume::SpellCost { spell, .. },
+            ..
+        } => super::casting_costs::pending_distinct_sacrifice_count(spell),
+        _ => None,
+    }
+}
 fn selection_progress(
     selection: &SelectionProjection,
     selected: &[ObjectId],
@@ -8992,7 +9008,13 @@ fn selection_progress(
         minimum,
         maximum: selection_max_count(&selection.constraint),
         aggregate,
-        confirmable: unique.len() == selected.len() && all_candidates && constraint_satisfied,
+        confirmable: unique.len() == selected.len()
+            && all_candidates
+            && constraint_satisfied
+            && distinct_sacrifice_prompt_count(waiting_for).is_none_or(|count| {
+                selected.len() == count
+                    && super::casting::sacrifice_names_are_distinct(filtered_state, selected)
+            }),
     }
 }
 

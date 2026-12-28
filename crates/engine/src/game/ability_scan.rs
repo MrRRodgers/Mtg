@@ -700,6 +700,7 @@ fn scan_target_selection_constraint(c: &TargetSelectionConstraint, mode: ScanMod
         TargetSelectionConstraint::DifferentTargetPlayers => Axes::NONE,
         TargetSelectionConstraint::ObjectControllers { relation: _ } => Axes::NONE,
         TargetSelectionConstraint::SameZoneOwner { zone: _ } => Axes::NONE,
+        TargetSelectionConstraint::ControllerOwnsZone { .. } => Axes::NONE,
         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => Axes::NONE,
         TargetSelectionConstraint::Total {
             property,
@@ -2927,7 +2928,8 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             acc = acc.or(scan_target_filter(target, target_ctx, mode));
             acc
         }
-        Effect::ExchangeControl { target_a, target_b } => {
+        Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b } => {
             let mut acc = Axes::NONE;
             acc = acc.or(scan_target_filter(target_a, target_ctx, mode));
             acc = acc.or(scan_target_filter(target_b, target_ctx, mode));
@@ -4638,6 +4640,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             acc
         }
         QuantityRef::VoteCount { choice_index: _ } => Axes::NONE,
+        QuantityRef::DieResultAtIndex { .. } => Axes::NONE,
         QuantityRef::DieResultCount {
             filter: _,
             tally: _,
@@ -8047,6 +8050,7 @@ pub(crate) fn ability_reads_event_target(ability: &ResolvedAbility) -> bool {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -8582,6 +8586,7 @@ fn scan_ability_cost(cost: &AbilityCost, mode: ScanMode) -> Axes<'_> {
             // enums and scalars.
             match requirement {
                 SacrificeRequirement::ObjectCount { bounds: _ }
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Variable
                 | SacrificeRequirement::Aggregate {
                     stat: _,
@@ -11391,6 +11396,7 @@ fn effect_target_ctx(e: &Effect, mode: ScanMode) -> FilterReadContext {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -11817,6 +11823,7 @@ fn effect_census_role(e: &Effect) -> CensusRole {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread

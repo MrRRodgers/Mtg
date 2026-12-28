@@ -9280,6 +9280,15 @@ pub(crate) struct SpellCostPayment<'a> {
     pub(crate) source: SpellCostSource,
 }
 
+pub(crate) fn pending_distinct_sacrifice_count(pending: &PendingCast) -> Option<usize> {
+    pending.activation_ability_index?;
+    let sacrifice = super::casting::find_non_self_sacrifice_cost(pending.activation_cost.as_ref()?)?;
+    match sacrifice.requirement {
+        SacrificeRequirement::DistinctNames { count } => Some(count as usize),
+        _ => None,
+    }
+}
+
 pub(crate) struct CostSelection<'a> {
     pub(crate) min_count: usize,
     pub(crate) count: usize,
@@ -11003,6 +11012,17 @@ pub(crate) fn handle_sacrifice_for_cost(
         chosen
     };
 
+    if let SacrificeRequirement::DistinctNames { count } = requirement {
+        if pending.activation_ability_index.is_none()
+            || chosen.len() != count as usize
+            || !super::casting::sacrifice_names_are_distinct(state, chosen)
+        {
+            return Err(EngineError::InvalidAction(
+                format!("Must sacrifice {count} permanents with different names"),
+            ));
+        }
+    }
+
     // CR 601.2h + CR 602.2b: choose the legal source-{T}/{Q}-first order,
     // including when the selected sacrifice removes an observer, not the source.
     if pending.activation_ability_index.is_some() {
@@ -11138,6 +11158,7 @@ pub(crate) fn handle_sacrifice_for_cost(
             bounds: CostObjectCount::Exactly { count: 0 },
         } => min_count == 0,
         SacrificeRequirement::ObjectCount { .. }
+        | SacrificeRequirement::DistinctNames { .. }
         | SacrificeRequirement::Aggregate { .. }
         | SacrificeRequirement::All => false,
     };
@@ -13506,6 +13527,7 @@ fn surface_next_interactive_activation_cost_leg(
             SacrificeRequirement::ObjectCount {
                 bounds: CostObjectCount::Exactly { .. },
             }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Variable => {}
             SacrificeRequirement::All => {
                 let set = super::casting::find_determined_sacrifice_set(
@@ -13565,6 +13587,13 @@ fn surface_next_interactive_activation_cost_leg(
             granting_object,
             &sacrifice.target,
         );
+        if let SacrificeRequirement::DistinctNames { count } = sacrifice.requirement {
+            if super::casting::distinct_sacrifice_names_witness(state, &eligible, count as usize).is_none() {
+                return Err(EngineError::ActionNotAllowed(
+                    format!("Not enough eligible permanents with different names (need {count})"),
+                ));
+            }
+        }
         let (min_count, max_count) =
             sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), None)
                 .expect("exact and variable sacrifices have selection bounds");
@@ -18876,6 +18905,7 @@ fn pay_additional_cost_with_source(
                 } if pending.activation_ability_index.is_none()
                     && !matches!(target, TargetFilter::SelfRef) => {}
                 SacrificeRequirement::ObjectCount { .. }
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Aggregate { .. } => {
                     return Err(EngineError::ActionNotAllowed(
                         "Unsupported sacrifice cost requirement for spell payment".into(),
@@ -20129,6 +20159,7 @@ fn additional_cost_x_max(
                 )
             }
             SacrificeRequirement::ObjectCount { .. }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Aggregate { .. }
             | SacrificeRequirement::All => None,
         },

@@ -6246,6 +6246,7 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::ManaSpentToCast { .. }
         | Q::ColorsInCommandersColorIdentity
         | Q::CommanderManaValue { .. }
+        | Q::DieResultAtIndex { .. }
         | Q::DieResultCount { .. }
         | Q::CoinFlipCount { .. }
         | Q::VoteCount { .. } => false,

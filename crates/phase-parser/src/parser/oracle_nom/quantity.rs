@@ -1443,7 +1443,14 @@ pub fn parse_quantity_ref(input: &str) -> OracleResult<'_, QuantityRef> {
         // CR 406.6: "cards exiled with ~" — must precede `parse_cards_in_zone_ref`
         // so "cards exiled with …" wins over the generic "cards in …" zone phrase.
         parse_cards_exiled_with_source,
-        parse_life_total_ref,
+        // CR 106.4 + CR 608.2c: the amount of unspent mana you have
+        // (Glissa Sunseeker) is the same live controller-pool quantity as
+        // "for each unspent [color] mana you have". Share its leaf grammar
+        // instead of confusing unspent mana with mana spent on a spell.
+        alt((
+            parse_life_total_ref,
+            preceded(tag("the amount of "), parse_for_each_unspent_mana),
+        )),
         // CR 700.8: party-size phrasings — must precede `parse_speed_ref`
         // and zone counts so the leading "your " possessive routes to the
         // dedicated party combinator instead of a generic zone fallback.
@@ -12535,6 +12542,27 @@ mod tests {
                 "wrong ref for {input:?}"
             );
         }
+    }
+
+    #[test]
+    fn parse_amount_of_unspent_mana_ref() {
+        assert_eq!(
+            parse_quantity_ref_complete("the amount of unspent mana you have"),
+            Ok(("", QuantityRef::UnspentMana { color: None }))
+        );
+        assert_eq!(
+            parse_quantity_ref_complete("the amount of unspent blue mana you have"),
+            Ok((
+                "",
+                QuantityRef::UnspentMana {
+                    color: Some(ManaColor::Blue)
+                }
+            ))
+        );
+        assert!(
+            parse_quantity_ref_complete("the amount of unspent mana you have next turn").is_err()
+        );
+        assert!(parse_quantity_ref_complete("the amount of unspent purple mana you have").is_err());
     }
 
     /// CR 106.3 + CR 201.5: the clause reads the trigger's own source, whichever

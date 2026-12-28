@@ -49,6 +49,11 @@ pub enum TargetSelectionConstraint {
     /// CR 115.1 + CR 601.2c + CR 400.1: Object targets must come from the same
     /// player-owned zone of the given kind, e.g. "from a single graveyard".
     SameZoneOwner { zone: Zone },
+    /// CR 108.3 + 108.4 + 115.1c: the first target is controlled on the
+    /// battlefield by the owner of the second target in the named zone.
+    /// The two printed target slots are ordered; a partial announcement is
+    /// allowed until both slots carry a target.
+    ControllerOwnsZone { zone: Zone },
     /// CR 601.2c + CR 608.2b: compare the sum of a characteristic across the
     /// announced targets against a fixed or dynamically bound threshold.
     Total {
@@ -75,6 +80,9 @@ enum TargetSelectionConstraintWire {
     SameZoneOwner {
         zone: Zone,
     },
+    ControllerOwnsZone {
+        zone: Zone,
+    },
     Total {
         property: ObjectProperty,
         comparator: Comparator,
@@ -97,6 +105,9 @@ impl From<TargetSelectionConstraintWire> for TargetSelectionConstraint {
                 Self::ObjectControllers { relation }
             }
             TargetSelectionConstraintWire::SameZoneOwner { zone } => Self::SameZoneOwner { zone },
+            TargetSelectionConstraintWire::ControllerOwnsZone { zone } => {
+                Self::ControllerOwnsZone { zone }
+            }
             TargetSelectionConstraintWire::Total {
                 property,
                 comparator,

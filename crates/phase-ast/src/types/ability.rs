@@ -11136,6 +11136,7 @@ pub fn quantity_ref_grammar_any(
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -12021,6 +12022,7 @@ fn rewrite_quantity_ref_filter_props<C>(
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => {}
@@ -13000,6 +13002,7 @@ pub fn instruction_object_reach(effect: &Effect) -> InstructionObjectReach<'_> {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -14650,6 +14653,7 @@ fn quantity_ref_has_unsupported_selected_ref(qty: &QuantityRef) -> bool {
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::Devotion { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
@@ -16550,6 +16554,9 @@ pub enum QuantityRef {
     /// the tally). Used by vote-tally effects ("for each X vote, do Y") whose
     /// per-choice count is bound to this ref during vote-block parsing.
     VoteCount { choice_index: u32 },
+    /// CR 706.2 + CR 706.6: A kept, post-modifier die result, indexed in roll order.
+    /// Two-result assignment choices freeze these quantities before prompting.
+    DieResultAtIndex { index: u8 },
     /// CR 706.4 + CR 706.6 + CR 608.2c: A count over the individual results of
     /// the most recent completed die roll instruction in this resolution that
     /// match `filter` (`None`: every result), tallied per `tally` ("for each
@@ -16727,6 +16734,7 @@ impl QuantityRef {
             | QuantityRef::CommanderManaValue { .. }
             | QuantityRef::DistinctColorsAmong { .. }
             | QuantityRef::DistinctCounterKindsAmong { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => None,
@@ -16895,6 +16903,7 @@ impl QuantityRef {
             | QuantityRef::ColorsInCommandersColorIdentity
             | QuantityRef::CommanderCastFromCommandZoneCount
             | QuantityRef::CommanderManaValue { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => false,
@@ -17020,6 +17029,7 @@ impl QuantityRef {
             | QuantityRef::CommanderManaValue { .. }
             | QuantityRef::DistinctColorsAmong { .. }
             | QuantityRef::DistinctCounterKindsAmong { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => None,
@@ -18008,6 +18018,7 @@ pub fn quantity_ref_object_scope_read(qty: &QuantityRef) -> ObjectScopeRead {
         | QuantityRef::ConvokedCreatureCount | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::ColorsInCommandersColorIdentity | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => ObjectScopeRead::Unscoped,
@@ -18296,6 +18307,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -18609,6 +18621,7 @@ pub fn indicated_action_commit(effect: &Effect) -> IndicatedActionCommit {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -21448,6 +21461,8 @@ pub enum SacrificeAggregateStat {
     from = "SacrificeRequirementWire"
 )]
 pub enum SacrificeRequirement {
+    /// CR 201.2b + 701.21a: an exact number of permanents with pairwise distinct names.
+    DistinctNames { count: u32 },
     ObjectCount {
         bounds: CostObjectCount,
     },
@@ -21465,6 +21480,7 @@ pub enum SacrificeRequirement {
 #[derive(Deserialize)]
 #[serde(tag = "requirement", rename_all = "snake_case")]
 enum SacrificeRequirementWire {
+    DistinctNames { count: u32 },
     Count {
         #[serde(default = "default_one")]
         count: u32,
@@ -21484,6 +21500,7 @@ enum SacrificeRequirementWire {
 impl From<SacrificeRequirementWire> for SacrificeRequirement {
     fn from(wire: SacrificeRequirementWire) -> Self {
         match wire {
+            SacrificeRequirementWire::DistinctNames { count } => Self::DistinctNames { count },
             SacrificeRequirementWire::Count { count } => Self::from_legacy_count(count),
             SacrificeRequirementWire::ObjectCount { bounds } => Self::ObjectCount { bounds },
             SacrificeRequirementWire::Variable => Self::Variable,
@@ -21530,6 +21547,7 @@ impl SacrificeRequirement {
                 bounds: CostObjectCount::AtLeast { .. },
             }
             | Self::Variable
+            | Self::DistinctNames { .. }
             | Self::Aggregate { .. }
             | Self::All => None,
         }
@@ -21751,6 +21769,7 @@ impl serde::Serialize for SacrificeCost {
                 bounds: CostObjectCount::Exactly { count },
             } if *count != u32::MAX => st.serialize_field("count", count)?,
             SacrificeRequirement::ObjectCount { .. }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Aggregate { .. }
             | SacrificeRequirement::All => {
                 st.serialize_field("requirement", &self.requirement)?;
@@ -25670,6 +25689,9 @@ pub enum ChooseOneOfKind {
     /// CR 701.55a: the printed villainous-choice instruction ("… faces a
     /// villainous choice — A, or B").
     Villainous,
+    /// CR 706.2 + CR 608.2d: assign two kept die results to two instructions.
+    /// Snapshot the results before the response so later effects cannot overwrite them.
+    AssignTwoDiceResults,
 }
 
 impl ChooseOneOfKind {
@@ -29537,6 +29559,13 @@ pub enum Effect {
         #[serde(default = "default_target_filter_any")]
         target_b: TargetFilter,
     },
+    /// CR 608.2c + CR 701.21a: two linked targets; sacrifice the battlefield
+    /// permanent and return the graveyard card simultaneously if both are legal.
+    /// The battlefield controller must own the graveyard card.
+    SacrificeAndReturn {
+        target_a: TargetFilter,
+        target_b: TargetFilter,
+    },
     /// CR 115.7: Change the target(s) of a spell or ability on the stack.
     /// `target` filters which stack entries are valid to select (e.g. "instant or sorcery spell").
     /// `scope` is which of its targets the wording changes: all or none, one, or any number.
@@ -32170,7 +32199,7 @@ pub fn relative_controller_kind(
 /// generic companion verdict is the correct one, unchanged.
 pub fn paired_subject_filters(effect: &Effect) -> Option<[&TargetFilter; 2]> {
     match effect {
-        Effect::ExchangeControl { target_a, target_b } => Some([target_a, target_b]),
+        Effect::ExchangeControl { target_a, target_b } | Effect::SacrificeAndReturn { target_a, target_b } => Some([target_a, target_b]),
         Effect::ExchangeLifeTotals { player_a, player_b } => Some([player_a, player_b]),
         _ => None,
     }
@@ -32477,6 +32506,7 @@ fn quantity_ref_recipient_read_with(
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => RecipientRead::Unread,
@@ -36043,6 +36073,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -36300,6 +36331,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -36888,6 +36920,7 @@ impl Effect {
             | Effect::MadnessCast { .. }
             | Effect::GiftDelivery { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             // CR 115.1d + CR 115.1: the source set and the recipient are surfaced
             // as dual target slots by `ability_utils::collect_target_slots` (the
             // "up to two" sources slot is driven by the ability's `multi_target`
@@ -37420,6 +37453,7 @@ impl Effect {
             | Effect::MadnessCast { .. }
             | Effect::GiftDelivery { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::EachDealsDamageEqualToPower { .. }
             | Effect::EachSourceDealsDamage {
                 recipient:
@@ -38111,6 +38145,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::Exploit { .. }
@@ -38363,6 +38398,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::EpicCopy { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExileFaceDownPile { .. }
@@ -39208,6 +39244,7 @@ macro_rules! define_effect_quantity_walk {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::ManifestDread
             | Effect::TurnFaceUp { .. }
@@ -39563,6 +39600,7 @@ macro_rules! define_nested_definition_walk {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -39845,6 +39883,7 @@ impl Effect {
             | Effect::DraftFromSpellbook { .. }
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExileFromTopUntil { .. }
@@ -40123,6 +40162,7 @@ impl Effect {
             | Effect::DraftFromSpellbook { .. }
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExileFromTopUntil { .. }
@@ -40401,6 +40441,7 @@ pub fn effect_variant_name(effect: &Effect) -> &str {
         Effect::Detain { .. } => "Detain",
         Effect::SetRoomDoorLock { .. } => "SetRoomDoorLock",
         Effect::ExchangeControl { .. } => "ExchangeControl",
+        Effect::SacrificeAndReturn { .. } => "SacrificeAndReturn",
         Effect::ChangeTargets { .. } => "ChangeTargets",
         Effect::Incubate { .. } => "Incubate",
         Effect::Amass { .. } => "Amass",
@@ -40668,6 +40709,7 @@ pub enum EffectKind {
     Detain,
     SetRoomDoorLock,
     ExchangeControl,
+    SacrificeAndReturn,
     ChangeTargets,
     Incubate,
     Amass,
@@ -40968,6 +41010,7 @@ impl From<&Effect> for EffectKind {
             Effect::Detain { .. } => EffectKind::Detain,
             Effect::SetRoomDoorLock { .. } => EffectKind::SetRoomDoorLock,
             Effect::ExchangeControl { .. } => EffectKind::ExchangeControl,
+            Effect::SacrificeAndReturn { .. } => EffectKind::SacrificeAndReturn,
             Effect::ChangeTargets { .. } => EffectKind::ChangeTargets,
             Effect::Incubate { .. } => EffectKind::Incubate,
             Effect::Amass { .. } => EffectKind::Amass,

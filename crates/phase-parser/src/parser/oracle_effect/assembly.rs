@@ -2766,6 +2766,7 @@ fn optional_decline_exile_origin(
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -4563,6 +4564,16 @@ pub(crate) fn assemble_effect_chain_with_provenance(
             parse_same_zone_owner_target_constraint(clause_ir.source.fragment().unwrap_or_default())
         {
             def = def.target_constraint(constraint);
+        }
+        // The two independent target slots have a dependent controller/zone
+        // owner relation. Restrict this to the fully understood printed target
+        // declaration; do not infer ownership from an arbitrary "that player".
+        if matches!(&*def.effect, Effect::SacrificeAndReturn { .. }) || clause_ir.source.fragment().unwrap_or_default().trim().trim_end_matches('.')
+            .eq_ignore_ascii_case("Choose target artifact a player controls and target artifact card in that player's graveyard")
+        {
+            def = def.target_constraint(TargetSelectionConstraint::ControllerOwnsZone {
+                zone: Zone::Graveyard,
+            });
         }
         if !matches!(
             &*def.effect,

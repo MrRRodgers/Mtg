@@ -1,0 +1,1166 @@
+{
+  "schema": 1,
+  "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
+  "generated_export_sha256": "93b20c3198251bf373e6aa7fe3e1d667d5568b054a016dcaeabac6b581a62a5a",
+  "patches": [
+    {
+      "key": "glissa sunseeker",
+      "identity": {
+        "name": "Glissa Sunseeker",
+        "scryfall_oracle_id": "bf4b9330-72df-426f-820c-77e37f7e9130",
+        "oracle_text": "First strike\n{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Elf",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "FirstStrike"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Destroy",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "cant_regenerate": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "First strike\n{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.",
+            "line_index": 1,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 1,
+              "start_byte": 0,
+              "end_byte": 108,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ],
+            "gap": {
+              "kind": "unparsed_quantity",
+              "operand": "the amount of unspent mana you have"
+            }
+          },
+          {
+            "type": "SwallowedClause",
+            "detector": "Condition_If",
+            "description": "First strike\n{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.",
+            "line_index": 1,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 1,
+              "start_byte": 0,
+              "end_byte": 108,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ],
+            "gap": {
+              "kind": "unparsed_condition",
+              "guard": "its mana value is equal to the amount of unspent mana you have"
+            }
+          }
+        ]
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Destroy",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "cant_regenerate": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.",
+            "target_prompt": null,
+            "condition": {
+              "type": "TargetMatchesFilter",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Cmc",
+                    "comparator": "EQ",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "UnspentMana",
+                        "color": null
+                      }
+                    }
+                  }
+                ]
+              },
+              "use_lki": false
+            },
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "goblin welder",
+      "identity": {
+        "name": "Goblin Welder",
+        "scryfall_oracle_id": "9fc28e1f-f4ea-4bf8-9442-a36dba3b3b29",
+        "oracle_text": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Goblin",
+            "Artificer"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "TargetOnly",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              }
+            },
+            "declares_chosen_group": 0,
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "TargetOnly",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Artifact"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    }
+                  ]
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "unbound_subject",
+                  "description": "that player simultaneously sacrifices the artifact"
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": null,
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "ParentTargetSlot",
+                      "index": 1
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SacrificeAndReturn",
+              "target_a": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "target_b": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              }
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_constraints": [
+              {
+                "type": "ControllerOwnsZone",
+                "zone": "Graveyard"
+              }
+            ],
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "reckless endeavor",
+      "identity": {
+        "name": "Reckless Endeavor",
+        "scryfall_oracle_id": "928bf0d9-89be-462d-aeb7-74a65e95535c",
+        "oracle_text": "Roll two d12 and choose one result. Reckless Endeavor deals damage equal to that result to each creature. Then create a number of Treasure tokens equal to the other result.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 5
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "unparsed_verb_arguments",
+              "description": "Roll two d12 and choose one result"
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_quantity",
+                "description": "deal damage equal to that result to each creature"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "unparsed_quantity",
+                  "description": "create a number of Treasure tokens equal to the other result"
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Roll two d12 and choose one result. ~ deals damage equal to that result to each creature. Then create a number of Treasure tokens equal to the other result.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "RollDie",
+              "count": {
+                "type": "Fixed",
+                "value": 2
+              },
+              "sides": 12,
+              "results": []
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChooseOneOf",
+                "chooser": {
+                  "type": "Controller"
+                },
+                "branches": [
+                  {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "DamageAll",
+                      "amount": {
+                        "type": "Ref",
+                        "qty": {
+                          "type": "DieResultAtIndex",
+                          "index": 0
+                        }
+                      },
+                      "target": {
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ],
+                        "controller": null,
+                        "properties": []
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "Token",
+                        "name": "Treasure",
+                        "power": {
+                          "type": "Fixed",
+                          "value": 0
+                        },
+                        "toughness": {
+                          "type": "Fixed",
+                          "value": 0
+                        },
+                        "types": [
+                          "Artifact",
+                          "Treasure"
+                        ],
+                        "colors": [],
+                        "keywords": [],
+                        "tapped": false,
+                        "count": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "DieResultAtIndex",
+                            "index": 1
+                          }
+                        },
+                        "owner": {
+                          "type": "Controller"
+                        },
+                        "enters_attacking": false
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": null,
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "DamageAll",
+                      "amount": {
+                        "type": "Ref",
+                        "qty": {
+                          "type": "DieResultAtIndex",
+                          "index": 1
+                        }
+                      },
+                      "target": {
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ],
+                        "controller": null,
+                        "properties": []
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "Token",
+                        "name": "Treasure",
+                        "power": {
+                          "type": "Fixed",
+                          "value": 0
+                        },
+                        "toughness": {
+                          "type": "Fixed",
+                          "value": 0
+                        },
+                        "types": [
+                          "Artifact",
+                          "Treasure"
+                        ],
+                        "colors": [],
+                        "keywords": [],
+                        "tapped": false,
+                        "count": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "DieResultAtIndex",
+                            "index": 0
+                          }
+                        },
+                        "owner": {
+                          "type": "Controller"
+                        },
+                        "enters_attacking": false
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": null,
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  }
+                ],
+                "kind": "AssignTwoDiceResults"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Roll two d12 and choose one result. ~ deals damage equal to that result to each creature. Then create a number of Treasure tokens equal to the other result.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "transmutation font",
+      "identity": {
+        "name": "Transmutation Font",
+        "scryfall_oracle_id": "a68e57f3-f138-4c26-b8d5-55d1adec44a8",
+        "oracle_text": "{T}: Create your choice of a Blood token, a Clue token, or a Food token.\n{3}, {T}, Sacrifice three artifact tokens with different names: Search your library for an artifact card, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [],
+          "generic": 5
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Artifact"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChooseOneOf",
+              "chooser": {
+                "type": "Controller"
+              },
+              "branches": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Blood",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Blood"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Blood token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Clue",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Clue"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Clue token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Food",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Food"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Food token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ]
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Create your choice of a Blood token, a Clue token, or a Food token.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 3
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "Unimplemented",
+                  "description": "Sacrifice three artifact tokens with different names"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "{3}, {T}, Sacrifice three artifact tokens with different names: Search your library for an artifact card, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChooseOneOf",
+              "chooser": {
+                "type": "Controller"
+              },
+              "branches": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Blood",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Blood"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Blood token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Clue",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Clue"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Clue token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Token",
+                    "name": "Food",
+                    "power": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "type": "Fixed",
+                      "value": 0
+                    },
+                    "types": [
+                      "Artifact",
+                      "Food"
+                    ],
+                    "colors": [],
+                    "keywords": [],
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "create a Food token",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ]
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Create your choice of a Blood token, a Clue token, or a Food token.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 3
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Artifact"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Token"
+                      }
+                    ]
+                  },
+                  "requirement": {
+                    "requirement": "distinct_names",
+                    "count": 3
+                  }
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "{3}, {T}, Sacrifice three artifact tokens with different names: Search your library for an artifact card, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    }
+  ]
+}

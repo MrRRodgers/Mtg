@@ -1013,6 +1013,7 @@ fn keys_from_effect_kind(kind: EffectKind, push: &mut impl FnMut(TriggerEventKey
         // `RoomDoorUnlocked` event, not on this `EffectResolved` kind.
         | EffectKind::SetRoomDoorLock
         | EffectKind::ExchangeControl
+        | EffectKind::SacrificeAndReturn
         | EffectKind::ChangeTargets
         | EffectKind::Incubate
         | EffectKind::Amass

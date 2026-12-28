@@ -2023,6 +2023,7 @@ fn legacy_target_constraint(c: &TargetSelectionConstraint) -> bool {
         TargetSelectionConstraint::DifferentTargetPlayers
         | TargetSelectionConstraint::ObjectControllers { relation: _ }
         | TargetSelectionConstraint::SameZoneOwner { .. }
+        | TargetSelectionConstraint::ControllerOwnsZone { .. }
         | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => false,
     }
 }
@@ -2451,6 +2452,7 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::CommanderCastFromCommandZoneCount
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::Speed { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }
@@ -3672,6 +3674,7 @@ fn legacy_effect(x: &Effect) -> bool {
             legacy_target_filter(attachment) || legacy_target_filter(target)
         }
         Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b }
         | Effect::ExchangeLifeTotals {
             player_a: target_a,
             player_b: target_b,
@@ -5235,6 +5238,7 @@ fn rw_target_constraint(c: &TargetSelectionConstraint) -> RwProfile {
         TargetSelectionConstraint::DifferentTargetPlayers => RwProfile::empty(),
         TargetSelectionConstraint::ObjectControllers { relation: _ } => RwProfile::empty(),
         TargetSelectionConstraint::SameZoneOwner { zone: _ } => RwProfile::empty(),
+        TargetSelectionConstraint::ControllerOwnsZone { .. } => RwProfile::empty(),
         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => RwProfile::empty(),
         TargetSelectionConstraint::Total {
             property,
@@ -5905,6 +5909,13 @@ fn rw_effect(
                 p.merge(rw_quantity_expr(count));
             }
             (p, sc)
+        }
+        // CR 701.21a: both named targets write zone membership.
+        Effect::SacrificeAndReturn { target_a, target_b } => {
+            let (mut p, _) = mem(target_a, Some(Zone::Battlefield), Zone::Graveyard);
+            let (return_profile, _) = mem(target_b, Some(Zone::Graveyard), Zone::Battlefield);
+            p.merge(return_profile);
+            (p, Some(WriteScope::External))
         }
         Effect::Bounce {
             target,
@@ -7629,6 +7640,7 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
         | QuantityRef::AdditionalCostPaymentCountFor { .. }
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { relation: _ }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }
