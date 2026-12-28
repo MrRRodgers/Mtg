@@ -80,7 +80,7 @@ describe("AppShell responsive draft chrome", () => {
     endActionClick.mockClear();
   });
 
-  it("replaces phone navigation and socials with a top-row Home button", async () => {
+  it("replaces phone navigation with a top-row Home button, without social links", async () => {
     useConnectivityStore.setState({ forcedOffline: true, browserOnline: true });
 
     render(
@@ -193,7 +193,8 @@ describe("AppShell responsive draft chrome", () => {
     expect(endActionClick).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Default mode" }));
-    await waitFor(() => expect(screen.getByTestId("social-bar")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Desktop navigation" })).toBeInTheDocument());
+    expect(screen.queryByTestId("social-bar")).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Desktop navigation" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Mobile navigation" })).toBeInTheDocument();
   });
@@ -212,7 +213,7 @@ describe("AppShell responsive draft chrome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sealed opening mode" }));
     await waitFor(() => expect(document.querySelector(".menu-scene")).toHaveClass("h-dvh", "overflow-y-hidden"));
     expect(document.querySelector("main.shell-content")).toHaveClass("overflow-hidden", "max-[820px]:pb-[76px]");
-    expect(screen.getByTestId("social-bar")).toBeInTheDocument();
+    expect(screen.queryByTestId("social-bar")).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Mobile navigation" })).toBeInTheDocument();
   });
 });

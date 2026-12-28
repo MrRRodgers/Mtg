@@ -157,6 +157,7 @@ jobs:
             src/components/setup/__tests__/DeckRulesReadiness.test.tsx \
             src/pages/__tests__/GameSetupPage.test.tsx \
             src/pages/__tests__/MyDecksPage.importLink.test.tsx \
+            src/components/chrome/__tests__/AppShell.responsiveDraft.test.tsx \
             src/components/menu/__tests__/ImportDeckModal.test.tsx \
             src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
             src/components/menu/__tests__/MyDecks.test.tsx \

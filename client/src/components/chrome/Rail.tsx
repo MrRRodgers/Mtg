@@ -8,9 +8,8 @@ import { usePreferencesStore } from "../../stores/preferencesStore";
 
 /**
  * Desktop navigation rail (≥820px). Logo → the five primary destinations, and a
- * footer with Settings and the build/version chip. Social badges live in the
- * shell's top-left SocialBar (not the rail). Hidden below 820px, where TabBar +
- * SocialBar take over.
+ * footer with Settings and the build/version chip. Hidden below 820px, where
+ * TabBar provides navigation.
  */
 interface RailProps {
   onSettings: (launcher: HTMLButtonElement) => void;
