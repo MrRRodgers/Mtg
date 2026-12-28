@@ -279,6 +279,7 @@ vi.mock("../../services/gamePersistence", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../services/gamePersistence")>(),
   clearGameStrict,
   loadGameStrict,
+  loadResumableLocalGame: async (id: string) => (await import("../../stores/gameStore")).loadGame(id),
   // `localAiSeatPlan` reads the seat snapshot from this module directly.
   loadActiveGame,
 }));
@@ -622,15 +623,11 @@ describe("GameProvider native AI routing", () => {
     expect(artIo.face).not.toHaveBeenCalled();
   });
 
-  it.each(["ordinary", "failed-restore", "native", "WS", "quick-session", "exact-stage"] as const)(
+  it.each(["ordinary", "native", "WS", "quick-session", "exact-stage"] as const)(
     "V4b %s preparation has a live handover and an unmount fence", async (family) => {
       preferences.nativeEngineEnabled = family === "native";
       preferences.artChain = [{ type: "oldest" }];
       const mount = () => {
-        if (family === "failed-restore") {
-          vi.mocked(loadGame).mockResolvedValueOnce({ players: [{}, {}] } as never);
-          gameStoreState.resumeGame.mockRejectedValueOnce(new Error("incompatible save"));
-        }
         if (family === "quick-session" || family === "exact-stage") {
           seedSoloRun("run", "art-fence");
           if (family === "quick-session") sessionStorage.setItem("phase:draft-deck:art-fence", JSON.stringify(publishedPayload()));
@@ -668,6 +665,39 @@ describe("GameProvider native AI routing", () => {
       }
     },
   );
+
+  it("durably saves a fresh Commander match before making it playable", async () => {
+    preferences.nativeEngineEnabled = false;
+    render(<GameProvider gameId="fresh-commander-save" mode="ai" formatConfig={COMMANDER_FORMAT_CONFIG}
+      freshAiLaunch><div /></GameProvider>);
+    await waitFor(() => expect(gameStoreState.initGame).toHaveBeenCalledOnce());
+    expect(gameStoreState.initGame.mock.calls[0][7]).toBe("strict");
+    expect(loadGame).not.toHaveBeenCalled();
+  });
+
+  it("does not rebuild a Commander match whose saved pointer has lost its snapshot", async () => {
+    preferences.nativeEngineEnabled = false;
+    loadActiveGame.mockReturnValue({ id: "commander-missing", mode: "ai", difficulty: "Medium" });
+    const onNoDeck = vi.fn();
+    render(<GameProvider gameId="commander-missing" mode="ai" formatConfig={COMMANDER_FORMAT_CONFIG}
+      onNoDeck={onNoDeck}><div /></GameProvider>);
+    await waitFor(() => expect(onNoDeck).toHaveBeenCalledOnce());
+    expect(gameStoreState.initGame).not.toHaveBeenCalled();
+    expect(clearGameStrict).not.toHaveBeenCalled();
+  });
+
+  it("V4b failed restore does not prepare or initialize a replacement deck", async () => {
+    preferences.nativeEngineEnabled = false;
+    preferences.artChain = [{ type: "oldest" }];
+    vi.mocked(loadGame).mockResolvedValueOnce({ players: [{}, {}] } as never);
+    gameStoreState.resumeGame.mockRejectedValueOnce(new Error("incompatible save"));
+    const onNoDeck = vi.fn();
+    render(<GameProvider gameId="art-fence" mode="ai" onNoDeck={onNoDeck}><div /></GameProvider>);
+    await waitFor(() => expect(onNoDeck).toHaveBeenCalledWith("incompatible save"));
+    expect(artIo.printings).not.toHaveBeenCalled();
+    expect(gameStoreState.initGame).not.toHaveBeenCalled();
+    expect(clearGameStrict).not.toHaveBeenCalled();
+  });
 
   it.each(["quick-session", "exact-stage", "Commander"] as const)(
     "V5 %s decorates only consumed memory and retries with a fresh snapshot", async (family) => {

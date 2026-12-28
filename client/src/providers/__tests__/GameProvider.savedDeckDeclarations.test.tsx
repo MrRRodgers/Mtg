@@ -137,6 +137,7 @@ vi.mock("../../services/nativeEngineSocket", () => ({ NativeEngineSocket: class 
 vi.mock("../../services/gamePersistence", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../services/gamePersistence")>(),
   loadFullTerminalCleanupStrict: vi.fn(async () => null),
+  loadResumableLocalGame: vi.fn(async () => null),
 }));
 
 vi.mock("../../stores/gameStore", () => ({

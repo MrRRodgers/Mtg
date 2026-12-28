@@ -621,6 +621,24 @@ export function loadGameForRecovery(gameId: string): Promise<PersistedGameState 
   return loadGameStrict(gameId).catch(() => loadGameStrict(gameId));
 }
 
+/**
+ * Read a resumable solo match without treating a transient read failure as
+ * absence. Only a confirmed missing primary may fall back to the latest
+ * durable turn checkpoint; never resurrect a discarded/finished match.
+ */
+export async function loadResumableLocalGame(gameId: string): Promise<PersistedGameState | null> {
+  const primary = await loadGameStrict(gameId).catch((error) => {
+    if (error instanceof GameDiscarded) throw error;
+    return loadGameStrict(gameId);
+  });
+  if (primary) return primary;
+  if (await blocksLocalSave(gameId)) throw new GameDiscarded();
+  const history = await loadCheckpoints(gameId);
+  if (await blocksLocalSave(gameId)) throw new GameDiscarded();
+  const latest = history.at(-1);
+  return latest && !isTerminalPersistedState(latest) ? latest : null;
+}
+
 /** Best-effort callers still need the pointer if cleanup did not commit. */
 export async function clearGame(gameId: string): Promise<void> {
   try {
