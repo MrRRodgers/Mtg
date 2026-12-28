@@ -1,0 +1,43 @@
+name: Review Cass exact death attachment transfer
+on:
+  push:
+    branches: [commander-cass-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+      - name: Apply isolated exact patch
+        run: |
+          set -euo pipefail
+          echo '2e4b2c79fb5df7e4a3e1671022d02e9dc9d0114505cfcd32d59d70a607f6f4f9  commander-cass-review.patch' | sha256sum -c
+          git apply --check commander-cass-review.patch
+          git apply commander-cass-review.patch
+          cargo fmt --all
+          git diff --check
+      - name: Verify printed Cass exact historical attachment subsets
+        run: cargo test --locked -p phase-engine --test integration_3 cass_ -- --nocapture
+      - name: Export exact card and reviewed patch
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/cass"
+          mkdir -p "$out"
+          curl -fsSL --retry 3 https://mtgjson.com/api/v5/AtomicCards.json.bz2 -o "$out/AtomicCards.json.bz2"
+          bzip2 -dc "$out/AtomicCards.json.bz2" > "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Cass, Hand of Vengeance" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum generated.json verified.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-cass-reviewed
+          path: |
+            ${{ runner.temp }}/cass/generated.json
+            ${{ runner.temp }}/cass/verified.patch
+            ${{ runner.temp }}/cass/SHA256SUMS
