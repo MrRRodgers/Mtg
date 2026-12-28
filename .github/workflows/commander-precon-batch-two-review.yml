@@ -1,0 +1,164 @@
+name: Verify and materialize second precon batch
+on:
+  push:
+    branches: [commander-precon-batch-two-review]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+      RUST_MIN_STACK: 67108864
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply combined reviewed repairs without touching production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=011a8bab615cec48b6fff3e088ea7d672936bec2
+          git show HEAD:commander-precon-batch-two.patch.gz.b64 > "$RUNNER_TEMP/patch.b64"
+          echo '656ea787fef2b4d35a4fb9e27fa9bb891d006d775626043e533eec7d217897ea  '"$RUNNER_TEMP/patch.b64" | sha256sum -c
+          base64 --decode "$RUNNER_TEMP/patch.b64" | gzip -d > "$RUNNER_TEMP/patch"
+          echo '59e2d2a2e698341fbb4492dda38d785e4e02c13822e0f852a381cad726bc26a4  '"$RUNNER_TEMP/patch" | sha256sum -c
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git checkout --detach "$parent"
+          git apply --check "$RUNNER_TEMP/patch"
+          git apply "$RUNNER_TEMP/patch"
+          git add crates scripts
+          test "$(git diff --cached --name-only | wc -l)" = 70
+          git diff --cached --check
+          test "$(git write-tree)" = 4818e413fb87787a4c3c6a8319ba5682131f9fd5
+          git diff --cached --name-only > "$RUNNER_TEMP/approved-paths"
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --name-only | while IFS= read -r file; do grep -Fxq "$file" "$RUNNER_TEMP/approved-paths"; done
+          mkdir -p "$RUNNER_TEMP/precon-batch-two"
+          git diff -- crates > "$RUNNER_TEMP/precon-batch-two/format-only.patch"
+          git add crates scripts
+          test "$(git diff --cached --name-only | wc -l)" = 70
+          git diff --cached --check
+          echo "Post-format reviewed source tree $(git write-tree)"
+      - name: Verify actual typed parser and adjacent negatives
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_nelly -- --nocapture
+          cargo test --locked -p phase-parser --test commander_marcus -- --nocapture
+          cargo test --locked -p phase-parser --test commander_cait -- --nocapture
+          cargo test --locked -p phase-parser --test commander_ian -- --nocapture
+          cargo test --locked -p phase-parser --lib total_rad_counters_among_players_is_named_player_count -- --nocapture
+      - name: Verify combined actual printed multiplayer card gameplay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_precon_batch_two_ci.rs <<'RS'
+          #![recursion_limit = "512"]
+          #[path = "integration/support.rs"]
+          pub mod support;
+          #[path = "integration/coordinated_player_subjects.rs"]
+          mod coordinated_player_subjects;
+          #[path = "integration/feral_ghoul_dies_rad_counters.rs"]
+          mod feral_ghoul_dies_rad_counters;
+          #[path = "integration/granted_ability_self_binding.rs"]
+          mod granted_ability_self_binding;
+          #[path = "integration/issue_735_lily_bowen_power_double.rs"]
+          mod issue_735_lily_bowen_power_double;
+          #[path = "integration/issue_8183_static_gate_fail_open.rs"]
+          mod issue_8183_static_gate_fail_open;
+          #[path = "integration/parser_oracle_vote.rs"]
+          mod parser_oracle_vote;
+          #[path = "integration/song_of_inspiration_target_set_aggregate.rs"]
+          mod song_of_inspiration_target_set_aggregate;
+          #[path = "integration/static_damage_prevention_disabled.rs"]
+          mod static_damage_prevention_disabled;
+          #[path = "integration/unexpected_request_delayed_unattach.rs"]
+          mod unexpected_request_delayed_unattach;
+          #[path = "integration/wither_counter_pause_resume.rs"]
+          mod wither_counter_pause_resume;
+          #[path = "integration/commander_cait.rs"]
+          mod commander_cait;
+          #[path = "integration/commander_ian.rs"]
+          mod commander_ian;
+          #[path = "integration/commander_jason_bright.rs"]
+          mod commander_jason_bright;
+          #[path = "integration/commander_marcus.rs"]
+          mod commander_marcus;
+          #[path = "integration/commander_vault_necropolis.rs"]
+          mod commander_vault_necropolis;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci nelly_borca -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci strong_ -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci animal_friend -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci lily_ -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci nightkin_ambusher -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci prisoners_dilemma -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci amzu_stays_red_and_cait -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci bloatfly_swarm -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci silver_shroud_costume -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci winding_constrictor_player_counter -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci commander_cait -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci commander_ian -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci commander_jason_bright -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci commander_marcus -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_two_ci commander_vault_necropolis -- --nocapture
+          rm crates/engine/tests/commander_precon_batch_two_ci.rs
+      - name: Check AI support with combined rules
+        run: cargo check --locked -p phase-ai
+      - name: Verify exact merged exports and pinned card data
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/precon-batch-two"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Animal Friend|Bloatfly Swarm|Cait, Cage Brawler|Ian the Reckless|Jason Bright, Glowing Prophet|Lily Bowen, Raging Grandma|Marcus, Mutant Mayor|Nelly Borca, Impulsive Accuser|Nightkin Ambusher|Prisoner's Dilemma|Silver Shroud Costume|Strong, the Brutish Thespian|Vault 12: The Necropolis|Winding Constrictor" --output "$out/generated.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          echo '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  '"$out/upstream.json" | sha256sum -c
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out")
+          test "$filename" = card-data-8f052493f98b4d2a.json
+          echo '8f052493f98b4d2a4a407cdab7f5b2bbdf03f4ea4aea89ec5a8cfa5f7259ce5c  '"$out/$filename" | sha256sum -c
+          OUT="$out" python - <<'PY'
+          import importlib.util,json,os
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('patcher','scripts/commander-card-data-patch.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          out=Path(os.environ['OUT']);generated=json.loads((out/'generated.json').read_text())
+          actual=json.loads((out/'card-data-8f052493f98b4d2a.json').read_text())
+          keys={'animal friend','bloatfly swarm','cait, cage brawler','ian the reckless','jason bright, glowing prophet','lily bowen, raging grandma','marcus, mutant mayor','nelly borca, impulsive accuser','nightkin ambusher',"prisoner's dilemma",'silver shroud costume','strong, the brutish thespian','vault 12: the necropolis','winding constrictor'}
+          assert set(generated)==keys
+          for k in sorted(keys):
+              assert p.fields(generated[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS)==p.fields(actual[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS),k
+              assert not generated[k].get('metadata',{}).get('confirmed_misparse'),k
+              print('Exact combined export verified:',k)
+          PY
+          (cd "$out" && sha256sum generated.json format-only.patch > SHA256SUMS)
+      - name: Materialize verified source-only tree, not production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=011a8bab615cec48b6fff3e088ea7d672936bec2
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git diff --exit-code
+          tree=$(git write-tree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$parent" -m 'Materialize verified fourteen-card precon repair batch')
+          git push origin "$commit:refs/heads/commander-precon-batch-two-materialized"
+          echo "Verified candidate $commit tree $tree"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-precon-batch-two-review
+          path: |
+            ${{ runner.temp }}/precon-batch-two/generated.json
+            ${{ runner.temp }}/precon-batch-two/format-only.patch
+            ${{ runner.temp }}/precon-batch-two/SHA256SUMS
