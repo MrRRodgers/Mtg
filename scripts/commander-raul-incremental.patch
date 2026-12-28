@@ -1,0 +1,190 @@
+diff --git a/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs b/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
+--- a/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
++++ b/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
+@@ -22,7 +22,7 @@
+ //! strictly more permissive than the printed instruction.
+ //! CR 701.17a: milling is specifically from the TOP of a library, so "milled
+ //! this turn" is not the same predicate as a library→graveyard zone change and
+-//! is deliberately NOT approximated by one (Raul, Trouble Shooter stays a gap).
++//! is deliberately NOT approximated by one (Raul reads the mill action stamp).
+ 
+ use engine::game::casting::{
+     graveyard_lands_playable_by_permission, spell_objects_available_to_cast,
+@@ -49,8 +49,7 @@
+ 
+ /// Raul, Trouble Shooter — a DISCRIMINATING sibling. Shares Banon's anchor and
+ /// frequency but qualifies the pool by a keyword ACTION (CR 701.17a mill), not a
+-/// zone-change origin. It must stay unsupported; if it ever parses, the pool
+-/// predicate has been approximated rather than modeled.
++/// zone-change origin. It uses the actual current-incarnation mill stamp.
+ const RAUL_ORACLE: &str = "Once during each of your turns, you may cast a spell from among cards \
+ in your graveyard that were milled this turn.\n{T}: Each player mills a card.";
+ 
+@@ -249,29 +248,19 @@
+ 
+ /// CR 701.17a: the silent-drop guard.
+ ///
+-/// Raul's pool qualifier ("that were milled this turn") is printed but not
+-/// modeled. It must leave the permission UNPARSED. The failure this pins is not
+-/// hypothetical: the first cut of the anchor widening parsed Raul into a
+-/// `GraveyardCastPermission` with an EMPTY property set, i.e. a permission over
+-/// his entire graveyard, while every existing test stayed green.
+-#[test]
+-fn raul_unmodeled_pool_qualifier_declines_instead_of_offering_the_whole_graveyard() {
++/// Raul reads the exact typed mill qualifier rather than offering the entire
++/// graveyard or approximating a library-to-graveyard movement.
++#[test]
++fn raul_milled_pool_qualifier_is_typed_and_own_turn_only() {
++    use engine::types::ability::StaticCondition;
+     let parsed = parse(RAUL_ORACLE, "Raul, Trouble Shooter");
+-
+-    assert!(
+-        !parsed
+-            .statics
+-            .iter()
+-            .any(|def| matches!(def.mode, StaticMode::GraveyardCastPermission { .. })),
+-        "an unmodeled pool qualifier must DECLINE the permission, not emit one whose \
+-         pool is the whole graveyard; got {:?}",
+-        parsed.statics
+-    );
+-    assert_refused_by_the_static_parser(
+-        &parsed,
+-        "Once during each of your turns, you may cast a spell from among cards in your \
+-         graveyard that were milled this turn.",
+-    );
++    let permission = parsed.statics.iter().find(|d| matches!(d.mode, StaticMode::GraveyardCastPermission { .. }))
++        .expect("Raul's qualified permission parses");
++    assert!(matches!(permission.mode, StaticMode::GraveyardCastPermission {
++        frequency: CastFrequency::OncePerTurn, play_mode: engine::types::ability::CardPlayMode::Cast, ..
++    }));
++    assert!(properties_of(permission.affected.as_ref().unwrap()).contains(&FilterProp::MilledThisTurn));
++    assert_eq!(permission.condition, Some(StaticCondition::DuringYourTurn));
+ }
+ 
+ /// CR 118.9: the second silent-drop guard, on a qualifier shape the
+@@ -707,3 +696,74 @@
+     assert_eq!(raised.effective_colors(),vec![ManaColor::Green]);
+     assert_eq!(raised.card_types.subtypes,vec!["Mutant"]);
+ }
++
++#[test]
++fn raul_four_seat_mill_and_actual_once_per_turn_cast() {
++    use engine::ai_support::legal_actions;
++    use engine::types::game_state::CastPaymentMode;
++    use engine::types::mana::{ManaCost,ManaType,ManaUnit};
++    use engine::types::player::PlayerId;
++    let [p1,p2,p3] = [PlayerId(1),PlayerId(2),PlayerId(3)];
++    let mut s = GameScenario::new_n_player(4,42);
++    s.at_phase(Phase::PreCombatMain);
++    let raul = s.add_creature_from_oracle(P0,"Raul, Trouble Shooter",1,4,RAUL_ORACLE).id();
++    let ordinary = s.add_creature_to_library_top(P0,"Unmilled direct zone mover",2,2).id();
++    let recycled = s.add_creature_to_library_top(P0,"Recycled bear",2,2).id();
++    let land = s.add_land_to_library_top(P0,"Milled land").id();
++    let second = s.add_creature_to_library_top(P0,"Second spell",2,2).with_mana_cost(ManaCost::generic(1)).id();
++    let first = s.add_creature_to_library_top(P0,"First spell",2,2).with_mana_cost(ManaCost::generic(1)).id();
++    let prior = s.add_creature_to_library_top(P0,"Previous turn spell",2,2).id();
++    let opponent = [
++        s.add_creature_to_library_top(p1,"P1 spell",2,2).id(),
++        s.add_creature_to_library_top(p2,"P2 spell",2,2).id(),
++        s.add_creature_to_library_top(p3,"P3 spell",2,2).id(),
++    ];
++    let stale = s.add_creature_to_graveyard(P0,"Old graveyard creature",2,2).id();
++    let prior_mill = s.add_spell_to_hand_from_oracle(P0,"Prior mill",false,"Target player mills a card.").with_mana_cost(ManaCost::generic(0)).id();
++    let later_mill = s.add_spell_to_hand_from_oracle(P0,"Mill three",false,"Target player mills three cards.").with_mana_cost(ManaCost::generic(0)).id();
++    s.with_mana_pool(P0,vec![ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![]),ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![])]);
++    let mut r = s.build();
++    r.cast(prior_mill).target_player(P0).resolve();
++    assert_eq!(r.state().objects[&prior].zone,Zone::Graveyard);
++    r.state_mut().turn_number += 1;
++    // Real printed tap action mills one card in each of the four seats.
++    r.activate(raul,0).resolve();
++    assert!(r.state().objects[&raul].tapped);
++    for id in [first,opponent[0],opponent[1],opponent[2]] {
++        assert_eq!(r.state().objects[&id].zone,Zone::Graveyard);
++    }
++    r.cast(later_mill).target_player(P0).resolve();
++    for id in [second,land,recycled] {
++        assert_eq!(r.state().objects[&id].zone,Zone::Graveyard);
++    }
++    let mut events = vec![];
++    move_through(r.state_mut(),ordinary,Zone::Graveyard,&mut events);
++    move_through(r.state_mut(),recycled,Zone::Hand,&mut events);
++    move_through(r.state_mut(),recycled,Zone::Graveyard,&mut events);
++    for id in [ordinary,recycled] {
++        assert_eq!(r.state().objects[&id].zone,Zone::Graveyard,"fixture decoy {}",r.state().objects[&id].name);
++    }
++    let available = spell_objects_available_to_cast(r.state(),P0);
++    assert!(available.contains(&first) && available.contains(&second));
++    for id in [ordinary,recycled,land,prior,stale,opponent[0],opponent[1],opponent[2]] {
++        assert!(!available.contains(&id),"not eligible {}",r.state().objects[&id].name);
++    }
++    assert!(!graveyard_lands_playable_by_permission(r.state(),P0).iter().any(|(id,_)| *id==land));
++    // Neither the printed own-turn condition nor normal sorcery timing is waived.
++    let mut opponents_turn = r.state().clone();
++    opponents_turn.active_player = p1;
++    assert!(!spell_objects_available_to_cast(&opponents_turn,P0).contains(&first));
++    let mut combat = r.state().clone();
++    combat.phase = Phase::BeginCombat;
++    assert!(!legal_actions(&combat).iter().any(|a| matches!(a,GameAction::CastSpell { object_id, .. } if *object_id==first)));
++    // Announce, then cancel before mana is paid. The slot remains available.
++    let card_id = r.state().objects[&first].card_id;
++    r.act(GameAction::CastSpell { object_id:first,card_id,targets:vec![],payment_mode:CastPaymentMode::Manual }).expect("announces cast");
++    r.act(GameAction::CancelCast).expect("cancel before payment");
++    assert_eq!(r.state().objects[&first].zone,Zone::Graveyard);
++    assert!(spell_objects_available_to_cast(r.state(),P0).contains(&first));
++    let mana_before = r.state().players[0].mana_pool.total();
++    assert_eq!(r.cast(first).resolve().zone_of(first),Zone::Battlefield);
++    assert_eq!(r.state().players[0].mana_pool.total(),mana_before-1);
++    assert!(!spell_objects_available_to_cast(r.state(),P0).contains(&second),"one completed cast spent Raul's slot");
++}
+diff --git a/crates/phase-parser/src/parser/oracle_target.rs b/crates/phase-parser/src/parser/oracle_target.rs
+--- a/crates/phase-parser/src/parser/oracle_target.rs
++++ b/crates/phase-parser/src/parser/oracle_target.rs
+@@ -11412,6 +11412,11 @@
+     input: &str,
+     to: Option<Zone>,
+ ) -> Option<(Vec<FilterProp>, usize)> {
++    if to == Some(Zone::Graveyard) {
++        if let Some(consumed) = parse_milled_this_turn_suffix(input) {
++            return Some((vec![FilterProp::MilledThisTurn], consumed));
++        }
++    }
+     let trimmed = input.trim_start();
+     let offset = input.len() - trimmed.len();
+ 
+diff --git a/crates/phase-parser/src/parser/oracle_static/restriction.rs b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+--- a/crates/phase-parser/src/parser/oracle_static/restriction.rs
++++ b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+@@ -2794,7 +2794,17 @@
+         Cow::Borrowed(filter_text)
+     };
+ 
+-    let (filter, self_ref_permission) = parse_graveyard_permission_filter(&cleaned);
++    // A bare spell chosen from a mill-qualified graveyard pool is any
++    // castable spell card, not a spell object on the stack. The cast path
++    // excludes lands independently (CR 305.9).
++    let (filter, self_ref_permission) = if play_mode == CardPlayMode::Cast
++        && filter_text == "spell"
++        && pool_props.contains(&FilterProp::MilledThisTurn)
++    {
++        (TargetFilter::Any, false)
++    } else {
++        parse_graveyard_permission_filter(&cleaned)
++    };
+ 
+     // CR 607.1 + CR 122.1 + CR 614.1c + CR 614.1d: peel the linked "if you cast
+     // a spell this way, that <permanent> enters with a [counter] counter on it"
+@@ -2959,10 +2969,9 @@
+ /// PRESENT but not representable must DECLINE the whole permission, and an
+ /// `Option` conflates that with "no qualifier printed". Collapsing them is not
+ /// hypothetical — it offers the entire graveyard where the card prints a
+-/// this-turn pool (measured on Raul, Trouble Shooter's "that were milled this
+-/// turn", which this parser must still refuse: CR 701.17a scopes milling to the
+-/// TOP of the library, so it is not the same predicate as a library→graveyard
+-/// zone change and must not be approximated by one).
++/// this-turn pool (CR 701.17a scopes milling to the
++/// TOP of the library: Raul's typed MilledThisTurn must not be approximated by
++/// a generic library→graveyard zone change).
+ enum GraveyardPoolQualifier {
+     /// No qualifier printed (Karador, Lurrus, Kess — and the bare pool anchor).
+     Absent,
