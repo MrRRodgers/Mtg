@@ -1,8 +1,480 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "ac648d4c0422468f701778a2021751c00d8836191057ecb81b5e01fb4e9426d0",
+  "generated_export_sha256": "2ea391e909001f3b6dd633985ddde27557e7d30f964c31bf8f8e36f77d175977",
   "patches": [
+    {
+      "key": "captain jean-luc picard",
+      "identity": {
+        "name": "Captain Jean-Luc Picard",
+        "scryfall_oracle_id": "04624f75-5981-4607-aa8f-706554f826e1",
+        "oracle_text": "Other creatures you control get +1/+1.\nWhenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.\nTap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Officer"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact",
+                  {
+                    "Subtype": "Spacecraft"
+                  }
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "count",
+                "count": 7
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  {
+                    "Subtype": "Officer"
+                  }
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Tap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "SpellCast",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Officer",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Officer"
+                ],
+                "colors": [
+                  "Red"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Spacecraft"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              ]
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Controller"
+            },
+            "valid_source": null,
+            "description": "Whenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "AddPower",
+                "value": 1
+              },
+              {
+                "type": "AddToughness",
+                "value": 1
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other creatures you control get +1/+1."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact",
+                  {
+                    "Subtype": "Spacecraft"
+                  }
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "count",
+                "count": 7
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  {
+                    "Subtype": "Officer"
+                  }
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "enter_with_counters": [
+                  [
+                    "charge",
+                    {
+                      "type": "Fixed",
+                      "value": 7
+                    }
+                  ]
+                ]
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Tap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "SpellCast",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Officer",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Officer"
+                ],
+                "colors": [
+                  "Red"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Spacecraft"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              ]
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Controller"
+            },
+            "valid_source": null,
+            "description": "Whenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "AddPower",
+                "value": 1
+              },
+              {
+                "type": "AddToughness",
+                "value": 1
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other creatures you control get +1/+1."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
+    },
     {
       "key": "ertai's scorn",
       "identity": {
@@ -1020,6 +1492,232 @@
         ]
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "neoform",
+      "identity": {
+        "name": "Neoform",
+        "scryfall_oracle_id": "420c6dcf-966d-4a4c-a0ef-23037ab8b325",
+        "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Blue"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Cmc",
+                    "comparator": "EQ",
+                    "value": {
+                      "type": "Offset",
+                      "inner": {
+                        "type": "Ref",
+                        "qty": {
+                          "type": "ObjectManaValue",
+                          "scope": {
+                            "type": "CostPaidObject"
+                          }
+                        }
+                      },
+                      "offset": 1
+                    }
+                  }
+                ]
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Search your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Cmc",
+                    "comparator": "EQ",
+                    "value": {
+                      "type": "Offset",
+                      "inner": {
+                        "type": "Ref",
+                        "qty": {
+                          "type": "ObjectManaValue",
+                          "scope": {
+                            "type": "CostPaidObject"
+                          }
+                        }
+                      },
+                      "offset": 1
+                    }
+                  }
+                ]
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "enter_with_counters": [
+                  [
+                    "P1P1",
+                    {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  ]
+                ]
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Search your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
     },
     {
       "key": "rain of riches",
@@ -2613,6 +3311,379 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "vision quest",
+      "identity": {
+        "name": "Vision Quest",
+        "scryfall_oracle_id": "240410a0-3288-4336-b1ad-34936e64ccf2",
+        "oracle_text": "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Blue",
+            "Red"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "SearchLibrary",
+              "source_zones": [
+                "Graveyard",
+                "Library"
+              ],
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact",
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Cmc",
+                    "comparator": "LE",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "Variable",
+                        "name": "X"
+                      }
+                    }
+                  }
+                ]
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": null,
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GenericEffect",
+                    "static_abilities": [
+                      {
+                        "mode": "Continuous",
+                        "affected": {
+                          "type": "ParentTarget"
+                        },
+                        "modifications": [
+                          {
+                            "type": "AddKeyword",
+                            "keyword": "Haste"
+                          }
+                        ],
+                        "condition": {
+                          "type": "QuantityComparison",
+                          "lhs": {
+                            "type": "Ref",
+                            "qty": {
+                              "type": "CostXPaid"
+                            }
+                          },
+                          "comparator": "GE",
+                          "rhs": {
+                            "type": "Fixed",
+                            "value": 4
+                          }
+                        },
+                        "affected_zone": null,
+                        "effect_zone": null,
+                        "active_zones": [],
+                        "characteristic_defining": false,
+                        "description": "gain haste"
+                      }
+                    ],
+                    "duration": "UntilEndOfTurn",
+                    "target": {
+                      "type": "ParentTarget"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Shuffle",
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": {
+                      "type": "ScopedPlayerMatches",
+                      "filter": {
+                        "type": "PerformedActionThisWay",
+                        "relation": {
+                          "type": "Controller"
+                        },
+                        "action": "SearchedLibrary"
+                      }
+                    },
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "sub_link": "SequentialSibling"
+                  },
+                  "duration": "UntilEndOfTurn",
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": true
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true
+            },
+            "duration": null,
+            "description": "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "SearchLibrary",
+              "source_zones": [
+                "Graveyard",
+                "Library"
+              ],
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact",
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Cmc",
+                    "comparator": "LE",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "Variable",
+                        "name": "X"
+                      }
+                    }
+                  }
+                ]
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "enter_with_counters": [
+                  [
+                    "P1P1",
+                    {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "CostXPaid"
+                      }
+                    }
+                  ]
+                ]
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GenericEffect",
+                  "static_abilities": [
+                    {
+                      "mode": "Continuous",
+                      "affected": {
+                        "type": "ParentTarget"
+                      },
+                      "modifications": [
+                        {
+                          "type": "AddKeyword",
+                          "keyword": "Haste"
+                        }
+                      ],
+                      "condition": {
+                        "type": "QuantityComparison",
+                        "lhs": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "CostXPaid"
+                          }
+                        },
+                        "comparator": "GE",
+                        "rhs": {
+                          "type": "Fixed",
+                          "value": 4
+                        }
+                      },
+                      "affected_zone": null,
+                      "effect_zone": null,
+                      "active_zones": [],
+                      "characteristic_defining": false,
+                      "description": "gain haste"
+                    }
+                  ],
+                  "duration": "UntilEndOfTurn",
+                  "target": {
+                    "type": "ParentTarget"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Shuffle",
+                    "target": {
+                      "type": "Controller"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "ScopedPlayerMatches",
+                    "filter": {
+                      "type": "PerformedActionThisWay",
+                      "relation": {
+                        "type": "Controller"
+                      },
+                      "action": "SearchedLibrary"
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": "UntilEndOfTurn",
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true
+            },
+            "duration": null,
+            "description": "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [
@@ -2642,6 +3713,18 @@
       ],
       "verified_stale_marker_keys": [
         "steel hellkite"
+      ]
+    },
+    {
+      "generated_export_sha256": "2ea391e909001f3b6dd633985ddde27557e7d30f964c31bf8f8e36f77d175977",
+      "tested_raw_export_sha256": "d14c37b88bb8fc178d653c0f2724608afa281dc9e240c032c0e7b113e1b3ad70",
+      "keys": [
+        "captain jean-luc picard",
+        "neoform",
+        "vision quest"
+      ],
+      "retained_misparse_keys": [
+        "vision quest"
       ]
     }
   ],

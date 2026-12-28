@@ -397,6 +397,7 @@ mod commander_draft_deck_legality;
 mod commander_draft_filler;
 mod commander_grothama_damage_history;
 mod commander_rain_of_riches;
+mod commander_search_entry_counters;
 mod commander_team_formats;
 mod commander_territorial_hellkite;
 mod commander_triggered_fight;

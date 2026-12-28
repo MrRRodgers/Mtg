@@ -13,6 +13,7 @@ on:
       - 'scripts/commander-combat-regression.mjs'
       - 'scripts/commander-steel-hellkite-regression.mjs'
       - 'scripts/commander-frontier-siege-regression.mjs'
+      - 'scripts/commander-neoform-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -156,7 +157,7 @@ jobs:
           source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
           source="$RUNNER_TEMP/commander-upstream-card-data.json"
           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
-          jq -e --arg scorn "ertai's scorn" --arg stampede "selvala's stampede" '([.patches[].key] | sort) == [$scorn,"glissa sunseeker","goblin welder","grothama, all-devouring","mindbreak trap","rain of riches","reckless endeavor",$stampede,"territorial hellkite","transmutation font"]' "$manifest"
+          jq -e --arg scorn "ertai's scorn" --arg stampede "selvala's stampede" '([.patches[].key] | sort) == ["captain jean-luc picard",$scorn,"glissa sunseeker","goblin welder","grothama, all-devouring","mindbreak trap","neoform","rain of riches","reckless endeavor",$stampede,"territorial hellkite","transmutation font","vision quest"]' "$manifest"
           jq -e '.verified_stale_markers == [{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"}]' "$manifest"
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
@@ -232,6 +233,7 @@ jobs:
           node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-steel-hellkite-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-frontier-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-neoform-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |
