@@ -7,6 +7,10 @@ on:
       - 'client/**'
       - 'crates/**'
       - 'scripts/build-wasm.sh'
+      - 'scripts/commander-card-data-patch*.py'
+      - 'scripts/commander-reviewed-rules.json'
+      - 'scripts/commander-reviewed-rules-smoke.mjs'
+      - 'scripts/commander-combat-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -135,14 +139,24 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
-      - name: Resolve pinned source card database
+      - name: Prepare the reviewed Commander card database
         shell: bash
         run: |
           set -euo pipefail
-          meta=$(curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-meta.json)
-          filename=$(printf '%s' "$meta" | jq -er '.data_filename | select(test("^card-data-[0-9a-f]{16}\\.json$"))')
-          echo "CARD_DATA_URL=https://data.phase-rs.dev/$filename" >> "$GITHUB_ENV"
-          echo "Using official Phase card data: $filename"
+          manifest=scripts/commander-reviewed-rules.json
+          source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
+          source="$RUNNER_TEMP/commander-upstream-card-data.json"
+          test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
+          jq -e '([.patches[].key] | sort) == ["glissa sunseeker","goblin welder","reckless endeavor","transmutation font"]' "$manifest"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest "$manifest" --out-dir client/public)
+          [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ ]]
+          test -s "client/public/$filename"
+          echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
+          echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+          echo "Using reviewed Commander card data: $filename"
       - name: Install and build the actual web app
         working-directory: client
         env:
@@ -166,11 +180,25 @@ jobs:
             src/components/chrome/__tests__/navIcons.basePath.test.tsx \
             src/pwa/__tests__/registerServiceWorker.test.ts
           pnpm build
+      - name: Verify the exact packaged engine and card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t engines < <(find client/dist/assets -name 'engine_wasm-*.js' -type f)
+          mapfile -t modules < <(find client/dist/assets -name 'engine_wasm_bg-*.wasm' -type f)
+          test "${#engines[@]}" -eq 1
+          test "${#modules[@]}" -eq 1
+          node scripts/commander-reviewed-rules-smoke.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |
           set -euo pipefail
           test -s client/dist/index.html
+          test -s "client/dist/$CARD_DATA_FILENAME"
+          data_hash=$(sha256sum "client/dist/$CARD_DATA_FILENAME" | cut -c1-16)
+          test "$CARD_DATA_FILENAME" = "card-data-$data_hash.json"
+          grep -RFq "/Mtg/$CARD_DATA_FILENAME" client/dist/assets --include='*.js'
           build_hash=$(jq -er '.build' client/dist/build.json)
           test -s "client/dist/offline-shell-${build_hash}.json"
           grep -Fq "/Mtg/offline-shell-${build_hash}.json" client/dist/sw.js
