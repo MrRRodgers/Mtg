@@ -1,8 +1,8 @@
 diff --git a/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs b/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
-index c619161..f9a70e0 100644
+index c619161..c05fbca 100644
 --- a/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
 +++ b/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
-@@ -274,3 +274,111 @@ fn urzas_saga_gets_its_lore_counter_without_blood_moon() {
+@@ -274,3 +274,133 @@ fn urzas_saga_gets_its_lore_counter_without_blood_moon() {
          "CR 714.2b: Urza's Saga's chapter ability triggered"
      );
  }
@@ -113,6 +113,28 @@ index c619161..f9a70e0 100644
 +        assert_eq!(runner.state().objects[&kept].zone,Zone::Hand);
 +        assert_eq!(lore(&runner,saga),old_lore+1);
 +    }
++}
++
++#[test]
++fn vault_21_no_nonland_in_hand_never_reveals_land_or_source() {
++    use engine::types::format::FormatConfig;
++    use engine::types::events::GameEvent;
++    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
++    scenario.at_phase(Phase::Draw);
++    let saga = vault_21_saga(&mut scenario, 2);
++    let private_land = scenario.add_land_to_hand(P0, "Private land").id();
++    let mut runner = scenario.build();
++    let mut events = vec![];
++    for _ in 0..16 {
++        if runner.state().objects[&saga].zone == Zone::Graveyard
++            && runner.state().stack.is_empty() { break; }
++        assert!(matches!(runner.state().waiting_for, WaitingFor::Priority{..}), "zero eligible nonland cards require no choice: {:?}",runner.state().waiting_for);
++        events.extend(runner.act(GameAction::PassPriority).expect("resolve actual chapter III with no eligible hand cards").events);
++    }
++    assert_eq!(runner.state().objects[&saga].zone, Zone::Graveyard);
++    assert_eq!(runner.state().objects[&private_land].zone, Zone::Hand);
++    assert!(!events.iter().any(|ev| matches!(ev, GameEvent::CardsRevealed{..})));
++    assert!(!runner.state().objects.values().any(|o| o.zone==Zone::Battlefield && o.is_token && o.name=="Treasure"));
 +}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
 index 76071db..2a620ca 100644
