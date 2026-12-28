@@ -33,7 +33,7 @@ jobs:
           git diff --exit-code "$tested_base" "$expected" -- crates scripts/commander-reviewed-rules.json scripts/commander-card-data-patch.py
           git switch --detach "$expected"
           patch="$RUNNER_TEMP/ruk-tested/rukarumel-tested.patch"
-          sha256sum "$patch"
+          printf '%s  %s\n' fa33ca32f22e42de701dedbf04875191d2488da5f2c4231e8930d8995833fb50 "$patch" | sha256sum --check
           git apply --check "$patch"
           git apply --index "$patch"
           cargo fmt --all -- --check
