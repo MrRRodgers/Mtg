@@ -1,0 +1,67 @@
+name: Test Commander Trouble in Pairs
+on:
+  push:
+    branches: [commander-trouble-pairs-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply exact isolated regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' eadbc3eb5d41707d627c37c2618f45056bfa22e8d3ec4fa00b0429a1b1fa5cb1 scripts/commander-trouble-pairs-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-trouble-pairs-candidate.patch
+          git apply scripts/commander-trouble-pairs-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Actual extra-turn and other Trouble in Pairs regression cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_trouble_pairs_ci.rs <<'RS'
+          mod rules { pub use engine::game::combat::AttackTarget; }
+          #[path = "integration/extra_turn_skip_opponent_scope.rs"]
+          mod extra_turn_skip_opponent_scope;
+          #[path = "integration/issue_4356_trouble_in_pairs.rs"]
+          mod issue_4356_trouble_in_pairs;
+          #[path = "integration/attack_qualifier_stack_conditions.rs"]
+          mod attack_qualifier_stack_conditions;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_trouble_pairs_ci -- --nocapture
+          rm crates/engine/tests/commander_trouble_pairs_ci.rs
+      - name: Export actual parsed card and formatted regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-trouble-pairs"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Trouble in Pairs" --output "$out/generated.json"
+          python -c 'import json,sys; a=json.load(open(sys.argv[1]))["trouble in pairs"]; assert len(a["triggers"])==3; r=a["replacements"]; assert len(r)==1 and r[0]["event"]=="BeginTurn" and r[0]["valid_player"]=="Opponent" and r[0]["condition"]=={"type":"OnlyExtraTurn"}; print(r)' "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-trouble-pairs-reviewed-export
+          path: ${{ runner.temp }}/commander-trouble-pairs/
+          if-no-files-found: error
+          retention-days: 7
