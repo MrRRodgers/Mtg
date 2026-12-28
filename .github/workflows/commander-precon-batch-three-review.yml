@@ -1,0 +1,142 @@
+name: Verify and materialize third precon batch
+on:
+  push:
+    branches: [commander-precon-batch-three-review-v2]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+      RUST_MIN_STACK: 67108864
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply combined reviewed repairs without touching production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=6461870194cfb7a9b386c79b131aeec93a75edb9
+          git show HEAD:commander-precon-batch-three.patch.gz.b64 > "$RUNNER_TEMP/patch.b64"
+          echo '94bbc333fe10187a8109902f009945246cc0d979dfc96251e426bcc2e480bd7c  '"$RUNNER_TEMP/patch.b64" | sha256sum -c
+          base64 --decode "$RUNNER_TEMP/patch.b64" | gzip -d > "$RUNNER_TEMP/patch"
+          echo 'e264cb05224b9028568873a8ba8bf0c377b81ee368b1b8add9be4ff761cffcf7  '"$RUNNER_TEMP/patch" | sha256sum -c
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git checkout --detach "$parent"
+          git apply --check "$RUNNER_TEMP/patch"
+          git apply "$RUNNER_TEMP/patch"
+          git add crates scripts
+          test "$(git diff --cached --name-only | wc -l)" = 66
+          git diff --cached --check
+          test "$(git write-tree)" = 40a488238ec959f991ce2b9131524087460b0321
+          git diff --cached --name-only > "$RUNNER_TEMP/approved-paths"
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --name-only | while IFS= read -r file; do grep -Fxq "$file" "$RUNNER_TEMP/approved-paths"; done
+          mkdir -p "$RUNNER_TEMP/precon-batch-three"
+          git diff -- crates > "$RUNNER_TEMP/precon-batch-three/format-only.patch"
+          git add crates scripts
+          test "$(git diff --cached --name-only | wc -l)" = 66
+          git diff --cached --check
+          echo "Post-format reviewed source tree $(git write-tree)"
+      - name: Verify actual typed parser and adjacent negatives
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_hot_pursuit -- --nocapture
+          cargo test --locked -p phase-parser --test commander_feather -- --nocapture
+      - name: Verify combined actual printed multiplayer card gameplay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_precon_batch_three_ci.rs <<'RS'
+          #![recursion_limit = "512"]
+          mod rules { pub use engine::game::combat::AttackTarget; }
+          #[path = "integration/support.rs"]
+          pub mod support;
+          #[path = "integration/commander_feather.rs"]
+          mod commander_feather;
+          #[path = "integration/commander_hot_pursuit.rs"]
+          mod commander_hot_pursuit;
+          #[path = "integration/commander_mariposa.rs"]
+          mod commander_mariposa;
+          #[path = "integration/commander_project_purity.rs"]
+          mod commander_project_purity;
+          #[path = "integration/banon_kagha_graveyard_pool_permission.rs"]
+          mod banon_kagha_graveyard_pool_permission;
+          #[path = "integration/kang_dynasty_until_next_turn_rider.rs"]
+          mod kang_dynasty_until_next_turn_rider;
+          #[path = "integration/parser_oracle_vote.rs"]
+          mod parser_oracle_vote;
+          #[path = "integration/saga_chapterless_lore_turn_based_action.rs"]
+          mod saga_chapterless_lore_turn_based_action;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci commander_feather -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci commander_hot_pursuit -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci commander_mariposa -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci commander_project_purity -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci raul_ -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci commander_nuka_nuke_launcher -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci mob_verdict -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci vault_21 -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_three_ci prisoners_dilemma -- --nocapture
+          rm crates/engine/tests/commander_precon_batch_three_ci.rs
+      - name: Check AI support with combined rules
+        run: cargo check --locked -p phase-ai
+      - name: Verify exact merged exports and pinned card data
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/precon-batch-three"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Feather, Radiant Arbiter|Hot Pursuit|Mariposa Military Base|Mob Verdict|Nuka-Nuke Launcher|Raul, Trouble Shooter|Struggle for Project Purity|Vault 21: House Gambit" --output "$out/generated.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          echo '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  '"$out/upstream.json" | sha256sum -c
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out")
+          test "$filename" = card-data-92bfb97ddc107e99.json
+          echo '92bfb97ddc107e99296abff0a9d16007b1b12026b990738658b9c2548ff4aac8  '"$out/$filename" | sha256sum -c
+          OUT="$out" python - <<'PY'
+          import importlib.util,json,os
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('patcher','scripts/commander-card-data-patch.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          out=Path(os.environ['OUT']);generated=json.loads((out/'generated.json').read_text())
+          actual=json.loads((out/'card-data-92bfb97ddc107e99.json').read_text())
+          keys={'mariposa military base', 'raul, trouble shooter', 'vault 21: house gambit', 'feather, radiant arbiter', 'mob verdict', 'hot pursuit', 'struggle for project purity', 'nuka-nuke launcher'}
+          assert set(generated)==keys
+          for k in sorted(keys):
+              assert p.fields(generated[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS)==p.fields(actual[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS),k
+              assert not generated[k].get('metadata',{}).get('confirmed_misparse'),k
+              print('Exact combined export verified:',k)
+          PY
+          (cd "$out" && sha256sum generated.json format-only.patch > SHA256SUMS)
+      - name: Materialize verified source-only tree, not production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=6461870194cfb7a9b386c79b131aeec93a75edb9
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git diff --exit-code
+          tree=$(git write-tree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$parent" -m 'Materialize verified eight-card precon repair batch')
+          git push origin "$commit:refs/heads/commander-precon-batch-three-materialized"
+          echo "Verified candidate $commit tree $tree"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-precon-batch-three-review
+          path: |
+            ${{ runner.temp }}/precon-batch-three/generated.json
+            ${{ runner.temp }}/precon-batch-three/format-only.patch
+            ${{ runner.temp }}/precon-batch-three/SHA256SUMS
