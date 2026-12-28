@@ -1,0 +1,426 @@
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 4006380..dfb6e93 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2298,6 +2298,7 @@ fn legacy_static_condition(x: &StaticCondition) -> bool {
+         | StaticCondition::HasBoon { .. }
+         // CR 122.1f: no `legacy_player_scope` classifier exists — same
+         // reasoning as the monarch arm above.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+@@ -8227,6 +8228,11 @@ fn rw_static_condition(x: &StaticCondition) -> RwProfile {
+         // CR 122.1f: the poison predicate reads the scoped player's poison
+         // total (the sibling-mutable `PlayerLife` row), exactly like the
+         // `TriggerCondition::IsPoisoned` sibling — never a designation.
++        StaticCondition::DefendingPlayerHasRadCounter => {
++            let mut p = reads_player_of(StateKind::PlayerLife);
++            p.merge(rw_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE));
++            p
++        }
+         StaticCondition::PlayerIsPoisoned { player } => {
+             let mut p = reads_player_of(StateKind::PlayerLife);
+             p.merge(rw_player_scope(player));
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..9249c3e 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -6818,6 +6818,7 @@ fn scan_static_condition(x: &StaticCondition, mode: ScanMode) -> Axes<'_> {
+         // CR 122.1f: the poison predicate reads the scoped player's poison
+         // total, a projected player resource — same axes as the
+         // `TriggerCondition::IsPoisoned` sibling.
++        StaticCondition::DefendingPlayerHasRadCounter => scan_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE).or(Axes { projected: true, ..Axes::NONE }),
+         StaticCondition::PlayerIsPoisoned { player } => scan_player_scope(player).or(Axes {
+             projected: true,
+             ..Axes::NONE
+@@ -12147,6 +12148,7 @@ pub(crate) fn static_condition_comparators(
+             minimum,
+             maximum,
+         } => source_counters(out, counters, *minimum, *maximum),
++        StaticCondition::DefendingPlayerHasRadCounter => out.push(ComparatorRead::Unstated),
+         StaticCondition::PlayerIsPoisoned { player } => poisoned(out, player),
+         StaticCondition::And { conditions } | StaticCondition::Or { conditions } => {
+             for condition in conditions {
+diff --git a/crates/engine/src/game/casting.rs b/crates/engine/src/game/casting.rs
+index d378598..002b84f 100644
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -8079,6 +8079,7 @@ fn holder_bound_condition_is_modeled(condition: &StaticCondition) -> bool {
+         | StaticCondition::HasBoon { .. }
+         // CR 109.5 + CR 122.1f: a player-state predicate; like the monarch
+         // arm it is not holder-bound by this permission path.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..c2a1a11 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -6029,6 +6029,7 @@ fn fmt_static_condition(cond: &StaticCondition) -> String {
+             player: PlayerScope::Controller,
+         } => "is monarch".into(),
+         SC::IsMonarch { .. } => "that player is monarch".into(),
++        SC::DefendingPlayerHasRadCounter => "defending player has a rad counter".into(),
+         SC::PlayerIsPoisoned { player } => fmt_player_is_poisoned(player),
+         // CR 508.5 + CR 109.5: mirrors the monarch pair above.
+         SC::IsDefendingPlayer {
+@@ -13674,6 +13675,7 @@ fn static_condition_feature(cond: &StaticCondition) -> (&'static str, FeatureSup
+                     aggregate: AggregateFunction::Max,
+                 },
+         } => ("PlayerIsPoisoned", Handled),
++        StaticCondition::DefendingPlayerHasRadCounter => ("DefendingPlayerHasRadCounter", Handled),
+         StaticCondition::PlayerIsPoisoned { .. } => ("PlayerIsPoisonedUnboundScope", Unhandled),
+         // CR 508.5: same scope rule as the monarch — the layers subject
+         // resolver (`designation_player`) only binds these two; the anchor
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..5c6f63e 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -14337,6 +14337,7 @@ pub(crate) fn static_condition_reads_filter_population(
+         | StaticCondition::HasBoon { .. }
+         // CR 122.1f: a player-counter predicate carries no filter or counted
+         // population, like the monarch arm above.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+diff --git a/crates/engine/src/game/layers.rs b/crates/engine/src/game/layers.rs
+index 3a3817c..173bd3d 100644
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -2353,7 +2353,7 @@ fn condition_uses_recipient_context(condition: &StaticCondition) -> bool {
+         // CR 508.5: the defending player is resolved from the RECIPIENT (the attacking
+         // creature this static applies to), not the source, so this condition is
+         // recipient-relative regardless of what its filter reads.
+-        StaticCondition::DefendingPlayerControls { .. } => true,
++        StaticCondition::DefendingPlayerControls { .. } | StaticCondition::DefendingPlayerHasRadCounter => true,
+         // CR 508.5: the identity anchor resolves from the recipient attacker
+         // exactly like `DefendingPlayerControls`' — recipient-relative
+         // regardless of the subject scope.
+@@ -2486,6 +2486,7 @@ fn static_condition_uses_object_population(condition: &StaticCondition) -> bool
+         | StaticCondition::HasBoon { .. }
+         // CR 122.1f: poison counters are player state, never a layer-writable
+         // object characteristic or a board population.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+@@ -2603,7 +2604,7 @@ fn static_condition_characteristic_reads_at(
+         // CR 508.5: the identity anchor reads the attack target's controller
+         // (planeswalker/battle targets), like `DefendingPlayerControls`' —
+         // CONTROLLER, not EMPTY.
+-        StaticCondition::IsDefendingPlayer { .. } => CharacteristicKinds::CONTROLLER,
++        StaticCondition::IsDefendingPlayer { .. } | StaticCondition::DefendingPlayerHasRadCounter => CharacteristicKinds::CONTROLLER,
+         // CR 903.3 + CR 613.1b: commander designation is fixed at deck
+         // construction; only the control scope is layer-writable.
+         StaticCondition::ControlsCommander { .. }
+@@ -2808,6 +2809,7 @@ fn entered_object_perturbs_static_condition(
+         | StaticCondition::HasBoon { .. }
+         // CR 122.1f: poison counters are player state, never a layer-writable
+         // object characteristic or a board population.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+@@ -3430,6 +3432,18 @@ fn evaluate_condition_inner(
+         //
+         // No anchor bindable => no defending player => false. A `Not` wrapper inverting
+         // this is the printed "unless" and is correct.
++        StaticCondition::DefendingPlayerHasRadCounter => {
++            let attacking = context.recipient.unwrap_or(source_id);
++            let defending = match context.declared_attack {
++                Some(target) => crate::game::combat::defending_player_for_target(state, target),
++                None => crate::game::combat::defending_player_for_attacker(state, attacking),
++            };
++            defending.is_some_and(|defending| {
++                state.players.iter().find(|p| p.id == defending).is_some_and(|p| {
++                    p.player_counter(&crate::types::player::PlayerCounterKind::Rad) > 0
++                })
++            })
++        }
+         StaticCondition::DefendingPlayerControls { filter } => {
+             let attacking = context.recipient.unwrap_or(source_id);
+             let defending = match context.declared_attack {
+@@ -6096,7 +6110,8 @@ fn static_condition_reads_player_state(
+             .iter()
+             .any(|condition| static_condition_reads_player_state(condition, dimension)),
+         // CR 122.1f: "poisoned" reads a player's poison counters.
+-        StaticCondition::PlayerIsPoisoned { .. }
++        StaticCondition::DefendingPlayerHasRadCounter
++        | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. } => {
+             dimension == LayerInvalidationDimension::PlayerCounters
+         }
+@@ -6279,6 +6294,7 @@ fn static_condition_reads_monarch(condition: &StaticCondition) -> bool {
+         | StaticCondition::SpellCastWithVariantThisTurn { .. }
+         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::UnlessPay { .. }
+         | StaticCondition::Unrecognized { .. }
+diff --git a/crates/engine/src/game/quantity.rs b/crates/engine/src/game/quantity.rs
+index 384bdf5..ac7c511 100644
+--- a/crates/engine/src/game/quantity.rs
++++ b/crates/engine/src/game/quantity.rs
+@@ -2878,6 +2878,7 @@ pub(crate) fn static_condition_uses_unspent_mana(condition: &StaticCondition) ->
+         | StaticCondition::IsDefendingPlayer { .. }
+         | StaticCondition::HasBoon { .. }
+         // CR 122.1f: the poison predicate reads poison counters, never mana.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::IsInitiative
+         | StaticCondition::NoMonarch
+diff --git a/crates/engine/tests/integration/issue_8183_static_gate_fail_open.rs b/crates/engine/tests/integration/issue_8183_static_gate_fail_open.rs
+index 505ebab..5479392 100644
+--- a/crates/engine/tests/integration/issue_8183_static_gate_fail_open.rs
++++ b/crates/engine/tests/integration/issue_8183_static_gate_fail_open.rs
+@@ -1464,3 +1464,58 @@ fn build_synchronized_eviction_board(subtypes: &[&str; 2]) -> (GameRunner, Objec
+     seed_creature_types_from_board(&mut runner);
+     (runner, eviction)
+ }
++
++/// Printed Fallout card. CR 508.5 and 728: only the defending player's rad
++/// counters establish whether its blocker restrictions apply.
++const NIGHTKIN_AMBUSHER: &str = "Ward {2}\nWhen this creature enters, target player gets four rad counters.\nThis creature can't be blocked as long as defending player has a rad counter.";
++
++#[test]
++fn commander_nightkin_ambusher_defender_rad_counters_gate_blocking() {
++    use engine::types::player::PlayerCounterKind;
++    use engine::types::keywords::KeywordKind;
++    let p2 = PlayerId(2);
++    for (defending_rad, other_rad, expected_blockable) in [(0, 0, true), (0, 4, true), (4, 0, false)] {
++        let mut scenario = GameScenario::new_n_player(4, 42);
++        scenario.at_phase(Phase::PreCombatMain);
++        let ambusher = scenario.add_creature_from_oracle(P0, "Nightkin Ambusher", 4, 4, NIGHTKIN_AMBUSHER).id();
++        let ally = scenario.add_creature(P0, "Grizzly Bears", 2, 2).id();
++        let blocker = scenario.add_creature(P1, "Runeclaw Bear", 2, 2).id();
++        let mut runner = scenario.build();
++        runner.state_mut().players.iter_mut().find(|p| p.id == P1).unwrap().add_player_counters(&PlayerCounterKind::Rad, defending_rad);
++        runner.state_mut().players.iter_mut().find(|p| p.id == p2).unwrap().add_player_counters(&PlayerCounterKind::Rad, other_rad);
++        let obj = &runner.state().objects[&ambusher];
++        assert!(engine::game::keywords::has_keyword_kind(obj, KeywordKind::Ward));
++        assert!(obj.static_definitions.iter_unchecked().any(|d| matches!(d.mode, StaticMode::CantBeBlocked) && matches!(d.condition.as_ref(), Some(StaticCondition::DefendingPlayerHasRadCounter))), "missing typed rad gate");
++        advance_to_declare_attackers(&mut runner);
++        declare_attackers_and_reach_blockers(&mut runner, &[(ambusher, AttackTarget::Player(P1)), (ally, AttackTarget::Player(P1))]);
++        let legal = legal_attackers_for(&runner, blocker);
++        assert!(legal.contains(&ally), "reach guard: unrestricted attacker must be blockable");
++        assert_eq!(legal.contains(&ambusher), expected_blockable, "defender rads={defending_rad}, other={other_rad}, legal={legal:?}");
++        assert_eq!(runner.declare_blockers(&[(blocker, ambusher)]).is_ok(), expected_blockable);
++    }
++}
++
++#[test]
++fn commander_nightkin_ambusher_etb_radiates_exact_target() {
++    use engine::game::zone_pipeline::{move_object_for_test, ZoneMoveRequest};
++    use engine::game::triggers::process_triggers;
++    use engine::types::player::PlayerCounterKind;
++    use engine::types::actions::GameAction;
++    use engine::types::ability::TargetRef;
++    let p2 = PlayerId(2);
++    let mut scenario = GameScenario::new_n_player(4, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let ambusher = scenario.add_creature_to_hand_from_oracle(P0, "Nightkin Ambusher", 4, 4, NIGHTKIN_AMBUSHER).id();
++    let mut runner = scenario.build();
++    let mut events = Vec::new();
++    assert!(!move_object_for_test(runner.state_mut(), ZoneMoveRequest::effect(ambusher, Zone::Battlefield, ambusher), &mut events));
++    process_triggers(runner.state_mut(), &events);
++    runner.advance_until_stack_empty();
++    assert!(matches!(runner.state().waiting_for, WaitingFor::TriggerTargetSelection { .. } | WaitingFor::TargetSelection { .. }), "ETB needs exact player target, got {:?}", runner.state().waiting_for);
++    runner.act(GameAction::ChooseTarget {target: Some(TargetRef::Player(p2))}).expect("choose player for rads");
++    runner.advance_until_stack_empty();
++    assert!(runner.state().stack.is_empty());
++    for p in &runner.state().players {
++       assert_eq!(p.player_counter(&PlayerCounterKind::Rad), if p.id == p2 {4} else {0}, "wrong player {:?}", p.id);
++    }
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..6a6b6f2 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -19562,6 +19562,8 @@ pub enum StaticCondition {
+     DefendingPlayerControls {
+         filter: TargetFilter,
+     },
++    /// CR 508.5 + CR 728.1: the defending player has one or more rad counters.
++    DefendingPlayerHasRadCounter,
+     /// CR 506.5: True when the source creature is the only attacking creature.
+     SourceAttackingAlone,
+     /// CR 508.1k + CR 506.4: True when the source creature is currently an attacking creature.
+@@ -20052,6 +20054,7 @@ impl StaticCondition {
+             | StaticCondition::SpellCastWithVariantThisTurn { .. }
+             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::UnlessPay { .. }
+             | StaticCondition::Unrecognized { .. }
+@@ -20210,6 +20213,7 @@ impl StaticCondition {
+             | StaticCondition::SpellCastWithVariantThisTurn { .. }
+             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::Unrecognized { .. }
+             | StaticCondition::DuringYourTurn
+@@ -20305,6 +20309,8 @@ impl StaticCondition {
+             // refuse it too, or the card ships reported as supported while
+             // its gate is inert.
+             || self.has_unanswerable_attack_endpoint()
++            || (self.any_leaf(|leaf| matches!(leaf, StaticCondition::DefendingPlayerHasRadCounter))
++                && !matches!(mode, StaticMode::CantBeBlocked))
+     }
+ 
+     /// True when this condition (or a Boolean sub-condition of it, at ANY
+@@ -20365,6 +20371,7 @@ impl StaticCondition {
+             matches!(
+                 leaf,
+                 StaticCondition::DefendingPlayerControls { .. }
++                    | StaticCondition::DefendingPlayerHasRadCounter
+                     | StaticCondition::AnyPlayerAttackedYouLastTurn {
+                         scope: AttackedYouScope::AttackedPlayer
+                     }
+@@ -20458,6 +20465,7 @@ impl StaticCondition {
+             | StaticCondition::WasStartingPlayer { .. }
+             | StaticCondition::SpellCastWithVariantThisTurn { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::UnlessPay { .. }
+             | StaticCondition::Unrecognized { .. }
+@@ -20587,6 +20595,7 @@ impl StaticCondition {
+             | StaticCondition::SpellCastWithVariantThisTurn { .. }
+             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::UnlessPay { .. }
+             | StaticCondition::Unrecognized { .. }
+@@ -20698,6 +20707,7 @@ impl StaticCondition {
+             | StaticCondition::SpellCastWithVariantThisTurn { .. }
+             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::Unrecognized { .. }
+             | StaticCondition::DuringYourTurn
+diff --git a/crates/phase-ast/src/types/ability_visit.rs b/crates/phase-ast/src/types/ability_visit.rs
+index 7069b87..d2065c2 100644
+--- a/crates/phase-ast/src/types/ability_visit.rs
++++ b/crates/phase-ast/src/types/ability_visit.rs
+@@ -1611,6 +1611,7 @@ pub(crate) fn static_condition(condition: &$($mut_)? StaticCondition, v: &mut im
+         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+         | StaticCondition::PlayerAttackedPlayer { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::UnlessPay { .. }
+         | StaticCondition::Unrecognized { .. }
+diff --git a/crates/phase-ast/src/types/source_zone.rs b/crates/phase-ast/src/types/source_zone.rs
+index e08cd71..2f73f1d 100644
+--- a/crates/phase-ast/src/types/source_zone.rs
++++ b/crates/phase-ast/src/types/source_zone.rs
+@@ -75,6 +75,7 @@ impl<'a> ZoneConditionNode<'a> {
+             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+             | StaticCondition::PlayerAttackedPlayer { .. }
+             | StaticCondition::OpponentPoisonAtLeast { .. }
++            | StaticCondition::DefendingPlayerHasRadCounter
+             | StaticCondition::PlayerIsPoisoned { .. }
+             | StaticCondition::UnlessPay { .. }
+             | StaticCondition::Unrecognized { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_condition.rs b/crates/phase-parser/src/parser/oracle_condition.rs
+index f2f781b..8358d36 100644
+--- a/crates/phase-parser/src/parser/oracle_condition.rs
++++ b/crates/phase-parser/src/parser/oracle_condition.rs
+@@ -348,6 +348,7 @@ fn static_condition_to_restriction_condition(
+         // variant exists for this player-scoped poison check. The trigger-side
+         // bridge handles it via `TriggerCondition::IsPoisoned`, but the
+         // restriction surface (cast/activation gates) has no equivalent.
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. } => None,
+         // CR 122.1: source-counter activation gate — "Activate only if it has no time
+         // counters on it" (Temple of Cyclical Time) and the counter-threshold restriction
+diff --git a/crates/phase-parser/src/parser/oracle_effect/assembly.rs b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+index 02acdc3..fefb500 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/assembly.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+@@ -2477,6 +2477,7 @@ fn is_delayed_source_zone_condition(condition: &StaticCondition) -> bool {
+         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+         | StaticCondition::PlayerAttackedPlayer { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::UnlessPay { .. }
+         | StaticCondition::Unrecognized { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/conditions.rs b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+index 7da0759..b078206 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/conditions.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+@@ -9052,6 +9052,7 @@ pub(crate) fn static_condition_to_ability_condition(
+         // (`AbilityCondition`) equivalent — lowering returns `None`.
+         | StaticCondition::RecipientAttackingOwnerTarget { .. }
+         | StaticCondition::SourceInZone { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::DefendingPlayerControls { .. }
+         | StaticCondition::SourceIsBlocked
+         | StaticCondition::SourceIsEquipped
+@@ -9203,6 +9204,7 @@ fn source_zone_ability_condition(sc: &StaticCondition) -> Option<AbilityConditio
+         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
+         | StaticCondition::PlayerAttackedPlayer { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::UnlessPay { .. }
+         | StaticCondition::Unrecognized { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_replacement.rs b/crates/phase-parser/src/parser/oracle_replacement.rs
+index 4875660..ea33bf0 100644
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -8261,6 +8261,7 @@ fn replacement_condition_from_static(
+         // Attack-ledger predicates have no replacement-condition carrier.
+         | StaticCondition::PlayerAttackedPlayer { .. }
+         | StaticCondition::OpponentPoisonAtLeast { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::PlayerIsPoisoned { .. }
+         | StaticCondition::UnlessPay { .. }
+         | StaticCondition::DuringYourTurn
+diff --git a/crates/phase-parser/src/parser/oracle_static/evasion.rs b/crates/phase-parser/src/parser/oracle_static/evasion.rs
+index 1546b40..3bfc448 100644
+--- a/crates/phase-parser/src/parser/oracle_static/evasion.rs
++++ b/crates/phase-parser/src/parser/oracle_static/evasion.rs
+@@ -1866,6 +1866,9 @@ pub(crate) fn cant_be_blocked_mode(clause: &str) -> Option<(StaticMode, Option<S
+     let clause = clause.replace('\u{2019}', "'");
+     let rest = nom_tag_lower(&clause, &clause, "can't be blocked")?;
+     let rest = rest.trim_end_matches('.').trim_end();
++    if matches!(rest.trim(), "as long as defending player has a rad counter" | "as long as the defending player has a rad counter") {
++        return Some((StaticMode::CantBeBlocked, Some(StaticCondition::DefendingPlayerHasRadCounter)));
++    }
+     // "except by <filter>" → CantBeBlockedExceptBy (quality or min-blockers).
+     if let Some(filter) = nom_tag_lower(rest, rest, " except by ") {
+         // Fail closed on a dropped disjunct (see `classify_block_exception`).
+diff --git a/crates/phase-parser/src/parser/oracle_static/static_helpers.rs b/crates/phase-parser/src/parser/oracle_static/static_helpers.rs
+index 6ca1236..bfc9105 100644
+--- a/crates/phase-parser/src/parser/oracle_static/static_helpers.rs
++++ b/crates/phase-parser/src/parser/oracle_static/static_helpers.rs
+@@ -2000,6 +2000,7 @@ fn rebind_scoped_designation_anaphor(condition: &mut StaticCondition, antecedent
+         | StaticCondition::CastVariantPaid { .. }
+         | StaticCondition::RecipientHasCounters { .. }
+         | StaticCondition::ClassLevelGE { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::DefendingPlayerControls { .. }
+         | StaticCondition::SourceAttackingAlone
+         | StaticCondition::SourceIsAttacking
+diff --git a/crates/phase-parser/src/parser/oracle_trigger.rs b/crates/phase-parser/src/parser/oracle_trigger.rs
+index 67b5070..e43f8dc 100644
+--- a/crates/phase-parser/src/parser/oracle_trigger.rs
++++ b/crates/phase-parser/src/parser/oracle_trigger.rs
+@@ -9008,6 +9008,7 @@ pub fn static_condition_to_trigger_condition(sc: &StaticCondition) -> Option<Tri
+         // CR 509.1b: recipient-scoped block-evasion gate; no intervening-if
+         // (`TriggerCondition`) equivalent — lowering returns `None`.
+         | StaticCondition::RecipientAttackingOwnerTarget { .. }
++        | StaticCondition::DefendingPlayerHasRadCounter
+         | StaticCondition::DefendingPlayerControls { .. }
+         | StaticCondition::SourceAttackingAlone
+         | StaticCondition::SourceIsAttacking

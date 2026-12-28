@@ -1,0 +1,62 @@
+name: Review Nightkin Ambusher rad evasion
+on:
+  push:
+    branches: [commander-nightkin-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 4ed81b654a05fda6ec70c7b77f822a3b0832e76b526d2a0ebc7219b6bdee3dbc scripts/commander-nightkin-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-nightkin-candidate.patch
+          git apply scripts/commander-nightkin-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify actual four-seat rad choice and combat
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_nightkin_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/issue_8183_static_gate_fail_open.rs"]
+          mod issue_8183_static_gate_fail_open;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_nightkin_ci commander_nightkin_ambusher -- --nocapture
+          rm crates/engine/tests/commander_nightkin_ci.rs
+      - name: Export exact verified card
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-nightkin"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Nightkin Ambusher" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-nightkin-reviewed-export
+          path: ${{ runner.temp }}/commander-nightkin/
+          if-no-files-found: error
+          retention-days: 7
