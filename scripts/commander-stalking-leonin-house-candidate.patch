@@ -1,0 +1,897 @@
+diff --git a/client/src/adapter/types.ts b/client/src/adapter/types.ts
+index 4a11a2a..9221d36 100644
+--- a/client/src/adapter/types.ts
++++ b/client/src/adapter/types.ts
+@@ -2229,9 +2229,10 @@ export interface GameObject {
+   /** Filtered by engine to the original chooser, until the linked reveal cost is paid. */
+   secret_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+   additional_secret_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
+-  linked_opponent_multiple_choices_unsupported?: boolean;
++  linked_opponent_house_rule_applies?: boolean;
+   /** Public only after the linked cost was paid; not a generic choice rule. */
+   revealed_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
++  additional_revealed_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
+   class_level?: number;
+   devotion?: number;
+   available_mana_pips?: ManaPip[];
+diff --git a/client/src/components/card/CardPreview.tsx b/client/src/components/card/CardPreview.tsx
+index f9c5b92..956b01d 100644
+--- a/client/src/components/card/CardPreview.tsx
++++ b/client/src/components/card/CardPreview.tsx
+@@ -2810,9 +2810,9 @@ function CardInfoPanel({
+           {t("preview.chosen.secretOpponent", { player: getOpponentDisplayName(choice.opponent) })}
+         </div>
+       ))}
+-      {obj.linked_opponent_multiple_choices_unsupported && (
++      {obj.linked_opponent_house_rule_applies && (
+         <div className="mt-1 text-amber-300">
+-          {t("preview.chosen.repeatedSecretUnsupported")}
++          {t("preview.chosen.repeatedSecretHouseRule")}
+         </div>
+       )}
+ 
+@@ -2824,6 +2824,12 @@ function CardInfoPanel({
+         </div>
+       )}
+ 
++      {obj.additional_revealed_linked_opponents?.map((choice,index) => (
++        <div key={index} className="mt-1 text-gray-400">
++          {t("preview.chosen.revealedOpponent", { player: getOpponentDisplayName(choice.opponent) })}
++        </div>
++      ))}
++
+       {chosenAttributes.length > 0 && (
+         <div className="mt-1 text-gray-400">
+           <div className="font-semibold text-gray-300">{t("preview.chosen.title")}</div>
+diff --git a/client/src/components/card/__tests__/CardPreview.test.tsx b/client/src/components/card/__tests__/CardPreview.test.tsx
+index a5c11b6..c40ccbe 100644
+--- a/client/src/components/card/__tests__/CardPreview.test.tsx
++++ b/client/src/components/card/__tests__/CardPreview.test.tsx
+@@ -1177,11 +1177,11 @@ describe("CardPreview chosen attributes", () => {
+     cleanup();
+     const repeated = battlefieldObject({secret_linked_opponent:{chooser:0,opponent:1,incarnation:1},
+       additional_secret_linked_opponents:[{chooser:0,opponent:2,incarnation:1}],
+-      linked_opponent_multiple_choices_unsupported:true});
++      linked_opponent_house_rule_applies:true});
+     useGameStore.setState({gameState:gameStateWithObject(repeated),spellCosts:{}});
+     render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
+     expect(screen.getAllByText(/Secret opponent \(only you\):/)).toHaveLength(2);
+-    expect(screen.getByText(/Repeated secret choices:/)).toBeInTheDocument();
++    expect(screen.getByText(/House rule for repeated secret choices/)).toBeInTheDocument();
+     cleanup();
+ 
+ 
+@@ -1196,10 +1196,10 @@ describe("CardPreview chosen attributes", () => {
+     render(<CardPreview cardName="Pithing Needle" position={{ x: 20, y: 20 }} />);
+     expect(screen.queryByText(/Secret opponent/)).not.toBeInTheDocument();
+     cleanup();
+-    const revealed=battlefieldObject({revealed_linked_opponent:{chooser:0,opponent:2,incarnation:1}});
++    const revealed=battlefieldObject({revealed_linked_opponent:{chooser:0,opponent:2,incarnation:1}, additional_revealed_linked_opponents:[{chooser:0,opponent:1,incarnation:1}], linked_opponent_house_rule_applies:true});
+     useGameStore.setState({gameMode:"spectate",gameState:gameStateWithObject(revealed),spellCosts:{}});
+     render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
+-    expect(screen.getByText(/Revealed opponent:/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Revealed opponent:/)).toHaveLength(2);
+   });
+ 
+   it("shows a persisted chosen card name for a battlefield permanent", () => {
+diff --git a/client/src/components/setup/DeckRulesReadiness.tsx b/client/src/components/setup/DeckRulesReadiness.tsx
+index 91c2209..82caef1 100644
+--- a/client/src/components/setup/DeckRulesReadiness.tsx
++++ b/client/src/components/setup/DeckRulesReadiness.tsx
+@@ -17,6 +17,9 @@ export function DeckRulesReadiness({ compatibility, estimated = false }: DeckRul
+   const missing = hasCoverage ? coverage.total_unique - coverage.supported_unique : 0;
+   const gaps = coverage?.unsupported_cards ?? [];
+   const incomplete = missing > 0 || unknown.length > 0;
++  const houseRuleOnly = incomplete && unknown.length === 0 && gaps.length > 0
++    && gaps.every(card => card.gaps.length > 0 && card.gaps.every(gap => gap.startsWith("HouseRule:")));
++
+   const style = incomplete
+     ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
+     : "border-white/10 bg-black/20 text-slate-300";
+@@ -35,6 +38,8 @@ export function DeckRulesReadiness({ compatibility, estimated = false }: DeckRul
+       </div>
+       {!hasCoverage ? (
+         <p>Coverage is not available yet. Unchecked cards may have missing effects.</p>
++      ) : houseRuleOnly ? (
++        <p>These cards are playable with a Commander Table house rule, rather than fully verified official rules. Review the house rule below.</p>
+       ) : incomplete ? (
+         <p>Some cards have missing or incomplete abilities. You can practice, but these may not behave as printed.</p>
+       ) : (
+diff --git a/client/src/components/setup/__tests__/DeckRulesReadiness.test.tsx b/client/src/components/setup/__tests__/DeckRulesReadiness.test.tsx
+index 77b7c5f..0cffd88 100644
+--- a/client/src/components/setup/__tests__/DeckRulesReadiness.test.tsx
++++ b/client/src/components/setup/__tests__/DeckRulesReadiness.test.tsx
+@@ -50,6 +50,20 @@ describe("DeckRulesReadiness", () => {
+     expect(screen.getByText("Unrecognized card")).toBeInTheDocument();
+   });
+ 
++  it("distinguishes the playable house rule from missing mechanics", async () => {
++    const user=userEvent.setup();
++    render(<DeckRulesReadiness compatibility={compatible({
++      total_unique:3, supported_unique:2, unsupported_cards:[{
++        name:"Stalking Leonin", gaps:["HouseRule:secret_linked_opponent_reveal_all"],
++        gap_details:[{handler:"HouseRule:secret_linked_opponent_reveal_all",source_text:"House rule: reveal both choices once; exile one matching attacker."}]
++      }]
++    })}/>);
++    expect(screen.getByText(/playable with a Commander Table house rule/)).toBeInTheDocument();
++    expect(screen.queryByText(/Some cards have missing/)).not.toBeInTheDocument();
++    await user.click(screen.getByText("View affected cards"));
++    expect(screen.getByText(/reveal both choices once/)).toBeInTheDocument();
++  });
++
+   it("distinguishes coverage from correctness", () => {
+     render(<DeckRulesReadiness compatibility={compatible({
+       total_unique: 60,
+diff --git a/client/src/i18n/locales/de/game.json b/client/src/i18n/locales/de/game.json
+index 498238c..fbc6cdb 100644
+--- a/client/src/i18n/locales/de/game.json
++++ b/client/src/i18n/locales/de/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Spieler {{id}}",
+       "secretOpponent": "Geheim gewählter Gegner (nur du): {{player}}",
+       "revealedOpponent": "Aufgedeckter Gegner: {{player}}",
+-      "repeatedSecretUnsupported": "Wiederholte geheime Auswahl: Diese Interaktion wird noch nicht unterstützt; Aufdecken ist deaktiviert.",
++      "repeatedSecretHouseRule": "Hausregel für wiederholte geheime Auswahl (nicht offiziell): Decke alle deine Wahlen einmal auf; schicke eine dich angreifende Kreatur ins Exil, falls ein gewählter Gegner sie kontrolliert.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Unbekannt",
+       "kind": {
+diff --git a/client/src/i18n/locales/en/game.json b/client/src/i18n/locales/en/game.json
+index 7837d66..e894e5c 100644
+--- a/client/src/i18n/locales/en/game.json
++++ b/client/src/i18n/locales/en/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Player {{id}}",
+       "secretOpponent": "Secret opponent (only you): {{player}}",
+       "revealedOpponent": "Revealed opponent: {{player}}",
+-      "repeatedSecretUnsupported": "Repeated secret choices: this interaction is not supported yet; revealing is disabled.",
++      "repeatedSecretHouseRule": "House rule for repeated secret choices (not official): reveal all your choices once; exile one creature attacking you if any chosen opponent controls it.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Unknown",
+       "kind": {
+diff --git a/client/src/i18n/locales/es/game.json b/client/src/i18n/locales/es/game.json
+index 06f4534..e72a8ce 100644
+--- a/client/src/i18n/locales/es/game.json
++++ b/client/src/i18n/locales/es/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Jugador {{id}}",
+       "secretOpponent": "Oponente secreto (solo tú): {{player}}",
+       "revealedOpponent": "Oponente revelado: {{player}}",
+-      "repeatedSecretUnsupported": "Elecciones secretas repetidas: esta interacción aún no es compatible; la revelación está desactivada.",
++      "repeatedSecretHouseRule": "Regla casera para elecciones secretas repetidas (no oficial): revela todas tus elecciones una vez; exilia una criatura que te ataque si la controla algún oponente elegido.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Desconocido",
+       "kind": {
+diff --git a/client/src/i18n/locales/fr/game.json b/client/src/i18n/locales/fr/game.json
+index 6700929..1e4aab7 100644
+--- a/client/src/i18n/locales/fr/game.json
++++ b/client/src/i18n/locales/fr/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Joueur {{id}}",
+       "secretOpponent": "Adversaire secret (vous seul) : {{player}}",
+       "revealedOpponent": "Adversaire révélé : {{player}}",
+-      "repeatedSecretUnsupported": "Choix secrets répétés : cette interaction n’est pas encore prise en charge ; la révélation est désactivée.",
++      "repeatedSecretHouseRule": "Règle maison pour les choix secrets répétés (non officielle) : révélez tous vos choix une fois ; exilez une créature qui vous attaque si un adversaire choisi la contrôle.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Inconnu",
+       "kind": {
+diff --git a/client/src/i18n/locales/it/game.json b/client/src/i18n/locales/it/game.json
+index d734293..dc934db 100644
+--- a/client/src/i18n/locales/it/game.json
++++ b/client/src/i18n/locales/it/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Giocatore {{id}}",
+       "secretOpponent": "Avversario segreto (solo tu): {{player}}",
+       "revealedOpponent": "Avversario rivelato: {{player}}",
+-      "repeatedSecretUnsupported": "Scelte segrete ripetute: questa interazione non è ancora supportata; la rivelazione è disabilitata.",
++      "repeatedSecretHouseRule": "Regola della casa per scelte segrete ripetute (non ufficiale): rivela tutte le tue scelte una volta; esilia una creatura che ti attacca se un avversario scelto la controlla.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Sconosciuto",
+       "kind": {
+diff --git a/client/src/i18n/locales/ja/game.json b/client/src/i18n/locales/ja/game.json
+index dd757bb..8c847b2 100644
+--- a/client/src/i18n/locales/ja/game.json
++++ b/client/src/i18n/locales/ja/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "プレイヤー{{id}}",
+       "secretOpponent": "秘密の対戦相手（自分のみ）：{{player}}",
+       "revealedOpponent": "公開された対戦相手：{{player}}",
+-      "repeatedSecretUnsupported": "秘密の選択が複数回行われました。この相互作用はまだ未対応のため、公開できません。",
++      "repeatedSecretHouseRule": "秘密の選択を繰り返した場合のハウスルール（非公式）：自分の選択をすべて一度に公開し、選んだ対戦相手のいずれかがコントロールする、あなたを攻撃しているクリーチャー1体を追放する。",
+       "twoColorsValue": "{{first}}、{{second}}",
+       "unknown": "不明",
+       "kind": {
+diff --git a/client/src/i18n/locales/pl/game.json b/client/src/i18n/locales/pl/game.json
+index f505fa9..75bd34e 100644
+--- a/client/src/i18n/locales/pl/game.json
++++ b/client/src/i18n/locales/pl/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Gracz {{id}}",
+       "secretOpponent": "Tajny przeciwnik (tylko ty): {{player}}",
+       "revealedOpponent": "Ujawniony przeciwnik: {{player}}",
+-      "repeatedSecretUnsupported": "Powtórzone tajne wybory: ta interakcja nie jest jeszcze obsługiwana; ujawnienie jest wyłączone.",
++      "repeatedSecretHouseRule": "Reguła domowa dla powtórzonych tajnych wyborów (nieoficjalna): ujawnij wszystkie swoje wybory raz; wygnaj jedną atakującą cię istotę, jeśli kontroluje ją któryś wybrany przeciwnik.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Nieznane",
+       "kind": {
+diff --git a/client/src/i18n/locales/pt/game.json b/client/src/i18n/locales/pt/game.json
+index ca12424..533af56 100644
+--- a/client/src/i18n/locales/pt/game.json
++++ b/client/src/i18n/locales/pt/game.json
+@@ -224,7 +224,7 @@
+       "playerValue": "Jogador {{id}}",
+       "secretOpponent": "Oponente secreto (só você): {{player}}",
+       "revealedOpponent": "Oponente revelado: {{player}}",
+-      "repeatedSecretUnsupported": "Escolhas secretas repetidas: esta interação ainda não é suportada; revelar está desativado.",
++      "repeatedSecretHouseRule": "Regra da casa para escolhas secretas repetidas (não oficial): revele todas as suas escolhas uma vez; exile uma criatura que esteja atacando você se algum oponente escolhido a controlar.",
+       "twoColorsValue": "{{first}}, {{second}}",
+       "unknown": "Desconhecido",
+       "kind": {
+diff --git a/client/src/i18n/locales/zh/game.json b/client/src/i18n/locales/zh/game.json
+index a850c55..20090bf 100644
+--- a/client/src/i18n/locales/zh/game.json
++++ b/client/src/i18n/locales/zh/game.json
+@@ -2792,7 +2792,7 @@
+       "playerValue": "牌手{{id}}",
+       "secretOpponent": "秘密选择的对手（仅你可见）：{{player}}",
+       "revealedOpponent": "已公开的对手：{{player}}",
+-      "repeatedSecretUnsupported": "重复秘密选择：暂不支持此互动，已禁用公开。",
++      "repeatedSecretHouseRule": "重复秘密选择的自订规则（非官方）：一次公开你的所有选择；若某个已选对手操控正在攻击你的生物，则放逐其中一个。",
+       "title": "已选择",
+       "twoColorsValue": "{{first}}、{{second}}",
+       "unknown": "未知"
+diff --git a/crates/engine/src/analysis/repetition_delta.rs b/crates/engine/src/analysis/repetition_delta.rs
+index 41f4547..b5f783c 100644
+--- a/crates/engine/src/analysis/repetition_delta.rs
++++ b/crates/engine/src/analysis/repetition_delta.rs
+@@ -4443,6 +4443,7 @@ impl AdvanceOperands for SpellContext {
+     fn operands(&mut self, f: &mut impl FnMut(Operand<'_>)) {
+         let Self {
+             revealed_linked_opponent: _,
++            additional_revealed_linked_opponents: _,
+             granted_activation_mana_spending,
+             branch_instruction_card_type: _,
+             revealed_cards_by_player,
+diff --git a/crates/engine/src/game/casting_costs.rs b/crates/engine/src/game/casting_costs.rs
+index df833f4..a146748 100644
+--- a/crates/engine/src/game/casting_costs.rs
++++ b/crates/engine/src/game/casting_costs.rs
+@@ -15527,7 +15527,28 @@ pub(super) fn push_ability_entry(
+     // place the ability (see `record_activated_ability_placed`).
+     let record = super::casting::take_activation_record(&mut resolved, player)?;
+     if let Some(opponent) = resolved.context.revealed_linked_opponent {
+-        resolved.set_chosen_players_recursive(&[opponent]);
++        let mut opponents = vec![opponent];
++        opponents.extend(resolved.context.additional_revealed_linked_opponents.iter().copied());
++        resolved.set_chosen_players_recursive(&opponents);
++        if opponents.len() > 1 {
++            // Explicit Commander Table house rule. Only an activation which
++            // actually paid the typed reveal cost may lower its existing
++            // linked-player condition to a union of the paid opponents.
++            // This stays on the stack even if the source leaves or changes
++            // controller; it is never a generic chosen-player rewrite.
++            if let Some(AbilityCondition::TargetMatchesFilter { filter, .. }) = &mut resolved.condition {
++                if let TargetFilter::Typed(typed) = filter {
++                    if matches!(typed.controller, Some(crate::types::ability::ControllerRef::ChosenPlayer { index: 0 })) {
++                        let filters = opponents.iter().map(|id| {
++                            let mut member = typed.clone();
++                            member.controller = Some(crate::types::ability::ControllerRef::SpecificPlayer { id: *id });
++                            TargetFilter::Typed(member)
++                        }).collect();
++                        *filter = TargetFilter::Or { filters };
++                    }
++                }
++            }
++        }
+     }
+     let entry_id = ObjectId(state.next_object_id);
+     state.next_object_id += 1;
+diff --git a/crates/engine/src/game/costs.rs b/crates/engine/src/game/costs.rs
+index 33bcef8..e7f5560 100644
+--- a/crates/engine/src/game/costs.rs
++++ b/crates/engine/src/game/costs.rs
+@@ -1358,7 +1358,9 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
+     )?;
+     if let Some(revealed) = revealed {
+         if matches!(outcome, PaymentOutcome::Paid) {
+-            context.revealed_linked_opponent = Some(revealed);
++            context.revealed_linked_opponent = revealed.first().map(|choice| choice.opponent);
++            context.additional_revealed_linked_opponents =
++                revealed.iter().skip(1).map(|choice| choice.opponent).collect();
+         }
+     }
+     Ok(outcome)
+@@ -1686,28 +1688,37 @@ pub(crate) fn pay_counter_cost_removals(
+ }
+ 
+ /// CR 607.2d: the original chooser must still control the exact permanent.
++/// House rule: each still-private choice from that chooser and the exact linked
++/// characteristic set is payable together. Never reveal another chooser's answer.
+ pub(crate) fn unrevealed_linked_opponent(
+     state: &GameState,
+     source: ObjectId,
+     player: PlayerId,
+     ability_index: Option<usize>,
+-) -> Option<PlayerId> {
++) -> Option<Vec<crate::game::game_object::SecretLinkedOpponentChoice>> {
+     let object = state.objects.get(&source)?;
+-    let secret = object.secret_linked_opponent.as_ref()?;
+-    (object.zone == Zone::Battlefield
+-        && object.controller == player
+-        && secret.chooser == player
+-        && object.incarnation == secret.incarnation
+-        && !object.linked_opponent_multiple_choices_unsupported
+-        && object.revealed_linked_opponent.is_none()
+-        && object.characteristic_set() == secret.characteristic_set
+-        && ability_index.is_none_or(|index| {
+-            object.activated_ability_provenance(index)
+-                == crate::types::ability::AbilityProvenance::Characteristic(
+-                    secret.characteristic_set,
+-                )
+-        }))
+-    .then_some(secret.opponent)
++    if object.zone != Zone::Battlefield
++        || object.controller != player
++        || object.revealed_linked_opponent.is_some()
++    {
++        return None;
++    }
++    let characteristic_set = object.characteristic_set();
++    if !ability_index.is_none_or(|index| {
++        object.activated_ability_provenance(index)
++            == crate::types::ability::AbilityProvenance::Characteristic(characteristic_set)
++    }) {
++        return None;
++    }
++    let choices: Vec<_> = object.secret_linked_opponent
++        .iter()
++        .chain(&object.additional_secret_linked_opponents)
++        .copied()
++        .filter(|secret| secret.chooser == player
++            && secret.incarnation == object.incarnation
++            && secret.characteristic_set == characteristic_set)
++        .collect();
++    (!choices.is_empty()).then_some(choices)
+ }
+ 
+ /// `cost_removed_counters` is the paying activation's ledger (CR 602.2b). `None`
+@@ -1752,13 +1763,22 @@ fn pay_ability_cost_inner(
+             let PaymentScope::Activation { ability_index, .. }=scope else {
+                 return Ok(payment_failed("linked opponent reveal is an activation cost"));
+             };
+-            let Some(opponent) = unrevealed_linked_opponent(state, source_id, player, *ability_index) else {
++            let Some(choices) = unrevealed_linked_opponent(state, source_id, player, *ability_index) else {
+                 return Ok(payment_failed("only the original chooser can reveal an unrevealed opponent"));
+             };
+             if !dry_run {
+                 let object = state.objects.get_mut(&source_id).expect("validated exact source");
+-                object.revealed_linked_opponent = object.secret_linked_opponent.take();
+-                events.push(GameEvent::ChosenOpponentRevealed { player, opponent });
++                // Preserve other linked sets/choosers. Every matching exact choice
++                // is paid publicly; repeated identical choices are preserved too.
++                if object.secret_linked_opponent.is_some_and(|secret| choices.contains(&secret)) {
++                    object.secret_linked_opponent = None;
++                }
++                object.additional_secret_linked_opponents.retain(|secret| !choices.contains(secret));
++                object.revealed_linked_opponent = choices.first().copied();
++                object.additional_revealed_linked_opponents = choices.iter().skip(1).copied().collect();
++                for choice in choices {
++                    events.push(GameEvent::ChosenOpponentRevealed { player, opponent: choice.opponent });
++                }
+             }
+         }
+         // Un-card (no CR entry): saying the phrase is the whole payment. A
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 723fec3..a847130 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -369,7 +369,7 @@ pub enum ItemGap {
+     FanOutControlBoundary,
+     /// CR 601.2c / CR 608.2d: the GiveControl player recipient is never bound (`GIVE_CONTROL_UNBOUND_RECIPIENT_GAP`).
+     UnboundControlRecipient,
+-    /// The single choice works, but a repeated linked opponent selection has no verified payment rule.
++    /// The single choice follows official rules; repeated linked choices use a disclosed house rule.
+     RepeatedSecretLinkedOpponentChoice,
+ }
+ 
+@@ -6934,7 +6934,7 @@ fn build_ability_item(
+         gap = None;
+     }
+     let source_text = if gap == Some(ItemGap::RepeatedSecretLinkedOpponentChoice) {
+-        Some("Ordinary single secret-opponent choice and reveal work. A doubled or repeated linked choice is not yet modeled; all choices stay private and the ambiguous reveal is disabled.".to_string())
++        Some("Ordinary choice follows official rules. Commander Table house rule for repeated secret choices: reveal all linked choices once; exile one direct attacker if its controller matches any revealed choice. Not an official ruling.".to_string())
+     } else {
+         def.description.clone().or_else(|| match &*def.effect {
+             Effect::Unimplemented { description, .. } => description.clone(),
+@@ -7950,7 +7950,7 @@ pub fn unimplemented_mechanics(obj: &GameObject) -> Vec<String> {
+                             "Effect: give_control_unbound_recipient".to_string()
+                         }
+                         AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+-                            "Effect: repeated secret opponent choice only; normal single choice works".to_string()
++                            "House rule: repeated secret opponent choices reveal together; one matching direct attacker is exiled".to_string()
+                         }
+                     };
+                     if !missing.contains(&label) {
+@@ -9301,8 +9301,8 @@ enum AbilityNodeGap<'a> {
+     UnobservableFanOutControl,
+     /// CR 601.2c / CR 608.2d: a player-population GiveControl recipient (`give_control_recipient_is_unbound`).
+     UnboundControlRecipient,
+-    /// A repeated linked player choice is retained, but its ambiguous reveal
+-    /// payment is deliberately disabled. The single-choice path does work.
++    /// Repeated linked opponent choices are playable using an explicitly
++    /// labeled house rule, not a verified official ruling.
+     RepeatedSecretLinkedOpponentChoice,
+ }
+ 
+@@ -9313,10 +9313,10 @@ enum AbilityNodeGap<'a> {
+ /// and retired from this gap; the label key stays stable.
+ pub const GIVE_CONTROL_UNBOUND_RECIPIENT_GAP: &str = "Effect:give_control_unbound_recipient";
+ 
+-/// A doubled or copied secret-opponent producer has no verified linked-reveal
+-/// payment rule. Keep coverage partial even though the ordinary path works.
++/// A doubled or copied secret-opponent producer uses the site's approved
++/// reveal-all house rule. Keep official-rules coverage partial, not a silent claim.
+ pub const REPEATED_SECRET_LINKED_OPPONENT_GAP: &str =
+-    "Effect:secret_linked_opponent_repeated_choice";
++    "HouseRule:secret_linked_opponent_reveal_all";
+ 
+ /// CR 601.2c / CR 608.2d: a still-unbound GiveControl recipient — bare
+ /// `TargetFilter::Opponent` ("an opponent"), or a declared-target shape the
+diff --git a/crates/engine/src/game/effects/choose.rs b/crates/engine/src/game/effects/choose.rs
+index c676db7..1d173cc 100644
+--- a/crates/engine/src/game/effects/choose.rs
++++ b/crates/engine/src/game/effects/choose.rs
+@@ -437,11 +437,11 @@ pub(crate) fn bind_named_choice(
+                             if object.secret_linked_opponent.is_some()
+                                 || object.revealed_linked_opponent.is_some()
+                             {
+-                                // CR 607.3 describes multiple exiled objects, not multiple chosen
+-                                // players. Retain every private selection rather than silently
+-                                // overwriting or inventing the payment for this unresolved case.
++                                // CR 607.3 covers multiple exiled objects, not chosen
++                                // players. Retain each private answer independently for
++                                // the explicitly labeled reveal-all house rule.
+                                 object.additional_secret_linked_opponents.push(linked);
+-                                object.linked_opponent_multiple_choices_unsupported = true;
++                                object.linked_opponent_house_rule_applies = true;
+                             } else {
+                                 object.secret_linked_opponent = Some(linked);
+                             }
+diff --git a/crates/engine/src/game/effects/prepare.rs b/crates/engine/src/game/effects/prepare.rs
+index 20f6293..5d41c8c 100644
+--- a/crates/engine/src/game/effects/prepare.rs
++++ b/crates/engine/src/game/effects/prepare.rs
+@@ -532,8 +532,9 @@ pub(crate) fn strip_non_copiable_state(copy: &mut GameObject) {
+     copy.chosen_attributes.clear();
+     copy.secret_linked_opponent = None;
+     copy.additional_secret_linked_opponents.clear();
+-    copy.linked_opponent_multiple_choices_unsupported = false;
++    copy.linked_opponent_house_rule_applies = false;
+     copy.revealed_linked_opponent = None;
++    copy.additional_revealed_linked_opponents.clear();
+     copy.entered_battlefield_turn = None;
+     copy.summoning_sick = false;
+     copy.echo_due = false;
+diff --git a/crates/engine/src/game/game_object.rs b/crates/engine/src/game/game_object.rs
+index f63f78e..f781e08 100644
+--- a/crates/engine/src/game/game_object.rs
++++ b/crates/engine/src/game/game_object.rs
+@@ -2047,17 +2047,23 @@ pub struct GameObject {
+     /// It is not a public ChosenAttribute and is intentionally absent from LKI.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub secret_linked_opponent: Option<SecretLinkedOpponentChoice>,
+-    /// Preserve additional choices without assuming how a repeated linked
+-    /// choice should be revealed. The repeat case is currently fail-closed.
++    /// Keep each repeated choice private until its original chooser pays the
++    /// linked activation cost. Commander Table's selected house rule reveals
++    /// all their choices for the exact linked set, never another chooser's.
+     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+     pub additional_secret_linked_opponents: Vec<SecretLinkedOpponentChoice>,
+-    /// Public fact: the duplicated trigger occurred and the reader is unsupported.
+-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+-    pub linked_opponent_multiple_choices_unsupported: bool,
++    /// Public fact: the duplicated trigger occurred. The repeat interaction
++    /// uses Commander Table's explicitly labeled house rule, not official CR.
++    #[serde(default, alias = "linked_opponent_multiple_choices_unsupported", skip_serializing_if = "std::ops::Not::not")]
++    pub linked_opponent_house_rule_applies: bool,
+     /// Publicly revealed linked choice, displayed without feeding unrelated
+     /// generic SourceChosenPlayer rules. The activation owns its own snapshot.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub revealed_linked_opponent: Option<SecretLinkedOpponentChoice>,
++    /// Additional linked choices actually revealed as part of the same paid
++    /// activation. Public, and never a generic chosen attribute.
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub additional_revealed_linked_opponents: Vec<SecretLinkedOpponentChoice>,
+ 
+     /// CR 702.106a / CR 702.106f: Secretly chosen card names for face-down
+     /// hidden-agenda / double-agenda conspiracies in the command zone.
+@@ -2610,8 +2616,9 @@ fn _gameobject_partition_is_total(o: &GameObject) {
+         secret_chosen_names: _,
+         secret_linked_opponent: _,
+         additional_secret_linked_opponents: _,
+-        linked_opponent_multiple_choices_unsupported: _,
++        linked_opponent_house_rule_applies: _,
+         revealed_linked_opponent: _,
++        additional_revealed_linked_opponents: _,
+         goaded_by: _,
+         detained_by: _,
+         is_suspected: _,
+@@ -4479,8 +4486,9 @@ impl GameObject {
+             secret_chosen_names: Vec::new(),
+             secret_linked_opponent: None,
+             additional_secret_linked_opponents: Vec::new(),
+-            linked_opponent_multiple_choices_unsupported: false,
++            linked_opponent_house_rule_applies: false,
+             revealed_linked_opponent: None,
++            additional_revealed_linked_opponents: Vec::new(),
+             goaded_by: std::collections::HashSet::new(),
+             detained_by: std::collections::HashSet::new(),
+             is_suspected: false,
+@@ -4782,8 +4790,9 @@ impl GameObject {
+         self.chosen_attributes.clear();
+         self.secret_linked_opponent = None;
+         self.additional_secret_linked_opponents.clear();
+-        self.linked_opponent_multiple_choices_unsupported = false;
++        self.linked_opponent_house_rule_applies = false;
+         self.revealed_linked_opponent = None;
++        self.additional_revealed_linked_opponents.clear();
+         self.linked_color = LinkedColor::Undefined;
+         self.cast_variant_paid = None;
+         // CR 400.7d: the cast-cost-paid object (e.g. the emerge-sacrificed
+diff --git a/crates/engine/src/game/restore_history_scan.rs b/crates/engine/src/game/restore_history_scan.rs
+index a9950ff..c7ef1e5 100644
+--- a/crates/engine/src/game/restore_history_scan.rs
++++ b/crates/engine/src/game/restore_history_scan.rs
+@@ -205,8 +205,9 @@ fn game_object_reads_last_turn_damage(obj: &GameObject) -> bool {
+         secret_chosen_names: _,
+         secret_linked_opponent: _,
+         additional_secret_linked_opponents: _,
+-        linked_opponent_multiple_choices_unsupported: _,
++        linked_opponent_house_rule_applies: _,
+         revealed_linked_opponent: _,
++        additional_revealed_linked_opponents: _,
+         goaded_by: _,
+         detained_by: _,
+         is_suspected: _,
+diff --git a/crates/engine/src/game/zones.rs b/crates/engine/src/game/zones.rs
+index be65953..4fbc8c2 100644
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -359,8 +359,9 @@ fn zone_exit_bookkeeping(
+         if let Some(object) = state.objects.get_mut(&object_id) {
+             object.secret_linked_opponent = None;
+             object.additional_secret_linked_opponents.clear();
+-            object.linked_opponent_multiple_choices_unsupported = false;
++            object.linked_opponent_house_rule_applies = false;
+             object.revealed_linked_opponent = None;
++            object.additional_revealed_linked_opponents.clear();
+         }
+         // CR 730.2d + CR 400.7: restore the surviving card's token identity
+         // before the object is reset.
+diff --git a/crates/engine/src/types/ability.rs b/crates/engine/src/types/ability.rs
+index 8abffee..edf3fa3 100644
+--- a/crates/engine/src/types/ability.rs
++++ b/crates/engine/src/types/ability.rs
+@@ -2472,6 +2472,9 @@ pub struct GrantedActivationPaymentSnapshot {
+ pub struct SpellContext {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub revealed_linked_opponent: Option<PlayerId>,
++    /// Paid linked reveal snapshot for the additional house-rule choices.
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub additional_revealed_linked_opponents: Vec<PlayerId>,
+     /// CR 602.2a + CR 609.4b: The activated instance's payment context, captured before costs.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub granted_activation_mana_spending: Option<Box<GrantedActivationPaymentSnapshot>>,
+diff --git a/crates/engine/tests/integration/commander_stalking_leonin.rs b/crates/engine/tests/integration/commander_stalking_leonin.rs
+index 3324945..9e4d5ac 100644
+--- a/crates/engine/tests/integration/commander_stalking_leonin.rs
++++ b/crates/engine/tests/integration/commander_stalking_leonin.rs
+@@ -705,12 +705,13 @@ fn exact_triggered_link_grammar_does_not_promote_other_as_enters_secret_opponent
+ }
+ 
+ #[test]
+-fn doubled_etb_preserves_both_secrets_and_explicitly_refuses_ambiguous_reveal() {
++fn doubled_etb_reveal_all_house_rule_matches_any_once() {
+     use engine::game::combat::AttackTarget;
+     use engine::types::ability::{AbilityCost, ChoiceType};
+     use engine::types::actions::GameAction;
+     use engine::types::game_state::{CastPaymentMode, WaitingFor};
+     const PANHARMONICON:&str="If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.";
++    for (selected, exiles) in [(["1","2"],true),(["2","1"],true),(["2","3"],false),(["1","1"],true)] {
+     let mut s = GameScenario::new_n_player(4, 42);
+     s.at_phase(Phase::PreCombatMain);
+     for p in [P0, P1, P2, P3] {
+@@ -734,7 +735,7 @@ fn doubled_etb_preserves_both_secrets_and_explicitly_refuses_ambiguous_reveal()
+                 choice_type: ChoiceType::SecretLinkedOpponent,
+                 ..
+             } => {
+-                let choice = ["1", "2"]
++                let choice = selected
+                     .get(choices)
+                     .expect("exactly two real ETB prompts")
+                     .to_string();
+@@ -756,25 +757,41 @@ fn doubled_etb_preserves_both_secrets_and_explicitly_refuses_ambiguous_reveal()
+     let object = &r.state().objects[&leonin];
+     assert_eq!(
+         object.secret_linked_opponent.unwrap().opponent,
+-        P1,
++        PlayerId(selected[0].parse().unwrap()),
+         "first secret preserved, not overwritten"
+     );
+     assert_eq!(object.additional_secret_linked_opponents.len(), 1);
+     assert_eq!(
+-        object.additional_secret_linked_opponents[0].opponent, P2,
++        object.additional_secret_linked_opponents[0].opponent, PlayerId(selected[1].parse().unwrap()),
+         "second secret preserved independently"
+     );
+-    assert!(object.linked_opponent_multiple_choices_unsupported);
++    assert!(object.linked_opponent_house_rule_applies);
+     for viewer in [P1, P2, P3] {
+         let view = filter_state_for_viewer(r.state(), viewer);
+         let object = &view.objects[&leonin];
+         assert!(object.secret_linked_opponent.is_none());
+         assert!(object.additional_secret_linked_opponents.is_empty());
+         assert!(
+-            object.linked_opponent_multiple_choices_unsupported,
+-            "unsupported state is public, no secret revealed"
++            object.linked_opponent_house_rule_applies,
++            "house rule flag is public, no secret revealed"
+         );
+     }
++    // Serialize both secrets and the label, then resume the actual state.
++    let saved = serde_json::to_string(r.state()).unwrap();
++    let restored = serde_json::from_str(&saved).unwrap();
++    r = engine::game::scenario::GameRunner::from_state(restored);
++    let object = &r.state().objects[&leonin];
++    assert_eq!(object.additional_secret_linked_opponents.len(),1);
++    for seat in [P1,P2,P3] {
++        let original = engine::ai_support::ai_decision_state_for_seat(r.state(),seat);
++        let mut alternate = r.state().clone();
++        let object = alternate.objects.get_mut(&leonin).unwrap();
++        object.secret_linked_opponent.as_mut().unwrap().opponent=P3;
++        object.additional_secret_linked_opponents[0].opponent=P1;
++        let projected = engine::ai_support::ai_decision_state_for_seat(&alternate,seat);
++        assert_eq!(original.objects[&leonin].secret_linked_opponent,projected.objects[&leonin].secret_linked_opponent);
++        assert_eq!(original.objects[&leonin].additional_secret_linked_opponents,projected.objects[&leonin].additional_secret_linked_opponents);
++    }
+     let index = object
+         .abilities
+         .iter()
+@@ -796,29 +813,45 @@ fn doubled_etb_preserves_both_secrets_and_explicitly_refuses_ambiguous_reveal()
+         r.act(GameAction::PassPriority).unwrap();
+     }
+     assert_eq!(r.state().priority_player, P0);
+-    assert!(r
+-        .act(GameAction::ActivateAbility {
+-            source_id: leonin,
+-            ability_index: index,
+-            payment_mode: CastPaymentMode::Auto
+-        })
+-        .is_err());
+-    assert!(
+-        r.state().objects[&leonin]
+-            .revealed_linked_opponent
+-            .is_none(),
+-        "no arbitrary or incomplete reveal"
+-    );
+-    assert_eq!(
+-        r.state().objects[&leonin]
+-            .additional_secret_linked_opponents
+-            .len(),
+-        1
+-    );
++    r.act(GameAction::ActivateAbility {
++        source_id: leonin, ability_index:index, payment_mode:CastPaymentMode::Auto
++    }).unwrap();
++    for viewer in [P1,P2,P3] {
++        let view=filter_state_for_viewer(r.state(),viewer);
++        assert!(view.objects[&leonin].secret_linked_opponent.is_none());
++        assert!(view.objects[&leonin].additional_secret_linked_opponents.is_empty());
++    }
++    r.act(GameAction::CancelCast).unwrap();
++    assert_eq!(r.state().objects[&leonin].additional_secret_linked_opponents.len(),1);
++    r.act(GameAction::ActivateAbility {source_id:leonin,ability_index:index,payment_mode:CastPaymentMode::Auto}).unwrap();
++    let paid = r.act(GameAction::ChooseTarget {target:Some(engine::types::ability::TargetRef::Object(attackers[0]))}).unwrap();
++    let actual:Vec<_>=paid.events.iter().filter_map(|event|match event {
++        engine::types::events::GameEvent::ChosenOpponentRevealed { player:P0,opponent }=>Some(*opponent),_=>None
++    }).collect();
++    assert_eq!(actual,selected.map(|value|PlayerId(value.parse().unwrap())).to_vec());
++    for viewer in [P0,P1,P2,P3] {
++        let view=filter_state_for_viewer(r.state(),viewer);
++        let object=&view.objects[&leonin];
++        assert!(object.secret_linked_opponent.is_none());
++        assert!(object.additional_secret_linked_opponents.is_empty());
++        assert_eq!(object.revealed_linked_opponent.unwrap().opponent,actual[0]);
++        assert_eq!(object.additional_revealed_linked_opponents[0].opponent,actual[1]);
++        assert!(object.chosen_attributes.is_empty());
++    }
++    // The paid stack snapshot also survives serialization and remains exact.
++    let saved=serde_json::to_string(r.state()).unwrap();
++    r=engine::game::scenario::GameRunner::from_state(serde_json::from_str(&saved).unwrap());
++    r.advance_until_stack_empty();
++    assert_eq!(r.state().objects[&attackers[0]].zone,if exiles { Zone::Exile } else { Zone::Battlefield });
++    assert_eq!(r.state().objects[&attackers[1]].zone,Zone::Battlefield);
++    r.state_mut().priority_player=P0;
++    r.state_mut().waiting_for=WaitingFor::Priority {player:P0};
++    assert!(r.act(GameAction::ActivateAbility {source_id:leonin,ability_index:index,payment_mode:CastPaymentMode::Auto}).is_err());
++    }
+ }
+ 
+ #[test]
+-fn repeated_choice_limit_remains_a_specific_coverage_warning_not_a_false_full_support() {
++fn repeat_house_rule_remains_disclosed_not_false_official_support() {
+     use engine::game::coverage::{
+         card_face_gaps, card_face_has_unimplemented_parts, REPEATED_SECRET_LINKED_OPPONENT_GAP,
+     };
+diff --git a/scripts/commander-reviewed-rules-smoke.mjs b/scripts/commander-reviewed-rules-smoke.mjs
+index 6446433..603493b 100644
+--- a/scripts/commander-reviewed-rules-smoke.mjs
++++ b/scripts/commander-reviewed-rules-smoke.mjs
+@@ -201,6 +201,6 @@ assert.equal(finalPreconDeck.selected_format_compatible, true, JSON.stringify(fi
+ assert.equal(finalPreconDeck.coverage.total_unique, finalPreconCards.length + 2);
+ assert.equal(finalPreconDeck.coverage.supported_unique, 3, JSON.stringify(finalPreconDeck.coverage));
+ assert.deepEqual(finalPreconDeck.coverage.unsupported_cards.map(card => card.name), ["Stalking Leonin"], JSON.stringify(finalPreconDeck.coverage));
+-assert.deepEqual(finalPreconDeck.coverage.unsupported_cards[0].gaps, ["Effect:secret_linked_opponent_repeated_choice"], JSON.stringify(finalPreconDeck.coverage));
+-console.log("Verified Three Dog supported and Stalking Leonin partial repeated-choice guard retained.");
++assert.deepEqual(finalPreconDeck.coverage.unsupported_cards[0].gaps, ["HouseRule:secret_linked_opponent_reveal_all"], JSON.stringify(finalPreconDeck.coverage));
++console.log("Verified Three Dog supported and Stalking Leonin playable repeated-choice house rule disclosed.");
+ console.log("Exact new browser engine and reviewed data recognize every targeted card.");
+diff --git a/scripts/commander-stalking-leonin-regression.mjs b/scripts/commander-stalking-leonin-regression.mjs
+index fb326dd..3125ea2 100644
+--- a/scripts/commander-stalking-leonin-regression.mjs
++++ b/scripts/commander-stalking-leonin-regression.mjs
+@@ -1,5 +1,5 @@
+ /** Actual packaged WASM + card database, four legal Commander decks.
+- * Deliberately retains the repeated-choice coverage warning. No restore,
++ * Deliberately retains the repeated-choice official-rules disclosure. No artificial restore,
+  * synthetic ability invocation, debug action, or authoritative-state injection.
+  * Usage: node scripts/commander-stalking-leonin-regression.mjs <JS> <WASM> <database>
+  */
+@@ -28,23 +28,46 @@ const verdict = e.evaluate_deck_compatibility_js({
+ });
+ assert.equal(verdict.selected_format_compatible, true, JSON.stringify(verdict));
+ const gaps = verdict.coverage.unsupported_cards.find(c => c.name === "Stalking Leonin")?.gaps;
+-assert.deepEqual(gaps, ["Effect:secret_linked_opponent_repeated_choice"],
+-  "ordinary support must be real, repeated ETB choice still explicitly unsupported");
++assert.deepEqual(gaps, ["HouseRule:secret_linked_opponent_reveal_all"],
++  "ordinary support must be real, repeated ETB house rule explicitly disclosed");
+ 
+ const s = () => e.get_game_state().state;
+ const exact = () => JSON.parse(e.export_game_state_json()).state;
+ const eventType = event => event.type === "ChosenOpponentRevealed" || Object.hasOwn(event, "ChosenOpponentRevealed");
+-const seed = 593;
+-
+-for (const choice of [1, 2]) {
++const baseSeed = 593;
++const repeatedDecks = [
++  deck("Akroma, Angel of Wrath", "Plains", ["Stalking Leonin", "Panharmonicon"]),
++  ...decks.slice(1),
++];
++const initialize = (fixture, seed) => {
+   e.clear_game_state();
+   e.initialize_game({
+-    player: decks[0], opponent: decks[1], ai_decks: decks.slice(2),
++    player: fixture[0], opponent: fixture[1], ai_decks: fixture.slice(2),
+     ai_difficulties: ["Medium", "Medium", "Medium"],
+   }, seed, config, { match_type: "Bo1" }, 4, 0);
++};
++const openingHas = (g, p, name) => g.players[p].hand.some(id => g.objects[id].name === name);
++// Real shuffle only; find and reuse a deterministic seed with the requested
++// fixture cards. Never create or mutate cards/state to achieve the witness.
++let repeatedSeed;
++for (const candidate of [593,199,23,103,2,...Array.from({length:1000},(_,i)=>i+1)]) {
++  initialize(repeatedDecks,candidate);
++  const g=exact();
++  if (openingHas(g,0,"Stalking Leonin") && openingHas(g,0,"Panharmonicon") && openingHas(g,1,"Silvercoat Lion")) {
++    repeatedSeed=candidate; break;
++  }
++}
++assert(repeatedSeed!=null,"real opening fixture seed not found");
++console.log("repeated seed", repeatedSeed);
++
++
++for (const choices of [[1],[2],[1,2],[2,1],[2,3],[1,1]]) {
++  const repeated=choices.length>1, seed=repeated?repeatedSeed:baseSeed;
++  initialize(repeated?repeatedDecks:decks,seed);
+   const initial = exact();
+   const id = name => Object.values(initial.objects).find(o => o.name === name).id;
+   const leonin = id("Stalking Leonin"), victim = id("Silvercoat Lion"), survivor = id("Isamaru, Hound of Konda");
++  const panharmonicon = repeated ? id("Panharmonicon") : undefined;
+   assert(initial.players[0].hand.includes(leonin) && initial.players[1].hand.includes(victim),
+     "deterministic opening hands required");
+   const reveals = [];
+@@ -55,12 +78,15 @@ for (const choice of [1, 2]) {
+     reveals.push(...(result.events ?? []).filter(eventType));
+     return result;
+   };
++  let chose = 0;
+   const checkPrivate = () => {
+     const owner = e.get_filtered_game_state(0).state.objects[leonin];
+-    assert.equal(owner.secret_linked_opponent?.opponent, choice, "chooser sees actual choice");
++    assert.equal(owner.secret_linked_opponent?.opponent, choices[0], "chooser sees actual choice");
+     assert.equal(owner.secret_linked_opponent?.chooser, 0);
+     assert.equal(owner.secret_linked_opponent?.incarnation, owner.incarnation);
+     assert.equal(owner.revealed_linked_opponent, undefined);
++    assert.deepEqual((owner.additional_secret_linked_opponents??[]).map(x=>x.opponent),choices.slice(1,chose));
++    assert.equal(!!owner.linked_opponent_house_rule_applies,chose>1);
+     assert.deepEqual(owner.chosen_attributes ?? [], [], "not a generic publicly stored chosen player");
+     for (const viewer of [1, 2, 3]) {
+       const view = e.get_filtered_game_state(viewer).state;
+@@ -74,7 +100,8 @@ for (const choice of [1, 2]) {
+     assert.equal(reveals.length, 0, "no reveal before paying cost");
+   };
+   for (let p = 0; p < 4; p++) submit(p, { type: "MulliganDecision", data: { choice: { type: "Keep" } } });
+-  let chose = false, attacked = false, activated = false, selected = false, finished = false, actions = 0;
++  let attacked = false, activated = false, selected = false, finished = false, actions = 0;
++  let restoredPrivate=false, restoredPaid=false;
+   for (; actions < 1700; actions++) {
+     const g = s(), q = g.waiting_for, actor = q.data?.player ?? q.data?.pending?.[0]?.player;
+     assert(actor != null, JSON.stringify(q));
+@@ -84,6 +111,12 @@ for (const choice of [1, 2]) {
+     let a;
+     if (q.type === "Priority") {
+       if (chose && !selected) checkPrivate();
++      if (repeated && chose===choices.length && !selected && !restoredPrivate && g.stack.length===0) {
++        const saved=e.export_game_state_json();
++        e.restore_game_state(saved);
++        checkPrivate();
++        restoredPrivate=true;
++      }
+       if (selected && g.stack.length === 0 && actor === 0) {
+         assert(!activation, "the paid reveal must not be offered again while another attacker remains");
+         finished = true;
+@@ -96,14 +129,15 @@ for (const choice of [1, 2]) {
+       }
+       if (!a && !activated) {
+         a = legal.find(a => a.type === "PlayLand") ??
+-          legal.find(a => a.type === "CastSpell" && [leonin, victim, survivor].includes(a.data.object_id));
++          legal.find(a => a.type === "CastSpell" && [panharmonicon, leonin, victim, survivor].includes(a.data.object_id)
++            && (a.data.object_id !== leonin || !repeated || onBoard(panharmonicon)));
+       }
+       a ??= legal.find(a => a.type === "PassPriority");
+-    } else if (q.type === "NamedChoice" && actor === 0 && !chose) {
+-      a = { type: "ChooseOption", data: { choice: String(choice) } };
+-      chose = true;
++    } else if (q.type === "NamedChoice" && actor === 0 && chose<choices.length) {
++      a = { type: "ChooseOption", data: { choice: String(choices[chose]) } };
++      chose++;
+     } else if (q.type === "DeclareAttackers") {
+-      const ready = actor === 1 && chose && !attacked && onBoard(leonin) &&
++      const ready = actor === 1 && chose===choices.length && !attacked && onBoard(leonin) &&
+         [victim, survivor].every(n => q.data.valid_attacker_ids.includes(n));
+       a = { type: "DeclareAttackers", data: { attacks: ready ?
+         [victim, survivor].map(n => [n, { type: "Player", data: 0 }]) : [] } };
+@@ -123,20 +157,29 @@ for (const choice of [1, 2]) {
+     assert(a, JSON.stringify({ q, legal }));
+     submit(actor, a);
+     if (selected) {
++      if (repeated && !restoredPaid) {
++        const saved=e.export_game_state_json();
++        e.restore_game_state(saved);
++        restoredPaid=true;
++      }
+       for (const viewer of [0, 1, 2, 3]) {
+         const o = e.get_filtered_game_state(viewer).state.objects[leonin];
+         assert.equal(o.secret_linked_opponent, undefined);
+-        assert.equal(o.revealed_linked_opponent?.opponent, choice, "paying reveal is public to every seat");
++        assert.equal(o.revealed_linked_opponent?.opponent, choices[0], "paying reveal is public to every seat");
++        assert.deepEqual((o.additional_revealed_linked_opponents??[]).map(x=>x.opponent),choices.slice(1));
++        assert.deepEqual(o.additional_secret_linked_opponents??[],[]);
++        assert.deepEqual(o.chosen_attributes??[],[]);
+       }
+-      assert.equal(reveals.length, 1, "one and only one public reveal event");
++      assert.equal(reveals.length, choices.length, "one public reveal record per actual choice, only one paid activation");
+     }
+   }
+-  assert(chose && attacked && activated && selected && finished, "required complete legal four-seat sequence not executed");
++  assert(chose===choices.length && attacked && activated && selected && finished, "required complete legal four-seat sequence not executed");
+   const g = s();
+-  assert.equal(g.objects[victim].zone, choice === 1 ? "Exile" : "Battlefield",
++  assert.equal(g.objects[victim].zone, choices.includes(1) ? "Exile" : "Battlefield",
+     "resolution exiles only a creature controlled by chosen opponent; unmatched target is legal but not exiled");
+   assert.equal(g.objects[survivor].zone, "Battlefield", "unselected direct attacker remains");
+   assert.equal(g.objects[leonin].zone, "Battlefield");
+-  console.log(JSON.stringify({ choice, actions, victim: g.objects[victim].zone, survivor: g.objects[survivor].zone, revealEvents: reveals.length, warning: gaps }));
++  if(repeated) assert(restoredPrivate && restoredPaid, "trusted save restore must execute before and after payment");
++  console.log(JSON.stringify({ choices, seed, actions, victim: g.objects[victim].zone, survivor: g.objects[survivor].zone, revealEvents: reveals.length, warning: gaps }));
+ }
+ e.clear_game_state();

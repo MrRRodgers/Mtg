@@ -1,0 +1,129 @@
+name: Isolated Stalking Leonin house-rule review
+on:
+  push:
+    branches: [commander-leonin-house-rule-review]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply and format exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-house-candidate.patch
+          git apply scripts/commander-stalking-leonin-house-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Real native four-seat matches and privacy
+        run: |
+          printf '#[path="integration/commander_stalking_leonin.rs"]\nmod commander_stalking_leonin;\n' > crates/engine/tests/commander_stalking_leonin_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_stalking_leonin_ci -- --nocapture
+          rm crates/engine/tests/commander_stalking_leonin_ci.rs
+      - name: Actual AI private choice and independent scoring
+        run: cargo test --locked -p phase-ai --test stalking_leonin_private -- --nocapture
+      - name: Fresh Oracle data plus exact source patch
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-leonin-house-rule"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$RUNNER_TEMP/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$RUNNER_TEMP/AtomicCards.json" --filter "Stalking Leonin" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates client scripts ':!scripts/commander-stalking-leonin-house-candidate.patch' > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-leonin-house-rule-reviewed-export
+          path: ${{ runner.temp }}/commander-leonin-house-rule/
+          if-no-files-found: error
+          retention-days: 7
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-house-candidate.patch
+          git apply scripts/commander-stalking-leonin-house-candidate.patch
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Compile actual browser WebAssembly
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Reconstruct exact live database and run strict real legal four-seat games
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/upstream.json"
+          echo "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  $RUNNER_TEMP/upstream.json" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP")
+          sha256sum "$RUNNER_TEMP/$filename"
+          cp client/src/wasm/engine_wasm.js "$RUNNER_TEMP/engine_wasm.mjs"
+          node scripts/commander-stalking-leonin-regression.mjs "$RUNNER_TEMP/engine_wasm.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$filename"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: commander-leonin-house-rule-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-house-candidate.patch
+          git apply scripts/commander-stalking-leonin-house-candidate.patch
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Install dependencies
+        run: cd client && pnpm install --frozen-lockfile
+      - name: Type-check and actual coverage/preview UI tests
+        run: |
+          cd client
+          pnpm run type-check
+          pnpm exec vitest run --coverage.enabled=false src/components/card/__tests__/CardPreview.test.tsx src/components/modal/__tests__/NamedChoiceModal.test.tsx src/components/setup/__tests__/DeckRulesReadiness.test.tsx
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import assert from "node:assert/strict";
+          for (const l of ['en','de','es','fr','it','ja','pl','pt','zh']) {
+            const d=JSON.parse(fs.readFileSync('src/i18n/locales/'+l+'/game.json','utf8'));
+            assert.ok(d.preview.chosen.repeatedSecretHouseRule);
+            assert.equal(d.preview.chosen.repeatedSecretUnsupported,undefined);
+          }
+          JS
