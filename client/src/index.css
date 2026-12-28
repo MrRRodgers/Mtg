@@ -411,6 +411,50 @@ html body [data-flex-zone="actionRail"]:has([data-commander-rail-tab] .commander
   }
 }
 
+/* Phone turn controls: keep the two routine priority controls close to the
+   right corner, away from the fanned hand. Only the ordinary two-button
+   panel changes shape; combat, stack choices and engine offers keep their
+   existing room. On a phone in landscape, one row saves another 44px of
+   height. Both controls still have at least a 44px touch target. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 699px),
+       (orientation: landscape) and (max-height: 500px) {
+  .corner-action-panel:has(> button[data-corner-pass-button]):has(> .corner-action-secondary > .corner-action-turn:only-child):not(:has(> .corner-action-offers)) {
+    width: 168px;
+    --corner-pad: 3px;
+    --corner-gap: 3px;
+    --corner-primary-height: 44px;
+    --corner-secondary-height: 44px;
+    --corner-target-width: 44px;
+    --corner-font: 11px;
+    --corner-primary-font: 11px;
+    min-height: calc(2 * var(--corner-pad) + 2px + var(--corner-primary-height));
+    flex-direction: row;
+    align-items: stretch;
+
+    > .corner-action-primary,
+    > .corner-action-secondary {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    > .corner-action-secondary > .corner-action-turn {
+      flex: 1 1 0;
+      max-width: none;
+      white-space: normal;
+    }
+  }
+}
+
+@media (orientation: portrait) and (width < 40rem) {
+  .corner-action-panel:has(> button[data-corner-pass-button]):has(> .corner-action-secondary > .corner-action-turn:only-child):not(:has(> .corner-action-offers)) {
+    width: 124px;
+    --corner-pad: 3px;
+    --corner-gap: 3px;
+    --corner-primary-height: 44px;
+    --corner-secondary-height: 44px;
+    --corner-target-width: 44px;
+  }
+}
+
 /* ============================================================================
    Design-system theme — the "modern client" redesign vocabulary, registered as
    Tailwind v4 @theme tokens so they generate first-class utilities
