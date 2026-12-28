@@ -1,0 +1,69 @@
+name: Test Commander zone election
+on:
+  push:
+    branches: [commander-zone-election-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 09fe56fea978accc821671c370455d5132861a2b391aec978ace54ea822c0b4a scripts/commander-zone-election-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-zone-election-candidate.patch
+          git apply scripts/commander-zone-election-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify parser distinguishes printed search conjunctions and entry counters
+        run: cargo test --locked -p phase-parser --test commander_search_entry_counters -- --nocapture
+      - name: Verify real four-seat zone election, privacy, X and shuffle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_zone_election_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/commander_search_entry_counters.rs"]
+          mod commander_search_entry_counters;
+          #[path = "integration/library_search_this_way.rs"]
+          mod library_search_this_way;
+          #[path = "integration/library_search_this_way_peers.rs"]
+          mod library_search_this_way_peers;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_zone_election_ci -- --nocapture
+          rm crates/engine/tests/commander_zone_election_ci.rs
+      - name: Export reviewed candidate card data and exact formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-zone"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Vision Quest|Tower Winder|Runed Crown|Runeforge Champion|The First Doctor|Finale of Devastation" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-zone-election-reviewed-export
+          path: ${{ runner.temp }}/commander-zone/
+          if-no-files-found: error
+          retention-days: 7
