@@ -1,0 +1,210 @@
+diff --git a/crates/engine/src/game/effects/goad.rs b/crates/engine/src/game/effects/goad.rs
+index 889ae17..f1df7bf 100644
+--- a/crates/engine/src/game/effects/goad.rs
++++ b/crates/engine/src/game/effects/goad.rs
+@@ -20,6 +20,8 @@ pub fn resolve(
+     ability: &ResolvedAbility,
+     events: &mut Vec<GameEvent>,
+ ) -> Result<(), EffectError> {
++    let targeted = matches!(&ability.effect, Effect::Goad { .. });
++    let mut published = false;
+     for obj_id in goad_targets(state, ability) {
+         // CR 701.15d: An existing cause from this player keeps its original
+         // lifetime; a direct goad must not install a fresh next-turn deadline.
+@@ -38,13 +40,25 @@ pub fn resolve(
+         // CR 701.15a: Mark the creature as goaded by the controller of this effect.
+         // CR 701.15c: A different player contributes an independent cause.
+         obj.goaded_by.insert(ability.controller);
++        // CR 608.2c: record successful targeted goad before the next
++        // instruction reads the combined population (Havoc Eater).
++        if targeted {
++            events.push(GameEvent::EffectResolved {
++                kind: EffectKind::Goad,
++                source_id: ability.source_id,
++                subject: state.capture_event_object_snapshot(obj_id).map(Box::new),
++            });
++            published = true;
++        }
+     }
+ 
+-    events.push(GameEvent::EffectResolved {
+-        kind: EffectKind::from(&ability.effect),
+-        source_id: ability.source_id,
+-        subject: None,
+-    });
++    if !published {
++        events.push(GameEvent::EffectResolved {
++            kind: EffectKind::from(&ability.effect),
++            source_id: ability.source_id,
++            subject: None,
++        });
++    }
+ 
+     Ok(())
+ }
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..0e18399 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -20889,6 +20889,19 @@ fn affected_objects_from_events(
+         Effect::DoublePTAll { target, .. } if is_sole_chain_producer(state, ability) => {
+             pump::pump_all_affected_objects(state, ability, target)
+         }
++        // CR 701.15a/d: targeted goad records only successful operations.
++        // Every per-opponent instance contributes to the same chain set.
++        Effect::Goad { .. } => events
++            .iter()
++            .filter_map(|event| match event {
++                GameEvent::EffectResolved {
++                    kind: EffectKind::Goad,
++                    source_id,
++                    subject: Some(subject),
++                } if *source_id == ability.source_id => Some(subject.identity.object_id),
++                _ => None,
++            })
++            .collect(),
+         // CR 701.15a: the creatures actually goaded.
+         Effect::GoadAll { .. } if is_sole_chain_producer(state, ability) => {
+             goad::goad_targets(state, ability)
+diff --git a/crates/engine/tests/integration/tracked_set_anaphor_quantity_binds.rs b/crates/engine/tests/integration/tracked_set_anaphor_quantity_binds.rs
+index 361a555..f990579 100644
+--- a/crates/engine/tests/integration/tracked_set_anaphor_quantity_binds.rs
++++ b/crates/engine/tests/integration/tracked_set_anaphor_quantity_binds.rs
+@@ -22,10 +22,8 @@
+ //! saw a raw-text `QuantityRef::Variable` and returned 0 — which is exactly what
+ //! each assertion discriminates against.
+ //!
+-//! The participle list is deliberately restricted to the causes the engine
+-//! actually stamps. "goaded" is NOT bound: `game/effects/goad.rs` publishes no
+-//! tracked set, so Havoc Eater's "the total power of creatures goaded this way"
+-//! would aggregate over an empty set and silently read 0. It stays an honest red.
++//! Targeted goad now publishes successful operations, allowing Havoc Eater's
++//! printed total-power consumer to bind to its own resolving ability.
+ //!
+ //! Oracle text below is read from the card export, not from memory.
+ 
+@@ -164,36 +162,41 @@ fn this_way_singular_referent_reads_the_one_member_not_zero() {
+     );
+ }
+ 
+-/// Negative control: "creatures goaded this way" (Havoc Eater) must NOT bind.
+-///
+-/// `game/effects/goad.rs` publishes no tracked set, so a `TrackedSetAggregate`
+-/// here would aggregate over whatever unrelated set happened to be published
+-/// last — or over nothing — and silently resolve to 0 while reading as
+-/// supported. Binding it would manufacture exactly the lying-green class that
+-/// #57 exists to eliminate. It must stay an honest red until goad publishes its
+-/// set.
+-///
+-/// This asserts the PARSE, not the resolve: the clause must not lower to a
+-/// quantity at all.
++/// Actual printed Havoc Eater, four seats, up to one target per opponent,
++/// including a creature already goaded by the same player (CR 701.15d).
+ #[test]
+-fn goaded_this_way_stays_an_honest_red_until_goad_publishes_a_set() {
+-    let parsed = parse_oracle_text(
+-        "Put X +1/+1 counters on ~, where X is the total power of creatures goaded this way.",
+-        "~",
+-        &[],
+-        &["Creature".to_string()],
+-        &[],
+-    );
+-    let has_unimplemented = parsed
+-        .abilities
+-        .iter()
+-        .any(|def| matches!(&*def.effect, Effect::Unimplemented { .. }));
+-
+-    assert!(
+-        has_unimplemented,
+-        "\"creatures goaded this way\" must remain an honest Effect::unimplemented gap: \
+-         goad publishes no tracked set, so binding it to TrackedSetAggregate would \
+-         resolve to 0 while rendering as supported. Parsed: {:?}",
+-        parsed.abilities
+-    );
++fn havoc_eater_counts_only_creatures_successfully_goaded_this_way() {
++    use engine::types::counter::CounterType;
++    use engine::types::identifiers::ObjectId;
++    use engine::types::mana::{ManaType, ManaUnit};
++    use engine::types::PlayerId;
++    use engine::game::object_reads::Reader;
++
++    let p1 = PlayerId(1);
++    let p2 = PlayerId(2);
++    let p3 = PlayerId(3);
++    for choose in [true, false] {
++        let mut scenario = GameScenario::new_n_player(4, 42);
++        scenario.at_phase(Phase::PreCombatMain);
++        scenario.with_mana_pool(P0, (0..7).map(|_| ManaUnit::new(ManaType::Red, ObjectId(0), false, vec![])).collect());
++        let a = scenario.add_creature(p1, "A", 3, 4).id();
++        let b = scenario.add_creature(p2, "B", 5, 6).id();
++        let prior = scenario.add_creature(p3, "Prior", 19, 20).id();
++        let decoy = scenario.add_creature(p1, "Decoy", 20, 20).id();
++        let own = scenario.add_creature(P0, "Own", 99, 99).id();
++        let havoc = scenario.add_creature_to_hand_from_oracle(
++            P0, "Havoc Eater", 3, 3,
++            "Flying\nWhen this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way.",
++        ).id();
++        let mut runner = scenario.build();
++        runner.state_mut().objects.get_mut(&prior).unwrap().goaded_by.insert(P0);
++        let targets = if choose { vec![a,b,prior] } else { vec![] };
++        runner.cast(havoc).target_players(&[p1,p2,p3]).target_objects(&targets).resolve();
++        assert_eq!(runner.state().objects[&a].goaded_by.contains(&P0), choose);
++        assert_eq!(runner.state().objects[&b].goaded_by.contains(&P0), choose);
++        assert!(runner.state().objects[&prior].goaded_by.contains(&P0));
++        assert!(!runner.state().objects[&decoy].goaded_by.contains(&P0));
++        assert!(!runner.state().objects[&own].goaded_by.contains(&P0));
++        assert_eq!(runner.state().objects[&havoc].counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied().unwrap_or_default(), if choose {8} else {0});
++    }
+ }
+diff --git a/crates/phase-parser/src/parser/oracle_nom/quantity.rs b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+index 2e5dd92..1090985 100644
+--- a/crates/phase-parser/src/parser/oracle_nom/quantity.rs
++++ b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+@@ -2228,13 +2228,8 @@ fn parse_tracked_set_noun(input: &str) -> OracleResult<'_, ()> {
+ /// CR 608.2c: The participles that name the action which PUBLISHED the chain
+ /// tracked set.
+ ///
+-/// This list is deliberately restricted to the causes the engine actually
+-/// stamps (`ThisWayCause::{Exiled, Discarded, Sacrificed, Milled}`, stamped via
+-/// `publish_tracked_set_with_causes`). "goaded" is **excluded on purpose**:
+-/// `game/effects/goad.rs` publishes no tracked set, so binding "creatures
+-/// goaded this way" (Havoc Eater) would aggregate over a stale or empty set and
+-/// silently resolve to 0 — a well-typed lie. It stays an honest red until goad
+-/// publishes its set.
++/// This grammar is limited to actions which publish a chain tracked set.
++/// Targeted goad publishes each successfully goaded object from its resolver.
+ fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
+     value(
+         (),
+@@ -2243,6 +2238,7 @@ fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
+             tag("discarded"),
+             tag("sacrificed"),
+             tag("milled"),
++            tag("goaded"),
+         )),
+     )
+     .parse(input)
+@@ -17970,10 +17966,7 @@ mod tests {
+     /// axis is independent of the noun axis; only `exiled` was recognized, so
+     /// `discarded` / `sacrificed` fell to honest reds.
+     ///
+-    /// Restricted to causes the engine actually STAMPS
+-    /// (`ThisWayCause::{Exiled,Discarded,Sacrificed,Milled}`). "goaded" is
+-    /// deliberately absent — `effects/goad.rs` publishes no tracked set, so
+-    /// binding it would resolve against a stale/empty set (a lying-green).
++    /// Targeted goad also publishes the actual successful population.
+     #[test]
+     fn tracked_set_anaphor_participle_axis_binds() {
+         // Ill-Timed Explosion (discarded), Sword of the Ages / Reign of the
+@@ -17994,6 +17987,11 @@ mod tests {
+                 AggregateFunction::Sum,
+                 ObjectProperty::Power,
+             ),
++            (
++                "the total power of creatures goaded this way",
++                AggregateFunction::Sum,
++                ObjectProperty::Power,
++            ),
+         ] {
+             let (rest, q) = parse_quantity_ref(phrase)
+                 .unwrap_or_else(|e| panic!("{phrase:?} must bind: {e:?}"));
