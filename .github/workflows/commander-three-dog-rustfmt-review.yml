@@ -1,0 +1,37 @@
+name: Commander Three Dog rustfmt review
+on:
+  push:
+    branches: [commander-three-dog-readiness-review]
+    paths: ['.github/workflows/commander-three-dog-rustfmt-review.yml']
+permissions:
+  contents: read
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: false
+          rustflags: ''
+      - name: Format only reviewed source with pinned rustfmt
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=crates/phase-parser/src/parser/swallow_check.rs
+          test "$(git hash-object review/three-dog-readiness.patch)" = 2661d00f9bba86f1140d3e565b4ab0d01a839116
+          git apply review/three-dog-readiness.patch
+          rustfmt --edition 2021 "$file"
+          rustfmt --check --edition 2021 "$file"
+          mkdir -p "$RUNNER_TEMP/formatted"
+          git diff -- "$file" > "$RUNNER_TEMP/formatted/formatted.patch"
+          cp "$file" "$RUNNER_TEMP/formatted/swallow_check.rs"
+          sha256sum "$RUNNER_TEMP/formatted/"*
+          git diff --stat -- "$file"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-three-dog-formatted-source
+          path: ${{ runner.temp }}/formatted/
+          if-no-files-found: error
+          retention-days: 7
