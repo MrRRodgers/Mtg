@@ -72,3 +72,24 @@ fn vision_quest_search_delivery_has_x_counters() {
 fn ordinary_search_has_no_entry_counters() {
     assert!(counters("Chord of Calling", "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.", "Instant").is_empty());
 }
+
+#[test]
+fn zone_election_distinguishes_printed_and_or_and_or() {
+    use phase_parser::types::ability::SearchZoneSelection;
+    for (text, selection, zones) in [
+        (VISION.to_string(), SearchZoneSelection::AnySubset, vec![Zone::Graveyard, Zone::Library]),
+        ("Search your library and graveyard for a creature card, reveal it, and put it into your hand.".to_string(), SearchZoneSelection::All, vec![Zone::Graveyard, Zone::Library]),
+        ("Search your library or graveyard for a creature card, reveal it, and put it into your hand.".to_string(), SearchZoneSelection::One, vec![Zone::Graveyard, Zone::Library]),
+        ("Search your graveyard, hand, and/or library for a card named God-Pharaoh's Gift and put it onto the battlefield.".to_string(), SearchZoneSelection::AnySubset, vec![Zone::Graveyard, Zone::Hand, Zone::Library]),
+        (NEOFORM.to_string(), SearchZoneSelection::All, vec![Zone::Library]),
+    ] {
+        let parsed = parse_oracle_text(&text, "Test search", &[], &["Sorcery".into()], &[]);
+        let searches: Vec<_> = parsed.abilities.iter()
+            .flat_map(|a| std::iter::successors(Some(a), |a| a.sub_ability.as_deref()))
+            .filter_map(|a| match a.effect.as_ref() {
+                Effect::SearchLibrary { source_zones, zone_selection, .. } => Some((source_zones.clone(), *zone_selection)),
+                _ => None,
+            }).collect();
+        assert_eq!(searches, vec![(zones, selection)], "{text}");
+    }
+}

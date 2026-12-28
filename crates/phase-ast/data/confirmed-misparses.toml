@@ -2033,7 +2033,6 @@ face = [
   { key = "violent urge", class = "condition_wrong", clauses = ["Delirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn."] },
   { key = "virtual assistant", class = "dropped_qualifier", clauses = ["Whenever you cast a spell using teamwork, create a 1/1 colorless Robot Hero artifact creature token with flying."] },
   { key = "visage of bolas", class = "condition_wrong", clauses = ["If you search your library this way, shuffle."] },
-  { key = "vision quest", class = "missing_effect", clauses = ["and put it onto the battlefield with X additional +1/+1 counters on it.", "If you search your library this way, shuffle."] },
   { key = "visions of dread", class = "wrong_player", clauses = ["Target opponent puts a creature card of their choice from their graveyard onto the battlefield under your control."] },
   { key = "vislor turlough", class = "wrong_duration", clauses = ["If you do, it's goaded for as long as they control it."] },
   { key = "vivien on the hunt", class = "wrong_object", clauses = ["If you do, search your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put it onto the battlefield, then shuffle."] },

@@ -267,6 +267,7 @@ mod tests {
                 selection_constraint: engine::types::ability::SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![engine::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
         );
         ability.cost = Some(AbilityCost::Composite {

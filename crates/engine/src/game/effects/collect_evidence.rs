@@ -504,6 +504,7 @@ mod tests {
                     selection_constraint: crate::types::ability::SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
                 vec![],
                 source_id,

@@ -113015,6 +113015,7 @@ mod carried_player_reference_tests {
     fn search(target_player: TargetFilter) -> Effect {
         Effect::SearchLibrary {
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             filter: TargetFilter::Any,
             count: QuantityExpr::Fixed { value: 1 },
             reveal: false,
@@ -127649,6 +127650,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: true,
             target_player: None,
             source_zones: vec![],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },
@@ -127673,6 +127675,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: false,
             target_player: None,
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },
@@ -127699,6 +127702,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: false,
             target_player: None,
             source_zones: vec![Zone::Graveyard, Zone::Library],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },

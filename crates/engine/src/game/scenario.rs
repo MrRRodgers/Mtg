@@ -4187,6 +4187,25 @@ fn drive_resolution(
                     &mut events,
                 )?;
             }
+            // A deterministic search policy may elect the largest legal
+            // zone set before selecting candidates. Other branch choices
+            // remain explicit, and Stop still exposes the election to callers.
+            WaitingFor::ChooseOneOfBranch { branches, .. }
+                if branches.iter().all(|branch| {
+                    matches!(
+                        branch.effect.as_ref(),
+                        crate::types::ability::Effect::SearchLibrary {
+                            zone_selection: crate::types::ability::SearchZoneSelection::Elected,
+                            ..
+                        }
+                    )
+                }) && !branches.is_empty() =>
+            {
+                if policy.search_pick == SearchPolicy::Stop {
+                    break;
+                }
+                act_collect(runner, GameAction::ChooseBranch { index: 0 }, &mut events)?;
+            }
             // CR 701.23: search the library per the declared search policy.
             WaitingFor::SearchChoice { cards, count, .. } => match policy.search_pick {
                 SearchPolicy::Stop => break,

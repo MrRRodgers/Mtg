@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "2ea391e909001f3b6dd633985ddde27557e7d30f964c31bf8f8e36f77d175977",
+  "generated_export_sha256": "d012a1ab82932935da2c1a9d0ff0c1d0a8fcefd190edca63299a0aecbe075335",
   "patches": [
     {
       "key": "captain jean-luc picard",
@@ -3528,6 +3528,7 @@
                 "Graveyard",
                 "Library"
               ],
+              "zone_selection": "AnySubset",
               "filter": {
                 "type": "Typed",
                 "type_filters": [
@@ -3683,7 +3684,8 @@
         "static_abilities": [],
         "replacements": [],
         "parse_warnings": []
-      }
+      },
+      "clear_confirmed_misparse": "missing_effect"
     }
   ],
   "reviewed_exports": [
@@ -3724,6 +3726,13 @@
         "vision quest"
       ],
       "retained_misparse_keys": [
+        "vision quest"
+      ]
+    },
+    {
+      "generated_export_sha256": "d012a1ab82932935da2c1a9d0ff0c1d0a8fcefd190edca63299a0aecbe075335",
+      "tested_raw_export_sha256": "cab2da57ecb8d7eb2fb9c153f1449cd51681cd3289a655f789a6c6620fb1a711",
+      "keys": [
         "vision quest"
       ]
     }

@@ -1301,6 +1301,29 @@ impl OutsideGameSourcePool {
     }
 }
 
+/// CR 608.2d + CR 701.23a: The conjunction in a search instruction
+/// determines whether the player elects which zones to search before viewing
+/// hidden information.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SearchZoneSelection {
+    /// "and": search every possible named zone.
+    #[default]
+    All,
+    /// "or": elect exactly one possible named zone.
+    One,
+    /// "and/or": elect a nonempty subset of possible named zones.
+    AnySubset,
+    /// Internal branch of a parked zone election. The branch submits a
+    /// frozen zone set to its exact resolved search continuation, rather than
+    /// resolving a reconstructed ability. Never emitted by an Oracle parser.
+    Elected,
+}
+impl SearchZoneSelection {
+    pub fn is_all(&self) -> bool {
+        *self == Self::All
+    }
+}
+
 /// CR 400.11 + CR 608.2d: After revealing outside-the-game cards without
 /// bringing them into the game, another player (or the controller) chooses
 /// `count` of the revealed cards to enter the game; unchosen cards stay
@@ -27799,6 +27822,8 @@ pub enum Effect {
             skip_serializing_if = "is_default_search_zones"
         )]
         source_zones: Vec<Zone>,
+        #[serde(default, skip_serializing_if = "SearchZoneSelection::is_all")]
+        zone_selection: SearchZoneSelection,
         /// What cards can be found.
         filter: TargetFilter,
         /// How many cards to find (usually 1). `QuantityExpr` so the count can be

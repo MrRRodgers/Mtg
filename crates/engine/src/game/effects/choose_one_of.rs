@@ -286,6 +286,55 @@ pub(crate) fn resolve_branch(
             "ChooseOneOf branch index {index} out of range"
         )));
     };
+    // CR 608.2d: Search-zone branches are an election of zones for a
+    // SINGLE already-resolved instruction, not a new ability. Preserve the
+    // exact announcement (especially X), targets, optionality and tail.
+    if let Effect::SearchLibrary {
+        source_zones: selected,
+        zone_selection: crate::types::ability::SearchZoneSelection::Elected,
+        ..
+    } = branch.effect.as_ref()
+    {
+        let mut search = continuation.ok_or_else(|| {
+            EffectError::InvalidParam("search-zone election lost its search".into())
+        })?;
+        let Effect::SearchLibrary {
+            source_zones,
+            zone_selection,
+            ..
+        } = &mut search.effect
+        else {
+            return Err(EffectError::InvalidParam(
+                "search-zone election continuation is not a search".into(),
+            ));
+        };
+        if !matches!(
+            zone_selection,
+            crate::types::ability::SearchZoneSelection::One
+                | crate::types::ability::SearchZoneSelection::AnySubset
+        ) || selected.is_empty()
+            || !selected.iter().all(|zone| source_zones.contains(zone))
+            || (*zone_selection == crate::types::ability::SearchZoneSelection::One
+                && selected.len() != 1)
+            || !remaining_players.is_empty()
+        {
+            return Err(EffectError::InvalidParam(
+                "invalid search-zone election".into(),
+            ));
+        }
+        *source_zones = selected.clone();
+        *zone_selection = crate::types::ability::SearchZoneSelection::All;
+        let trigger_snapshot = trigger_context
+            .as_ref()
+            .map(|ctx| super::super::triggers::push_resolving_trigger_context(state, ctx));
+        let result = super::resolve_ability_chain(state, &search, events, 1);
+        if let Some(snapshot) = trigger_snapshot {
+            super::super::triggers::restore_trigger_event_context(state, snapshot);
+        }
+        result?;
+        return Ok(());
+    }
+
     let is_final_chooser = remaining_players.is_empty();
 
     if !is_final_chooser {

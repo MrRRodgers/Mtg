@@ -131,3 +131,154 @@ fn vision_quest_library_delivery_gets_announced_x_counters_haste_and_one_shuffle
         assert!(runner.state().stack.is_empty());
     }
 }
+
+/// CR 608.2d / 701.23a: choosing zones is separate from finding a card.
+/// Exercise the printed card through real public actions in a four-seat game,
+/// including a saved and resumed graveyard-only election.
+#[test]
+fn vision_quest_elects_zones_before_searching_and_preserves_x_and_shuffle() {
+    use engine::game::object_reads::Reader;
+    use engine::game::scenario::GameRunner;
+    use engine::types::ability::{Effect, SearchZoneSelection};
+    use engine::types::actions::GameAction;
+    use engine::types::events::{GameEvent, PlayerActionKind};
+    use engine::types::game_state::{PersistedGameState, PersistedRestoreFinalization, WaitingFor};
+    use engine::types::identifiers::ObjectId;
+    use engine::types::keywords::Keyword;
+    use engine::types::mana::{ManaCostShard, ManaType, ManaUnit};
+
+    for (selected, find, expected_shuffle, restore) in [
+        (vec![Zone::Graveyard], true, 0, true),
+        (vec![Zone::Library], true, 1, false),
+        (vec![Zone::Graveyard, Zone::Library], true, 1, false),
+        (vec![Zone::Library], false, 1, false),
+    ] {
+        let mut scenario =
+            GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        let library = scenario
+            .add_creature_to_library_top(P0, "Library artifact", 2, 2)
+            .as_artifact_creature()
+            .with_mana_cost(ManaCost::generic(2))
+            .id();
+        let grave = scenario
+            .add_creature_to_graveyard(P0, "Grave artifact", 2, 2)
+            .as_artifact_creature()
+            .with_mana_cost(ManaCost::generic(2))
+            .id();
+        let decoy = scenario
+            .add_creature_to_library_top(P0, "Too expensive", 6, 6)
+            .as_artifact_creature()
+            .with_mana_cost(ManaCost::generic(6))
+            .id();
+        let spell = scenario.add_spell_to_hand_from_oracle(
+            P0, "Vision Quest", false,
+            "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.",
+        ).with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::X, ManaCostShard::Blue, ManaCostShard::Red], generic: 0 }).id();
+        let mut mana = vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); 4];
+        mana.push(ManaUnit::new(ManaType::Blue, ObjectId(999), false, vec![]));
+        mana.push(ManaUnit::new(ManaType::Red, ObjectId(999), false, vec![]));
+        scenario.with_mana_pool(P0, mana);
+        let mut runner = scenario.build();
+        let outcome = runner.cast(spell).x(4).resolve();
+        let mut events = outcome.events().to_vec();
+        let WaitingFor::ChooseOneOfBranch {
+            player, branches, ..
+        } = &runner.state().waiting_for
+        else {
+            panic!(
+                "must elect before any library search: {:?}",
+                runner.state().waiting_for
+            );
+        };
+        assert_eq!(*player, P0);
+        assert_eq!(branches.len(), 3);
+        assert!(runner.state().active_library_searches.is_empty());
+        assert!(runner.state().active_search_decision_controls.is_empty());
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::HiddenSearchViewed { .. }
+                | GameEvent::PlayerPerformedAction {
+                    action: PlayerActionKind::SearchedLibrary,
+                    ..
+                }
+        )));
+        let index = branches
+            .iter()
+            .position(|branch| {
+                matches!(branch.effect.as_ref(),
+            Effect::SearchLibrary { source_zones, zone_selection: SearchZoneSelection::Elected, .. }
+            if *source_zones == selected)
+            })
+            .expect("printed zone set is an option");
+        if restore {
+            let json = serde_json::to_string(&PersistedGameState::capture(runner.state().clone()))
+                .unwrap();
+            let state = serde_json::from_str::<PersistedGameState>(&json)
+                .unwrap()
+                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated)
+                .unwrap()
+                .finalize_after_rehydration(|_| Ok(()))
+                .unwrap();
+            runner = GameRunner::from_state(state);
+        }
+        events.extend(
+            runner
+                .act(GameAction::ChooseBranch { index })
+                .unwrap()
+                .events,
+        );
+        let WaitingFor::SearchChoice {
+            cards,
+            library_owner,
+            ..
+        } = &runner.state().waiting_for
+        else {
+            panic!(
+                "chosen zones must offer candidates: {:?}",
+                runner.state().waiting_for
+            );
+        };
+        assert_eq!(cards.contains(&library), selected.contains(&Zone::Library));
+        assert_eq!(cards.contains(&grave), selected.contains(&Zone::Graveyard));
+        assert!(!cards.contains(&decoy));
+        assert_eq!(
+            *library_owner,
+            selected.contains(&Zone::Library).then_some(P0)
+        );
+        let chosen = if selected.contains(&Zone::Graveyard) {
+            grave
+        } else {
+            library
+        };
+        events.extend(
+            runner
+                .act(GameAction::SelectCards {
+                    cards: if find { vec![chosen] } else { vec![] },
+                })
+                .unwrap()
+                .events,
+        );
+        if find {
+            assert_eq!(runner.state().objects[&chosen].zone, Zone::Battlefield);
+            assert_eq!(
+                runner.state().objects[&chosen]
+                    .counters(Reader::Outside)
+                    .get(&CounterType::Plus1Plus1),
+                Some(&4)
+            );
+            assert!(runner.state().objects[&chosen].has_keyword(&Keyword::Haste));
+        } else {
+            assert_eq!(runner.state().objects[&chosen].zone, Zone::Library);
+        }
+        assert_eq!(runner.state().objects[&decoy].zone, Zone::Library);
+        let count = |kind| {
+            events.iter().filter(|e| matches!(e, GameEvent::PlayerPerformedAction { player_id: P0, action, .. } if *action == kind)).count()
+        };
+        assert_eq!(count(PlayerActionKind::SearchedLibrary), expected_shuffle);
+        assert_eq!(count(PlayerActionKind::ShuffledLibrary), expected_shuffle);
+        assert!(runner.state().stack.is_empty());
+        assert!(runner.state().resolution_stack.is_empty());
+        assert!(runner.state().active_library_searches.is_empty());
+    }
+}

@@ -23581,6 +23581,7 @@ fn self_return_to_hand_cost_only_offers_source() {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(AbilityCost::ReturnToHand {
@@ -45137,6 +45138,7 @@ fn generous_ent_forestcycling_legal_when_creature_cast_is_unaffordable() {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
         )
         .cost(AbilityCost::Composite {
