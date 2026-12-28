@@ -1193,10 +1193,10 @@ index 15f4c80..bad832b 100644
          from_outside_game: false,
          prepared_copy_source: None,
 diff --git a/crates/engine/tests/integration/parser_oracle_vote.rs b/crates/engine/tests/integration/parser_oracle_vote.rs
-index 57df380..34d0d0d 100644
+index 57df380..b08ff99 100644
 --- a/crates/engine/tests/integration/parser_oracle_vote.rs
 +++ b/crates/engine/tests/integration/parser_oracle_vote.rs
-@@ -37,3 +37,153 @@ fn you_and_target_opponent_each_draw_surfaces_opponent_target_slot() {
+@@ -37,3 +37,154 @@ fn you_and_target_opponent_each_draw_surfaces_opponent_target_slot() {
          "target opponent draw must not allow targeting yourself"
      );
  }
@@ -1208,6 +1208,7 @@ index 57df380..34d0d0d 100644
 +        STAMPEDE, "Selvala's Stampede",
 +        &[], &["Sorcery".to_string()], &[],
 +    );
++    assert!(parsed.parse_warnings.is_empty(), "actual typed decline path must not report swallowed optionality: {:?}", parsed.parse_warnings);
 +    let Effect::Vote { choices, per_choice_effect, tally_mode, .. } = parsed.abilities.first().expect("actual Oracle spell ability").effect.as_ref()
 +        else { panic!("not a full-card vote: {:?}", parsed.abilities); };
 +    assert_eq!(choices, &vec!["wild".to_string(), "free".to_string()]);
@@ -1897,6 +1898,28 @@ index 2b05d4d..5274911 100644
  /// Compatibility entry point for non-trigger callers that still consume a
  /// lowered definition. Trigger parsing uses [`parse_vote_block_ir`] so its root
  /// goes through the ordinary trigger effect-chain arm.
+diff --git a/crates/phase-parser/src/parser/swallow_check.rs b/crates/phase-parser/src/parser/swallow_check.rs
+index 077960c..ce6af13 100644
+--- a/crates/phase-parser/src/parser/swallow_check.rs
++++ b/crates/phase-parser/src/parser/swallow_check.rs
+@@ -1388,6 +1388,17 @@ fn effect_has_internal_optionality(effect: &Effect) -> bool {
+         // by the effect's own `up_to` parameter without a def-level `optional`
+         // flag (the same internal-optionality shape as `Dig { up_to: true }`).
+         Effect::ChooseFromZone { up_to: true, .. } => true,
++        // CR 701.38a + CR 608.2d: an ordered aggregate vote can carry a
++        // resolution-time optional selection in a per-choice definition.
++        // Recurse only into the tested aggregate form, and require actual
++        // typed optionality (e.g. ChooseFromZone { up_to: true }); the
++        // presence of a vote alone is never evidence of a decline path.
++        Effect::Vote {
++            per_choice_effect,
++            tally_mode: VoteTally::OrderedAggregates,
++            ..
++        } => per_choice_effect.iter().any(|branch| def_tree_has_optional(branch)),
++
+         // CR 608.2g + CR 601.2: `FreeCastFromZones` casts spells during
+         // resolution through the interactive selection loop, which stops early
+         // when the controller declines — every cast is optional, so the "you
 diff --git a/crates/phase-parser/tests/commander_grothama_damage_history.rs b/crates/phase-parser/tests/commander_grothama_damage_history.rs
 new file mode 100644
 index 0000000..2437f0f
@@ -1926,6 +1949,26 @@ index 0000000..2437f0f
 +        window: TurnWindow::ThisTurn,
 +    }});
 +    assert!(parsed.parse_warnings.is_empty(), "{parsed:?}");
++}
+diff --git a/crates/phase-parser/tests/commander_stampede_optionality.rs b/crates/phase-parser/tests/commander_stampede_optionality.rs
+new file mode 100644
+index 0000000..13d9460
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_stampede_optionality.rs
+@@ -0,0 +1,14 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::parser::oracle_ir::diagnostic::OracleDiagnostic;
++use phase_parser::types::statics::StaticMode;
++
++#[test]
++fn forced_extra_vote_remains_reported_as_missing_decline_path() {
++    let parsed = parse_oracle_text(
++        "While voting, you may vote an additional time. (The votes can be for different choices or for the same choice.)",
++        "Ballot Broker",
++        &[], &["Creature".to_string()], &[],
++    );
++    assert!(parsed.statics.iter().any(|s| matches!(s.mode, StaticMode::GrantsExtraVote)));
++    assert!(parsed.parse_warnings.iter().any(|warning| matches!(warning, OracleDiagnostic::SwallowedClause { detector, .. } if detector == "Optional_YouMay")), "a forced extra ballot must still report the missing optional decline path: {:?}", parsed.parse_warnings);
 +}
 diff --git a/scripts/commander-steel-hellkite-regression.mjs b/scripts/commander-steel-hellkite-regression.mjs
 new file mode 100644
