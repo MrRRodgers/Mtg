@@ -1,0 +1,83 @@
+diff --git a/client/src/components/modal/CardChoiceModal.tsx b/client/src/components/modal/CardChoiceModal.tsx
+index 694da4f..541579a 100644
+--- a/client/src/components/modal/CardChoiceModal.tsx
++++ b/client/src/components/modal/CardChoiceModal.tsx
+@@ -1244,6 +1244,11 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
+   const [selectedSet, setSelectedSet] = useState<Set<ObjectId>>(new Set());
+   const selectedIds = useMemo(() => Array.from(selectedSet), [selectedSet]);
+   const selectionRule = data.constraint;
++  const distinctNames =
++    selectionRule?.type === "SharesQualities" &&
++    selectionRule.relation === "DoesNotShare" &&
++    selectionRule.qualities.length === 1 &&
++    selectionRule.qualities[0] === "Name";
+   const selectionValid =
+     !!objects &&
+     (() => {
+@@ -1255,8 +1260,22 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
+             selectedIds,
+             selectionRule.categories,
+           );
++        case "SharesQualities": {
++          if (!distinctNames) return true;
++          // CR 201.2b: the known same name is never legal twice. Nameless
++          // objects share no name; the engine remains authoritative for
++          // split-card multiple names and any hidden identities.
++          const names = new Set<string>();
++          for (const id of selectedIds) {
++            const object = objects[id];
++            if (!object || object.face_down || !object.name) continue;
++            const name = object.name.replace(/[A-Z]/g, (c) => c.toLowerCase());
++            if (names.has(name)) return false;
++            names.add(name);
++          }
++          return true;
++        }
+         case "TotalManaValue":
+-        case "SharesQualities":
+         case "MatchEachFilter":
+           // The engine validates the selected set on submission.
+           return true;
+@@ -1302,6 +1321,10 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
+       ? t("cardChoice.chooseFromZone.subtitleDistinctCardTypes", {
+           count: data.count,
+         })
++      : distinctNames
++        ? t(data.up_to
++            ? "cardChoice.outsideGame.subtitleUpToDifferentNames"
++            : "cardChoice.outsideGame.subtitleDifferentNames", { count: data.count })
+       : data.up_to
+         ? t("cardChoice.chooseFromZone.subtitleUpTo", { count: data.count })
+         : t("cardChoice.chooseFromZone.subtitleExact", { count: data.count });
+diff --git a/client/src/components/modal/__tests__/ChooseFromZoneModal.test.tsx b/client/src/components/modal/__tests__/ChooseFromZoneModal.test.tsx
+index 3f5841e..9621c3b 100644
+--- a/client/src/components/modal/__tests__/ChooseFromZoneModal.test.tsx
++++ b/client/src/components/modal/__tests__/ChooseFromZoneModal.test.tsx
+@@ -161,6 +161,27 @@ describe("ChooseFromZone modal", () => {
+     confirm([42, 44]);
+   });
+ 
++  it("explains distinct names and prevents submitting two same-name tokens", () => {
++    const cards = [
++      gameObjectFactory.creature().onBattlefield().withId(40).named("Golem").params({ is_token: true }).build(),
++      gameObjectFactory.creature().onBattlefield().withId(41).named("Golem").params({ is_token: true }).build(),
++      gameObjectFactory.artifact().onBattlefield().withId(42).named("Treasure").params({ is_token: true }).build(),
++    ];
++    seed(cards, { constraint: {
++      type: "SharesQualities", qualities: ["Name"], relation: "DoesNotShare",
++    } });
++    render(<CardChoiceModal />);
++    expect(screen.getByText("Choose up to 3 with different names")).toBeVisible();
++    const golems = screen.getAllByLabelText(/Golem$/);
++    expect(golems).toHaveLength(2);
++    fireEvent.click(golems[0].closest("button")!);
++    fireEvent.click(golems[1].closest("button")!);
++    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
++    fireEvent.click(golems[1].closest("button")!);
++    select(cards[2]);
++    confirm([40, 42]);
++  });
++
+   it("requires one public recipient and submits the reselected card", () => {
+     const first = gameObjectFactory.creature().onBattlefield().withId(10).named("Runeclaw Bear").build();
+     const second = gameObjectFactory.creature().onBattlefield().withId(11).named("Silvercoat Lion").build();
