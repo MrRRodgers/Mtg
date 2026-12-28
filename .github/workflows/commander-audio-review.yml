@@ -14,9 +14,10 @@ jobs:
       - name: Verify and apply isolated audio-only patch
         run: |
           set -euo pipefail
-          echo 'd729714f5d63d46ed370254ed0f90427227ba93e52502f9b5f754d525f46a13f  commander-audio-review.patch' | sha256sum -c
+          echo '7c0c3ea704ab82f8216d6f18a9817de82cc58105cd46af0eba6c83e644c4cf0b  commander-audio-review.patch' | sha256sum -c
           git apply --check commander-audio-review.patch
           git apply commander-audio-review.patch
+          git add -N client/e2e/commander-mobile-audio.spec.ts client/playwright.commander-audio.config.ts
           git diff --check
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
