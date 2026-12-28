@@ -1,0 +1,47 @@
+name: Review Safari solo-save recovery v2
+on:
+  push:
+    branches: [review-safari-resume-6461870-v2]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+          github-token: ${{ github.token }}
+          run-id: 52366641395
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Verify save and session recovery regressions
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/providers/__tests__/GameProvider.localResumePersistence.test.tsx src/providers/__tests__/GameProvider.nativeEngine.test.tsx src/providers/__tests__/GameProvider.dandanPile.test.tsx src/providers/__tests__/GameProvider.savedDeckDeclarations.test.tsx src/providers/__tests__/GameProvider.p2pHostLifecycle.test.tsx src/providers/__tests__/GameProvider.sharedCodec.test.tsx src/hooks/__tests__/useResumables.test.tsx src/services/__tests__/gamePersistence.test.ts src/stores/__tests__/gameStore.test.ts
+          pnpm build
+      - name: Test WebKit and Chromium resume with exact verified engine
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps webkit chromium
+          pnpm exec playwright test --config playwright.commander-safari.config.ts
+          pnpm exec playwright test --config playwright.commander-reopen.config.ts

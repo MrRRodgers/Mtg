@@ -9,6 +9,7 @@ import {
   loadActiveGame,
   saveActiveGame,
   saveGame,
+  saveCheckpoints,
   type ActiveGameMeta,
 } from "../../services/gamePersistence";
 import { gameStateFactory } from "../../test/factories/gameStateFactory";
@@ -116,6 +117,40 @@ describe("useResumables — retained results", () => {
 });
 
 describe("useResumables — resume route", () => {
+  it("offers the newest durable turn checkpoint when only the primary is missing", async () => {
+    const id = "ring-recovery";
+    const oldest = gameStateFactory.build({ turn_number: 3 });
+    const latest = gameStateFactory.build({ turn_number: 7 });
+    await saveCheckpoints(id, [oldest, latest]);
+    const pointer = { id, mode: "ai", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
+    const { result } = renderResumables();
+    await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(7));
+    expect(loadActiveGame()).toEqual(pointer);
+    expect(result.current.resumables.match).toEqual(pointer);
+  });
+
+  it("keeps Resume actionable when IndexedDB refuses both primary reads", async () => {
+    const id = "retry-primary";
+    await saveGame(id, gameStateFactory.build({ turn_number: 8 }));
+    const pointer = { id, mode: "ai", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
+    const get = IDBObjectStore.prototype.get;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (this: IDBObjectStore, key) {
+      if (key === `phase-game:${id}`) throw new DOMException("Unavailable", "InvalidStateError");
+      return get.call(this, key);
+    });
+    try {
+      const { result } = renderResumables();
+      await waitFor(() => expect(result.current.resumables.match?.id).toBe(id));
+      expect(result.current.resumables.matchSummary).toBeNull();
+      expect(loadActiveGame()).toEqual(pointer);
+      spy.mockRestore();
+      act(() => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(8));
+    } finally { spy.mockRestore(); }
+  });
+
   it("writes the stored pile and first-player choice back onto the game URL", async () => {
     await saveGame("setup-game", gameStateFactory.build());
     saveActiveGame({ id: "setup-game", mode: "ai", difficulty: "Medium", pile: "Pile A", first: "draw" });
