@@ -1,0 +1,125 @@
+name: Verify and materialize first precon batch
+on:
+  push:
+    branches: [commander-precon-batch-one-review]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+      RUST_MIN_STACK: 67108864
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply exact combined review without touching production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=bc145d333c0019edc364c858db3dce961c8b26a5
+          git show HEAD:commander-precon-batch-one.patch.gz.b64 > "$RUNNER_TEMP/patch.b64"
+          echo '90b3675df9743a7b94633251e837bca3c33bfe61a16822971dda315fae3a4e73  '"$RUNNER_TEMP/patch.b64" | sha256sum -c
+          base64 --decode "$RUNNER_TEMP/patch.b64" | gzip -d > "$RUNNER_TEMP/patch"
+          echo '54cc221c3fe1522871eadbf1e020b7960cfbf3667f7e95ab660b9345a77a6883  '"$RUNNER_TEMP/patch" | sha256sum -c
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git checkout --detach "$parent"
+          git apply --check "$RUNNER_TEMP/patch"
+          git apply "$RUNNER_TEMP/patch"
+          git add crates scripts
+          test "$(git diff --cached --name-only | wc -l)" = 22
+          git diff --cached --check
+          test "$(git write-tree)" = de7a29ca1e5e0e357cc30c07b9ba4d0b5f2d8660
+          cargo fmt --all --check
+      - name: Verify parser cases and unchanged snapshot
+        run: |
+          cargo test --locked -p phase-parser --lib parse_player_counter_fraction_with_trailing_rounding -- --nocapture
+          cargo test --locked -p phase-parser --lib tracked_set_anaphor_participle_axis_binds -- --nocapture
+          cargo test --locked -p phase-parser --lib player_anaphor_full_card_preservation -- --nocapture
+      - name: Verify combined actual printed multiplayer card gameplay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_precon_batch_ci.rs <<'RS'
+          #![recursion_limit = "512"]
+          #[path = "integration/support.rs"]
+          pub mod support;
+          mod rules { pub use engine::game::combat::AttackTarget; }
+          #[path = "integration/accursed_witch_dies_return_anaphor.rs"]
+          mod accursed_witch_dies_return_anaphor;
+          #[path = "integration/commander_search_entry_counters.rs"]
+          mod commander_search_entry_counters;
+          #[path = "integration/extra_turn_skip_opponent_scope.rs"]
+          mod extra_turn_skip_opponent_scope;
+          #[path = "integration/feral_ghoul_dies_rad_counters.rs"]
+          mod feral_ghoul_dies_rad_counters;
+          #[path = "integration/issue_2903_agitator_ant.rs"]
+          mod issue_2903_agitator_ant;
+          #[path = "integration/kiora_self_library_peek_cast.rs"]
+          mod kiora_self_library_peek_cast;
+          #[path = "integration/tracked_set_anaphor_quantity_binds.rs"]
+          mod tracked_set_anaphor_quantity_binds;
+          #[path = "integration/issue_4356_trouble_in_pairs.rs"]
+          mod issue_4356_trouble_in_pairs;
+          #[path = "integration/attack_qualifier_stack_conditions.rs"]
+          mod attack_qualifier_stack_conditions;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci otherworldly_escort -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci contaminated_drink -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci commander_trouble_in_pairs_four_seat_turn_scope -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci trouble_in_pairs -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci nuclear_fallout -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci spectacular_showdown -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci perception_bobblehead -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_ci havoc_eater -- --nocapture
+          rm crates/engine/tests/commander_precon_batch_ci.rs
+      - name: Verify combined exported exact card rules and pinned data
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/precon-batch-one"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Contaminated Drink|Havoc Eater|Nuclear Fallout|Otherworldly Escort|Perception Bobblehead|Spectacular Showdown|Trouble in Pairs" --output "$out/generated.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          echo '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  '"$out/upstream.json" | sha256sum -c
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out")
+          test "$filename" = card-data-fcdd50e588d81e49.json
+          echo 'fcdd50e588d81e499f2eeb80eeec1e8dc2df98f939e1d252a23ee1b4236e63b0  '"$out/$filename" | sha256sum -c
+          OUT="$out" python - <<'PY'
+          import importlib.util,json,os
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('patcher','scripts/commander-card-data-patch.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          out=Path(os.environ['OUT']);generated=json.loads((out/'generated.json').read_text())
+          actual=json.loads((out/'card-data-fcdd50e588d81e49.json').read_text())
+          keys={'contaminated drink','havoc eater','nuclear fallout','otherworldly escort','perception bobblehead','spectacular showdown','trouble in pairs'}
+          assert set(generated)==keys
+          for k in sorted(keys):
+              assert p.fields(generated[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS)==p.fields(actual[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS),k
+              assert not generated[k].get('metadata',{}).get('confirmed_misparse'),k
+              print('Exact combined export verified:',k)
+          PY
+      - name: Materialize exact source-only reviewed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=bc145d333c0019edc364c858db3dce961c8b26a5
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git diff --exit-code
+          tree=$(git write-tree)
+          test "$tree" = de7a29ca1e5e0e357cc30c07b9ba4d0b5f2d8660
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$parent" -m 'Materialize verified seven-card precon repair batch')
+          git push origin "$commit:refs/heads/commander-precon-batch-one-materialized"
+          echo "Verified candidate $commit tree $tree"
