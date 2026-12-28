@@ -1,0 +1,66 @@
+name: Review Commander Marcus counter-gated combat draw
+on:
+  push:
+    branches: [commander-marcus-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' ee87e21e304a2371ba81ced3fbe2099599ed7aa01477859f6520aa47204ff93a scripts/commander-marcus-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-marcus-candidate.patch
+          git apply scripts/commander-marcus-candidate.patch
+          git add -N crates/phase-parser/tests/commander_marcus.rs crates/engine/tests/integration/commander_marcus.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify typed resolution-only event-counter gate and mutually exclusive else
+        run: cargo test --locked -p phase-parser --test commander_marcus -- --nocapture
+      - name: Verify actual four-player combat, split attackers, blocked creature and double strike
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_marcus_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/commander_marcus.rs"]
+          mod commander_marcus;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_marcus_ci -- --nocapture
+          rm crates/engine/tests/commander_marcus_ci.rs
+      - name: Export reviewed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-marcus"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Marcus, Mutant Mayor" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-marcus-reviewed-export
+          path: ${{ runner.temp }}/commander-marcus/
+          if-no-files-found: error
+          retention-days: 7
