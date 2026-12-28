@@ -10,7 +10,7 @@ use nom::combinator::{
 };
 use nom::error::ParseError;
 use nom::multi::{many0, many1, many_till, separated_list0};
-use nom::sequence::{pair, preceded, terminated};
+use nom::sequence::{delimited, pair, preceded, terminated};
 use nom::Parser;
 
 use super::counter::{
@@ -5583,9 +5583,13 @@ pub(super) fn parse_possessive_hand_look(
 /// CR 608.2d + CR 701.20a: "a [type] card from your hand" as a revealed card.
 /// Its controller privately picks one card matching `filter` (`None` is any
 /// card), then reveals only that card, which stays in hand (CR 701.20b).
-fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinition) {
+fn own_hand_card_reveal(
+    filter: Option<TargetFilter>,
+    count: u32,
+    up_to: bool,
+) -> (Effect, AbilityDefinition) {
     let pick = Effect::ChooseFromZone {
-        count: 1,
+        count,
         zone: Zone::Hand,
         additional_zones: vec![],
         zone_owner: ZoneOwner::Controller,
@@ -5594,14 +5598,22 @@ fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinit
         candidate_source: ZoneChoiceCandidateSource::Direct,
         reciprocal_role: None,
         gather_role: None,
-        up_to: false,
+        up_to,
         selection: CardSelectionMode::Chosen,
         constraint: None,
     };
     let reveal = AbilityDefinition::new(
         AbilityKind::Spell,
         Effect::Reveal {
-            target: TargetFilter::ParentTarget,
+            target: if up_to {
+                // The private choice publishes this exact set, including an
+                // empty chosen set. Empty ParentTarget falls back to source.
+                TargetFilter::TrackedSet {
+                    id: crate::types::identifiers::TrackedSetId(0),
+                }
+            } else {
+                TargetFilter::ParentTarget
+            },
         },
     );
     (pick, reveal)
@@ -5643,7 +5655,7 @@ pub(super) fn hand_or_top_reveal(
             tp.original,
         )));
     }
-    let (pick, reveal) = own_hand_card_reveal(None);
+    let (pick, reveal) = own_hand_card_reveal(None, 1, false);
     let hand = AbilityDefinition::new(AbilityKind::Spell, pick)
         .description(tp.slice(start, end).original.to_owned())
         .sub_ability(reveal);
@@ -5777,6 +5789,31 @@ pub(super) fn parse_hand_reveal_ast(
     // "reveal the top N" is now handled by parse_search_and_creation_ast → Dig path.
     // This function only handles hand-related reveals.
 
+    // CR 107.1c + CR 701.20a: bounded private self-hand selection.
+    // Reveal only the submitted nonland cards, not the whole hand, and
+    // preserve the printed zero-to-N bound (Vault 21: House Gambit).
+    if let Ok((_, count)) = all_consuming(delimited(
+        tag::<_, _, OracleError<'_>>("up to "),
+        nom_primitives::parse_number,
+        terminated(tag(" nonland cards from your hand"), opt(tag("."))),
+    ))
+    .parse(after_reveal_lower.trim())
+    {
+        let (filter, rest) =
+            parse_type_phrase_folding_with_ctx("nonland card", &mut ctx.clone_player_antecedents());
+        if rest.trim().is_empty() && matches!(filter, TargetFilter::Typed(_)) {
+            return Some(HandRevealImperativeAst::RevealChosen {
+                filter: Some(filter),
+                count,
+                up_to: true,
+            });
+        }
+        return Some(HandRevealImperativeAst::UnreadableCardFilter {
+            gap: "bounded_nonland_reveal",
+            fragment: text.to_string(),
+        });
+    }
+
     if let Some(ast) = parse_own_hand_single_reveal(after_reveal_lower.trim(), text, ctx) {
         return Some(ast);
     }
@@ -5878,7 +5915,11 @@ fn parse_own_hand_single_reveal(
         });
     }
     if descriptor.is_empty() {
-        return Some(HandRevealImperativeAst::RevealChosen { filter: None });
+        return Some(HandRevealImperativeAst::RevealChosen {
+            filter: None,
+            count: 1,
+            up_to: false,
+        });
     }
     let singular = format!("{} card", descriptor.trim());
     let (filter, rem) =
@@ -5889,6 +5930,8 @@ fn parse_own_hand_single_reveal(
         {
             HandRevealImperativeAst::RevealChosen {
                 filter: Some(filter),
+                count: 1,
+                up_to: false,
             }
         } else {
             gap()
@@ -6192,7 +6235,7 @@ pub(super) fn lower_hand_reveal_ast(ast: HandRevealImperativeAst) -> Effect {
         }
         // A bare `Effect` cannot hold both the pick and the reveal of it, so
         // this entry point fails closed; the chain lowering emits both.
-        HandRevealImperativeAst::RevealChosen { filter: _ } => {
+        HandRevealImperativeAst::RevealChosen { .. } => {
             Effect::unimplemented("reveal_chosen_hand_card", "reveal a card from your hand")
         }
     }
@@ -21043,9 +21086,13 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
         // the head, and only the picked card is revealed (CR 701.20b: it stays
         // in hand, so later instructions still name it).
         ImperativeFamilyAst::Structured(ImperativeAst::HandReveal(
-            HandRevealImperativeAst::RevealChosen { filter },
+            HandRevealImperativeAst::RevealChosen {
+                filter,
+                count,
+                up_to,
+            },
         )) => {
-            let (pick, reveal) = own_hand_card_reveal(filter);
+            let (pick, reveal) = own_hand_card_reveal(filter, count, up_to);
             let mut clause = parsed_clause(pick);
             clause.sub_ability = Some(Box::new(reveal));
             clause

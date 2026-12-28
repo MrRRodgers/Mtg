@@ -375,6 +375,22 @@ pub fn resolve_all(
             .collect()
     });
 
+    // CR 608.2c + CR 611.2c: this exact goaded/suspected union names
+    // all matching creatures, including those already controlled by the
+    // resolving player. A ControllerChanged event alone omits those no-op
+    // members. Publish the frozen population for the downstream "them"/"they"
+    // instructions; the ordinary changed-controller receipt unions into it.
+    use crate::types::ability::{FilterProp, TypedFilter};
+    let designated_union = TargetFilter::Or {
+        filters: vec![
+            TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Goaded])),
+            TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Suspected])),
+        ],
+    };
+    if *target == designated_union && super::next_sub_needs_tracked_set(ability) {
+        super::publish_tracked_set(state, matching.clone());
+    }
+
     for obj_id in matching {
         let member = instruction_member(state, &boundary, obj_id);
         // CR 613.1b: register a Layer 2 (Control) transient continuous effect.

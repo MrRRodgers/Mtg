@@ -1561,7 +1561,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             visibility: _,
         } => {
             let subject = match subject {
-                VoteSubject::Named => Axes::NONE,
+                VoteSubject::Named | VoteSubject::OtherPlayers => Axes::NONE,
                 VoteSubject::Objects {
                     candidate_filter,
                     outcome_template,
@@ -7093,6 +7093,7 @@ fn scan_filter_prop(x: &FilterProp, mode: ScanMode) -> Axes<'_> {
         | FilterProp::InAnyZone { .. }
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::FaceDown

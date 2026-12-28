@@ -3960,6 +3960,14 @@ impl VoteRoundState {
     /// that has become eligible is added at the end. No index changes meaning, so
     /// every ballot already cast still names the object it was cast for.
     fn refresh_candidates(&mut self, state: &GameState) {
+        if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            self.withdrawn_candidates =
+                effects::vote::withdrawn_player_vote_candidates(state, &self.options, self.player);
+            return;
+        }
         let Some(filter) = self.candidate_filter.as_deref() else {
             return;
         };
@@ -4018,11 +4026,22 @@ impl VoteRoundState {
             if self.remaining_votes > 0 {
                 self.refresh_candidates(state);
             }
+        } else if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            self.refresh_candidates(state);
         }
     }
 
     /// CR 608.2d: whether a voter still has something to vote for.
     fn offers_a_choice(&self) -> bool {
+        if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            return self.withdrawn_candidates.len() < self.options.len();
+        }
         self.candidate_objects.is_empty()
             || self.withdrawn_candidates.len() < self.candidate_objects.len()
     }
@@ -4175,6 +4194,7 @@ fn finalize_vote(
 ) -> ResolutionChoiceOutcome {
     let VoteRoundState {
         options,
+        option_labels,
         tallies,
         ballots,
         per_choice_effect,
@@ -4192,17 +4212,26 @@ fn finalize_vote(
     // CR 701.38a + CR 701.38c: "whenever players finish voting" refers only to an
     // actual vote, and nobody voted if a departure left nothing to vote for before
     // the first ballot. The spell goes on either way.
+    let player_vote = matches!(
+        tally_mode,
+        crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+    );
+    let reveal_labels = if player_vote {
+        &option_labels
+    } else {
+        &options
+    };
     if voter_scope.is_vote() && !ballots.is_empty() {
         events.push(GameEvent::VoteResolved {
             source_id,
-            tallies: options
+            tallies: reveal_labels
                 .iter()
                 .cloned()
                 .zip(tallies.iter().copied())
                 .collect(),
         });
     }
-    if !voter_scope.is_vote()
+    if (!voter_scope.is_vote() || player_vote)
         && visibility == crate::types::ability::VoteVisibility::Secret
         && !ballots.is_empty()
     {
@@ -4211,7 +4240,7 @@ fn finalize_vote(
             choices: ballots
                 .iter()
                 .filter_map(|(player, index)| {
-                    options
+                    reveal_labels
                         .get(*index as usize)
                         .map(|label| (*player, label.clone()))
                 })
@@ -6631,6 +6660,11 @@ pub(super) fn handle_resolution_choice(
             };
             // CR 608.2c + CR 701.38: Named vote options are a small bounded set
             // (parse_vote_block yields at most a few choices per Oracle text).
+            if round.withdrawn_candidates.contains(&(idx as u32)) {
+                return Err(EngineError::InvalidAction(
+                    "This player cannot be voted for".into(),
+                ));
+            }
             append_vote_ballot_and_advance(state, events, idx as u32, round)
         }
         // CR 701.38b: Object-pool vote ballot — the player picks one candidate

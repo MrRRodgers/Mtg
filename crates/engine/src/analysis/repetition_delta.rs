@@ -2963,7 +2963,8 @@ impl AdvanceOperands for ResolvedObjectProvenanceCommand {
                 }
             }
             ObjectProvenanceEdit::PlayedFrom { old: _, new: _ }
-            | ObjectProvenanceEdit::Discarded { old: _, new: _ } => {}
+            | ObjectProvenanceEdit::Discarded { old: _, new: _ }
+            | ObjectProvenanceEdit::Milled { old: _, new: _ } => {}
         }
         cause.operands(f);
     }

@@ -467,3 +467,199 @@ fn kang_parsed_chapter_rider_fires_on_intervening_turn_then_expires() {
         "CR 603.7b / CR 502.4: the rider is purged at the controller's next turn's untap"
     );
 }
+
+const NUKA_NUKE: &str = "Equipped creature gets +3/+0 and has intimidate. (It can't be blocked except by artifact creatures and/or creatures that share a color with it.)\nWhenever equipped creature attacks, until the end of defending player's next turn, that player gets two rad counters whenever they cast a spell.\nEquip {3}";
+
+#[test]
+fn commander_nuka_nuke_launcher_defender_multifire_and_exact_expiry() {
+    use engine::game::combat::AttackTarget;
+    use engine::game::object_reads::Reader;
+    use engine::game::triggers::process_triggers;
+    use engine::game::zone_pipeline::{move_object_for_test, ZoneMoveRequest};
+    use engine::types::ability::ChosenAttribute;
+    use engine::types::card_type::CoreType;
+    use engine::types::counter::CounterType;
+    use engine::types::game_state::WaitingFor;
+    use engine::types::identifiers::ObjectId;
+    use engine::types::keywords::KeywordKind;
+    use engine::types::mana::{ManaCost, ManaType, ManaUnit};
+    use engine::types::player::{PlayerCounterKind, PlayerId};
+    use engine::types::zones::Zone;
+    const P2: PlayerId = PlayerId(2);
+    const P3: PlayerId = PlayerId(3);
+
+    fn rads(r: &GameRunner, p: PlayerId) -> u32 {
+        r.state()
+            .players
+            .iter()
+            .find(|s| s.id == p)
+            .unwrap()
+            .player_counter(&PlayerCounterKind::Rad)
+    }
+    fn cast_for(r: &mut GameRunner, p: PlayerId, card: ObjectId, gain_rad: bool) {
+        // Give the caster normal priority through real passes, not a forced
+        // state rewrite. This also exercises casting on intervening turns.
+        for _ in 0..64 {
+            if matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == p)
+                && r.state().stack.is_empty()
+            {
+                break;
+            }
+            assert!(
+                pump(r),
+                "stalled before caster's priority: {:?}",
+                r.state().waiting_for
+            );
+        }
+        assert!(matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == p));
+        let before: Vec<_> = [P0, P1, P2, P3].iter().map(|seat| rads(r, *seat)).collect();
+        r.cast(card).resolve();
+        r.advance_until_stack_empty();
+        assert_eq!(
+            r.state().objects[&card].zone,
+            Zone::Graveyard,
+            "the real instant cast resolved"
+        );
+        for (i, seat) in [P0, P1, P2, P3].iter().enumerate() {
+            assert_eq!(
+                rads(r, *seat),
+                before[i] + if gain_rad && *seat == p { 2 } else { 0 },
+                "rads incorrectly awarded to {seat:?}"
+            );
+        }
+    }
+
+    for target_kind in 0..3 {
+        let mut sc = GameScenario::new_n_player(4, 42);
+        sc.at_phase(Phase::PreCombatMain);
+        let equip = sc
+            .add_artifact_from_oracle(P0, "Nuka-Nuke Launcher", NUKA_NUKE)
+            .with_subtypes(vec!["Equipment"])
+            .id();
+        let attacker = sc.add_creature(P0, "Equipped attacker", 2, 2).id();
+        let ally = sc
+            .add_creature(P0, "Different defender attacker", 2, 2)
+            .id();
+        let walker = sc
+            .add_planeswalker_from_oracle(P2, "Defender Walker", "Jace", 10, "")
+            .id();
+        let siege = sc.add_creature(P1, "Defender Siege", 0, 1).id();
+        for seat in [P0, P1, P2, P3] {
+            for _ in 0..24 {
+                sc.add_card_to_library_top(seat, "Plains");
+            }
+        }
+        sc.with_mana_pool(
+            P0,
+            (0..3)
+                .map(|_| ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]))
+                .collect(),
+        );
+        let cast_p1 = sc
+            .add_spell_to_hand_from_oracle(P1, "Zero cost instant", true, "You gain 1 life.")
+            .with_mana_cost(ManaCost::zero())
+            .id();
+        let cast_cards: Vec<_> = (0..4)
+            .map(|_| {
+                sc.add_spell_to_hand_from_oracle(P2, "Zero cost instant", true, "You gain 1 life.")
+                    .with_mana_cost(ManaCost::zero())
+                    .id()
+            })
+            .collect();
+
+        let mut r = sc.build();
+        {
+            let obj = r.state_mut().objects.get_mut(&siege).unwrap();
+            obj.card_types.core_types = vec![CoreType::Battle];
+            obj.card_types.subtypes = vec!["Siege".to_string()];
+            obj.base_card_types = obj.card_types.clone();
+            obj.set_power(None);
+            obj.set_toughness(None);
+            obj.set_copiable_base_power(None);
+            obj.set_copiable_base_toughness(None);
+            obj.set_defense(Some(10));
+            obj.base_defense = Some(10);
+            obj.counters_mut(Reader::Outside)
+                .insert(CounterType::Defense, 10);
+            obj.chosen_attributes.push(ChosenAttribute::Player(P2));
+        }
+        // Actual equip payment and application of printed continuous abilities.
+        r.activate(equip, 0).target_object(attacker).resolve();
+        assert_eq!(r.state().objects[&attacker].power(Reader::Outside), Some(5));
+        assert!(engine::game::keywords::has_keyword_kind(
+            &r.state().objects[&attacker],
+            KeywordKind::Intimidate
+        ));
+        let target = match target_kind {
+            0 => AttackTarget::Player(P2),
+            1 => AttackTarget::Planeswalker(walker),
+            _ => AttackTarget::Battle(siege),
+        };
+        advance_to_declare_attackers(&mut r, P0);
+        r.declare_attackers(&[(ally, AttackTarget::Player(P1)), (attacker, target)])
+            .expect("legal two-way attack");
+        r.advance_until_stack_empty();
+        assert_eq!(
+            r.state().delayed_triggers.len(),
+            1,
+            "equipped attack creates one and only one watcher"
+        );
+        let watch = &r.state().delayed_triggers[0];
+        assert_eq!(
+            watch.controller, P0,
+            "controller stays equipment controller"
+        );
+        let DelayedTriggerCondition::WheneverEvent { trigger, expiry } = &watch.condition else {
+            panic!("expected multi-fire watcher")
+        };
+        assert_eq!(
+            trigger.valid_target,
+            Some(TargetFilter::SpecificPlayer { id: P2 })
+        );
+        assert_eq!(
+            *expiry,
+            WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn {
+                after: TurnGate::After(r.state().turn_number),
+                player: Some(P2)
+            }
+        );
+
+        // Removal after registration must not kill the delayed watcher.
+        let mut ev = vec![];
+        assert!(!move_object_for_test(
+            r.state_mut(),
+            ZoneMoveRequest::effect(equip, Zone::Graveyard, equip),
+            &mut ev
+        ));
+        process_triggers(r.state_mut(), &ev);
+        assert_eq!(r.state().objects[&equip].zone, Zone::Graveyard);
+        cast_for(&mut r, P2, cast_cards[0], true);
+        cast_for(&mut r, P2, cast_cards[1], true);
+        cast_for(&mut r, P1, cast_p1, false);
+        let t = r.state().turn_number;
+        advance_past_turn(&mut r, t);
+        assert_eq!(r.state().active_player, P1);
+        assert_eq!(
+            r.state().delayed_triggers.len(),
+            1,
+            "survives creation cleanup"
+        );
+        let t = r.state().turn_number;
+        advance_past_turn(&mut r, t);
+        assert_eq!(r.state().active_player, P2);
+        assert_eq!(
+            r.state().delayed_triggers.len(),
+            1,
+            "survives intervening cleanup"
+        );
+        cast_for(&mut r, P2, cast_cards[2], true);
+        let t = r.state().turn_number;
+        advance_past_turn(&mut r, t);
+        assert_eq!(r.state().active_player, P3);
+        assert!(
+            r.state().delayed_triggers.is_empty(),
+            "expires after actual defender's next cleanup"
+        );
+        cast_for(&mut r, P2, cast_cards[3], false);
+    }
+}

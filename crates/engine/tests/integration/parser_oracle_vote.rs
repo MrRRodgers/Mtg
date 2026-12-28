@@ -462,3 +462,341 @@ fn prisoners_dilemma_unanimity_mixed_and_flashback_real_actions() {
     dilemma_game(&["silence"], &[0, 4], false);
     dilemma_game(&["snitch"], &[0, 8], true);
 }
+
+const MOB_VERDICT_FULL: &str = "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.";
+
+#[test]
+fn mob_verdict_full_oracle_has_typed_other_player_votes() {
+    use engine::types::ability::{Effect, VoteSubject, VoteTally, VoteVisibility, VoterScope};
+    let parsed = engine::parser::oracle::parse_oracle_text(
+        MOB_VERDICT_FULL,
+        "Mob Verdict",
+        &[],
+        &["Sorcery".into()],
+        &[],
+    );
+    assert!(
+        parsed.parse_warnings.is_empty(),
+        "{:?}",
+        parsed.parse_warnings
+    );
+    assert!(
+        matches!(
+            parsed.abilities.first().unwrap().effect.as_ref(),
+            Effect::Vote {
+                subject: VoteSubject::OtherPlayers,
+                tally_mode: VoteTally::ReceivedDamageAndDraw {
+                    damage_per_vote: 2,
+                    cards_per_vote: 1
+                },
+                visibility: VoteVisibility::Secret,
+                voter_scope: VoterScope::AllPlayers,
+                ..
+            }
+        ),
+        "{:?}",
+        parsed.abilities
+    );
+}
+
+#[test]
+fn mob_verdict_detector_does_not_hide_unrecognized_new_payoff() {
+    use engine::types::ability::{Effect, VoteSubject};
+    let changed = MOB_VERDICT_FULL.replace(
+        "each creature that player controls",
+        "each artifact that player controls",
+    );
+    let parsed = engine::parser::oracle::parse_oracle_text(
+        &changed,
+        "Mob Verdict",
+        &[],
+        &["Sorcery".into()],
+        &[],
+    );
+    assert!(!parsed.abilities.iter().any(|a| matches!(
+        a.effect.as_ref(),
+        Effect::Vote {
+            subject: VoteSubject::OtherPlayers,
+            ..
+        }
+    )));
+    assert!(
+        !parsed.parse_warnings.is_empty()
+            || format!("{:?}", parsed.abilities).contains("Unimplemented"),
+        "unrecognized changed payoff must remain warned"
+    );
+}
+
+fn mob_verdict_game(
+    seats: u8,
+    extra: bool,
+    eliminate: bool,
+    submitted: &[(u8, u8)],
+    expected_damage: &[i32],
+    expected_draw: usize,
+) {
+    use engine::game::engine::apply;
+    use engine::game::object_reads::Reader;
+    use engine::game::scenario::{GameRunner, GameScenario, P0};
+    use engine::game::visibility::filter_state_for_viewer;
+    use engine::types::ability::TargetRef;
+    use engine::types::actions::GameAction;
+    use engine::types::events::GameEvent;
+    use engine::types::game_state::{PersistedGameState, PersistedRestoreFinalization, WaitingFor};
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
+    use engine::types::phase::Phase;
+    use engine::types::player::PlayerId;
+    use engine::types::zones::Zone;
+    let mut scenario = GameScenario::new_n_player(seats, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    // Real printing: full mana cost and Oracle.
+    let spell = scenario
+        .add_spell_to_hand_from_oracle(P0, "Mob Verdict", false, MOB_VERDICT_FULL)
+        .with_mana_cost(ManaCost::Cost {
+            generic: 2,
+            shards: vec![ManaCostShard::Red, ManaCostShard::Red],
+        })
+        .id();
+    let mut creatures = Vec::new();
+    for p in 0..seats {
+        let owner = PlayerId(p);
+        creatures.push((
+            scenario.add_creature(owner, "Witness A", 2, 20).id(),
+            scenario.add_creature(owner, "Witness B", 3, 20).id(),
+        ));
+        for _ in 0..8 {
+            scenario.add_land_to_library_top(owner, "Library land");
+        }
+    }
+    let broker=extra.then(|| scenario.add_creature(P0,"Ballot Broker",2,3)
+        .from_oracle_text("While voting, you may vote an additional time. (The votes can be for different choices or for the same choice.)").id());
+    let mut runner = scenario.build();
+    if eliminate {
+        apply(
+            runner.state_mut(),
+            PlayerId(3),
+            GameAction::Concede {
+                player_id: PlayerId(3),
+            },
+        )
+        .unwrap();
+    }
+    for _ in 0..2 {
+        runner
+            .state_mut()
+            .add_mana_to_pool(P0, ManaUnit::new(ManaType::Red, ObjectId(0), false, vec![]));
+        runner.state_mut().add_mana_to_pool(
+            P0,
+            ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]),
+        );
+    }
+    let before: Vec<_> = (0..seats).map(|p| runner.life(PlayerId(p))).collect();
+    let hand_before = runner.state().players[0].hand.len();
+    runner.cast(spell).resolve();
+    let mut events = Vec::new();
+    for (index, (seat, recipient)) in submitted.iter().enumerate() {
+        let WaitingFor::VoteChoice {
+            player,
+            options,
+            withdrawn_candidates,
+            remaining_votes,
+            ..
+        } = &runner.state().waiting_for
+        else {
+            panic!(
+                "expected player vote {}: {:?}",
+                index,
+                runner.state().waiting_for
+            );
+        };
+        assert_eq!(*player, PlayerId(*seat));
+        assert!(
+            withdrawn_candidates.contains(&(*seat as u32)),
+            "self must be disabled"
+        );
+        if eliminate {
+            assert!(
+                withdrawn_candidates.contains(&3),
+                "eliminated player must be disabled"
+            );
+        }
+        let live_candidate_count = options.len() - withdrawn_candidates.len();
+        assert_eq!(
+            live_candidate_count,
+            seats as usize - 1 - usize::from(eliminate)
+        );
+        let domain = engine::ai_support::validated_candidate_actions_for_semantic_owner(
+            runner.state(),
+            PlayerId(*seat),
+        );
+        let legal: Vec<_> = domain
+            .iter()
+            .filter_map(|c| {
+                if let GameAction::ChooseOption { choice } = &c.action {
+                    Some(choice.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(legal.len(), live_candidate_count);
+        assert!(!legal.contains(&format!("player:{}", seat)));
+        assert!(legal.contains(&format!("player:{}", recipient)));
+        if eliminate {
+            assert!(!legal.contains(&"player:3".to_string()));
+        }
+
+        if extra && index == 0 {
+            assert_eq!(*remaining_votes, 2, "extra ballot");
+        }
+        let invalid = apply(
+            &mut runner.state().clone(),
+            PlayerId(*seat),
+            GameAction::ChooseOption {
+                choice: format!("player:{}", seat),
+            },
+        );
+        assert!(invalid.is_err(), "self ballot accepted");
+        if eliminate {
+            assert!(apply(
+                &mut runner.state().clone(),
+                PlayerId(*seat),
+                GameAction::ChooseOption {
+                    choice: "player:3".into()
+                }
+            )
+            .is_err());
+        }
+        for viewer in 0..seats {
+            let view = filter_state_for_viewer(runner.state(), PlayerId(viewer));
+            assert!(
+                matches!(&view.waiting_for,WaitingFor::VoteChoice{tallies,ballots,..} if tallies.iter().all(|n|*n==0)&&ballots.is_empty()),
+                "secret choice leaked"
+            );
+            assert_eq!(runner.life(PlayerId(viewer)), before[viewer as usize]);
+        }
+        if index == 1 {
+            let json = serde_json::to_string(&PersistedGameState::capture(runner.state().clone()))
+                .unwrap();
+            let state = serde_json::from_str::<PersistedGameState>(&json)
+                .unwrap()
+                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated)
+                .unwrap()
+                .finalize_after_rehydration(|_| Ok(()))
+                .unwrap();
+            runner = GameRunner::from_state(state);
+        }
+        let result = runner
+            .act(GameAction::ChooseOption {
+                choice: format!("player:{}", recipient),
+            })
+            .unwrap();
+        if index + 1 < submitted.len() {
+            assert!(
+                !result.events.iter().any(|event| matches!(
+                    event,
+                    GameEvent::VoteCast { .. }
+                        | GameEvent::VoteResolved { .. }
+                        | GameEvent::SecretChoicesRevealed { .. }
+                        | GameEvent::DamageDealt { .. }
+                )),
+                "premature revelation or payoff"
+            );
+        }
+        events.extend(result.events);
+    }
+    let tally_events: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::VoteResolved { tallies, .. } => Some(tallies),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tally_events.len(), 1);
+    assert_eq!(
+        tally_events[0].iter().map(|(_, n)| *n).sum::<u32>(),
+        submitted.len() as u32
+    );
+    let exact: Vec<_> = submitted
+        .iter()
+        .map(|(v, r)| (PlayerId(*v), format!("Player {}", r + 1)))
+        .collect();
+    let reveals: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::SecretChoicesRevealed { choices, .. } => Some(choices),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reveals, vec![&exact]);
+    for p in 0..seats {
+        if eliminate && p == 3 {
+            continue;
+        }
+        let expected = expected_damage[p as usize];
+        assert_eq!(
+            before[p as usize] - runner.life(PlayerId(p)),
+            expected,
+            "seat {p}"
+        );
+        let (a, b) = creatures[p as usize];
+        for victim in [a, b] {
+            assert_eq!(
+                runner.state().objects[&victim].damage_marked(Reader::Outside),
+                expected as u32,
+                "creature of {p}"
+            );
+        }
+        let count=events.iter().filter(|e|matches!(e,GameEvent::DamageDealt{source_id,target:TargetRef::Player(id),amount:2,..} if *source_id==spell&&*id==PlayerId(p))).count();
+        assert_eq!(
+            count,
+            (expected / 2) as usize,
+            "exact per received ballot damage to player"
+        );
+    }
+    if let Some(broker) = broker {
+        assert_eq!(
+            runner.state().objects[&broker].damage_marked(Reader::Outside),
+            0
+        );
+    }
+    assert_eq!(
+        runner.state().players[0].hand.len(),
+        hand_before - 1 + expected_draw,
+        "draw only for votes received by caster"
+    );
+    assert_eq!(runner.state().objects[&spell].zone, Zone::Graveyard);
+}
+#[test]
+fn mob_verdict_real_four_seat_votes_and_draw() {
+    mob_verdict_game(
+        4,
+        false,
+        false,
+        &[(0, 1), (1, 0), (2, 1), (3, 2)],
+        &[0, 4, 2, 0],
+        1,
+    );
+    mob_verdict_game(
+        4,
+        true,
+        false,
+        &[(0, 1), (0, 3), (1, 0), (2, 1), (3, 2)],
+        &[0, 4, 2, 2],
+        1,
+    );
+    mob_verdict_game(
+        4,
+        false,
+        false,
+        &[(0, 1), (1, 0), (2, 0), (3, 0)],
+        &[0, 2, 0, 0],
+        3,
+    );
+}
+#[test]
+fn mob_verdict_two_seats_and_eliminated_candidate() {
+    mob_verdict_game(2, false, false, &[(0, 1), (1, 0)], &[0, 2], 1);
+    mob_verdict_game(4, false, true, &[(0, 1), (1, 0), (2, 1)], &[0, 4, 0, 0], 1);
+}

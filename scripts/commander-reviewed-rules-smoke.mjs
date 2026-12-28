@@ -174,4 +174,13 @@ assert.equal(secondPreconDeck.selected_format_compatible, true, JSON.stringify(s
 assert.equal(secondPreconDeck.coverage.total_unique, secondPreconCards.length + 2);
 assert.deepEqual(secondPreconDeck.coverage.unsupported_cards, [], JSON.stringify(secondPreconDeck.coverage));
 console.log("Verified second precon support:", secondPreconCards.join(", "));
+const thirdPreconCards = ["Feather, Radiant Arbiter", "Hot Pursuit", "Mariposa Military Base", "Mob Verdict", "Nuka-Nuke Launcher", "Raul, Trouble Shooter", "Struggle for Project Purity", "Vault 21: House Gambit"];
+const thirdPreconDeck = engine.evaluate_deck_compatibility_js({
+  commander: ["Rukarumel, Biologist"], main_deck: [...thirdPreconCards, ...Array(99 - thirdPreconCards.length).fill("Island")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(thirdPreconDeck.selected_format_compatible, true, JSON.stringify(thirdPreconDeck));
+assert.equal(thirdPreconDeck.coverage.total_unique, thirdPreconCards.length + 2);
+assert.deepEqual(thirdPreconDeck.coverage.unsupported_cards, [], JSON.stringify(thirdPreconDeck.coverage));
+console.log("Verified third precon support:", thirdPreconCards.join(", "));
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

@@ -65,6 +65,9 @@ pub(crate) fn parse_vote_block_ir(
     kind: AbilityKind,
     ctx: &ParseContext,
 ) -> Option<VoteIr> {
+    if let Some(vote) = parse_received_player_vote_damage_draw_block(text) {
+        return Some(vote.with_source(text).with_context(ctx));
+    }
     if let Some(vote) = parse_secret_unanimity_damage_block(text, kind) {
         return Some(vote.with_source(text).with_context(ctx));
     }
@@ -370,6 +373,29 @@ pub(crate) fn parse_vote_block_ir(
                 .with_context(ctx),
         ),
     }
+}
+
+/// All printed clauses are required: player candidates are not arbitrary
+/// words and the received-vote payoffs are recipient-scoped, not voter-scoped.
+fn parse_received_player_vote_damage_draw_block(input: &str) -> Option<VoteIr> {
+    let (_, _) = nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
+        "each player secretly votes for another player, then those votes are revealed. for each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. for each vote you received, draw a card.",
+    )).parse(input.trim()).ok()?;
+    Some(VoteIr::new(
+        Effect::Vote {
+            choices: Vec::new(),
+            per_choice_effect: Vec::new(),
+            starting_with: ControllerRef::You,
+            voter_scope: VoterScope::AllPlayers,
+            tally_mode: VoteTally::ReceivedDamageAndDraw {
+                damage_per_vote: 2,
+                cards_per_vote: 1,
+            },
+            subject: VoteSubject::OtherPlayers,
+            visibility: VoteVisibility::Secret,
+        },
+        None,
+    ))
 }
 
 /// A secret, non-vote simultaneous choice with a payoff for each of the two

@@ -236,6 +236,44 @@ pub fn resolve(
         }
     };
 
+    // CR 508.5 + CR 603.7c/d: bind the defender of the exact attack trigger
+    // at creation. Future casts never consult combat or the equipment's host,
+    // and the original source/ability controller remains the controller of
+    // the delayed ability. No attack context means no watcher is installed.
+    if let DelayedTriggerCondition::WheneverEvent {
+        trigger,
+        expiry:
+            crate::types::ability::WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn {
+                after,
+                player,
+            },
+    } = &mut condition
+    {
+        let Some(defending) = crate::game::combat::attack_defender_cr508(
+            state,
+            ability.source_id,
+            ability.trigger_source.as_ref(),
+            crate::types::ability::AttackRelationReading::Current,
+        )
+        .filter(|_| {
+            ability.trigger_source.is_some()
+                && matches!(
+                    state.current_trigger_event,
+                    Some(GameEvent::AttackersDeclared { .. })
+                )
+        }) else {
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::CreateDelayedTrigger,
+                source_id: ability.source_id,
+                subject: None,
+            });
+            return Ok(());
+        };
+        *after = crate::types::ability::TurnGate::After(state.turn_number);
+        *player = Some(defending);
+        trigger.valid_target = Some(TargetFilter::SpecificPlayer { id: defending });
+    }
+
     // CR 603.7c + CR 400.7e: Decide the expected-zone question from the
     // PARSER-EMITTED condition, while its `ParentTarget` anaphor is still
     // visible.

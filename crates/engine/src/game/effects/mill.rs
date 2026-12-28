@@ -288,6 +288,19 @@ pub(crate) fn complete_mill_delivery(
         }
         moved.push(object_id);
         if is_mill {
+            // Stamp exactly the actual graveyard arrival from this mill event;
+            // a library-to-graveyard move via a different action never stamps it.
+            if zone == Zone::Graveyard {
+                let old = state.objects[&object_id].milled_turn;
+                super::super::zones::resolve_and_apply_object_provenance(
+                    state,
+                    object_id,
+                    crate::types::resolved_commands::ObjectProvenanceEdit::Milled {
+                        old,
+                        new: Some(state.turn_number),
+                    },
+                );
+            }
             events.push(GameEvent::Milled {
                 player_id,
                 object_id,

@@ -19,6 +19,36 @@ use crate::types::player::PlayerId;
 use crate::types::statics::StaticMode;
 use crate::types::zones::Zone;
 
+/// CR 707.10d: every declared target must be moved to the same creature,
+/// using the same exact full-vector retarget validator as the copy UI.
+fn can_retarget_all_spell_targets(state: &GameState, entry: &StackEntry, member: ObjectId) -> bool {
+    let Some(search) = crate::game::retarget_completion::RetargetSearch::for_entry(state, entry)
+    else {
+        return false;
+    };
+    search
+        .current_targets()
+        .iter()
+        .all(|target| matches!(target, TargetRef::Object(_)))
+        && search
+            .validate(&vec![Some(TargetRef::Object(member)); search.len()])
+            .is_ok()
+}
+
+pub(super) fn can_copy_triggering_spell_to(state: &GameState, member: ObjectId) -> bool {
+    let Some(source) = crate::game::targeting::triggering_spell(state) else {
+        return false;
+    };
+    let (entry, object) = match source {
+        TriggeringSpell::OnStack(entry) => (entry, state.objects.get(&entry.id)),
+        TriggeringSpell::Departed(departed) => (&departed.entry, Some(departed.object.as_ref())),
+        TriggeringSpell::Gone => return false,
+    };
+    matches!(entry.kind, StackEntryKind::Spell { .. })
+        && !stack_entry_cant_be_copied(state, entry, object)
+        && can_retarget_all_spell_targets(state, entry, member)
+}
+
 /// CR 707.10: Copy a spell or ability by putting a copy onto the stack with the
 /// same characteristics and choices.
 /// CR 707.10c: Some copy effects let the controller choose new targets before
@@ -526,6 +556,13 @@ fn prepare_from_source(
                 TargetRef::Player(_) => None,
             })
         {
+            if matches!(
+                state.current_trigger_event,
+                Some(GameEvent::SpellCast { .. })
+            ) && !can_retarget_all_spell_targets(state, &top_entry.entry, member)
+            {
+                return Ok(None);
+            }
             let member_pin = state
                 .objects
                 .get(&member)

@@ -3583,6 +3583,17 @@ fn detect_dynamic_qty(
     if dynamic_markers_are_all_recorded_unrecognized(cleaned, &markers, evidence) {
         return;
     }
+    // A received-player tally has both dynamic counts intrinsic to its
+    // typed resolver. Require the exact two received-vote markers and sole
+    // player-vote root, rather than treating arbitrary Vote as evidence.
+    if markers.iter().all(|m| *m == "for each ")
+        && marker_text.match_indices("for each ").count() == 2
+        && marker_text.contains("for each vote an opponent received,")
+        && marker_text.contains("for each vote you received,")
+        && unit_has_received_player_vote_payoff(scoped)
+    {
+        return;
+    }
     // ── Typed dynamic-quantity carriers ─────────────────────────────────
     //
     // CR 107.1a + CR 107.3 + CR 119.1. The engine has exactly ONE dynamic-quantity
@@ -6878,6 +6889,7 @@ fn detect_duration_this_turn(
                 | FilterProp::ZoneChangedThisTurn { .. }
                 | FilterProp::AttackedThisTurn { .. }
                 | FilterProp::BlockedThisTurn
+                | FilterProp::MilledThisTurn
                 | FilterProp::FoughtThisTurn
                 | FilterProp::AttackedOrBlockedThisTurn
                 | FilterProp::CountersPutOnThisTurn { .. }
@@ -7051,6 +7063,7 @@ fn detect_duration_next_turn(
         matches!(
             e,
             crate::types::ability::WheneverEventExpiry::UntilControllersNextTurn { .. }
+                | crate::types::ability::WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn { .. }
         )
     }) {
         return;
@@ -7360,6 +7373,30 @@ fn line_has_qualifying_damage_anchor(line: &str) -> bool {
     false
 }
 
+/// A sole, fully recognized recipient-player vote instruction. Its parser
+/// consumes the entire three-clause block; the typed payoff owns both the
+/// received-vote dynamic quantities and the player+creature damage audiences.
+fn unit_has_received_player_vote_payoff(parsed: &ParsedAbilities) -> bool {
+    let mut roots = unit_roots(parsed);
+    let Some(root) = roots.next() else {
+        return false;
+    };
+    roots.next().is_none()
+        && root.sub_ability.is_none()
+        && root.else_ability.is_none()
+        && matches!(
+            root.effect.as_ref(),
+            Effect::Vote {
+                subject: VoteSubject::OtherPlayers,
+                tally_mode: VoteTally::ReceivedDamageAndDraw {
+                    damage_per_vote: 2,
+                    cards_per_vote: 1
+                },
+                ..
+            }
+        )
+}
+
 /// True when some `DamageAll` in this unit's subtree carries BOTH audiences —
 /// an object `target` and a non-null `player_filter`.
 ///
@@ -7369,6 +7406,13 @@ fn line_has_qualifying_damage_anchor(line: &str) -> bool {
 /// object audience it never had, and suppress the swallowed-clause diagnostic
 /// for precisely the single-audience parse this detector exists to report.
 fn unit_represents_both_damage_audiences(parsed: &ParsedAbilities) -> bool {
+    // The recipient-player vote payoff builds actual DamageAll batches at
+    // tally time (one opponent and their controlled creatures per ballot).
+    // Its typed root is evidence for both audiences even before candidates
+    // and the per-recipient damage batches exist.
+    if unit_has_received_player_vote_payoff(parsed) {
+        return true;
+    }
     let mut found = false;
     let mut check = |effect: &Effect| {
         if matches!(

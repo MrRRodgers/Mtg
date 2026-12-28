@@ -7218,6 +7218,7 @@ fn turn_stamps_keep_their_relation(prior: &GameState, current: &GameState) -> bo
         (
             this_turn(object.entered_battlefield_turn),
             this_turn(object.discarded_turn),
+            this_turn(object.milled_turn),
             this_turn(object.cast_variant_paid.map(|(_, turn)| turn)),
             this_turn(object.cast_timing_permission.map(|(_, turn)| turn)),
             object.summoning_sick,

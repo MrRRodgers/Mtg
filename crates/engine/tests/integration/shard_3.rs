@@ -13,6 +13,7 @@
 // (.cargo/config.toml).
 #![allow(clippy::large_unopt_stack_frames)]
 
+mod commander_mariposa;
 mod copied_card_data_replay;
 mod empty_declaration_settlement;
 mod fizzle_resolution_outcome;

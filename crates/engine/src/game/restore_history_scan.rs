@@ -153,6 +153,7 @@ fn game_object_reads_last_turn_damage(obj: &GameObject) -> bool {
         incarnation: _,
         entered_battlefield_turn: _,
         discarded_turn: _,
+        milled_turn: _,
         summoning_sick: _,
         echo_due: _,
         cast_variant_paid: _,

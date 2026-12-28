@@ -901,6 +901,7 @@ impl EventObjectSnapshot {
             // CR 701.14a: the fight ledger is keyed by the subject's own
             // incarnation, which the snapshot carries (look-back arm in filter.rs).
             FilterProp::FoughtThisTurn => Supported,
+            FilterProp::MilledThisTurn => Unsupported,
 
             // ---- embedded per-turn history ----
             FilterProp::WasDealtDamageThisTurn
@@ -2993,7 +2994,7 @@ pub enum GameEvent {
         source_id: ObjectId,
         tallies: Vec<(String, u32)>,
     },
-    /// CR 608.2d: Secret non-vote choices are revealed together. Unlike
+    /// CR 608.2d: Secret choices are revealed together. Unlike
     /// VoteResolved this is presentation only and never triggers voting abilities.
     SecretChoicesRevealed {
         source_id: ObjectId,

@@ -104,6 +104,40 @@ pub fn resolve(
                     per_choice_effect.clone(),
                 )
             }
+            VoteSubject::OtherPlayers => {
+                if !matches!(tally_mode, VoteTally::ReceivedDamageAndDraw { .. }) {
+                    return Err(EffectError::InvalidParam(
+                        "unsupported player-vote payoff".into(),
+                    ));
+                }
+                let options: Vec<_> = state
+                    .players
+                    .iter()
+                    .map(|p| format!("player:{}", p.id.0))
+                    .collect();
+                let labels: Vec<_> = state
+                    .players
+                    .iter()
+                    .map(|p| {
+                        state
+                            .log_player_names
+                            .get(p.id.0 as usize)
+                            .filter(|n| !n.is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| format!("Player {}", p.id.0 + 1))
+                    })
+                    .collect();
+                let placeholders = (0..options.len())
+                    .map(|_| Box::new(AbilityDefinition::new(ability.kind, Effect::NoOp)))
+                    .collect();
+                (
+                    options,
+                    labels,
+                    crate::im::Vector::new(),
+                    None,
+                    placeholders,
+                )
+            }
             VoteSubject::Objects {
                 candidate_filter,
                 outcome_template,
@@ -152,7 +186,15 @@ pub fn resolve(
         .map(|voter| (voter, votes_due(state, scope, controller, voter)))
         .filter(|(_, votes)| *votes > 0)
         .collect();
-    if voter_queue.is_empty() {
+    if voter_queue.is_empty()
+        || matches!(subject, VoteSubject::OtherPlayers)
+            && state
+                .players
+                .iter()
+                .filter(|p| players::is_alive(state, p.id))
+                .count()
+                < 2
+    {
         // No eligible voters (e.g., everyone eliminated, or `EachOpponent`
         // in a 1-player game). Emit EffectResolved and let the chain continue.
         events.push(GameEvent::EffectResolved {
@@ -182,12 +224,17 @@ pub fn resolve(
     };
 
     let candidate_filter = match subject {
-        VoteSubject::Named => None,
+        VoteSubject::Named | VoteSubject::OtherPlayers => None,
         VoteSubject::Objects {
             candidate_filter, ..
         } => Some(Box::new(candidate_filter.clone())),
     };
 
+    let withdrawn_candidates = if matches!(subject, VoteSubject::OtherPlayers) {
+        withdrawn_player_vote_candidates(state, &options, first_player)
+    } else {
+        Vec::new()
+    };
     state.set_waiting_for(WaitingFor::VoteChoice {
         player: first_player,
         remaining_votes: first_votes,
@@ -214,7 +261,7 @@ pub fn resolve(
         chain_root_targets: ability.context.chain_root_targets.clone(),
         voter_scope: scope,
         candidate_filter,
-        withdrawn_candidates: Vec::new(),
+        withdrawn_candidates,
     });
 
     // Stash the parent's sub_ability tail so it resumes after the tally fans
@@ -277,6 +324,31 @@ pub(crate) fn live_vote_controller(
         .map_or(recorded, |entry| {
             crate::game::stack::resolving_object_controller(state, entry)
         })
+}
+
+/// A stable wire label holds the actual seat id, never an index in the
+/// currently legal candidate set. Display names are a separate UI field.
+pub(crate) fn player_vote_candidate(option: &str) -> Option<PlayerId> {
+    option
+        .strip_prefix("player:")?
+        .parse::<u8>()
+        .ok()
+        .map(PlayerId)
+}
+
+pub(crate) fn withdrawn_player_vote_candidates(
+    state: &GameState,
+    options: &[String],
+    voter: PlayerId,
+) -> Vec<u32> {
+    options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, label)| {
+            let player = player_vote_candidate(label)?;
+            (player == voter || !players::is_alive(state, player)).then_some(index as u32)
+        })
+        .collect()
 }
 
 /// CR 701.38: After every voter has cast all their votes, fan out the per-choice
@@ -364,6 +436,92 @@ pub(crate) fn resolve_tally_step(
     // per-choice fan-out below. The strict-majority/tie rule is card-defined,
     // not a CR subrule.
     match tally_mode {
+        VoteTally::ReceivedDamageAndDraw {
+            damage_per_vote,
+            cards_per_vote,
+        } => {
+            // CR 608.2c: finish all printed damage instructions before the
+            // controller draws. Use one chained batch per received ballot,
+            // with its recipient's scope bound, retaining the real spell as
+            // damage source. The ordinary chain resolver suspends/resumes
+            // replacement choices without losing later batches.
+            use crate::types::ability::{
+                AbilityKind, PlayerFilter, QuantityExpr, SubAbilityLink, TargetFilter, TypedFilter,
+            };
+            state.last_vote_ballots = ballots.clone();
+            let mut instructions: Vec<ResolvedAbility> = Vec::new();
+            let mut own_votes = 0u32;
+            for (option, count) in options.iter().zip(tallies) {
+                let Some(recipient) = player_vote_candidate(option) else {
+                    return Err(EffectError::InvalidParam(
+                        "invalid player vote candidate".into(),
+                    ));
+                };
+                if recipient == controller {
+                    own_votes = *count;
+                    continue;
+                }
+                if !players::is_alive(state, recipient) {
+                    continue;
+                }
+                for _ in 0..*count {
+                    let mut step = ResolvedAbility::new(
+                        Effect::DamageAll {
+                            amount: QuantityExpr::Fixed {
+                                value: damage_per_vote as i32,
+                            },
+                            target: TargetFilter::Typed(
+                                TypedFilter::creature()
+                                    .controller(ControllerRef::SpecificPlayer { id: recipient }),
+                            ),
+                            player_filter: Some(PlayerFilter::Controller),
+                            damage_source: None,
+                        },
+                        Vec::new(),
+                        source_id,
+                        recipient,
+                    )
+                    .kind(AbilityKind::Spell);
+                    step.original_controller = Some(controller);
+                    step.source_incarnation =
+                        state.objects.get(&source_id).map(|obj| obj.incarnation);
+                    step.sub_link = SubAbilityLink::SequentialSibling;
+                    instructions.push(step);
+                }
+            }
+            if own_votes > 0 {
+                let mut step = ResolvedAbility::new(
+                    Effect::Draw {
+                        count: QuantityExpr::Fixed {
+                            value: own_votes.saturating_mul(cards_per_vote) as i32,
+                        },
+                        target: TargetFilter::Controller,
+                    },
+                    Vec::new(),
+                    source_id,
+                    controller,
+                )
+                .kind(AbilityKind::Spell);
+                step.sub_link = SubAbilityLink::SequentialSibling;
+                instructions.push(step);
+            }
+            let mut chain = None;
+            for mut instruction in instructions.into_iter().rev() {
+                instruction.sub_ability = chain.take();
+                chain = Some(Box::new(instruction));
+            }
+            let progress = if let Some(chain) = chain {
+                resolve_ability_chain_step(state, &chain, events, 1)?
+            } else {
+                ResolutionProgress::Complete
+            };
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::Vote,
+                source_id,
+                subject: None,
+            });
+            return Ok(progress);
+        }
         VoteTally::TopVotes { tie } => {
             return resolve_top_votes_tally(
                 state,

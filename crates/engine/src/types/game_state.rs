@@ -47025,6 +47025,9 @@ pub struct DrawDealer {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DrawDealerStage {
+    /// CR 121.2c: each seat settles and draws its complete instruction before
+    /// the next seat begins. Retains each seat's completed receipt over pauses.
+    Sequential { next: usize },
     /// CR 121.2a: instruction counts settle in dealing order; `next` is the seat
     /// whose instruction the frame holds.
     Settling { next: usize },
@@ -47052,7 +47055,7 @@ impl DrawSequenceFrame {
     pub(crate) fn settling_seat(&self) -> Option<usize> {
         match self.dealer.as_ref()?.stage {
             DrawDealerStage::Settling { next } => Some(next),
-            DrawDealerStage::Dealing { .. } => None,
+            DrawDealerStage::Dealing { .. } | DrawDealerStage::Sequential { .. } => None,
         }
     }
 
@@ -47359,6 +47362,18 @@ fn validate_draw_dealer(frame: &DrawSequenceFrame, dealer: &DrawDealer) -> Resul
         ));
     }
     match &dealer.stage {
+        DrawDealerStage::Sequential { next } => {
+            if dealer
+                .seats
+                .get(*next)
+                .is_none_or(|seat| seat.player != frame.player)
+            {
+                return Err(format!(
+                    "draw frame {id:?} has invalid sequential seat {next}"
+                ));
+            }
+            Ok(())
+        }
         DrawDealerStage::Settling { next } if *next >= dealer.seats.len() => Err(format!(
             "draw frame {id:?} settles seat {next} of {}",
             dealer.seats.len()

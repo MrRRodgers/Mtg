@@ -587,7 +587,7 @@ fn x_concrete_checked(cost: &ManaCost, x: u32) -> Option<ManaCost> {
 /// CR 605.3a + CR 605.3b: the chosen amount is paid through `pay_unless_cost`,
 /// which has no resume root, so the offered range must not count a mana source
 /// whose own cost would pause.
-fn resolution_mana_per_unit_max(
+pub(super) fn resolution_mana_per_unit_max(
     state: &GameState,
     payer: PlayerId,
     source_id: ObjectId,

@@ -1032,6 +1032,8 @@ pub enum ObjectProvenanceEdit {
     },
     /// CR 701.9a: the turn a card was discarded.
     Discarded { old: Option<u32>, new: Option<u32> },
+    /// CR 701.17a: the turn a card reached a graveyard by a mill action.
+    Milled { old: Option<u32>, new: Option<u32> },
     /// CR 613.7m: the simultaneous battlefield entry a permanent took part in, named by the
     /// lowest timestamp among its entrants.
     EntryGroup { old: Option<u64>, new: Option<u64> },
@@ -1043,7 +1045,7 @@ impl ObjectProvenanceEdit {
             Self::EntrySource { old, new } => *old == Some(*new),
             Self::Cast { old, new } => old == new,
             Self::PlayedFrom { old, new } => old == new,
-            Self::Discarded { old, new } => old == new,
+            Self::Discarded { old, new } | Self::Milled { old, new } => old == new,
             Self::EntryGroup { old, new } => old == new,
         }
     }

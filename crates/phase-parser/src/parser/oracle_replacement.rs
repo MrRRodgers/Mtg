@@ -131,6 +131,60 @@ pub(crate) fn lower_replacement_ir_with_provenance(
     }
 }
 
+/// CR 614.1c + CR 614.12a: Mariposa's optional tapped entry and its
+/// "If you do" player-counter rider are one replacement, not two abilities.
+/// Restrict this grammar to an exact fixed, controller-only rad instruction.
+pub(crate) fn parse_optional_tapped_rad_entry_ir(
+    text: &str,
+    card_name: &str,
+) -> Option<ReplacementIr> {
+    let normalized = replace_self_refs(&strip_reminder_text(text), card_name);
+    let lower = normalized.to_lowercase();
+    let definition = parse_optional_tapped_rad_entry(&lower, text)?;
+    Some(ReplacementIr {
+        history: Vec::new(),
+        definition,
+        source_text: text.to_string(),
+        execute_ir: None,
+    })
+}
+
+fn parse_optional_tapped_rad_entry(lower: &str, text: &str) -> Option<ReplacementDefinition> {
+    let lower = lower.trim().trim_end_matches('.');
+    if !matches!(
+        lower,
+        "you may have ~ enter tapped. if you do, you get two rad counters"
+            | "you may have this land enter tapped. if you do, you get two rad counters"
+    ) {
+        return None;
+    }
+    let rider = AbilityDefinition::new(
+        AbilityKind::Spell,
+        Effect::GivePlayerCounter {
+            counter_kind: crate::types::player::PlayerCounterKind::Rad,
+            count: QuantityExpr::Fixed { value: 2 },
+            target: TargetFilter::Controller,
+        },
+    );
+    let execute = AbilityDefinition::new(
+        AbilityKind::Spell,
+        Effect::SetTapState {
+            target: TargetFilter::SelfRef,
+            scope: EffectScope::Single,
+            state: TapStateChange::Tap,
+        },
+    )
+    .sub_ability(rider);
+    Some(
+        ReplacementDefinition::new(ReplacementEvent::Moved)
+            .valid_card(TargetFilter::SelfRef)
+            .destination_zone(Zone::Battlefield)
+            .mode(ReplacementMode::Optional { decline: None })
+            .execute(execute)
+            .description(text.to_string()),
+    )
+}
+
 /// Internal dispatch body for replacement line parsing.
 fn parse_replacement_line_inner(
     text: &str,
@@ -141,6 +195,10 @@ fn parse_replacement_line_inner(
     let lower = text.to_lowercase();
     let normalized = replace_self_refs(&text, card_name);
     let norm_lower = normalized.to_lowercase();
+
+    if let Some(def) = parse_optional_tapped_rad_entry(&norm_lower, &text) {
+        return Some(def);
+    }
 
     // CR 614.1c + CR 608.2c: a line of several sentences whose enters-with
     // sentence names this object or a distributive subset is the enters-with

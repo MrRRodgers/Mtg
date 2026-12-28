@@ -3908,6 +3908,40 @@ pub(crate) fn assemble_effect_chain_with_provenance(
         bind_lone_chosen_number(&mut def, &defs);
         // CR 608.2c: "that player discards that many cards" (Dreamstealer).
         bind_opening_discard_to_event(&mut def, &defs);
+        // CR 121.2c + CR 608.2c: the explicit unscoped follow-up to a
+        // scoped opponents' draw counts ALL cards actually delivered by the
+        // completed prior instruction, not the last seat or the trigger event.
+        if clause_ir
+            .source
+            .fragment()
+            .unwrap_or_default()
+            .trim()
+            .trim_end_matches('.')
+            .eq_ignore_ascii_case("you draw a card for each card drawn this way")
+            && def.player_scope.is_none()
+            && defs.last().is_some_and(|previous| {
+                previous.player_scope == Some(crate::types::ability::PlayerFilter::Opponent)
+                    && matches!(
+                        previous.effect.as_ref(),
+                        Effect::Draw {
+                            count: QuantityExpr::Fixed { value: 1 },
+                            ..
+                        }
+                    )
+                    && previous.sub_ability.is_none()
+            })
+        {
+            if let Effect::Draw {
+                count,
+                target: TargetFilter::Controller,
+            } = def.effect.as_mut()
+            {
+                count.rebind_event_context_amount(&QuantityRef::PreviousEffectAmount {
+                    channel: DamageChannel::Total,
+                    aggregate: AggregateFunction::Sum,
+                });
+            }
+        }
         if let Some(prev) = defs.last() {
             if def.sub_link == SubAbilityLink::ContinuationStep
                 && prev.sub_ability.is_none()

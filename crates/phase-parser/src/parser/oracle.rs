@@ -8997,6 +8997,21 @@ fn parse_normalized_oracle_ir(
             continue;
         }
 
+        // An optional tapped-entry replacement and its "if you do"
+        // rad-counter rider must be parsed as a single line before the
+        // generic static/sentence split can drop the conditional rider.
+        if let Some(ir) =
+            super::oracle_replacement::parse_optional_tapped_rad_entry_ir(&line, card_name)
+        {
+            emitter.emit_at(
+                item_line,
+                OracleNodeIr::Replacement(ir),
+                OuterRoute::Replacement,
+            );
+            i += 1;
+            continue;
+        }
+
         // Priority 7: Static/continuous patterns
         // CR 611.2a + CR 611.3a: On permanents, "creatures you control get +1/+1"
         // is a static ability (CR 611.3a). On instants/sorceries, lines with an

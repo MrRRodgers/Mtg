@@ -3888,6 +3888,25 @@ fn parse_for_each_clause_with_they_controller(
         return None;
     }
 
+    // CR 202.3 + CR 608.2c: a revealed card qualifies iff another
+    // card in this same resolution's revealed selection shares its mana value.
+    // Sum counts the union of buckets containing at least two distinct cards;
+    // it does not count pairs or the number of matching buckets.
+    if all_consuming(tag::<_, _, OracleError<'_>>(
+        "of those cards that has the same mana value as another card revealed this way",
+    ))
+    .parse(lower.as_str())
+    .is_ok()
+    {
+        return Some(QuantityRef::ObjectCountBySharedQuality {
+            filter: TargetFilter::TrackedSet {
+                id: crate::types::identifiers::TrackedSetId(0),
+            },
+            quality: crate::types::ability::SharedQuality::ManaValue,
+            aggregate: AggregateFunction::Sum,
+        });
+    }
+
     if let Some(qty) = parse_for_each_kicker_count(clause) {
         return Some(qty);
     }
