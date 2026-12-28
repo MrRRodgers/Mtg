@@ -156,10 +156,19 @@ index b2700ad..ab6aa59 100644
  
      /// CR 608.2d: split ids into those this pick may offer and those it withholds, in order.
 diff --git a/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs b/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
-index ba79c66..f9e4187 100644
+index ba79c66..73426f1 100644
 --- a/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
 +++ b/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
-@@ -2186,16 +2186,18 @@ fn cass_preserves_equipment_reattach_continuation() {
+@@ -2153,6 +2153,8 @@ fn cass_preserves_equipment_reattach_continuation() {
+         .first()
+         .and_then(|t| t.execute.as_ref())
+         .expect("Cass dies trigger");
++    println!("Cass parsed execute: {execute:#?}");
++    assert!(matches!(execute.effect.as_ref(), Effect::TargetOnly { .. }), "one root declared host");
+     assert!(
+         ability_chain_contains_equipment_attach(execute),
+         "Cass must preserve Equipment reattach continuation; execute={:?}",
+@@ -2186,16 +2188,18 @@ fn cass_preserves_equipment_reattach_continuation() {
              assert!(
                  tf.properties
                      .contains(&engine::types::ability::FilterProp::AttachedTo {
@@ -182,7 +191,7 @@ index ba79c66..f9e4187 100644
      );
  }
  
-@@ -3333,3 +3335,96 @@ fn gift_of_immortality_exiled_from_graveyard_before_its_trigger_resolves_stays_e
+@@ -3333,3 +3337,128 @@ fn gift_of_immortality_exiled_from_graveyard_before_its_trigger_resolves_stays_e
          "the exiled card is a new object; the return does not find it"
      );
  }
@@ -195,9 +204,10 @@ index ba79c66..f9e4187 100644
 +fn cass_actual_other_or_self_death_transfers_only_exact_legal_attachment_subsets() {
 +    use engine::types::format::FormatConfig;
 +    use engine::types::player::PlayerId;
-+    for (self_death, take_aura, take_equipment) in [
-+        (false, true, true), (false, false, true), (false, true, false),
-+        (true, true, true), (true, false, false),
++    for (self_death, take_aura, take_equipment, reincarnate) in [
++        (false, true, true, false), (false, false, true, false), (false, true, false, false),
++        (true, true, true, false), (true, false, false, false),
++        (false, false, true, true),
 +    ] {
 +        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
 +        scenario.at_phase(Phase::PreCombatMain);
@@ -213,6 +223,8 @@ index ba79c66..f9e4187 100644
 +        let host = scenario.add_creature(P1, "Opponent host", 3, 3).id();
 +        let decoy_host = scenario.add_creature(PlayerId(2), "Unrelated host", 2, 2).id();
 +        let aura = scenario.add_enchantment_from_oracle(P0, "Pacifism", "Enchant creature\nEnchanted creature can't attack or block.")
++            .with_subtypes(vec!["Aura"]).with_keyword(Keyword::Enchant(TargetFilter::Typed(TypedFilter::creature()))).id();
++        let aura_second = scenario.add_enchantment_from_oracle(P0, "Luminous Bonds", "Enchant creature\nEnchanted creature can't attack or block.")
 +            .with_subtypes(vec!["Aura"]).with_keyword(Keyword::Enchant(TargetFilter::Typed(TypedFilter::creature()))).id();
 +        let illegal = scenario.add_enchantment_from_oracle(P0, "Cartouche of Solidarity", "Enchant creature you control\nWhen this Aura enters, create a 1/1 white Warrior creature token with vigilance.\nEnchanted creature gets +1/+1 and has first strike.")
 +            .with_subtypes(vec!["Aura"]).with_keyword(Keyword::Enchant(TargetFilter::Typed(TypedFilter::creature().controller(engine::types::ability::ControllerRef::You)))).id();
@@ -230,7 +242,7 @@ index ba79c66..f9e4187 100644
 +            .with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::Black, ManaCostShard::Black], generic: 1 }).id();
 +        let mut runner = scenario.build();
 +        // Direct attachment setup only, then an actual cast/trigger/priority/choice pipeline.
-+        for attachment in [aura, illegal, foreign_aura, first_equipment, second_equipment] {
++        for attachment in [aura, aura_second, illegal, foreign_aura, first_equipment, second_equipment] {
 +            attach_to(runner.state_mut(), attachment, victim);
 +        }
 +        attach_to(runner.state_mut(), decoy_equipment, decoy_host);
@@ -240,42 +252,71 @@ index ba79c66..f9e4187 100644
 +        let mut saw_declared = false;
 +        let mut aura_choice = false;
 +        let mut equip_choice = false;
++        let mut changed_incarnations = false;
 +        for _ in 0..64 {
 +            let action = match runner.state().waiting_for.clone() {
 +                WaitingFor::Priority { .. } if runner.state().stack.is_empty() => break,
 +                WaitingFor::Priority { .. } => GameAction::PassPriority,
-+                WaitingFor::TriggerTargetSelection { target_slots, selection, .. } => {
-+                    assert!(!saw_declared, "actual trigger has exactly one declared target");
++                WaitingFor::TriggerTargetSelection { target_slots, selection, source_id, description, trigger_event, .. } => {
++                    println!("Cass announcement self={self_death} take_aura={take_aura} take_eq={take_equipment} reincarnate={reincarnate}, source={source_id:?} slots={target_slots:?} selection={selection:?} description={description:?} event={trigger_event:?}");
++                    assert_eq!(target_slots.len(), 1, "actual Cass trigger must declare one slot");
++                    assert!(!saw_declared, "actual trigger has exactly one declared host prompt");
 +                    saw_declared = true;
 +                    assert!(target_slots[selection.current_slot].legal_targets.contains(&TargetRef::Object(host)));
 +                    GameAction::ChooseTarget { target: Some(TargetRef::Object(host)) }
 +                }
-+                WaitingFor::EffectZoneChoice { cards, .. } if !aura_choice => {
++                WaitingFor::EffectZoneChoice { mut cards, effect_kind: engine::types::ability::EffectKind::ChangeZone, .. } => {
++                    assert!(!aura_choice);
 +                    aura_choice = true;
-+                    assert_eq!(cards, vec![aura], "only historical own Aura legal on opponent host");
++                    cards.sort();
++                    let mut wanted = if reincarnate { vec![aura_second] } else { vec![aura, aura_second] }; wanted.sort();
++                    assert_eq!(cards, wanted, "only exact historical own Auras legal on opponent host");
 +                    assert!(runner.act(GameAction::SelectCards { cards: vec![decoy_aura] }).is_err(), "reject unrelated Aura");
-+                    GameAction::SelectCards { cards: if take_aura { vec![aura] } else { vec![] } }
++                    if !reincarnate { assert!(runner.act(GameAction::SelectCards { cards: vec![aura, aura] }).is_err(), "reject duplicate Aura"); }
++                    else { assert!(runner.act(GameAction::SelectCards { cards: vec![aura] }).is_err(), "reject re-entered Aura incarnation"); }
++                    GameAction::SelectCards { cards: if take_aura && self_death { vec![aura, aura_second] } else if take_aura { vec![aura] } else { vec![] } }
 +                }
 +                WaitingFor::EffectZoneChoice { mut cards, .. } => {
 +                    assert!(!equip_choice);
 +                    equip_choice = true;
 +                    cards.sort();
-+                    let mut wanted = vec![first_equipment, second_equipment]; wanted.sort();
++                    let mut wanted = if reincarnate { vec![second_equipment] } else { vec![first_equipment, second_equipment] }; wanted.sort();
 +                    assert_eq!(cards, wanted, "historical same-incarnation Equipment, including other owner");
-+                    assert!(runner.act(GameAction::SelectCards { cards: vec![first_equipment, first_equipment] }).is_err(), "reject duplicate Equipment");
-+                    GameAction::SelectCards { cards: if take_equipment { vec![first_equipment] } else { vec![] } }
++                    if !reincarnate { assert!(runner.act(GameAction::SelectCards { cards: vec![first_equipment, first_equipment] }).is_err(), "reject duplicate Equipment"); }
++                    else { assert!(runner.act(GameAction::SelectCards { cards: vec![first_equipment] }).is_err(), "reject re-entered Equipment incarnation"); }
++                    GameAction::SelectCards { cards: if take_equipment { vec![if reincarnate {second_equipment} else {first_equipment}] } else { vec![] } }
 +                }
 +                other => panic!("unexpected Cass prompt {other:?}"),
 +            };
 +            runner.act(action).expect("actual Cass cast/trigger action");
++            if reincarnate && saw_declared && !changed_incarnations {
++                // Controlled response fixture: simulate both attached objects
++                // leaving/re-entering while Cass's already-announced trigger
++                // is still on the stack. The actual death and trigger remain
++                // the rules pipeline; only these response moves are direct.
++                let old_aura = runner.state().objects[&aura].incarnation;
++                let old_equipment = runner.state().objects[&first_equipment].incarnation;
++                assert_eq!(runner.state().objects[&aura].zone, Zone::Graveyard);
++                let mut response_moves = vec![];
++                for (id, leave, enter) in [(aura, Zone::Exile, Zone::Graveyard), (first_equipment, Zone::Exile, Zone::Battlefield)] {
++                    engine::game::zones::move_to_zone(runner.state_mut(), id, leave, &mut response_moves);
++                    engine::game::zones::move_to_zone(runner.state_mut(), id, enter, &mut response_moves);
++                }
++                assert!(runner.state().objects[&aura].incarnation > old_aura);
++                assert!(runner.state().objects[&first_equipment].incarnation > old_equipment);
++                changed_incarnations = true;
++            }
 +        }
-+        assert!(saw_declared && aura_choice && equip_choice, "reach each actual printed selection");
++        assert!(saw_declared && equip_choice, "reach declared host and exact Equipment selection");
++        assert!(aura_choice, "reach remaining exact Aura selection");
 +        assert_eq!(runner.state().objects[&victim].zone, Zone::Graveyard);
 +        assert_eq!(runner.state().objects[&aura].zone, if take_aura { Zone::Battlefield } else { Zone::Graveyard });
 +        assert_eq!(runner.state().objects[&aura].attached_to, take_aura.then_some(AttachTarget::Object(host)));
++        assert_eq!(runner.state().objects[&aura_second].zone, if take_aura && self_death { Zone::Battlefield } else { Zone::Graveyard });
++        assert_eq!(runner.state().objects[&aura_second].attached_to, (take_aura && self_death).then_some(AttachTarget::Object(host)));
 +        for id in [illegal, foreign_aura, decoy_aura] { assert_eq!(runner.state().objects[&id].zone, Zone::Graveyard); }
-+        assert_eq!(runner.state().objects[&first_equipment].attached_to, take_equipment.then_some(AttachTarget::Object(host)));
-+        assert_eq!(runner.state().objects[&second_equipment].attached_to, None);
++        assert_eq!(runner.state().objects[&first_equipment].attached_to, (take_equipment && !reincarnate).then_some(AttachTarget::Object(host)));
++        assert_eq!(runner.state().objects[&second_equipment].attached_to, (take_equipment && reincarnate).then_some(AttachTarget::Object(host)));
 +        assert_eq!(runner.state().objects[&decoy_equipment].attached_to, Some(AttachTarget::Object(decoy_host)));
 +    }
 +}
