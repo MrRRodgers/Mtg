@@ -1,7 +1,7 @@
 name: Commander Table targeted rules verification
 on:
   push:
-    branches: [commander-table-reckless]
+    branches: [commander-table-reckless, commander-table-font]
 permissions:
   contents: read
 jobs:
@@ -26,10 +26,14 @@ jobs:
           set -euo pipefail
           cargo test --locked -p phase-parser --lib roll_and_choose -- --nocapture
           cargo test --locked -p phase-parser --test commander_glissa_unspent_mana -- --nocapture
+          cargo test --locked -p phase-parser --lib sacrifice_cost_declines_only_a_lost_filter_restriction -- --nocapture
+          cargo test --locked -p phase-parser --test commander_font_distinct_names -- --nocapture
+          python scripts/commander-card-data-patch_tests.py
           cat > crates/engine/tests/commander_targeted_tmp.rs <<'RS'
           #![recursion_limit = "512"]
           #[path = "integration/reckless_endeavor_dice_assignment.rs"] mod reckless_endeavor_dice_assignment;
           #[path = "integration/glissa_unspent_mana.rs"] mod glissa_unspent_mana;
+          #[path = "integration/transmutation_font_distinct_names.rs"] mod transmutation_font_distinct_names;
           RS
           cargo test --locked -p phase-engine --features cli --test commander_targeted_tmp -- --nocapture
       - name: Export actual repaired rules from official Oracle data
@@ -42,11 +46,11 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o upstream-card-data.json
           cd "$GITHUB_WORKSPACE"
           if [[ -x target/debug/oracle-gen ]]; then
-            target/debug/oracle-gen --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Glissa Sunseeker|Reckless Endeavor' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
+            target/debug/oracle-gen --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Glissa Sunseeker|Reckless Endeavor|Transmutation Font' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
           else
-            cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Glissa Sunseeker|Reckless Endeavor' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
+            cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$RUNNER_TEMP/commander-rules/AtomicCards.json" --filter 'Glissa Sunseeker|Reckless Endeavor|Transmutation Font' --output "$RUNNER_TEMP/commander-rules/generated-repairs.json"
           fi
-          python scripts/commander-card-data-patch.py candidate --base "$RUNNER_TEMP/commander-rules/upstream-card-data.json" --generated "$RUNNER_TEMP/commander-rules/generated-repairs.json" --key 'glissa sunseeker' --key 'reckless endeavor' --output "$RUNNER_TEMP/commander-rules/manifest.json"
+          python scripts/commander-card-data-patch.py candidate --base "$RUNNER_TEMP/commander-rules/upstream-card-data.json" --generated "$RUNNER_TEMP/commander-rules/generated-repairs.json" --key 'glissa sunseeker' --key 'reckless endeavor' --key 'transmutation font' --output "$RUNNER_TEMP/commander-rules/manifest.json"
           python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-rules/upstream-card-data.json" --manifest "$RUNNER_TEMP/commander-rules/manifest.json" --out-dir "$RUNNER_TEMP/commander-rules/patched"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
