@@ -1,8 +1,8 @@
 diff --git a/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs b/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
-index c619161..4ea6a5b 100644
+index c619161..f9a70e0 100644
 --- a/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
 +++ b/crates/engine/tests/integration/saga_chapterless_lore_turn_based_action.rs
-@@ -274,3 +274,109 @@ fn urzas_saga_gets_its_lore_counter_without_blood_moon() {
+@@ -274,3 +274,111 @@ fn urzas_saga_gets_its_lore_counter_without_blood_moon() {
          "CR 714.2b: Urza's Saga's chapter ability triggered"
      );
  }
@@ -98,22 +98,24 @@ index c619161..4ea6a5b 100644
 +        scenario.at_phase(Phase::Draw);
 +        let saga = vault_21_saga(&mut scenario, old_lore);
 +        let discard = scenario.add_spell_to_hand(P0, "Chapter discard", false).id();
++        let kept = scenario.add_spell_to_hand(P0, "Chapter keep", false).id();
 +        let draw = scenario.add_card_to_library_top(P0, "Chapter draw");
 +        let mut runner = scenario.build();
 +        for _ in 0..16 {
 +            if matches!(runner.state().waiting_for, WaitingFor::DiscardChoice{..}) { break; }
 +            runner.act(GameAction::PassPriority).expect("reach discard");
 +        }
-+        assert!(matches!(runner.state().waiting_for, WaitingFor::DiscardChoice { player: P0, .. }));
++        assert!(matches!(runner.state().waiting_for, WaitingFor::DiscardChoice { player: P0, .. }), "chapter {old_lore}: {:?}", runner.state().waiting_for);
 +        runner.act(GameAction::SelectCards { cards: vec![discard] }).expect("discard chosen card");
 +        runner.advance_until_stack_empty();
 +        assert_eq!(runner.state().objects[&discard].zone,Zone::Graveyard);
 +        assert_eq!(runner.state().objects[&draw].zone,Zone::Hand);
++        assert_eq!(runner.state().objects[&kept].zone,Zone::Hand);
 +        assert_eq!(lore(&runner,saga),old_lore+1);
 +    }
 +}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
-index 76071db..a4ba48d 100644
+index 76071db..2a620ca 100644
 --- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
 +++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
 @@ -10,7 +10,7 @@ use nom::combinator::{
@@ -137,7 +139,7 @@ index 76071db..a4ba48d 100644
          zone: Zone::Hand,
          additional_zones: vec![],
          zone_owner: ZoneOwner::Controller,
-@@ -5594,7 +5594,7 @@ fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinit
+@@ -5594,14 +5594,20 @@ fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinit
          candidate_source: ZoneChoiceCandidateSource::Direct,
          reciprocal_role: None,
          gather_role: None,
@@ -146,7 +148,21 @@ index 76071db..a4ba48d 100644
          selection: CardSelectionMode::Chosen,
          constraint: None,
      };
-@@ -5643,7 +5643,7 @@ pub(super) fn hand_or_top_reveal(
+     let reveal = AbilityDefinition::new(
+         AbilityKind::Spell,
+         Effect::Reveal {
+-            target: TargetFilter::ParentTarget,
++            target: if up_to {
++                // The private choice publishes this exact set, including an
++                // empty chosen set. Empty ParentTarget falls back to source.
++                TargetFilter::TrackedSet { id: crate::types::identifiers::TrackedSetId(0) }
++            } else {
++                TargetFilter::ParentTarget
++            },
+         },
+     );
+     (pick, reveal)
+@@ -5643,7 +5649,7 @@ pub(super) fn hand_or_top_reveal(
              tp.original,
          )));
      }
@@ -155,7 +171,7 @@ index 76071db..a4ba48d 100644
      let hand = AbilityDefinition::new(AbilityKind::Spell, pick)
          .description(tp.slice(start, end).original.to_owned())
          .sub_ability(reveal);
-@@ -5777,6 +5777,27 @@ pub(super) fn parse_hand_reveal_ast(
+@@ -5777,6 +5783,27 @@ pub(super) fn parse_hand_reveal_ast(
      // "reveal the top N" is now handled by parse_search_and_creation_ast → Dig path.
      // This function only handles hand-related reveals.
  
@@ -183,7 +199,7 @@ index 76071db..a4ba48d 100644
      if let Some(ast) = parse_own_hand_single_reveal(after_reveal_lower.trim(), text, ctx) {
          return Some(ast);
      }
-@@ -5878,7 +5899,7 @@ fn parse_own_hand_single_reveal(
+@@ -5878,7 +5905,7 @@ fn parse_own_hand_single_reveal(
          });
      }
      if descriptor.is_empty() {
@@ -192,7 +208,7 @@ index 76071db..a4ba48d 100644
      }
      let singular = format!("{} card", descriptor.trim());
      let (filter, rem) =
-@@ -5889,6 +5910,8 @@ fn parse_own_hand_single_reveal(
+@@ -5889,6 +5916,8 @@ fn parse_own_hand_single_reveal(
          {
              HandRevealImperativeAst::RevealChosen {
                  filter: Some(filter),
@@ -201,7 +217,7 @@ index 76071db..a4ba48d 100644
              }
          } else {
              gap()
-@@ -6192,7 +6215,7 @@ pub(super) fn lower_hand_reveal_ast(ast: HandRevealImperativeAst) -> Effect {
+@@ -6192,7 +6221,7 @@ pub(super) fn lower_hand_reveal_ast(ast: HandRevealImperativeAst) -> Effect {
          }
          // A bare `Effect` cannot hold both the pick and the reveal of it, so
          // this entry point fails closed; the chain lowering emits both.
@@ -210,7 +226,7 @@ index 76071db..a4ba48d 100644
              Effect::unimplemented("reveal_chosen_hand_card", "reveal a card from your hand")
          }
      }
-@@ -21027,9 +21050,9 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
+@@ -21027,9 +21056,9 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
          // the head, and only the picked card is revealed (CR 701.20b: it stays
          // in hand, so later instructions still name it).
          ImperativeFamilyAst::Structured(ImperativeAst::HandReveal(
