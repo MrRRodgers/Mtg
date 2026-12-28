@@ -1,0 +1,700 @@
+diff --git a/crates/engine/src/ai_support/filter.rs b/crates/engine/src/ai_support/filter.rs
+index 1c37a31..8079c13 100644
+--- a/crates/engine/src/ai_support/filter.rs
++++ b/crates/engine/src/ai_support/filter.rs
+@@ -1164,6 +1164,7 @@ fn filterprop_reads_only_candidate_fp(p: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/analysis/repetition_delta.rs b/crates/engine/src/analysis/repetition_delta.rs
+index f3f0a2b..f50a929 100644
+--- a/crates/engine/src/analysis/repetition_delta.rs
++++ b/crates/engine/src/analysis/repetition_delta.rs
+@@ -2963,7 +2963,8 @@ impl AdvanceOperands for ResolvedObjectProvenanceCommand {
+                 }
+             }
+             ObjectProvenanceEdit::PlayedFrom { old: _, new: _ }
+-            | ObjectProvenanceEdit::Discarded { old: _, new: _ } => {}
++            | ObjectProvenanceEdit::Discarded { old: _, new: _ }
++            | ObjectProvenanceEdit::Milled { old: _, new: _ } => {}
+         }
+         cause.operands(f);
+     }
+diff --git a/crates/engine/src/analysis/resource.rs b/crates/engine/src/analysis/resource.rs
+index 33cd6d2..ff2d625 100644
+--- a/crates/engine/src/analysis/resource.rs
++++ b/crates/engine/src/analysis/resource.rs
+@@ -7218,6 +7218,7 @@ fn turn_stamps_keep_their_relation(prior: &GameState, current: &GameState) -> bo
+         (
+             this_turn(object.entered_battlefield_turn),
+             this_turn(object.discarded_turn),
++            this_turn(object.milled_turn),
+             this_turn(object.cast_variant_paid.map(|(_, turn)| turn)),
+             this_turn(object.cast_timing_permission.map(|(_, turn)| turn)),
+             object.summoning_sick,
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 4006380..cbd2f38 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2825,6 +2825,7 @@ fn legacy_filter_prop(p: &FilterProp) -> bool {
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -3175,6 +3176,7 @@ fn member_bound_filter_prop(p: &FilterProp) -> bool {
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -4718,6 +4720,7 @@ fn filter_prop_operand_reads(prop: &FilterProp) -> RwProfile {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..3620974 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -7087,6 +7087,7 @@ fn scan_filter_prop(x: &FilterProp, mode: ScanMode) -> Axes<'_> {
+         | FilterProp::InAnyZone { .. }
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::FaceDown
+diff --git a/crates/engine/src/game/ability_utils.rs b/crates/engine/src/game/ability_utils.rs
+index e82dad8..b7bf8fc 100644
+--- a/crates/engine/src/game/ability_utils.rs
++++ b/crates/engine/src/game/ability_utils.rs
+@@ -8035,6 +8035,7 @@ fn filter_prop_contains_quantity_scope(prop: &FilterProp, scope: ObjectScope) ->
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/casting.rs b/crates/engine/src/game/casting.rs
+index d378598..d023d25 100644
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -1482,6 +1482,7 @@ fn captured_cast_name_property(prop: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -17682,6 +17683,7 @@ impl<'a> SpellCostView<'a> {
+                 | FilterProp::ZoneChangedThisTurn { .. }
+                 | FilterProp::AttackedThisTurn { .. }
+                 | FilterProp::BlockedThisTurn
++                | FilterProp::MilledThisTurn
+                 | FilterProp::FoughtThisTurn
+                 | FilterProp::AttackedOrBlockedThisTurn
+                 | FilterProp::CountersPutOnThisTurn { .. }
+@@ -44719,6 +44721,7 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..6a877c5 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -1380,6 +1380,7 @@ fn fmt_typed_filter(tf: &TypedFilter) -> String {
+                 Some(_) => parts.push("attacked scoped player this turn".into()),
+             },
+             FilterProp::BlockedThisTurn => parts.push("blocked this turn".into()),
++            FilterProp::MilledThisTurn => parts.push("milled this turn".into()),
+             FilterProp::FoughtThisTurn => parts.push("fought this turn".into()),
+             FilterProp::AttackedOrBlockedThisTurn => {
+                 parts.push("attacked or blocked this turn".into());
+diff --git a/crates/engine/src/game/effects/mill.rs b/crates/engine/src/game/effects/mill.rs
+index b4306f4..aa21bc7 100644
+--- a/crates/engine/src/game/effects/mill.rs
++++ b/crates/engine/src/game/effects/mill.rs
+@@ -288,6 +288,19 @@ pub(crate) fn complete_mill_delivery(
+         }
+         moved.push(object_id);
+         if is_mill {
++            // Stamp exactly the actual graveyard arrival from this mill event;
++            // a library-to-graveyard move via a different action never stamps it.
++            if zone == Zone::Graveyard {
++                let old = state.objects[&object_id].milled_turn;
++                super::super::zones::resolve_and_apply_object_provenance(
++                    state,
++                    object_id,
++                    crate::types::resolved_commands::ObjectProvenanceEdit::Milled {
++                        old,
++                        new: Some(state.turn_number),
++                    },
++                );
++            }
+             events.push(GameEvent::Milled {
+                 player_id,
+                 object_id,
+diff --git a/crates/engine/src/game/filter.rs b/crates/engine/src/game/filter.rs
+index 365c62c..a9c0bef 100644
+--- a/crates/engine/src/game/filter.rs
++++ b/crates/engine/src/game/filter.rs
+@@ -399,6 +399,7 @@ fn filter_prop_uses_object_population(prop: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -1080,6 +1081,7 @@ fn filter_prop_characteristic_reads_at(
+         | FilterProp::EnteredThisTurn
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::HasSingleTarget
+@@ -1349,6 +1351,7 @@ fn entered_object_perturbs_filter_prop(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -3512,6 +3515,7 @@ fn filter_prop_contains_input(
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::AttackedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+@@ -4332,6 +4336,7 @@ fn declared_group_controller(prop: &mut FilterProp) -> Option<&mut ControllerRef
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -4997,6 +5002,7 @@ fn absent_search_property_truth(prop: &FilterProp) -> Option<bool> {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -8172,6 +8178,7 @@ fn record_property_threshold_reads_candidate(prop: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -11561,6 +11568,7 @@ pub(super) fn filter_reads_pt(filter: &TargetFilter) -> bool {
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::AttackedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+@@ -12158,6 +12166,7 @@ fn spell_record_matches_property(record: &SpellCastRecord, prop: &FilterProp) ->
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         // CR 122.6: A spell on the stack hasn't received counters as a
+@@ -14536,6 +14545,7 @@ fn matches_filter_prop(
+         // CR 509.1a: Creature was declared as a blocker this turn.
+         FilterProp::BlockedThisTurn => state.creatures_blocked_this_turn.contains(&object_id),
+         // CR 701.14a + CR 400.7: fought this turn, keyed by exact incarnation.
++        FilterProp::MilledThisTurn => obj.zone == Zone::Graveyard && obj.milled_turn == Some(state.turn_number),
+         FilterProp::FoughtThisTurn => state
+             .creatures_fought_this_turn
+             .contains(&ObjectIncarnationRef::from_object(obj)),
+@@ -15322,6 +15332,7 @@ fn zone_change_record_matches_property(
+         FilterProp::BlockedThisTurn => state.creatures_blocked_this_turn.contains(&record.object_id),
+         // CR 701.14a + CR 608.2h: answer from the record's own departing
+         // incarnation; a record without one fails closed.
++        FilterProp::MilledThisTurn => false,
+         FilterProp::FoughtThisTurn => record
+             .trigger_source_context()
+             .map(|context| context.identity.reference)
+@@ -32828,6 +32839,7 @@ mod characteristic_read_classification_tests {
+             | FilterProp::ControlledContinuouslySinceTurnBegan
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/game_object.rs b/crates/engine/src/game/game_object.rs
+index a02570c..5a0c3aa 100644
+--- a/crates/engine/src/game/game_object.rs
++++ b/crates/engine/src/game/game_object.rs
+@@ -1607,6 +1607,9 @@ pub struct GameObject {
+     // and returns is a new object that was not discarded).
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub discarded_turn: Option<u32>,
++    /// CR 701.17a: actual mill arrival in this graveyard, cleared on any real zone change.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub milled_turn: Option<u32>,
+ 
+     /// CR 302.6: Summoning-sickness state flag. True when this permanent has
+     /// NOT been continuously under its controller's control since that player's
+@@ -2514,6 +2517,7 @@ fn _gameobject_partition_is_total(o: &GameObject) {
+         incarnation: _,
+         entered_battlefield_turn: _,
+         discarded_turn: _,
++        milled_turn: _,
+         summoning_sick: _,
+         echo_due: _,
+         cast_variant_paid: _,
+@@ -4381,6 +4385,7 @@ impl GameObject {
+             incarnation: 0,
+             entered_battlefield_turn: None,
+             discarded_turn: None,
++            milled_turn: None,
+             summoning_sick: false,
+             echo_due: false,
+             cast_variant_paid: None,
+diff --git a/crates/engine/src/game/keywords.rs b/crates/engine/src/game/keywords.rs
+index fd3ae8a..ee6a9cb 100644
+--- a/crates/engine/src/game/keywords.rs
++++ b/crates/engine/src/game/keywords.rs
+@@ -2070,6 +2070,7 @@ fn protection_prop_matches(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/layers.rs b/crates/engine/src/game/layers.rs
+index 3a3817c..8f8bf95 100644
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -5941,6 +5941,7 @@ fn filter_prop_reads_player_state(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -11717,6 +11718,7 @@ impl<'a> FilterTypeLineReads<'a> {
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::AttackedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/restore_history_scan.rs b/crates/engine/src/game/restore_history_scan.rs
+index 42ec3fa..3d66986 100644
+--- a/crates/engine/src/game/restore_history_scan.rs
++++ b/crates/engine/src/game/restore_history_scan.rs
+@@ -153,6 +153,7 @@ fn game_object_reads_last_turn_damage(obj: &GameObject) -> bool {
+         incarnation: _,
+         entered_battlefield_turn: _,
+         discarded_turn: _,
++        milled_turn: _,
+         summoning_sick: _,
+         echo_due: _,
+         cast_variant_paid: _,
+diff --git a/crates/engine/src/game/retarget_completion.rs b/crates/engine/src/game/retarget_completion.rs
+index b8b0e9c..128df1d 100644
+--- a/crates/engine/src/game/retarget_completion.rs
++++ b/crates/engine/src/game/retarget_completion.rs
+@@ -383,6 +383,7 @@ fn filter_prop_deps(prop: &FilterProp) -> RetargetDeps {
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index 5e2462e..1f624f8 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -20503,6 +20503,7 @@ fn latched_property_kind(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -23252,6 +23253,7 @@ fn filter_prop_binding_diverges(prop: &FilterProp, reader: BindingReader) -> boo
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         // An unrecognized parser escape hatch matches nothing on either leg.
+diff --git a/crates/engine/src/game/zones.rs b/crates/engine/src/game/zones.rs
+index a0c5388..83e18c4 100644
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -714,6 +714,7 @@ fn reset_departing_object(state: &mut GameState, object_id: ObjectId, from: Zone
+     // discard pipeline re-stamps it after the move-to-graveyard completes.
+     if let Some(obj) = state.objects.get_mut(&object_id) {
+         obj.discarded_turn = None;
++        obj.milled_turn = None;
+         // CR 400.7 + CR 601.2i: A cast occurrence belongs to the spell object
+         // represented on the stack, never to the new object after it leaves.
+         if from == Zone::Stack && to != Zone::Stack {
+@@ -4771,6 +4772,12 @@ pub fn apply_resolved_object_provenance(
+             }
+             object.played_from_zone = *new;
+         }
++        ObjectProvenanceEdit::Milled { old, new } => {
++            if object.milled_turn != *old {
++                return Err(mismatch());
++            }
++            object.milled_turn = *new;
++        }
+         ObjectProvenanceEdit::Discarded { old, new } => {
+             if object.discarded_turn != *old {
+                 return Err(mismatch());
+diff --git a/crates/engine/src/types/events.rs b/crates/engine/src/types/events.rs
+index 9c6e867..7458a18 100644
+--- a/crates/engine/src/types/events.rs
++++ b/crates/engine/src/types/events.rs
+@@ -901,6 +901,7 @@ impl EventObjectSnapshot {
+             // CR 701.14a: the fight ledger is keyed by the subject's own
+             // incarnation, which the snapshot carries (look-back arm in filter.rs).
+             FilterProp::FoughtThisTurn => Supported,
++            FilterProp::MilledThisTurn => Unsupported,
+ 
+             // ---- embedded per-turn history ----
+             FilterProp::WasDealtDamageThisTurn
+diff --git a/crates/engine/src/types/resolved_commands.rs b/crates/engine/src/types/resolved_commands.rs
+index 30002be..6f1e4c6 100644
+--- a/crates/engine/src/types/resolved_commands.rs
++++ b/crates/engine/src/types/resolved_commands.rs
+@@ -1032,6 +1032,8 @@ pub enum ObjectProvenanceEdit {
+     },
+     /// CR 701.9a: the turn a card was discarded.
+     Discarded { old: Option<u32>, new: Option<u32> },
++    /// CR 701.17a: the turn a card reached a graveyard by a mill action.
++    Milled { old: Option<u32>, new: Option<u32> },
+     /// CR 613.7m: the simultaneous battlefield entry a permanent took part in, named by the
+     /// lowest timestamp among its entrants.
+     EntryGroup { old: Option<u64>, new: Option<u64> },
+@@ -1043,7 +1045,7 @@ impl ObjectProvenanceEdit {
+             Self::EntrySource { old, new } => *old == Some(*new),
+             Self::Cast { old, new } => old == new,
+             Self::PlayedFrom { old, new } => old == new,
+-            Self::Discarded { old, new } => old == new,
++            Self::Discarded { old, new } | Self::Milled { old, new } => old == new,
+             Self::EntryGroup { old, new } => old == new,
+         }
+     }
+diff --git a/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs b/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
+index 533a160..8f64575 100644
+--- a/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
++++ b/crates/engine/tests/integration/banon_kagha_graveyard_pool_permission.rs
+@@ -629,3 +629,79 @@ fn move_through(
+ ) {
+     engine::game::zones::move_to_zone(state, object_id, to, events);
+ }
++
++const TATO_FARMER: &str = "Landfall — Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.";
++const TRANSCENDENT_MASTER: &str = "When The Master enters, target player gets two rad counters.\n{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3. (It loses its other colors and creature types.)";
++
++/// The printed abilities use a real mill-action stamp, not a library→graveyard
++/// approximation, and cannot reuse a card's prior graveyard incarnation.
++#[test]
++fn tato_master_real_four_seat_mill_history_and_activations() {
++    use engine::game::filter::{matches_target_filter, FilterContext};
++    use engine::game::object_reads::Reader;
++    use engine::game::zones::move_to_zone;
++    use engine::types::mana::ManaCost;
++    use engine::types::player::{PlayerCounterKind, PlayerId};
++    let [p1,p2,p3] = [PlayerId(1), PlayerId(2), PlayerId(3)];
++    let mut s = GameScenario::new_n_player(4, 42);
++    s.at_phase(Phase::PreCombatMain);
++    let tato = s.add_creature_from_oracle(P0, "Tato Farmer", 1, 4, TATO_FARMER).id();
++    let master = s.add_creature_from_oracle(P0, "The Master, Transcendent", 2, 4, TRANSCENDENT_MASTER).id();
++    let prior_land = s.add_land_to_library_top(p3, "Prior land").id();
++    let prior_creature = s.add_creature_to_library_top(p3, "Prior creature", 2, 2).id();
++    let ordinary_land = s.add_land_to_library_top(p1, "Ordinary land").id();
++    let ordinary_creature = s.add_creature_to_library_top(p2, "Ordinary creature", 2, 2).id();
++    let recycled_land = s.add_land_to_library_top(p1, "Recycled land").id();
++    let recycled_creature = s.add_creature_to_library_top(p2, "Recycled creature", 2, 2).id();
++    let land = s.add_land_to_library_top(p1, "Actual land").id();
++    let creature = s.add_creature_to_library_top(p2, "Actual creature", 5, 6).with_subtypes(vec!["Beast"]).with_color(vec![ManaColor::Red]).id();
++    let discarded_land = s.add_land_to_hand(P0, "Discarded land").id();
++    let discarded_creature = s.add_creature_to_hand(P0, "Discarded creature", 2, 2).id();
++    let prior_mill = s.add_spell_to_hand_from_oracle(P0,"Prior mill",false,"Target player mills two cards.").with_mana_cost(ManaCost::generic(0)).id();
++    let mill_land = s.add_spell_to_hand_from_oracle(P0,"Mill land",false,"Target player mills two cards.").with_mana_cost(ManaCost::generic(0)).id();
++    let mill_creature = s.add_spell_to_hand_from_oracle(P0,"Mill creature",false,"Target player mills two cards.").with_mana_cost(ManaCost::generic(0)).id();
++    let discard = s.add_spell_to_hand_from_oracle(P0,"Discard two",false,"Discard two cards.").with_mana_cost(ManaCost::generic(0)).id();
++    let mut r = s.build();
++    r.cast(prior_mill).target_player(p3).resolve();
++    assert_eq!(r.state().objects[&prior_land].zone, Zone::Graveyard);
++    assert_eq!(r.state().objects[&prior_creature].zone, Zone::Graveyard);
++    // Fixture advances just the turn stamp (no intervening moves); the earlier
++    // legitimate mill is prior-turn history, not an invented zone record.
++    r.state_mut().turn_number += 1;
++    r.cast(mill_land).target_player(p1).resolve();
++    r.cast(mill_creature).target_player(p2).resolve();
++    r.cast(discard).discard(&[discarded_land,discarded_creature]).resolve();
++    let mut events = vec![];
++    for id in [ordinary_land, ordinary_creature] {
++        move_to_zone(r.state_mut(), id, Zone::Graveyard, &mut events);
++    }
++    for id in [recycled_land, recycled_creature] {
++        move_to_zone(r.state_mut(), id, Zone::Hand, &mut events);
++        move_to_zone(r.state_mut(), id, Zone::Graveyard, &mut events);
++    }
++    for (source, valid, rejected) in [(tato, land, [prior_land, ordinary_land, recycled_land, discarded_land]), (master, creature, [prior_creature, ordinary_creature, recycled_creature, discarded_creature])] {
++        let state = r.state();
++        let ability = &state.objects[&source].abilities[0];
++        let filter = ability.effect.target_filter().expect("printed real target filter");
++        let ctx = FilterContext::from_source_with_controller(source,P0);
++        assert!(matches_target_filter(state,valid,filter,&ctx),"real current mill must be legal");
++        for id in rejected {
++            assert_eq!(state.objects[&id].zone,Zone::Graveyard);
++            assert!(!matches_target_filter(state,id,filter,&ctx),"noncurrent mill decoy {id:?}");
++        }
++    }
++    r.activate(tato,0).target_object(land).accept_optional().resolve();
++    let landed = &r.state().objects[&land];
++    assert_eq!(landed.zone,Zone::Battlefield);
++    assert_eq!(landed.controller,P0);
++    assert!(landed.tapped);
++    assert_eq!(r.state().players[0].player_counter(&PlayerCounterKind::Rad),2,"Tato's Landfall optional accepted");
++    r.activate(master,0).target_object(creature).resolve();
++    let raised = &r.state().objects[&creature];
++    assert_eq!(raised.zone,Zone::Battlefield);
++    assert_eq!(raised.controller,P0);
++    assert_eq!(raised.layer_base_power(Reader::Outside),Some(3));
++    assert_eq!(raised.layer_base_toughness(Reader::Outside),Some(3));
++    assert_eq!(raised.effective_colors(),vec![ManaColor::Green]);
++    assert_eq!(raised.card_types.subtypes,vec!["Mutant"]);
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..ea7c9e2 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -8793,6 +8793,9 @@ pub enum FilterProp {
+     /// happen doesn't count). Checks the incarnation-keyed
+     /// `creatures_fought_this_turn` set on GameState.
+     FoughtThisTurn,
++    /// CR 701.17a + CR 400.7: this graveyard incarnation arrived by an
++    /// actual mill action in the current turn.
++    MilledThisTurn,
+     /// CR 508.1a + CR 509.1a: Creature attacked or blocked this turn.
+     /// Compound check used by "that attacked or blocked this turn" Oracle text.
+     AttackedOrBlockedThisTurn,
+@@ -9074,6 +9077,7 @@ impl FilterProp {
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::AttackedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+@@ -10362,6 +10366,7 @@ fn filter_prop_binds_prior_target(prop: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -10627,6 +10632,7 @@ pub fn filter_prop_contains(prop: &FilterProp, leaf: &dyn Fn(&TargetFilter) -> b
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -10933,6 +10939,7 @@ pub fn filter_prop_grammar_any(
+             | FilterProp::ZoneChangedThisTurn { .. }
+             | FilterProp::AttackedThisTurn { .. }
+             | FilterProp::BlockedThisTurn
++            | FilterProp::MilledThisTurn
+             | FilterProp::FoughtThisTurn
+             | FilterProp::AttackedOrBlockedThisTurn
+             | FilterProp::CountersPutOnThisTurn { .. }
+@@ -11619,6 +11626,7 @@ pub fn rewrite_filter_prop<C>(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -14344,6 +14352,7 @@ fn filter_prop_has_unsupported_selected_ref(prop: &FilterProp, nested: bool) ->
+         | FilterProp::ControlledContinuouslySinceTurnBegan
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -32823,6 +32832,7 @@ fn filter_prop_recipient_read(prop: &FilterProp) -> RecipientRead {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -33076,6 +33086,7 @@ fn filter_prop_protection_read(prop: &FilterProp) -> ProtectionSourceRead {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/phase-ast/src/types/source_zone.rs b/crates/phase-ast/src/types/source_zone.rs
+index e08cd71..a5b0cf5 100644
+--- a/crates/phase-ast/src/types/source_zone.rs
++++ b/crates/phase-ast/src/types/source_zone.rs
+@@ -274,6 +274,7 @@ pub fn prop_zone_truth(prop: &FilterProp, zone: Option<Zone>) -> SourceZoneTruth
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/tests.rs b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+index f1031a0..a561b13 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+@@ -88448,6 +88448,7 @@ fn prop_has_chosen_color(p: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_nom/quantity.rs b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+index 2e5dd92..b409fbd 100644
+--- a/crates/phase-parser/src/parser/oracle_nom/quantity.rs
++++ b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+@@ -3824,6 +3824,7 @@ fn is_admissible_zone_card_count_property(property: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_static/restriction.rs b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+index c4ef6f4..e113c01 100644
+--- a/crates/phase-parser/src/parser/oracle_static/restriction.rs
++++ b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+@@ -4406,6 +4406,7 @@ pub(crate) fn try_parse_counter_linked_exile_play_permission(
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::WasKicked
+diff --git a/crates/phase-parser/src/parser/oracle_target.rs b/crates/phase-parser/src/parser/oracle_target.rs
+index 2a00db0..94f2340 100644
+--- a/crates/phase-parser/src/parser/oracle_target.rs
++++ b/crates/phase-parser/src/parser/oracle_target.rs
+@@ -7213,6 +7213,7 @@ fn prop_reads_creature_pt(prop: &FilterProp) -> bool {
+         | FilterProp::ZoneChangedThisTurn { .. }
+         | FilterProp::AttackedThisTurn { .. }
+         | FilterProp::BlockedThisTurn
++        | FilterProp::MilledThisTurn
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::CountersPutOnThisTurn { .. }
+@@ -11262,8 +11263,10 @@ pub(crate) fn zone_provenance_suffix_at_end(lower: &str) -> bool {
+             parse_zone_suffix_nom(suffix, NounPhraseOwnership::Unestablished)?;
+         let zone = zone_for_scope(&props).ok_or_else(|| oracle_err(suffix))?;
+         let consumed = if zone == Zone::Graveyard {
+-            parse_graveyard_pool_provenance_suffix(history, Some(zone))
+-                .map(|(_, consumed)| consumed)
++            parse_milled_this_turn_suffix(history).or_else(|| {
++                parse_graveyard_pool_provenance_suffix(history, Some(zone))
++                    .map(|(_, consumed)| consumed)
++            })
+         } else {
+             parse_zone_changed_this_turn_suffix(history, Some(zone)).map(|(_, consumed)| consumed)
+         }
+@@ -11274,6 +11277,20 @@ pub(crate) fn zone_provenance_suffix_at_end(lower: &str) -> bool {
+     .is_some()
+ }
+ 
++/// The literal mill action, not a generic library-to-graveyard move.
++fn parse_milled_this_turn_suffix(input: &str) -> Option<usize> {
++    let trimmed = input.trim_start();
++    let (rest, _) = (
++        tag::<_, _, OracleError<'_>>("that "),
++        alt((tag("was "), tag("were "))),
++        tag("milled this turn"),
++    ).parse(trimmed).ok()?;
++    if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
++        return None;
++    }
++    Some(input.len() - rest.len())
++}
++
+ fn fold_type_phrase_zone(
+     input: &str,
+     properties: &mut Vec<FilterProp>,
+@@ -11294,6 +11311,12 @@ fn fold_type_phrase_zone(
+     }
+ 
+     let zone = zone_for_scope(properties);
++    if zone == Some(Zone::Graveyard) && matches!(provenance_time, ProvenanceTime::Optional) {
++        if let Some(consumed) = parse_milled_this_turn_suffix(&input[pos..]) {
++            properties.push(FilterProp::MilledThisTurn);
++            pos += consumed;
++        }
++    }
+     if let Some((provenance, consumed)) = (zone == Some(Zone::Graveyard))
+         .then(|| parse_graveyard_pool_provenance_suffix(&input[pos..], zone))
+         .flatten()
+diff --git a/crates/phase-parser/src/parser/swallow_check.rs b/crates/phase-parser/src/parser/swallow_check.rs
+index ce6af13..2caa2ec 100644
+--- a/crates/phase-parser/src/parser/swallow_check.rs
++++ b/crates/phase-parser/src/parser/swallow_check.rs
+@@ -6878,6 +6878,7 @@ fn detect_duration_this_turn(
+                 | FilterProp::ZoneChangedThisTurn { .. }
+                 | FilterProp::AttackedThisTurn { .. }
+                 | FilterProp::BlockedThisTurn
++                | FilterProp::MilledThisTurn
+                 | FilterProp::FoughtThisTurn
+                 | FilterProp::AttackedOrBlockedThisTurn
+                 | FilterProp::CountersPutOnThisTurn { .. }
