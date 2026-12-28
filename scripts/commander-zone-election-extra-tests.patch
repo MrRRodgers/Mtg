@@ -1,0 +1,169 @@
+--- a/crates/engine/tests/integration/commander_search_entry_counters.rs
++++ b/crates/engine/tests/integration/commander_search_entry_counters.rs
+@@ -282,3 +282,58 @@
+         assert!(runner.state().active_library_searches.is_empty());
+     }
+ }
++
++/// The printed Finale payoff is independent of the selected search zone and
++/// of whether the hidden search finds anything (CR 608.2c).
++#[test]
++fn finale_of_devastation_x10_payoff_is_independent_of_search_zone_and_find() {
++    use engine::game::object_reads::Reader;
++    use engine::types::ability::{Effect, SearchZoneSelection};
++    use engine::types::actions::GameAction;
++    use engine::types::events::{GameEvent, PlayerActionKind};
++    use engine::types::game_state::WaitingFor;
++    use engine::types::identifiers::ObjectId;
++    use engine::types::keywords::Keyword;
++    use engine::types::mana::{ManaCostShard, ManaType, ManaUnit};
++    for (x, zone, find) in [(9u32, Zone::Graveyard, true), (10, Zone::Graveyard, true), (10, Zone::Library, false), (10, Zone::Library, true)] {
++        let mut scenario = GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
++        scenario.at_phase(Phase::PreCombatMain);
++        let existing = scenario.add_creature(P0, "Already here", 2, 3).id();
++        let opponent = scenario.add_creature(engine::game::scenario::P1, "Opponent creature", 2, 3).id();
++        let library = scenario.add_creature_to_library_top(P0, "Library creature", 3, 3).with_mana_cost(ManaCost::generic(3)).id();
++        let grave = scenario.add_creature_to_graveyard(P0, "Grave creature", 3, 3).with_mana_cost(ManaCost::generic(3)).id();
++        let too_large = scenario.add_creature_to_library_top(P0, "Eleven mana creature", 7, 7).with_mana_cost(ManaCost::generic(11)).id();
++        let spell = scenario.add_spell_to_hand_from_oracle(P0, "Finale of Devastation", false,
++            "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn."
++        ).with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::X, ManaCostShard::Green, ManaCostShard::Green], generic: 0 }).id();
++        let mana = vec![ManaUnit::new(ManaType::Green, ObjectId(999), false, vec![]); (x+2) as usize];
++        scenario.with_mana_pool(P0, mana);
++        let mut runner = scenario.build();
++        let outcome = runner.cast(spell).x(x).resolve();
++        let mut events = outcome.events().to_vec();
++        let WaitingFor::ChooseOneOfBranch { branches, .. } = &runner.state().waiting_for else { panic!("no zone election"); };
++        let index = branches.iter().position(|branch| matches!(branch.effect.as_ref(), Effect::SearchLibrary { source_zones, zone_selection: SearchZoneSelection::Elected,.. } if source_zones.as_slice() == [zone])).unwrap();
++        events.extend(runner.act(GameAction::ChooseBranch { index }).unwrap().events);
++        let WaitingFor::SearchChoice { cards, .. } = &runner.state().waiting_for else { panic!("no search choice"); };
++        let chosen = if zone == Zone::Graveyard { grave } else { library };
++        assert_eq!(cards.as_slice(), &[chosen]);
++        assert!(!cards.contains(&too_large));
++        events.extend(runner.act(GameAction::SelectCards { cards: if find { vec![chosen] } else { vec![] } }).unwrap().events);
++        let amount = if x >= 10 { x as i32 } else { 0 };
++        let state = runner.state();
++        let obj = &state.objects[&existing];
++        assert_eq!((obj.power(Reader::Outside),obj.toughness(Reader::Outside)), (Some(2+amount),Some(3+amount)), "existing creature x={x} zone={zone:?} find={find}");
++        assert_eq!(obj.has_keyword(&Keyword::Haste), x >= 10);
++        assert_eq!(state.objects[&opponent].power(Reader::Outside), Some(2));
++        if find {
++            let obj = &state.objects[&chosen];
++            assert_eq!(obj.zone, Zone::Battlefield);
++            assert_eq!((obj.power(Reader::Outside), obj.toughness(Reader::Outside)), (Some(3+amount),Some(3+amount)));
++            assert_eq!(obj.has_keyword(&Keyword::Haste), x >= 10);
++        } else { assert_eq!(state.objects[&chosen].zone, Zone::Library); }
++        let count = |kind| events.iter().filter(|e| matches!(e, GameEvent::PlayerPerformedAction { player_id: P0, action, .. } if *action == kind)).count();
++        assert_eq!(count(PlayerActionKind::SearchedLibrary), usize::from(zone == Zone::Library));
++        assert_eq!(count(PlayerActionKind::ShuffledLibrary), usize::from(zone == Zone::Library));
++        assert!(state.stack.is_empty() && state.resolution_stack.is_empty());
++    }
++}
+--- a/crates/engine/tests/integration/library_search_this_way.rs
++++ b/crates/engine/tests/integration/library_search_this_way.rs
+@@ -644,6 +644,19 @@
+         shards: &[ManaCostShard::White, ManaCostShard::White],
+         flow: Flow::Cast,
+         found: Found::Named("Elspeth, Undaunted Hero"),
++        variants: &["G", "L", "GM"],
++    },
++    Spec {
++        name: "The First Doctor",
++        oracle: r####"When The First Doctor enters, search your library and/or graveyard for a card named TARDIS, reveal it, and put it into your hand. If you search your library this way, shuffle.
++Whenever you cast a spell with cascade, put a +1/+1 counter on target artifact or creature."####,
++        kind: Kind::Creature(2, 2),
++        subtypes: &["Time Lord", "Doctor"],
++        legendary: true,
++        generic: 1,
++        shards: &[ManaCostShard::White, ManaCostShard::Blue],
++        flow: Flow::Cast,
++        found: Found::Filler { name: "TARDIS", artifact: true, enchantment: false, subtypes: &["Vehicle"], mv: 2 },
+         variants: &["G", "L", "GM"],
+     },
+ ];
+@@ -790,6 +803,8 @@
+     frames_at_choice: Option<usize>,
+     /// Whether `drive` serialized and restored the state at the copy choice.
+     restored: bool,
++    elected: Option<Zone>,
++    attached_to_source: bool,
+ }
+ 
+ fn variant_name(w: &WaitingFor) -> String {
+@@ -849,6 +864,7 @@
+     obs: &mut Obs,
+     accept: bool,
+     restore_at_choice: bool,
++    elect_only: Option<Zone>,
+ ) {
+     for _ in 0..60 {
+         let w = runner.state().waiting_for.clone();
+@@ -880,9 +896,23 @@
+                     )
+                 }) =>
+             {
+-                runner.act(GameAction::ChooseBranch { index: 0 })
+-            }
+-            WaitingFor::SearchChoice { cards, .. } => {
++                let index = if let Some(zone) = elect_only {
++                    assert!(runner.state().active_library_searches.is_empty());
++                    assert!(runner.state().active_search_decision_controls.is_empty());
++                    let index = branches.iter().position(|branch| matches!(
++                        branch.effect.as_ref(),
++                        engine::types::ability::Effect::SearchLibrary { source_zones, .. }
++                            if source_zones.as_slice() == [zone]
++                    )).expect("single eligible zone must be offered");
++                    obs.elected = Some(zone);
++                    index
++                } else { 0 };
++                runner.act(GameAction::ChooseBranch { index })
++            }
++            WaitingFor::SearchChoice { cards, library_owner, .. } => {
++                if elect_only.is_some() && elect_only != Some(Zone::Library) {
++                    assert!(library_owner.is_none(), "nonlibrary election may not expose library");
++                }
+                 obs.prompts.push(name);
+                 obs.offered = cards.len();
+                 obs.pick_offered = cards.contains(&found);
+@@ -1175,7 +1205,10 @@
+             count_events(&mut obs, &r.events, found);
+         }
+     }
+-    drive(&mut runner, found, &mut obs, accept, restore_at_choice);
++    drive(&mut runner, found, &mut obs, accept, restore_at_choice,
++        variant.ends_with('E').then_some(zone));
++    obs.attached_to_source = runner.state().objects.get(&found)
++        .is_some_and(|obj| obj.attached_to == Some(engine::game::game_object::AttachTarget::Object(src)));
+     obs
+ }
+ 
+@@ -1428,3 +1461,29 @@
+         assert_eq!(o.shuffles, 1, "{}: {o:?}", spec.name);
+     }
+ }
++
++/// Verify each printed search can explicitly elect only a nonlibrary zone
++/// even with the library still searchable. This is distinct from Mindlock Orb.
++#[test]
++fn nonlibrary_election_never_searches_or_shuffles_library_for_every_member() {
++    let mut failures = Vec::new();
++    for spec in SPECS {
++        for (variant, zone) in [("G", Zone::Graveyard), ("H", Zone::Hand)] {
++            if !spec.variants.contains(&variant) { continue; }
++            let o = run_case(spec, &format!("{variant}E"));
++            let valid = o.elected == Some(zone)
++                && o.pick_offered
++                && o.moves_of_found == 1
++                && o.stuck.is_none()
++                && o.completed
++                && o.searched == 0
++                && o.shuffles == 0
++                && matches!(o.found_zone, Some(Zone::Hand | Zone::Battlefield))
++                && (spec.name != "Runed Crown" || o.attached_to_source);
++            if valid {
++                println!("verified nonlibrary election: {} {:?} -> {:?}, moves={}", spec.name, zone, o.found_zone, o.moves_of_found);
++            } else { failures.push(format!("{} {variant}: {o:?}", spec.name)); }
++        }
++    }
++    assert!(failures.is_empty(), "{failures:#?}");
++}
