@@ -1,0 +1,344 @@
+diff --git a/crates/engine/src/game/effects/draw.rs b/crates/engine/src/game/effects/draw.rs
+index 68f61ce..af8b4b6 100644
+--- a/crates/engine/src/game/effects/draw.rs
++++ b/crates/engine/src/game/effects/draw.rs
+@@ -770,6 +770,27 @@ fn resume_draw_sequence_outcome(
+             continue;
+         }
+         if frame.remaining == 0 {
++            // CR 121.2c: finish all draws for the current seat before
++            // settling the next. The outer frame owns every receipt, even
++            // across replacement and nested draw prompts.
++            if let Some(next) = frame.dealer.as_ref().and_then(|dealer| match dealer.stage {
++                DrawDealerStage::Sequential { next } if next + 1 < dealer.seats.len() => Some(next),
++                _ => None,
++            }) {
++                let dealer = frame.dealer.as_mut().expect("sequential dealer exists");
++                dealer.seats[next].accumulated = frame.accumulated;
++                let following = dealer.seats[next + 1].clone();
++                dealer.stage = DrawDealerStage::Sequential { next: next + 1 };
++                frame.player = following.player;
++                frame.applied = following.applied.clone();
++                frame.accumulated = following.accumulated;
++                if let ControlFlow::Break(parked) = consult_draw_instruction(
++                    state, frame_id, following.player, following.count, following.applied, events
++                ) {
++                    return parked;
++                }
++                continue;
++            }
+             break;
+         }
+         frame.remaining -= 1;
+@@ -1007,6 +1028,25 @@ pub(crate) fn start_simultaneous_draw(
+     state: &mut GameState,
+     seats: Vec<DrawDealerSeat>,
+     events: &mut Vec<GameEvent>,
++) -> SimultaneousDraw {
++    start_draw_dealer(state, seats, false, events)
++}
++
++/// A bare fixed-count APNAP draw whose detached follow-up reads the aggregate
++/// actual count. Preserve the per-seat result on the one resumable frame.
++pub(crate) fn start_sequential_draw(
++    state: &mut GameState,
++    seats: Vec<DrawDealerSeat>,
++    events: &mut Vec<GameEvent>,
++) -> SimultaneousDraw {
++    start_draw_dealer(state, seats, true, events)
++}
++
++fn start_draw_dealer(
++    state: &mut GameState,
++    seats: Vec<DrawDealerSeat>,
++    sequential: bool,
++    events: &mut Vec<GameEvent>,
+ ) -> SimultaneousDraw {
+     let first = seats.first().expect("a dealer has seats").clone();
+     let frame_id = state.push_draw_sequence_with_origin(
+@@ -1019,7 +1059,11 @@ pub(crate) fn start_simultaneous_draw(
+         .active_draw_sequence_if(frame_id)
+         .expect("the pushed frame is active")
+         .dealer = Some(DrawDealer {
+-        stage: DrawDealerStage::Settling { next: 0 },
++        stage: if sequential {
++            DrawDealerStage::Sequential { next: 0 }
++        } else {
++            DrawDealerStage::Settling { next: 0 }
++        },
+         seats,
+     });
+     if consult_draw_instruction(
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..4d9e0d7 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -34230,8 +34230,29 @@ fn resolve_chain_body(
+                 .iter()
+                 .map(|&pid| (pid, bind_scoped_seat(&scoped_template, controller, pid)))
+                 .collect();
+-            if let Some(dealer_seats) = draw::plan_simultaneous_draw(state, &seats) {
+-                match draw::start_simultaneous_draw(state, dealer_seats, events) {
++            // CR 121.2c: a fixed opponent draw followed by a single
++            // aggregate actual-draw payoff needs the same owned receipt,
++            // but ordinary separate libraries must still draw seat-by-seat.
++            let sequential = *scope == PlayerFilter::Opponent
++                && matches!(scoped_template.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, .. })
++                && after_scope.as_deref().is_some_and(|tail| matches!(&tail.effect,
++                    Effect::Draw { count: QuantityExpr::Ref { qty: QuantityRef::PreviousEffectAmount {
++                        channel: crate::types::ability::DamageChannel::Total,
++                        aggregate: AggregateFunction::Sum,
++                    }}, target: TargetFilter::Controller }))
++                && state.format_config.format.shared_zones().library != crate::types::format::ZoneScope::Shared;
++            let dealer_seats = if sequential {
++                draw::plan_coordinated_draw(state, &seats)
++            } else {
++                draw::plan_simultaneous_draw(state, &seats)
++            };
++            if let Some(dealer_seats) = dealer_seats {
++                let outcome = if sequential {
++                    draw::start_sequential_draw(state, dealer_seats, events)
++                } else {
++                    draw::start_simultaneous_draw(state, dealer_seats, events)
++                };
++                match outcome {
+                     draw::SimultaneousDraw::Parked => {
+                         progress = ResolutionProgress::Waiting;
+                         // The tail belongs below the dealer's frames, not above a nested
+diff --git a/crates/engine/src/game/trigger_matchers.rs b/crates/engine/src/game/trigger_matchers.rs
+index 5aca8d9..fa0a463 100644
+--- a/crates/engine/src/game/trigger_matchers.rs
++++ b/crates/engine/src/game/trigger_matchers.rs
+@@ -3022,7 +3022,13 @@ pub(super) fn attack_firings(
+         .as_ref()
+         .filter(|filter| filter.is_player_scope());
+     let names_opponent_set = player_led_attack_names_opponent_set(trigger);
+-    if let Some(filter) = player_scope.filter(|_| !trigger.batched || names_opponent_set) {
++    // CR 508.3d/e: a player-led one-or-more attack at the source's
++    // controller carries all creatures attacking that player, once per actor.
++    // Do not narrow the event context to a single one of those attackers.
++    let names_controller = trigger.batched
++        && trigger.valid_target == Some(TargetFilter::Controller)
++        && trigger.attack_target_filter == Some(crate::types::triggers::AttackTargetFilter::Player);
++    if let Some(filter) = player_scope.filter(|_| !trigger.batched || names_opponent_set || names_controller) {
+         use crate::types::triggers::AttackTargetFilter;
+ 
+         // CR 508.3d + CR 508.3e + CR 805.10b: a combined declaration can contain
+diff --git a/crates/engine/src/types/game_state.rs b/crates/engine/src/types/game_state.rs
+index 7c440fb..1cf4b5c 100644
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -47024,6 +47024,9 @@ pub struct DrawDealer {
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub enum DrawDealerStage {
++    /// CR 121.2c: each seat settles and draws its complete instruction before
++    /// the next seat begins. Retains each seat's completed receipt over pauses.
++    Sequential { next: usize },
+     /// CR 121.2a: instruction counts settle in dealing order; `next` is the seat
+     /// whose instruction the frame holds.
+     Settling { next: usize },
+@@ -47051,7 +47054,7 @@ impl DrawSequenceFrame {
+     pub(crate) fn settling_seat(&self) -> Option<usize> {
+         match self.dealer.as_ref()?.stage {
+             DrawDealerStage::Settling { next } => Some(next),
+-            DrawDealerStage::Dealing { .. } => None,
++            DrawDealerStage::Dealing { .. } | DrawDealerStage::Sequential { .. } => None,
+         }
+     }
+ 
+@@ -47358,6 +47361,12 @@ fn validate_draw_dealer(frame: &DrawSequenceFrame, dealer: &DrawDealer) -> Resul
+         ));
+     }
+     match &dealer.stage {
++        DrawDealerStage::Sequential { next } => {
++            if dealer.seats.get(*next).is_none_or(|seat| seat.player != frame.player) {
++                return Err(format!("draw frame {id:?} has invalid sequential seat {next}"));
++            }
++            Ok(())
++        }
+         DrawDealerStage::Settling { next } if *next >= dealer.seats.len() => Err(format!(
+             "draw frame {id:?} settles seat {next} of {}",
+             dealer.seats.len()
+diff --git a/crates/engine/tests/integration/shard_2.rs b/crates/engine/tests/integration/shard_2.rs
+index c3c3f5a..6473b9e 100644
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -398,6 +398,7 @@ mod commander_draft_filler;
+ mod commander_grothama_damage_history;
+ mod commander_rain_of_riches;
+ mod commander_search_entry_counters;
++mod commander_project_purity;
+ mod commander_team_formats;
+ mod commander_territorial_hellkite;
+ mod commander_triggered_fight;
+diff --git a/crates/phase-parser/src/parser/oracle_effect/assembly.rs b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+index 02acdc3..9453108 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/assembly.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/assembly.rs
+@@ -3907,6 +3907,25 @@ pub(crate) fn assemble_effect_chain_with_provenance(
+         bind_lone_chosen_number(&mut def, &defs);
+         // CR 608.2c: "that player discards that many cards" (Dreamstealer).
+         bind_opening_discard_to_event(&mut def, &defs);
++        // CR 121.2c + CR 608.2c: the explicit unscoped follow-up to a
++        // scoped opponents' draw counts ALL cards actually delivered by the
++        // completed prior instruction, not the last seat or the trigger event.
++        if clause_ir.source.fragment().unwrap_or_default().trim()
++            .trim_end_matches('.').eq_ignore_ascii_case("you draw a card for each card drawn this way")
++            && def.player_scope.is_none()
++            && defs.last().is_some_and(|previous| {
++                previous.player_scope == Some(crate::types::ability::PlayerFilter::Opponent)
++                    && matches!(previous.effect.as_ref(), Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, .. })
++                    && previous.sub_ability.is_none()
++            })
++        {
++            if let Effect::Draw { count, target: TargetFilter::Controller } = def.effect.as_mut() {
++                count.rebind_event_context_amount(&QuantityRef::PreviousEffectAmount {
++                    channel: DamageChannel::Total,
++                    aggregate: AggregateFunction::Sum,
++                });
++            }
++        }
+         if let Some(prev) = defs.last() {
+             if def.sub_link == SubAbilityLink::ContinuationStep
+                 && prev.sub_ability.is_none()
+diff --git a/crates/phase-parser/src/parser/oracle_trigger.rs b/crates/phase-parser/src/parser/oracle_trigger.rs
+index 67b5070..b5bf9ea 100644
+--- a/crates/phase-parser/src/parser/oracle_trigger.rs
++++ b/crates/phase-parser/src/parser/oracle_trigger.rs
+@@ -22863,6 +22863,11 @@ fn try_parse_attack_with_n_creatures(lower: &str) -> Option<(TriggerMode, Trigge
+     // filter to `valid_target` so the matcher resolves the attacking player.
+     let mode = if matches!(actor, ControllerRef::TriggeringPlayer) {
+         def.valid_source = Some(TargetFilter::Player);
++        // In the player-led mode the target filter names the defender, not
++        // the actor. "A player attacks you" means YOU, never another player.
++        if attacks_you {
++            def.valid_target = Some(TargetFilter::Controller);
++        }
+         TriggerMode::Attacks
+     } else {
+         def.valid_target = Some(TargetFilter::Typed(
+diff --git a/crates/engine/tests/integration/commander_project_purity.rs b/crates/engine/tests/integration/commander_project_purity.rs
+new file mode 100644
+index 0000000..81377fc
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_project_purity.rs
+@@ -0,0 +1,118 @@
++//! Printed Struggle for Project Purity: both exclusive entrance modes.
++use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
++use engine::game::combat::AttackTarget;
++use engine::types::actions::GameAction;
++use engine::types::game_state::WaitingFor;
++use engine::types::mana::ManaCost;
++use engine::types::phase::Phase;
++use engine::types::player::{PlayerId, PlayerCounterKind};
++use engine::types::zones::Zone;
++use engine::types::ability::{Effect, QuantityExpr, QuantityRef, TargetFilter, AggregateFunction, DamageChannel};
++use engine::parser::oracle::parse_oracle_text;
++
++const P2: PlayerId=PlayerId(2);
++const P3: PlayerId=PlayerId(3);
++const CARD: &str="As this enchantment enters, choose Brotherhood or Enclave.\n• Brotherhood — At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.\n• Enclave — Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.";
++const REFLECTION: &str="If you would draw a card, draw two cards instead.";
++const INSIGHT: &str="If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.";
++const THIEF: &str="Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.";
++const NARSET: &str="Each opponent can't draw more than one card each turn.\n[−2]: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
++
++#[test]
++fn purity_parser_scopes_aggregate_and_actual_defender() {
++    let p=parse_oracle_text(CARD,"Struggle for Project Purity",&[],&["Enchantment".into()],&[]);
++    assert_eq!(p.replacements.len(),1);
++    assert_eq!(p.triggers.len(),2);
++    let brother=p.triggers.iter().find(|t|t.phase==Some(Phase::Upkeep)).unwrap();
++    let tail=brother.execute.as_ref().unwrap().sub_ability.as_ref().unwrap();
++    assert!(matches!(&*tail.effect,Effect::Draw { count:QuantityExpr::Ref { qty:QuantityRef::PreviousEffectAmount { channel:DamageChannel::Total,aggregate:AggregateFunction::Sum } },target:TargetFilter::Controller }),"{tail:?}");
++    let enclave=p.triggers.iter().find(|t|t.phase.is_none()).unwrap();
++    assert_eq!(enclave.valid_target,Some(TargetFilter::Controller));
++    assert!(enclave.batched);
++}
++
++fn step(r:&mut GameRunner) {
++    match &r.state().waiting_for {
++        WaitingFor::Priority {..} => {r.act(GameAction::PassPriority).unwrap();}
++        WaitingFor::DeclareAttackers {..} => {r.declare_attackers(&[]).unwrap();}
++        WaitingFor::ReplacementChoice {..} => {r.act(GameAction::ChooseReplacement {index:0}).unwrap();}
++        WaitingFor::OrderTriggers {triggers,..} => {let order=(0..triggers.len()).collect();r.act(GameAction::OrderTriggers {order}).unwrap();}
++        other=>panic!("unexpected prompt {other:?}"),
++    }
++}
++fn cast_purity(s:&mut GameScenario)->engine::types::identifiers::ObjectId {
++    s.add_enchantment_to_hand_from_oracle(P0,"Struggle for Project Purity",CARD).with_mana_cost(ManaCost::generic(0)).id()
++}
++fn library(s:&mut GameScenario){
++    for p in [P0,P1,P2,P3]{s.with_library_top(p,&["Library";30]);}
++}
++fn next_own_upkeep(r:&mut GameRunner){
++    let before=r.state().turn_number;
++    for _ in 0..700 {
++        if r.state().turn_number>before && r.state().active_player==P0 && r.state().phase==Phase::Upkeep{return;}
++        step(r);
++    }
++    panic!("next own upkeep not reached");
++}
++fn hands(r:&GameRunner)->[usize;4]{
++    std::array::from_fn(|i|r.state().players[i].hand.len())
++}
++
++#[test]
++fn purity_brotherhood_actual_draws_and_replacements() {
++    for (case,expected) in [
++        ("plain",[3,1,1,1]),
++        ("double",[4,2,1,1]),
++        ("double-paused",[6,4,1,1]),
++        ("prevent",[2,0,1,1]),
++        ("redirect",[3,0,0,0]),
++        ("enclave",[0,0,0,0]),
++    ]{
++        let mut s=GameScenario::new_n_player(4,42);
++        s.at_phase(Phase::PreCombatMain);
++        library(&mut s);
++        if case=="double"||case=="double-paused" {s.add_enchantment_from_oracle(P1,"Thought Reflection",REFLECTION);}
++        if case=="double-paused" {s.add_enchantment_from_oracle(P1,"Teferi's Ageless Insight",INSIGHT);}
++        if case=="prevent" {s.add_planeswalker_from_oracle(P0,"Narset, Parter of Veils","Narset",5,NARSET);}
++        if case=="redirect" {s.add_creature(P0,"Notion Thief",3,1).from_oracle_text_with_keywords(&["Flash"],THIEF);}
++        let card=cast_purity(&mut s);
++        let mut r=s.build();
++        r.cast(card).choose_option(if case=="enclave" {"Enclave"}else{"Brotherhood"}).resolve();
++        assert_eq!(r.state().objects[&card].zone,Zone::Battlefield);
++        next_own_upkeep(&mut r);
++        if case=="prevent"{r.state_mut().players[1].cards_drawn_this_turn=1;}
++        let before=hands(&r);
++        if case!="enclave"{assert!(!r.state().stack.is_empty(),"missing Brotherhood trigger {case}");}
++        for _ in 0..180 {
++            if r.state().stack.is_empty() && r.state().active_draw_sequences_are_empty() && matches!(r.state().waiting_for,WaitingFor::Priority {..}){break;}
++            step(&mut r);
++        }
++        let after=hands(&r);
++        let delta=std::array::from_fn::<_,4,_>(|i|after[i]-before[i]);
++        assert_eq!(delta,expected,"{case}");
++    }
++}
++
++#[test]
++fn purity_enclave_counts_only_creatures_attacking_you() {
++    for (label,at_you,expected) in [("Enclave",2usize,4),("Enclave",1,2),("Enclave",0,0),("Brotherhood",2,0)]{
++        let mut s=GameScenario::new_n_player(4,42);
++        s.at_phase(Phase::PreCombatMain);
++        library(&mut s);
++        let card=cast_purity(&mut s);
++        let walker=s.add_planeswalker_from_oracle(P0,"Walker","Jace",5,"").id();
++        let attackers=(0..4).map(|i|s.add_creature(P1,&format!("Attacker {i}"),1,1).id()).collect::<Vec<_>>();
++        let mut r=s.build();
++        r.cast(card).choose_option(label).resolve();
++        r.state_mut().active_player=P1;
++        r.state_mut().priority_player=P1;
++        r.state_mut().waiting_for=WaitingFor::Priority {player:P1};
++        r.advance_to_combat();
++        let attacks=attackers.iter().enumerate().map(|(i,id)|(*id, if i<at_you{AttackTarget::Player(P0)}else if i==3{AttackTarget::Planeswalker(walker)}else{AttackTarget::Player(P2)})).collect::<Vec<_>>();
++        r.declare_attackers(&attacks).unwrap();
++        r.advance_until_stack_empty();
++        for p in [P0,P1,P2,P3]{
++            assert_eq!(r.state().players[p.0 as usize].player_counter(&PlayerCounterKind::Rad),if p==P1{expected}else{0},"label {label} at_you {at_you} player {p:?}");
++        }
++    }
++}
