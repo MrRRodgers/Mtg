@@ -49,6 +49,8 @@ jobs:
         run: pnpm build
       - name: Real packaged Chromium Pixel 7 browser regression (external music blocked)
         working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --config playwright.commander-audio.config.ts
