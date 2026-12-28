@@ -12,8 +12,12 @@ use engine::types::zones::Zone;
 const FONT: &str = "{T}: Create your choice of a Blood token, a Clue token, or a Food token.\n{3}, {T}, Sacrifice three artifact tokens with different names: Search your library for an artifact card, put it onto the battlefield, then shuffle. Activate only as a sorcery.";
 
 fn setup(with_clue: bool) -> (GameRunner, ObjectId, Vec<ObjectId>, ObjectId) {
+    setup_in_phase(with_clue, Phase::PreCombatMain)
+}
+
+fn setup_in_phase(with_clue: bool, phase: Phase) -> (GameRunner, ObjectId, Vec<ObjectId>, ObjectId) {
     let mut scenario = GameScenario::new();
-    scenario.at_phase(Phase::PreCombatMain);
+    scenario.at_phase(phase);
     scenario.with_mana_pool(P0, (0..3).map(|_| ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![])).collect());
     let font = scenario.add_artifact_from_oracle(P0, "Transmutation Font", FONT).id();
     let mut tokens = vec![
@@ -82,4 +86,27 @@ fn transmutation_font_rejects_duplicate_names_and_tutors_after_valid_payment() {
     runner.act(GameAction::SelectCards { cards: vec![artifact] }).expect("search artifact");
     assert_eq!(runner.state().objects[&artifact].zone, Zone::Battlefield);
     assert!(runner.state().stack.is_empty());
+}
+
+#[test]
+fn transmutation_font_tutor_only_at_sorcery_speed_and_token_choice_still_works() {
+    let (mut runner, font, _, _) = setup_in_phase(true, Phase::Upkeep);
+    assert!(runner.act(activation(font)).is_err(), "tutor is sorcery speed only");
+    let initial = runner.state().battlefield.len();
+    runner.act(GameAction::ActivateAbility {
+        source_id: font,
+        ability_index: 0,
+        payment_mode: CastPaymentMode::Auto,
+    }).expect("the first tap ability works at instant speed");
+    runner.resolve_top();
+    let WaitingFor::ChooseOneOfBranch { branches, .. } = &runner.state().waiting_for else {
+        panic!("expected three token choices, got {:?}", runner.state().waiting_for);
+    };
+    assert_eq!(branches.len(), 3);
+    runner.act(GameAction::ChooseBranch { index: 0 }).expect("create a Blood token");
+    assert_eq!(runner.state().battlefield.len(), initial + 1);
+    assert!(runner.state().battlefield.iter().any(|id| {
+        let object = &runner.state().objects[id];
+        object.is_token && object.controller == P0 && object.name == "Blood"
+    }));
 }
