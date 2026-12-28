@@ -1,0 +1,57 @@
+name: Review Contaminated Drink and precon rules audit
+on:
+  push:
+    branches: [commander-precon-rad-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply exact candidate and check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'd18dd960e00cab0f49cdd574eba8029e6109f1412e1104a6c0c8d1f9feade2a5  scripts/commander-precon-rad-candidate.patch' | sha256sum -c
+          git apply --check scripts/commander-precon-rad-candidate.patch
+          git apply scripts/commander-precon-rad-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Check actual fractional player counter parsing
+        run: cargo test --locked -p phase-parser --lib parse_player_counter_fraction_with_trailing_rounding -- --nocapture
+      - name: Verify actual printed four seat gameplay
+        shell: bash
+        run: |
+          cat > crates/engine/tests/commander_precon_rad_ci.rs <<'RS'
+          #[path = "integration/commander_search_entry_counters.rs"]
+          mod commander_search_entry_counters;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_rad_ci -- --nocapture
+          rm crates/engine/tests/commander_precon_rad_ci.rs
+      - name: Export exact cards for rule review
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-precon-rad"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Bloatfly Swarm|Contaminated Drink|Jason Bright, Glowing Prophet|Lily Bowen, Raging Grandma|Lumbering Megasloth|Marcus, Mutant Mayor|Mariposa Military Base|Nightkin Ambusher|Nuclear Fallout|Nuka-Nuke Launcher|Raul, Trouble Shooter|Strong, the Brutish Thespian|Struggle for Project Purity|Tato Farmer|The Master, Transcendent|Vault 12: The Necropolis|Winding Constrictor|Animal Friend|Cait, Cage Brawler|Cass, Hand of Vengeance|Ian the Reckless|Perception Bobblehead|Silver Shroud Costume|Three Dog, Galaxy News DJ|Vault 21: House Gambit|Feather, Radiant Arbiter|Hot Pursuit|Mob Verdict|Stalking Leonin" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-precon-rad-reviewed-export
+          path: |
+            ${{ runner.temp }}/commander-precon-rad/generated.json
+            ${{ runner.temp }}/commander-precon-rad/verified.patch
+            ${{ runner.temp }}/commander-precon-rad/SHA256SUMS
