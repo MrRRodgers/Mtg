@@ -1,0 +1,43 @@
+name: Review Animal Friend host attachment count
+on:
+  push:
+    branches: [commander-animal-friend-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+      - name: Apply isolated exact patch
+        run: |
+          set -euo pipefail
+          echo 'e2373661703837c6bc11db8dc59ccf5ec8bea026ed6e5b46319445b07fc9d8a1  commander-animal-friend-review.patch' | sha256sum -c
+          git apply --check commander-animal-friend-review.patch
+          git apply commander-animal-friend-review.patch
+          cargo fmt --all
+          git diff --check
+      - name: Verify actual printed host attack and attachment exclusion
+        run: cargo test --locked -p phase-engine --test integration_3 animal_friend -- --nocapture
+      - name: Export exact card and reviewed patch
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/animal"
+          mkdir -p "$out"
+          curl -fsSL --retry 3 https://mtgjson.com/api/v5/AtomicCards.json.bz2 -o "$out/AtomicCards.json.bz2"
+          bzip2 -dc "$out/AtomicCards.json.bz2" > "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Animal Friend" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum generated.json verified.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-animal-friend-reviewed
+          path: |
+            ${{ runner.temp }}/animal/generated.json
+            ${{ runner.temp }}/animal/verified.patch
+            ${{ runner.temp }}/animal/SHA256SUMS
