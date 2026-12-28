@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "7b371fa7c5df74e458e2d7836ca9b2d9a6388b1acc94d0f4fb9ae2a19301897d",
+  "generated_export_sha256": "3a0610d7bbcfe029cab78e682bf1bf536ee4e2b6df2cdf5c1cb938d2818f18fd",
   "patches": [
     {
       "key": "angrath's fury",
@@ -22981,25 +22981,7 @@
         ],
         "static_abilities": [],
         "replacements": [],
-        "parse_warnings": [
-          {
-            "type": "SwallowedClause",
-            "detector": "DynamicQty",
-            "description": "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attack",
-            "line_index": 0,
-            "unit_span": {
-              "first_line": 0,
-              "last_line": 0,
-              "start_byte": 0,
-              "end_byte": 234,
-              "precision": "Exact",
-              "ordinal_within_span": 0
-            },
-            "items": [
-              0
-            ]
-          }
-        ]
+        "parse_warnings": []
       }
     },
     {
@@ -26997,6 +26979,13 @@
           "tested_raw_export_sha256": "3b54a424f32a3dafbe82ba434cb8b42c87121b6a911681159e747989f50d3254"
         }
       ]
+    },
+    {
+      "generated_export_sha256": "3a0610d7bbcfe029cab78e682bf1bf536ee4e2b6df2cdf5c1cb938d2818f18fd",
+      "keys": [
+        "three dog, galaxy news dj"
+      ],
+      "tested_raw_export_sha256": "3a0610d7bbcfe029cab78e682bf1bf536ee4e2b6df2cdf5c1cb938d2818f18fd"
     }
   ],
   "verified_stale_markers": [
