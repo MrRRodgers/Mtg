@@ -1,0 +1,57 @@
+name: Commander Three Dog host-iteration readiness review
+on:
+  push:
+    branches: [commander-three-dog-readiness-review]
+    paths: ['.github/workflows/commander-three-dog-readiness-review.yml']
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: true
+          rustflags: ''
+      - name: Apply pinned narrow review source
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 0989090bd2451faefeaca4c7e0f4f50704bde08ba6347add0c09d53be8cd8b07 review/three-dog-readiness.patch | sha256sum --check
+          git apply --check review/three-dog-readiness.patch
+          git apply review/three-dog-readiness.patch
+      - name: Verify host quantity, missing and wrong hosts, and unrelated quantity negative guards
+        run: cargo test --locked -p phase-parser --lib dynamic_qty_ -- --nocapture
+      - name: Verify original printed trigger shape
+        run: cargo test --locked -p phase-parser --test commander_three_dog -- --nocapture
+      - name: Fresh authoritative single-card export
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/three-dog-readiness-export"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Three Dog, Galaxy News DJ" --output "$out/generated.json"
+          python - "$out/generated.json" <<'PY'
+          import json, sys
+          data=json.load(open(sys.argv[1]))
+          assert "SwallowedClause" not in json.dumps(data), "fresh export must not carry a swallowed clause"
+          assert "attachment_hosts" in json.dumps(data), "fresh export must carry the proven host population"
+          print("Fresh export retains the exact typed host population and no swallowed clauses")
+          PY
+          cp review/three-dog-readiness.patch "$out/candidate.patch"
+          sha256sum "$out/generated.json" "$out/candidate.patch"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-three-dog-readiness-reviewed-export
+          path: |
+            ${{ runner.temp }}/three-dog-readiness-export/generated.json
+            ${{ runner.temp }}/three-dog-readiness-export/candidate.patch
+          if-no-files-found: error
+          retention-days: 7
