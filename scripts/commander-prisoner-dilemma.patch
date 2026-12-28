@@ -1,0 +1,195 @@
+diff --git a/crates/engine/tests/integration/parser_oracle_vote.rs b/crates/engine/tests/integration/parser_oracle_vote.rs
+index 57555f7..00699d0 100644
+--- a/crates/engine/tests/integration/parser_oracle_vote.rs
++++ b/crates/engine/tests/integration/parser_oracle_vote.rs
+@@ -275,3 +275,90 @@ fn stampede_all_wild_when_library_has_too_few_creatures() {
+     assert_eq!(runner.state().objects[&land].zone, Zone::Library);
+     assert_eq!(runner.state().objects[&free].zone, Zone::Hand);
+ }
++
++const PRISONERS_DILEMMA_FULL: &str = "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, Prisoner's Dilemma deals 4 damage to each of them. If each opponent chose snitch, Prisoner's Dilemma deals 8 damage to each of them. Otherwise, Prisoner's Dilemma deals 12 damage to each opponent who chose silence.\nFlashback {5}{R}{R}";
++
++#[test]
++fn prisoners_dilemma_full_card_has_typed_secret_nonvote() {
++    use engine::types::ability::{Effect, VoteVisibility, VoterScope};
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        PRISONERS_DILEMMA_FULL, "Prisoner's Dilemma", &[],
++        &["Sorcery".to_string()], &[],
++    );
++    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
++    let Effect::Vote { choices, visibility, voter_scope, per_choice_effect, .. } =
++        parsed.abilities.first().expect("actual spell").effect.as_ref() else {
++        panic!("{:?}", parsed.abilities);
++    };
++    assert_eq!(choices, &vec!["silence".to_string(),"snitch".to_string()]);
++    assert_eq!(*visibility, VoteVisibility::Secret);
++    assert_eq!(*voter_scope, VoterScope::EachOpponent);
++    assert!(per_choice_effect.iter().all(|a| matches!(a.effect.as_ref(), Effect::DamageAll { .. })));
++}
++
++fn dilemma_game(votes: &[&str], expected: &[i32], flashback: bool) {
++    use engine::game::scenario::{GameRunner, GameScenario, P0};
++    use engine::game::visibility::filter_state_for_viewer;
++    use engine::types::actions::GameAction;
++    use engine::types::game_state::CastingVariant;
++    use engine::types::events::GameEvent;
++    use engine::types::game_state::{PersistedGameState, PersistedRestoreFinalization, WaitingFor};
++    use engine::types::identifiers::ObjectId;
++    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
++    use engine::types::phase::Phase;
++    use engine::types::player::PlayerId;
++    use engine::types::zones::Zone;
++    let mut scenario = GameScenario::new_n_player((votes.len()+1) as u8, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let spell = if flashback {
++        let mut b = scenario.add_spell_to_graveyard(P0, "Prisoner's Dilemma", false);
++        b.from_oracle_text(PRISONERS_DILEMMA_FULL);
++        b.with_mana_cost(ManaCost::Cost { generic: 3, shards: vec![ManaCostShard::Red, ManaCostShard::Red] }).id()
++    } else {
++        scenario.add_spell_to_hand_from_oracle(P0, "Prisoner's Dilemma", false, PRISONERS_DILEMMA_FULL)
++            .with_mana_cost(ManaCost::Cost { generic: 3, shards: vec![ManaCostShard::Red, ManaCostShard::Red] }).id()
++    };
++    let mut runner = scenario.build();
++    for _ in 0..2 {
++        runner.state_mut().add_mana_to_pool(P0,ManaUnit::new(ManaType::Red,ObjectId(0),false,vec![]));
++    }
++    for _ in 0..if flashback { 5 } else { 3 } {
++        runner.state_mut().add_mana_to_pool(P0,ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![]));
++    }
++    let before: Vec<_> = (0..=votes.len()).map(|p| runner.life(PlayerId(p as u8))).collect();
++    let cast = runner.cast(spell);
++    if flashback { cast.casting_variant(CastingVariant::Flashback).resolve(); }
++    else { cast.resolve(); }
++    for (index,vote) in votes.iter().enumerate() {
++        assert!(matches!(&runner.state().waiting_for, WaitingFor::VoteChoice { player, options, .. }
++            if player.0 as usize == index+1 && options == &vec!["silence".to_string(),"snitch".to_string()]), "{:?}", runner.state().waiting_for);
++        for viewer in 0..=votes.len() {
++            let view = filter_state_for_viewer(runner.state(),PlayerId(viewer as u8));
++            assert!(matches!(&view.waiting_for, WaitingFor::VoteChoice { tallies, ballots, .. }
++                if tallies.iter().all(|v| *v==0) && ballots.is_empty()), "prior choice leaked");
++            assert_eq!(runner.life(PlayerId(viewer as u8)),before[viewer],"damage before simultaneous reveal");
++        }
++        if index == 1 {
++            let json = serde_json::to_string(&PersistedGameState::capture(runner.state().clone())).unwrap();
++            let restored = serde_json::from_str::<PersistedGameState>(&json).unwrap()
++                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated).unwrap()
++                .finalize_after_rehydration(|_| Ok(())).unwrap();
++            runner = GameRunner::from_state(restored);
++        }
++        let result=runner.act(GameAction::ChooseOption { choice: (*vote).into() }).expect("legal ballot");
++        assert!(!result.events.iter().any(|e| matches!(e,GameEvent::VoteCast{..}|GameEvent::VoteResolved{..})), "not an actual vote");
++    }
++    for (index,damage) in expected.iter().enumerate() {
++        assert_eq!(before[index]-runner.life(PlayerId(index as u8)),*damage,"seat {index}");
++    }
++    assert_eq!(runner.state().objects[&spell].zone, if flashback { Zone::Exile } else { Zone::Graveyard });
++}
++#[test]
++fn prisoners_dilemma_unanimity_mixed_and_flashback_real_actions() {
++    dilemma_game(&["silence","silence","silence"], &[0,4,4,4], false);
++    dilemma_game(&["snitch","snitch","snitch"], &[0,8,8,8], false);
++    dilemma_game(&["silence","snitch","silence"], &[0,12,0,12], false);
++    dilemma_game(&["snitch","silence","snitch"], &[0,0,12,0], true);
++    dilemma_game(&["silence"], &[0,4], false);
++    dilemma_game(&["snitch"], &[0,8], true);
++}
+diff --git a/crates/phase-ai/src/search.rs b/crates/phase-ai/src/search.rs
+index 52fee68..41cb5a7 100644
+--- a/crates/phase-ai/src/search.rs
++++ b/crates/phase-ai/src/search.rs
+@@ -501,6 +501,20 @@ fn choose_action_with_session_inner(
+             .map(|candidate| candidate.action.clone())
+             .collect()
+     };
++    // A Prisoner's Dilemma choice must not inspect earlier secret choices.
++    // Snitch is strictly dominant for the choosing player regardless of the
++    // other ballots: it deals no damage to that player in a mixed tally and
++    // eight instead of twelve when every other player snitches. Against all
++    // silence it likewise deals zero instead of four.
++    if let WaitingFor::VoteChoice { options, visibility, voter_scope, .. } = &state.waiting_for {
++        if *visibility == engine::types::ability::VoteVisibility::Secret
++            && *voter_scope == engine::types::ability::VoterScope::EachOpponent
++            && options.len() == 2 && options[0] == "silence" && options[1] == "snitch"
++        {
++            let action = GameAction::ChooseOption { choice: "snitch".into() };
++            return direct(in_contract(&action).then_some(action));
++        }
++    }
+     // CR 103.5: For simultaneous mulligan states, the AI controller's only
+     // job is to act on behalf of `ai_player`. If `ai_player` is not in the
+     // pending set, there is nothing to choose — return None so the WASM
+diff --git a/crates/phase-parser/src/parser/oracle_vote.rs b/crates/phase-parser/src/parser/oracle_vote.rs
+index 4f38f84..492802c 100644
+--- a/crates/phase-parser/src/parser/oracle_vote.rs
++++ b/crates/phase-parser/src/parser/oracle_vote.rs
+@@ -65,6 +65,9 @@ pub(crate) fn parse_vote_block_ir(
+     kind: AbilityKind,
+     ctx: &ParseContext,
+ ) -> Option<VoteIr> {
++    if let Some(vote) = parse_secret_unanimity_damage_block(text, kind) {
++        return Some(vote.with_source(text).with_context(ctx));
++    }
+     // Case-insensitive nom tags (`tag_no_case`) match directly against the
+     // original-case input, so the entire vote-detection pipeline operates on
+     // `text` without an upfront `to_lowercase()` allocation. On the failure
+@@ -369,6 +372,60 @@ pub(crate) fn parse_vote_block_ir(
+     }
+ }
+ 
++/// A secret, non-vote simultaneous choice with a payoff for each of the two
++/// unanimous outcomes and a mixed-outcome payoff to one choice's participants.
++/// The ballot ledger counts the two alternatives without triggering voting
++/// abilities (CR 701.38c); DamageAll keeps each recipient set simultaneous.
++fn parse_secret_unanimity_damage_block(input: &str, kind: AbilityKind) -> Option<VoteIr> {
++    use crate::types::ability::{AbilityCondition, Comparator};
++
++    // All printed clauses must match; partial recognition would lose the
++    // unanimous or mixed alternative. The card's self-reference is normalized.
++    let (_, _) = nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++        "each opponent secretly chooses silence or snitch, then the choices are revealed. if each opponent chose silence, ~ deals 4 damage to each of them. if each opponent chose snitch, ~ deals 8 damage to each of them. otherwise, ~ deals 12 damage to each opponent who chose silence.",
++    )).parse(input.trim()).ok()?;
++    let vote_count = |choice_index| QuantityExpr::Ref {
++        qty: QuantityRef::VoteCount { choice_index },
++    };
++    // For a nonnegative ballot count, max(0, 1 - count) is the indicator
++    // that nobody made that choice. Referencing a ballot count also ensures
++    // the resolver runs the batch exactly once rather than once per ballot.
++    let absent = |index| QuantityExpr::Max {
++        exprs: vec![QuantityExpr::Fixed { value: 0 }, QuantityExpr::Offset {
++            inner: Box::new(QuantityExpr::Multiply {
++                factor: -1,
++                inner: Box::new(vote_count(index)),
++            }),
++            offset: 1,
++        }],
++    };
++    let damage = |choice_index, amount| AbilityDefinition::new(kind, Effect::DamageAll {
++        amount,
++        target: TargetFilter::None,
++        player_filter: Some(PlayerFilter::VotedFor { choice_index }),
++        damage_source: None,
++    });
++    let silence = damage(0, QuantityExpr::Offset {
++        inner: Box::new(QuantityExpr::Multiply { factor: -8, inner: Box::new(absent(1)) }),
++        offset: 12,
++    });
++    let mut snitch = damage(1, QuantityExpr::Multiply { factor: 8, inner: Box::new(absent(0)) });
++    snitch.condition = Some(AbilityCondition::QuantityCheck {
++        lhs: vote_count(0),
++        comparator: Comparator::EQ,
++        rhs: QuantityExpr::Fixed { value: 0 },
++    });
++    Some(VoteIr::new(Effect::Vote {
++        choices: vec!["silence".into(), "snitch".into()],
++        per_choice_effect: vec![Box::new(silence), Box::new(snitch)],
++        starting_with: ControllerRef::You,
++        voter_scope: VoterScope::EachOpponent,
++        tally_mode: VoteTally::PerVote,
++        subject: VoteSubject::Named,
++        visibility: VoteVisibility::Secret,
++    }, None))
++}
++
+ /// CR 701.38 + CR 608.2c: a pair of aggregate tally instructions, with a
+ /// reveal-and-shuffle followed by an optional non-targeted hand placement.
+ /// Bind the count to the named ballots, not the individual voters.
