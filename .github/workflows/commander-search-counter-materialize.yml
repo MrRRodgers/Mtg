@@ -1,0 +1,36 @@
+name: Materialize reviewed Commander search counter source
+on:
+  push:
+    branches: [commander-search-counter-materialize]
+permissions:
+  contents: write
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Materialize only the verified source on exact production parent
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=9b975ac44a7b455a28cd294b6d6001b8bacfd866
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$base"
+          printf '%s  %s\n' 46d71623d97a2130570ddbab15270efa4b51209e270f617e9358bb403f0beee0 scripts/commander-search-counter-verified.patch | sha256sum --check
+          git apply --check scripts/commander-search-counter-verified.patch
+          git apply scripts/commander-search-counter-verified.patch
+          export GIT_INDEX_FILE="$RUNNER_TEMP/verified-index"
+          git read-tree "$base"
+          git add -- crates/phase-parser/src/parser/oracle_effect/sequence.rs crates/phase-parser/tests/commander_search_entry_counters.rs crates/engine/tests/integration/commander_search_entry_counters.rs crates/phase-ast/data/confirmed-misparses.toml
+          git diff --cached --check "$base"
+          git diff --cached --name-only "$base" | sort
+          test "$(git diff --cached --name-only "$base" | wc -l)" = 4
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf '%s\n' 'Materialize verified search-to-battlefield counter mechanics' | git commit-tree "$tree" -p "$base")
+          git push origin "$commit:refs/heads/commander-search-counter-materialized"
+          echo "Candidate source commit: $commit tree: $tree"
