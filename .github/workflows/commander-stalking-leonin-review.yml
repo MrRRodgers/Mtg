@@ -1,0 +1,99 @@
+name: Isolated Commander Stalking Leonin expanded gameplay test and export
+on:
+  push:
+    branches: [commander-stalking-leonin-full-review-7]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-candidate.patch
+          git apply scripts/commander-stalking-leonin-candidate.patch
+          git add -N crates/engine/tests/integration/commander_stalking_leonin.rs crates/phase-ai/tests/stalking_leonin_private.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Actual four-seat choice, target eligibility, cancellation, control, LKI and spent cost proof
+        run: |
+          printf '#[path="integration/commander_stalking_leonin.rs"]\nmod commander_stalking_leonin;\n' > crates/engine/tests/commander_stalking_leonin_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_stalking_leonin_ci -- --nocapture
+          rm crates/engine/tests/commander_stalking_leonin_ci.rs
+      - name: Actual bot private choice and paired secret-independence on both decision and scoring paths
+        run: cargo test --locked -p phase-ai --test stalking_leonin_private -- --nocapture
+      - name: Export actual parsed card and exact formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-stalking-leonin"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$RUNNER_TEMP/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$RUNNER_TEMP/AtomicCards.json" --filter "Stalking Leonin" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates client > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-stalking-leonin-reviewed-export
+          path: ${{ runner.temp }}/commander-stalking-leonin/
+          if-no-files-found: error
+          retention-days: 7
+
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply exact isolated candidate
+        run: |
+          git apply --check scripts/commander-stalking-leonin-candidate.patch
+          git apply scripts/commander-stalking-leonin-candidate.patch
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Install client dependencies
+        run: cd client && pnpm install --frozen-lockfile
+      - name: Type-check and targeted UI/locales
+        run: |
+          cd client
+          pnpm run type-check
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import assert from "node:assert/strict";
+          import {execFileSync} from "node:child_process";
+          const keys = (o,p='') => Object.entries(o).flatMap(([k,v]) => typeof v === 'object' && v !== null && !Array.isArray(v) ? keys(v,p+k+'.'):[p+k]).sort();
+          const load = (l) => JSON.parse(fs.readFileSync('src/i18n/locales/'+l+'/game.json','utf8'));
+          const base = (l) => JSON.parse(execFileSync('git',['show','HEAD:client/src/i18n/locales/'+l+'/game.json']).toString());
+          const diff = (a,b) => a.filter(k=>!b.includes(k));
+          for (const l of ['en','de','es','fr','it','ja','pl','pt','zh']) {
+            const d=load(l);
+            assert.ok(d.preview.chosen.secretOpponent.includes('{{player}}'));
+            assert.ok(d.preview.chosen.revealedOpponent.includes('{{player}}'));
+            assert.ok(d.namedChoice.title.secretOpponent);
+            assert.deepEqual(diff(keys(load('en')),keys(d)), diff(keys(base('en')),keys(base(l))));
+            assert.deepEqual(diff(keys(d),keys(load('en'))), diff(keys(base(l)),keys(base('en'))));
+          }
+          console.log("All added localized keys match; baseline parity gaps unchanged.");
+          JS
+          pnpm exec vitest run --coverage.enabled=false src/components/card/__tests__/CardPreview.test.tsx src/components/modal/__tests__/NamedChoiceModal.test.tsx
