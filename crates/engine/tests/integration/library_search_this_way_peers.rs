@@ -220,6 +220,24 @@ fn resolve_chapter_iv_choices(
                     );
                 }
             }
+            WaitingFor::ChooseOneOfBranch { branches, .. }
+                if branches.iter().all(|branch| {
+                    matches!(
+                        branch.effect.as_ref(),
+                        engine::types::ability::Effect::SearchLibrary {
+                            zone_selection: engine::types::ability::SearchZoneSelection::Elected,
+                            ..
+                        }
+                    )
+                }) =>
+            {
+                events.extend(
+                    runner
+                        .act(GameAction::ChooseBranch { index: 0 })
+                        .expect("elect the entire permitted set")
+                        .events,
+                );
+            }
             WaitingFor::SearchChoice {
                 player,
                 cards,

@@ -9,12 +9,9 @@
 //! production cast / activate / trigger path; the found card is a real printed card loaded from the
 //! card database by name, a textless filler, the printed Rune of Sustenance where the found card's
 //! own text matters, or the synthetic `FICTIONAL_CHOICE_AURA` where no printed card's text parses.
-//! Not asserted: a shuffle after a graveyard or hand find with the library searchable. The engine
-//! pools the zones into one search and has no action for the printed zone election (CR 608.2d: the
-//! player announces the choice while applying the effect), so the 37 cards keep their
-//! `confirmed-misparses.toml` rows and stay unsupported; this file proves the guard, not the
-//! election. For the two peers, as for the 37 cards, a graveyard-only election is not proven here;
-//! they are not claimed beyond their existing coverage status.
+//! These guard tests choose all available zones; separate zone-election tests
+//! verify that a graveyard-only election does not expose or shuffle the library.
+//! Existing coverage markers are kept until each actual card is reviewed.
 //!
 //! Dark Supplicant and Arachnus Spinner are not claimed: their printed found cards are Scion of
 //! Darkness and Arachnus Web, which the committed card data does not faithfully parse
@@ -844,7 +841,7 @@ fn round_trip(runner: &GameRunner) -> GameRunner {
 }
 
 /// Answer every prompt the way a player who wants the found card would (or declines the optional search when
-/// `accept` is false); there is no zone question to answer. When `restore_at_choice` is true the state is
+/// `accept` is false); choose all permitted search zones in these legacy guard tests. When `restore_at_choice` is true the state is
 /// serialized and restored at the copy choice, before the choice is answered.
 fn drive(
     runner: &mut GameRunner,
@@ -871,6 +868,19 @@ fn drive(
             WaitingFor::OptionalEffectChoice { player: P0, .. } => {
                 obs.prompts.push(name);
                 runner.act(GameAction::DecideOptionalEffect { accept })
+            }
+            WaitingFor::ChooseOneOfBranch { branches, .. }
+                if branches.iter().all(|branch| {
+                    matches!(
+                        branch.effect.as_ref(),
+                        engine::types::ability::Effect::SearchLibrary {
+                            zone_selection: engine::types::ability::SearchZoneSelection::Elected,
+                            ..
+                        }
+                    )
+                }) =>
+            {
+                runner.act(GameAction::ChooseBranch { index: 0 })
             }
             WaitingFor::SearchChoice { cards, .. } => {
                 obs.prompts.push(name);

@@ -2602,6 +2602,7 @@ pub fn cycling_ability_for_keyword(keyword: &Keyword) -> Option<AbilityDefinitio
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(composite_cost);
@@ -2690,6 +2691,7 @@ pub fn synthesize_transmute(face: &mut CardFace) {
                         selection_constraint: SearchSelectionConstraint::None,
                         split: None,
                         source_zones: vec![crate::types::zones::Zone::Library],
+                        zone_selection: Default::default(),
                     },
                 )
                 .cost(composite_cost)
@@ -2787,6 +2789,7 @@ pub fn synthesize_transfigure(face: &mut CardFace) {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(composite_cost)
@@ -10811,6 +10814,7 @@ pub fn synthesize_partner_with(face: &mut CardFace) {
             count: QuantityExpr::Fixed { value: 1 },
             reveal: true,
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             // CR 702.124j: the target player searches their own library.
             target_player: Some(TargetFilter::Player),
             selection_constraint: SearchSelectionConstraint::None,
@@ -26556,6 +26560,7 @@ mod living_weapon_synthesis_tests {
                         count: QuantityExpr::Fixed { value: 1 },
                         reveal: true,
                         source_zones: vec![Zone::Library],
+                        zone_selection: Default::default(),
                         target_player: Some(TargetFilter::Player),
                         selection_constraint: SearchSelectionConstraint::None,
                         split: None,

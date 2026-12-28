@@ -19,7 +19,7 @@ assert(engine.load_card_database(await readFile(dataPath)) > 36_000, "real datab
 const fixtures = [
   {
     commander: ["Rukarumel, Biologist"],
-    main_deck: ["Neoform", ...Array(98).fill("Island")],
+    main_deck: ["Neoform", "Vision Quest", ...Array(97).fill("Island")],
     sideboard: [],
   },
   {
@@ -79,12 +79,12 @@ assert.deepEqual(unproven.coverage.unsupported_cards[0].gaps, ["Replacement:as_e
 console.log("Unproven Conspiracy entry replacement remains separately warned.");
 const partial = engine.evaluate_deck_compatibility_js({
   commander: ["Rukarumel, Biologist"],
-  main_deck: ["Vision Quest", ...Array(98).fill("Island")],
+  main_deck: ["Finale of Devastation", ...Array(98).fill("Island")],
   sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
 });
 assert.equal(partial.selected_format_compatible, true, JSON.stringify(partial));
 assert.equal(partial.coverage.total_unique, 3);
 assert.equal(partial.coverage.supported_unique, 2);
-assert.deepEqual(partial.coverage.unsupported_cards.map(card => card.name), ["Vision Quest"]);
-console.log("Vision Quest entry counters repaired; multi-zone search election remains separately warned.");
+assert.deepEqual(partial.coverage.unsupported_cards.map(card => card.name), ["Finale of Devastation"]);
+console.log("Finale of Devastation remains separately warned until its full payoff is verified.");
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

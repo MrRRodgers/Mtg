@@ -17202,6 +17202,7 @@ fn shuffle_then_place_completion(ability: &ResolvedAbility) -> Option<LibraryPos
         target_player: None,
         selection_constraint: SearchSelectionConstraint::None,
         split: None,
+        zone_selection: crate::types::ability::SearchZoneSelection::All,
     } = &ability.effect
     else {
         return None;
@@ -33511,6 +33512,7 @@ fn synchronous_search_delivery_player(
                 target_player: Some(TargetFilter::ParentTargetController),
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
+                zone_selection: crate::types::ability::SearchZoneSelection::All,
             } if source_zones.as_slice() == [Zone::Library]
         )
         || !ability
@@ -35542,6 +35544,13 @@ fn resolve_chain_body(
                 return Ok(ResolutionProgress::Waiting);
             }
         }
+    }
+
+    // CR 608.2d + CR 701.23a: a printed zone election precedes viewing
+    // the library. This prompt owns the exact resolved continuation, so no
+    // generic chain tail may be parked or executed a second time here.
+    if search_library::prompt_zone_election(state, ability) {
+        return Ok(ResolutionProgress::Waiting);
     }
 
     // CR 701.39a + CR 608.2c: publish the choice before counters can
@@ -47899,6 +47908,7 @@ mod tests {
     fn declined_search_test_search() -> ResolvedAbility {
         let mut search = declined_search_test_ability(Effect::SearchLibrary {
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             filter: TargetFilter::Any,
             count: QuantityExpr::Fixed { value: 1 },
             reveal: false,
@@ -52860,6 +52870,7 @@ mod tests {
         for property in properties {
             let effect = Effect::SearchLibrary {
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
                 filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![property])),
                 count: QuantityExpr::Fixed { value: 1 },
                 reveal: false,
@@ -54279,6 +54290,7 @@ mod tests {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![Zone::Library],
+                    zone_selection: Default::default(),
                 },
                 vec![],
                 source,
@@ -65738,6 +65750,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9000),
@@ -65960,6 +65973,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9000),
@@ -66280,6 +66294,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9000),
@@ -66493,6 +66508,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Object(destroyed_land)],
             ObjectId(9000),
@@ -74516,6 +74532,7 @@ mod tests {
                 selection_constraint: crate::types::ability::SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -85274,6 +85291,7 @@ mod tests {
         ResolvedAbility::new(
             Effect::SearchLibrary {
                 source_zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                zone_selection: Default::default(),
                 filter: TargetFilter::Typed(
                     TypedFilter::default().properties(vec![FilterProp::SameNameAsParentTarget]),
                 ),
@@ -87914,6 +87932,7 @@ mod resolution_progress_contract_tests {
                 selection_constraint: crate::types::ability::SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             source,

@@ -2007,6 +2007,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             // Source zones, reveal flag and the destination split (zones + fixed
             // count/tap selector) are leaf values.
             source_zones: _,
+            zone_selection: _,
             filter,
             count,
             reveal: _,
