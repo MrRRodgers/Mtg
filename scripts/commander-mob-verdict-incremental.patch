@@ -1,0 +1,506 @@
+diff --git a/crates/engine/src/ai_support/candidates.rs b/crates/engine/src/ai_support/candidates.rs
+index d8f401e..05fed03 100644
+--- a/crates/engine/src/ai_support/candidates.rs
++++ b/crates/engine/src/ai_support/candidates.rs
+@@ -2230,10 +2230,12 @@ pub fn candidate_actions_broad_with_probe(
+         } => {
+             let actor = actor.resolve(*player);
+             if candidate_objects.is_empty() {
+-                // CR 701.38: named vote — each option is a legal ballot.
++                // Named/player ballots: only non-withdrawn options are legal.
+                 options
+                     .iter()
+-                    .map(|opt| {
++                    .enumerate()
++                    .filter(|(index, _)| !withdrawn_candidates.contains(&(*index as u32)))
++                    .map(|(_, opt)| {
+                         candidate(
+                             GameAction::ChooseOption {
+                                 choice: opt.clone(),
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..331c641 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -1561,7 +1561,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
+             visibility: _,
+         } => {
+             let subject = match subject {
+-                VoteSubject::Named => Axes::NONE,
++                VoteSubject::Named | VoteSubject::OtherPlayers => Axes::NONE,
+                 VoteSubject::Objects {
+                     candidate_filter,
+                     outcome_template,
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 9cdc201..e8c057d 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -13440,7 +13440,7 @@ fn effect_fields_read_filter_population(
+                 candidate_filter,
+                 outcome_template: _,
+             } => has_filter(candidate_filter),
+-            VoteSubject::Named => false,
++            VoteSubject::Named | VoteSubject::OtherPlayers => false,
+         },
+         Effect::BecomeCopy {
+             target,
+diff --git a/crates/engine/src/game/effects/vote.rs b/crates/engine/src/game/effects/vote.rs
+index ff1865e..ccbfdc0 100644
+--- a/crates/engine/src/game/effects/vote.rs
++++ b/crates/engine/src/game/effects/vote.rs
+@@ -104,6 +104,17 @@ pub fn resolve(
+                     per_choice_effect.clone(),
+                 )
+             }
++            VoteSubject::OtherPlayers => {
++                if !matches!(tally_mode, VoteTally::ReceivedDamageAndDraw { .. }) {
++                    return Err(EffectError::InvalidParam("unsupported player-vote payoff".into()));
++                }
++                let options: Vec<_> = state.players.iter().map(|p| format!("player:{}", p.id.0)).collect();
++                let labels: Vec<_> = state.players.iter().map(|p| state.log_player_names
++                    .get(p.id.0 as usize).filter(|n| !n.is_empty()).cloned()
++                    .unwrap_or_else(|| format!("Player {}", p.id.0+1))).collect();
++                let placeholders = (0..options.len()).map(|_| Box::new(AbilityDefinition::new(ability.kind, Effect::NoOp))).collect();
++                (options, labels, crate::im::Vector::new(), None, placeholders)
++            }
+             VoteSubject::Objects {
+                 candidate_filter,
+                 outcome_template,
+@@ -152,7 +163,10 @@ pub fn resolve(
+         .map(|voter| (voter, votes_due(state, scope, controller, voter)))
+         .filter(|(_, votes)| *votes > 0)
+         .collect();
+-    if voter_queue.is_empty() {
++    if voter_queue.is_empty()
++        || matches!(subject, VoteSubject::OtherPlayers)
++            && state.players.iter().filter(|p| players::is_alive(state, p.id)).count() < 2
++    {
+         // No eligible voters (e.g., everyone eliminated, or `EachOpponent`
+         // in a 1-player game). Emit EffectResolved and let the chain continue.
+         events.push(GameEvent::EffectResolved {
+@@ -182,12 +196,15 @@ pub fn resolve(
+     };
+ 
+     let candidate_filter = match subject {
+-        VoteSubject::Named => None,
++        VoteSubject::Named | VoteSubject::OtherPlayers => None,
+         VoteSubject::Objects {
+             candidate_filter, ..
+         } => Some(Box::new(candidate_filter.clone())),
+     };
+ 
++    let withdrawn_candidates = if matches!(subject, VoteSubject::OtherPlayers) {
++        withdrawn_player_vote_candidates(state, &options, first_player)
++    } else { Vec::new() };
+     state.set_waiting_for(WaitingFor::VoteChoice {
+         player: first_player,
+         remaining_votes: first_votes,
+@@ -214,7 +231,7 @@ pub fn resolve(
+         chain_root_targets: ability.context.chain_root_targets.clone(),
+         voter_scope: scope,
+         candidate_filter,
+-        withdrawn_candidates: Vec::new(),
++        withdrawn_candidates,
+     });
+ 
+     // Stash the parent's sub_ability tail so it resumes after the tally fans
+@@ -279,6 +296,21 @@ pub(crate) fn live_vote_controller(
+         })
+ }
+ 
++/// A stable wire label holds the actual seat id, never an index in the
++/// currently legal candidate set. Display names are a separate UI field.
++pub(crate) fn player_vote_candidate(option: &str) -> Option<PlayerId> {
++    option.strip_prefix("player:")?.parse::<u8>().ok().map(PlayerId)
++}
++
++pub(crate) fn withdrawn_player_vote_candidates(
++    state: &GameState, options: &[String], voter: PlayerId,
++) -> Vec<u32> {
++    options.iter().enumerate().filter_map(|(index, label)| {
++        let player = player_vote_candidate(label)?;
++        (player == voter || !players::is_alive(state, player)).then_some(index as u32)
++    }).collect()
++}
++
+ /// CR 701.38: After every voter has cast all their votes, fan out the per-choice
+ /// sub-effects. For each `i`, `per_choice_effect[i]` is resolved once per vote
+ /// tallied for `choices[i]`. Sub-effect resolutions inherit the source object
+@@ -364,6 +396,59 @@ pub(crate) fn resolve_tally_step(
+     // per-choice fan-out below. The strict-majority/tie rule is card-defined,
+     // not a CR subrule.
+     match tally_mode {
++        VoteTally::ReceivedDamageAndDraw { damage_per_vote, cards_per_vote } => {
++            // CR 608.2c: finish all printed damage instructions before the
++            // controller draws. Use one chained batch per received ballot,
++            // with its recipient's scope bound, retaining the real spell as
++            // damage source. The ordinary chain resolver suspends/resumes
++            // replacement choices without losing later batches.
++            use crate::types::ability::{AbilityKind, PlayerFilter, QuantityExpr, SubAbilityLink, TargetFilter, TypedFilter};
++            state.last_vote_ballots = ballots.clone();
++            let mut instructions: Vec<ResolvedAbility> = Vec::new();
++            let mut own_votes = 0u32;
++            for (option, count) in options.iter().zip(tallies) {
++                let Some(recipient) = player_vote_candidate(option) else {
++                    return Err(EffectError::InvalidParam("invalid player vote candidate".into()));
++                };
++                if recipient == controller {
++                    own_votes = *count;
++                    continue;
++                }
++                if !players::is_alive(state, recipient) { continue; }
++                for _ in 0..*count {
++                    let mut step = ResolvedAbility::new(Effect::DamageAll {
++                        amount: QuantityExpr::Fixed { value: damage_per_vote as i32 },
++                        target: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::SpecificPlayer { id: recipient })),
++                        player_filter: Some(PlayerFilter::Controller),
++                        damage_source: None,
++                    }, Vec::new(), source_id, recipient).kind(AbilityKind::Spell);
++                    step.original_controller = Some(controller);
++                    step.source_incarnation = state.objects.get(&source_id).map(|obj| obj.incarnation);
++                    step.sub_link = SubAbilityLink::SequentialSibling;
++                    instructions.push(step);
++                }
++            }
++            if own_votes > 0 {
++                let mut step = ResolvedAbility::new(Effect::Draw {
++                    count: QuantityExpr::Fixed { value: own_votes.saturating_mul(cards_per_vote) as i32 },
++                    target: TargetFilter::Controller,
++                }, Vec::new(), source_id, controller).kind(AbilityKind::Spell);
++                step.sub_link = SubAbilityLink::SequentialSibling;
++                instructions.push(step);
++            }
++            let mut chain = None;
++            for mut instruction in instructions.into_iter().rev() {
++                instruction.sub_ability = chain.take();
++                chain = Some(Box::new(instruction));
++            }
++            let progress = if let Some(chain) = chain {
++                resolve_ability_chain_step(state, &chain, events, 1)?
++            } else { ResolutionProgress::Complete };
++            events.push(GameEvent::EffectResolved {
++                kind: EffectKind::Vote, source_id, subject: None,
++            });
++            return Ok(progress);
++        }
+         VoteTally::TopVotes { tie } => {
+             return resolve_top_votes_tally(
+                 state,
+diff --git a/crates/engine/src/game/engine_resolution_choices.rs b/crates/engine/src/game/engine_resolution_choices.rs
+index f67e1b0..dd793b0 100644
+--- a/crates/engine/src/game/engine_resolution_choices.rs
++++ b/crates/engine/src/game/engine_resolution_choices.rs
+@@ -3960,6 +3960,10 @@ impl VoteRoundState {
+     /// that has become eligible is added at the end. No index changes meaning, so
+     /// every ballot already cast still names the object it was cast for.
+     fn refresh_candidates(&mut self, state: &GameState) {
++        if matches!(self.tally_mode, crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }) {
++            self.withdrawn_candidates = effects::vote::withdrawn_player_vote_candidates(state, &self.options, self.player);
++            return;
++        }
+         let Some(filter) = self.candidate_filter.as_deref() else {
+             return;
+         };
+@@ -4018,11 +4022,16 @@ impl VoteRoundState {
+             if self.remaining_votes > 0 {
+                 self.refresh_candidates(state);
+             }
++        } else if matches!(self.tally_mode, crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }) {
++            self.refresh_candidates(state);
+         }
+     }
+ 
+     /// CR 608.2d: whether a voter still has something to vote for.
+     fn offers_a_choice(&self) -> bool {
++        if matches!(self.tally_mode, crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }) {
++            return self.withdrawn_candidates.len() < self.options.len();
++        }
+         self.candidate_objects.is_empty()
+             || self.withdrawn_candidates.len() < self.candidate_objects.len()
+     }
+@@ -4175,6 +4184,7 @@ fn finalize_vote(
+ ) -> ResolutionChoiceOutcome {
+     let VoteRoundState {
+         options,
++        option_labels,
+         tallies,
+         ballots,
+         per_choice_effect,
+@@ -4192,17 +4202,19 @@ fn finalize_vote(
+     // CR 701.38a + CR 701.38c: "whenever players finish voting" refers only to an
+     // actual vote, and nobody voted if a departure left nothing to vote for before
+     // the first ballot. The spell goes on either way.
++    let player_vote = matches!(tally_mode, crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. });
++    let reveal_labels = if player_vote { &option_labels } else { &options };
+     if voter_scope.is_vote() && !ballots.is_empty() {
+         events.push(GameEvent::VoteResolved {
+             source_id,
+-            tallies: options
++            tallies: reveal_labels
+                 .iter()
+                 .cloned()
+                 .zip(tallies.iter().copied())
+                 .collect(),
+         });
+     }
+-    if !voter_scope.is_vote()
++    if (!voter_scope.is_vote() || player_vote)
+         && visibility == crate::types::ability::VoteVisibility::Secret
+         && !ballots.is_empty()
+     {
+@@ -4211,7 +4223,7 @@ fn finalize_vote(
+             choices: ballots
+                 .iter()
+                 .filter_map(|(player, index)| {
+-                    options
++                    reveal_labels
+                         .get(*index as usize)
+                         .map(|label| (*player, label.clone()))
+                 })
+@@ -6631,6 +6643,9 @@ pub(super) fn handle_resolution_choice(
+             };
+             // CR 608.2c + CR 701.38: Named vote options are a small bounded set
+             // (parse_vote_block yields at most a few choices per Oracle text).
++            if round.withdrawn_candidates.contains(&(idx as u32)) {
++                return Err(EngineError::InvalidAction("This player cannot be voted for".into()));
++            }
+             append_vote_ballot_and_advance(state, events, idx as u32, round)
+         }
+         // CR 701.38b: Object-pool vote ballot — the player picks one candidate
+diff --git a/crates/engine/src/types/events.rs b/crates/engine/src/types/events.rs
+index 2786490..cf7877e 100644
+--- a/crates/engine/src/types/events.rs
++++ b/crates/engine/src/types/events.rs
+@@ -2993,7 +2993,7 @@ pub enum GameEvent {
+         source_id: ObjectId,
+         tallies: Vec<(String, u32)>,
+     },
+-    /// CR 608.2d: Secret non-vote choices are revealed together. Unlike
++    /// CR 608.2d: Secret choices are revealed together. Unlike
+     /// VoteResolved this is presentation only and never triggers voting abilities.
+     SecretChoicesRevealed {
+         source_id: ObjectId,
+diff --git a/crates/engine/tests/integration/parser_oracle_vote.rs b/crates/engine/tests/integration/parser_oracle_vote.rs
+index 595f35c..a462592 100644
+--- a/crates/engine/tests/integration/parser_oracle_vote.rs
++++ b/crates/engine/tests/integration/parser_oracle_vote.rs
+@@ -462,3 +462,128 @@ fn prisoners_dilemma_unanimity_mixed_and_flashback_real_actions() {
+     dilemma_game(&["silence"], &[0, 4], false);
+     dilemma_game(&["snitch"], &[0, 8], true);
+ }
++
++const MOB_VERDICT_FULL: &str = "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.";
++
++#[test]
++fn mob_verdict_full_oracle_has_typed_other_player_votes() {
++    use engine::types::ability::{Effect, VoteSubject, VoteTally, VoteVisibility, VoterScope};
++    let parsed = engine::parser::oracle::parse_oracle_text(MOB_VERDICT_FULL, "Mob Verdict", &[], &["Sorcery".into()], &[]);
++    assert!(parsed.parse_warnings.is_empty(), "{:?}",parsed.parse_warnings);
++    assert!(matches!(parsed.abilities.first().unwrap().effect.as_ref(), Effect::Vote {
++        subject: VoteSubject::OtherPlayers, tally_mode: VoteTally::ReceivedDamageAndDraw { damage_per_vote: 2, cards_per_vote: 1 },
++        visibility: VoteVisibility::Secret,voter_scope: VoterScope::AllPlayers,.. }),"{:?}",parsed.abilities);
++}
++
++fn mob_verdict_game(seats:u8, extra:bool, eliminate:bool, submitted:&[(u8,u8)], expected_damage:&[i32], expected_draw:usize) {
++    use engine::game::scenario::{GameRunner, GameScenario, P0};
++    use engine::game::engine::apply;
++    use engine::game::object_reads::Reader;
++    use engine::game::visibility::filter_state_for_viewer;
++    use engine::types::actions::GameAction;
++    use engine::types::ability::TargetRef;
++    use engine::types::events::GameEvent;
++    use engine::types::game_state::{PersistedGameState,PersistedRestoreFinalization,WaitingFor};
++    use engine::types::identifiers::ObjectId;
++    use engine::types::mana::{ManaCost,ManaCostShard,ManaType,ManaUnit};
++    use engine::types::phase::Phase;
++    use engine::types::player::PlayerId;
++    use engine::types::zones::Zone;
++    let mut scenario=GameScenario::new_n_player(seats,42);
++    scenario.at_phase(Phase::PreCombatMain);
++    // Real printing: full mana cost and Oracle.
++    let spell=scenario.add_spell_to_hand_from_oracle(P0,"Mob Verdict",false,MOB_VERDICT_FULL)
++        .with_mana_cost(ManaCost::Cost {generic:2,shards:vec![ManaCostShard::Red,ManaCostShard::Red]}).id();
++    let mut creatures=Vec::new();
++    for p in 0..seats {
++        let owner=PlayerId(p);
++        creatures.push((scenario.add_creature(owner,"Witness A",2,20).id(),
++                        scenario.add_creature(owner,"Witness B",3,20).id()));
++        for _ in 0..8 { scenario.add_land_to_library_top(owner,"Library land"); }
++    }
++    let broker=extra.then(|| scenario.add_creature(P0,"Ballot Broker",2,3)
++        .from_oracle_text("While voting, you may vote an additional time. (The votes can be for different choices or for the same choice.)").id());
++    let mut runner=scenario.build();
++    if eliminate {
++        apply(runner.state_mut(),PlayerId(3),GameAction::Concede {player_id:PlayerId(3)}).unwrap();
++    }
++    for _ in 0..2 {
++        runner.state_mut().add_mana_to_pool(P0,ManaUnit::new(ManaType::Red,ObjectId(0),false,vec![]));
++        runner.state_mut().add_mana_to_pool(P0,ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![]));
++    }
++    let before:Vec<_>=(0..seats).map(|p|runner.life(PlayerId(p))).collect();
++    let hand_before=runner.state().players[0].hand.len();
++    runner.cast(spell).resolve();
++    let mut events=Vec::new();
++    for (index,(seat,recipient)) in submitted.iter().enumerate() {
++        let WaitingFor::VoteChoice {player,options,withdrawn_candidates,remaining_votes,..}= &runner.state().waiting_for else {
++            panic!("expected player vote {}: {:?}",index,runner.state().waiting_for);
++        };
++        assert_eq!(*player,PlayerId(*seat));
++        assert!(withdrawn_candidates.contains(&(*seat as u32)),"self must be disabled");
++        if eliminate { assert!(withdrawn_candidates.contains(&3),"eliminated player must be disabled"); }
++        let live_candidate_count = options.len()-withdrawn_candidates.len();
++        assert_eq!(live_candidate_count,seats as usize - 1 - usize::from(eliminate));
++        let domain=engine::ai_support::validated_candidate_actions_for_semantic_owner(runner.state(),PlayerId(*seat));
++        let legal:Vec<_>=domain.iter().filter_map(|c|if let GameAction::ChooseOption{choice}=&c.action {Some(choice.clone())}else{None}).collect();
++        assert_eq!(legal.len(),live_candidate_count);
++        assert!(!legal.contains(&format!("player:{}",seat)));
++        assert!(legal.contains(&format!("player:{}",recipient)));
++        if eliminate {assert!(!legal.contains(&"player:3".to_string()));}
++
++        if extra && index==0 { assert_eq!(*remaining_votes,2,"extra ballot"); }
++        let invalid = apply(&mut runner.state().clone(), PlayerId(*seat),GameAction::ChooseOption {choice:format!("player:{}",seat)});
++        assert!(invalid.is_err(),"self ballot accepted");
++        if eliminate {
++            assert!(apply(&mut runner.state().clone(),PlayerId(*seat),GameAction::ChooseOption {choice:"player:3".into()}).is_err());
++        }
++        for viewer in 0..seats {
++            let view=filter_state_for_viewer(runner.state(),PlayerId(viewer));
++            assert!(matches!(&view.waiting_for,WaitingFor::VoteChoice{tallies,ballots,..} if tallies.iter().all(|n|*n==0)&&ballots.is_empty()),"secret choice leaked");
++            assert_eq!(runner.life(PlayerId(viewer)),before[viewer as usize]);
++        }
++        if index==1 {
++            let json=serde_json::to_string(&PersistedGameState::capture(runner.state().clone())).unwrap();
++            let state=serde_json::from_str::<PersistedGameState>(&json).unwrap()
++                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated).unwrap()
++                .finalize_after_rehydration(|_|Ok(())).unwrap();
++            runner=GameRunner::from_state(state);
++        }
++        let result=runner.act(GameAction::ChooseOption {choice:format!("player:{}",recipient)}).unwrap();
++        if index+1<submitted.len() {
++            assert!(!result.events.iter().any(|event|matches!(event,GameEvent::VoteCast{..}|GameEvent::VoteResolved{..}|GameEvent::SecretChoicesRevealed{..}|GameEvent::DamageDealt{..})),"premature revelation or payoff");
++        }
++        events.extend(result.events);
++    }
++    let tally_events:Vec<_>=events.iter().filter_map(|e|match e {GameEvent::VoteResolved{tallies,..}=>Some(tallies),_=>None}).collect();
++    assert_eq!(tally_events.len(),1);
++    assert_eq!(tally_events[0].iter().map(|(_,n)|*n).sum::<u32>(),submitted.len() as u32);
++    let exact:Vec<_>=submitted.iter().map(|(v,r)|(PlayerId(*v),format!("Player {}", r+1))).collect();
++    let reveals:Vec<_>=events.iter().filter_map(|e|match e {GameEvent::SecretChoicesRevealed{choices,..}=>Some(choices),_=>None}).collect();
++    assert_eq!(reveals,vec![&exact]);
++    for p in 0..seats {
++        if eliminate&&p==3 {continue}
++        let expected=expected_damage[p as usize];
++        assert_eq!(before[p as usize]-runner.life(PlayerId(p)),expected,"seat {p}");
++        let (a,b)=creatures[p as usize];
++        for victim in [a,b] {
++            assert_eq!(runner.state().objects[&victim].damage_marked(Reader::Outside),expected as u32,"creature of {p}");
++        }
++        let count=events.iter().filter(|e|matches!(e,GameEvent::DamageDealt{source_id,target:TargetRef::Player(id),amount:2,..} if *source_id==spell&&*id==PlayerId(p))).count();
++        assert_eq!(count, (expected/2) as usize,"exact per received ballot damage to player");
++    }
++    if let Some(broker)=broker {assert_eq!(runner.state().objects[&broker].damage_marked(Reader::Outside),0);}
++    assert_eq!(runner.state().players[0].hand.len(),hand_before-1+expected_draw,"draw only for votes received by caster");
++    assert_eq!(runner.state().objects[&spell].zone,Zone::Graveyard);
++}
++#[test]
++fn mob_verdict_real_four_seat_votes_and_draw() {
++    mob_verdict_game(4,false,false,&[(0,1),(1,0),(2,1),(3,2)],&[0,4,2,0],1);
++    mob_verdict_game(4,true,false,&[(0,1),(0,3),(1,0),(2,1),(3,2)],&[0,4,2,2],1);
++    mob_verdict_game(4,false,false,&[(0,1),(1,0),(2,0),(3,0)],&[0,2,0,0],3);
++}
++#[test]
++fn mob_verdict_two_seats_and_eliminated_candidate() {
++    mob_verdict_game(2,false,false,&[(0,1),(1,0)],&[0,2],1);
++    mob_verdict_game(4,false,true,&[(0,1),(1,0),(2,1)],&[0,4,0,0],1);
++}
+diff --git a/crates/phase-ai/src/search.rs b/crates/phase-ai/src/search.rs
+index 4489a9a..817a5b2 100644
+--- a/crates/phase-ai/src/search.rs
++++ b/crates/phase-ai/src/search.rs
+@@ -501,6 +501,16 @@ fn choose_action_with_session_inner(
+             .map(|candidate| candidate.action.clone())
+             .collect()
+     };
++    // Secret player voting chooses only from the public, engine-issued
++    // domain, not from the hidden tally used by rollout evaluation.
++    if matches!(&state.waiting_for, WaitingFor::VoteChoice {
++        tally_mode: engine::types::ability::VoteTally::ReceivedDamageAndDraw { .. }, ..
++    }) {
++        let choices = issued_domain();
++        if choices.is_empty() { return direct(None); }
++        let index = rng.random_range(0..choices.len());
++        return direct(Some(choices[index].clone()));
++    }
+     // A Prisoner's Dilemma choice must not inspect earlier secret choices.
+     // Snitch is strictly dominant for the choosing player regardless of the
+     // other ballots: it deals no damage to that player in a mixed tally and
+@@ -3100,7 +3110,9 @@ pub fn fallback_action(
+                         .or_else(|| options.first())
+                         .cloned()
+                 }
+-                _ => options.first().cloned(),
++                _ => options.iter().enumerate()
++                    .find(|(index, _)| !withdrawn_candidates.contains(&(*index as u32)))
++                    .map(|(_, option)| option.clone()),
+             };
+             choice_text.map(|choice| GameAction::ChooseOption { choice })
+         }
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..e05ef7e 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -34003,6 +34003,10 @@ pub enum VoteTally {
+     /// Card-defined top-tally selection (the vote procedure is CR 701.38a; the
+     /// winner-selection is card text). `tie` parameterizes winner cardinality.
+     TopVotes { tie: TieResolution },
++    /// Votes for players; each received opponent ballot produces the printed
++    /// damage batch to that opponent and their creatures, then the controller
++    /// draws once per ballot they received (Mob Verdict).
++    ReceivedDamageAndDraw { damage_per_vote: u32, cards_per_vote: u32 },
+ }
+ 
+ /// CR 701.38b: What an `Effect::Vote`'s listed choices are. Orthogonal to
+@@ -34014,6 +34018,9 @@ pub enum VoteSubject {
+     /// CR 701.38b: vote among the static `choices` words (existing behavior).
+     #[default]
+     Named,
++    /// Vote for any other living player. The eligible set changes by voter;
++    /// the stable candidate slots preserve the identity of previous ballots.
++    OtherPlayers,
+     /// CR 701.38b: vote among objects matching `candidate_filter`, enumerated
+     /// at resolution. `outcome_template` resolves once per winning object with
+     /// that object injected as its single target (see
+diff --git a/crates/phase-parser/src/parser/oracle_vote.rs b/crates/phase-parser/src/parser/oracle_vote.rs
+index ec36662..c62275d 100644
+--- a/crates/phase-parser/src/parser/oracle_vote.rs
++++ b/crates/phase-parser/src/parser/oracle_vote.rs
+@@ -65,6 +65,9 @@ pub(crate) fn parse_vote_block_ir(
+     kind: AbilityKind,
+     ctx: &ParseContext,
+ ) -> Option<VoteIr> {
++    if let Some(vote) = parse_received_player_vote_damage_draw_block(text) {
++        return Some(vote.with_source(text).with_context(ctx));
++    }
+     if let Some(vote) = parse_secret_unanimity_damage_block(text, kind) {
+         return Some(vote.with_source(text).with_context(ctx));
+     }
+@@ -372,6 +375,20 @@ pub(crate) fn parse_vote_block_ir(
+     }
+ }
+ 
++/// All printed clauses are required: player candidates are not arbitrary
++/// words and the received-vote payoffs are recipient-scoped, not voter-scoped.
++fn parse_received_player_vote_damage_draw_block(input: &str) -> Option<VoteIr> {
++    let (_, _) = nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++        "each player secretly votes for another player, then those votes are revealed. for each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. for each vote you received, draw a card.",
++    )).parse(input.trim()).ok()?;
++    Some(VoteIr::new(Effect::Vote {
++        choices: Vec::new(), per_choice_effect: Vec::new(),
++        starting_with: ControllerRef::You, voter_scope: VoterScope::AllPlayers,
++        tally_mode: VoteTally::ReceivedDamageAndDraw { damage_per_vote: 2, cards_per_vote: 1 },
++        subject: VoteSubject::OtherPlayers, visibility: VoteVisibility::Secret,
++    }, None))
++}
++
+ /// A secret, non-vote simultaneous choice with a payoff for each of the two
+ /// unanimous outcomes and a mixed-outcome payoff to one choice's participants.
+ /// The ballot ledger counts the two alternatives without triggering voting

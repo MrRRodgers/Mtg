@@ -1,0 +1,607 @@
+diff --git a/crates/engine/src/analysis/repetition_delta.rs b/crates/engine/src/analysis/repetition_delta.rs
+index f3f0a2b..181c8e7 100644
+--- a/crates/engine/src/analysis/repetition_delta.rs
++++ b/crates/engine/src/analysis/repetition_delta.rs
+@@ -7018,6 +7018,10 @@ impl AdvanceOperands for GameEvent {
+             | Self::VoteResolved {
+                 source_id,
+                 tallies: _,
++            }
++            | Self::SecretChoicesRevealed {
++                source_id,
++                choices: _,
+             } => {
+                 source_id.operands(f);
+             }
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..9cdc201 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -27394,6 +27394,7 @@ fn collect_settled_discards(
+             | GameEvent::Clash { .. }
+             | GameEvent::VoteCast { .. }
+             | GameEvent::VoteResolved { .. }
++            | GameEvent::SecretChoicesRevealed { .. }
+             | GameEvent::PowerToughnessChanged { .. }
+             | GameEvent::CascadeMissed { .. }
+             | GameEvent::DebugActionUsed { .. }
+diff --git a/crates/engine/src/game/engine_replacement.rs b/crates/engine/src/game/engine_replacement.rs
+index c3694c1..25fb924 100644
+--- a/crates/engine/src/game/engine_replacement.rs
++++ b/crates/engine/src/game/engine_replacement.rs
+@@ -7845,6 +7845,7 @@ pub(crate) fn is_entry_event_of(event: &GameEvent, source_id: ObjectId) -> bool
+         | GameEvent::Clash { .. }
+         | GameEvent::VoteCast { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::DebugActionUsed { .. }
+@@ -8020,6 +8021,7 @@ fn parked_event_holds(parked: &GameEvent, event: &GameEvent) -> bool {
+         | GameEvent::Clash { .. }
+         | GameEvent::VoteCast { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::DebugActionUsed { .. }
+@@ -8471,6 +8473,7 @@ fn parked_entry_is_of_incarnation(event: &GameEvent, entrant: ObjectIncarnationR
+             | GameEvent::Clash { .. }
+             | GameEvent::VoteCast { .. }
+             | GameEvent::VoteResolved { .. }
++            | GameEvent::SecretChoicesRevealed { .. }
+             | GameEvent::PowerToughnessChanged { .. }
+             | GameEvent::CascadeMissed { .. }
+             | GameEvent::DebugActionUsed { .. }
+@@ -8969,6 +8972,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
+             | GameEvent::Clash { .. }
+             | GameEvent::VoteCast { .. }
+             | GameEvent::VoteResolved { .. }
++            | GameEvent::SecretChoicesRevealed { .. }
+             | GameEvent::PowerToughnessChanged { .. }
+             | GameEvent::CascadeMissed { .. }
+             | GameEvent::DebugActionUsed { .. }
+@@ -9138,6 +9142,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
+         | GameEvent::Clash { .. }
+         | GameEvent::VoteCast { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::DebugActionUsed { .. }
+diff --git a/crates/engine/src/game/engine_resolution_choices.rs b/crates/engine/src/game/engine_resolution_choices.rs
+index 42ff9bf..f67e1b0 100644
+--- a/crates/engine/src/game/engine_resolution_choices.rs
++++ b/crates/engine/src/game/engine_resolution_choices.rs
+@@ -4185,6 +4185,7 @@ fn finalize_vote(
+         outcome_template,
+         chain_root_targets,
+         voter_scope,
++        visibility,
+         ..
+     } = round;
+     let tally_events_start = events.len();
+@@ -4201,6 +4202,22 @@ fn finalize_vote(
+                 .collect(),
+         });
+     }
++    if !voter_scope.is_vote()
++        && visibility == crate::types::ability::VoteVisibility::Secret
++        && !ballots.is_empty()
++    {
++        events.push(GameEvent::SecretChoicesRevealed {
++            source_id,
++            choices: ballots
++                .iter()
++                .filter_map(|(player, index)| {
++                    options
++                        .get(*index as usize)
++                        .map(|label| (*player, label.clone()))
++                })
++                .collect(),
++        });
++    }
+     let candidate_object_ids: Vec<ObjectId> = candidate_objects.iter().copied().collect();
+     let tally = effects::vote::resolve_tally_step(
+         state,
+diff --git a/crates/engine/src/game/log.rs b/crates/engine/src/game/log.rs
+index 9afdbcf..669b403 100644
+--- a/crates/engine/src/game/log.rs
++++ b/crates/engine/src/game/log.rs
+@@ -756,7 +756,8 @@ fn importance(event: &GameEvent) -> LogImportance {
+         | GameEvent::PhysicalContestStarted { .. }
+         | GameEvent::PhysicalContestResolved { .. }
+         | GameEvent::VoteCast { .. }
+-        | GameEvent::VoteResolved { .. } => LogImportance::Detail,
++        | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. } => LogImportance::Detail,
+     }
+ }
+ 
+@@ -817,7 +818,8 @@ fn tone(event: &GameEvent) -> LogTone {
+         | GameEvent::PhysicalContestStarted { .. }
+         | GameEvent::PhysicalContestResolved { .. }
+         | GameEvent::VoteCast { .. }
+-        | GameEvent::VoteResolved { .. } => LogTone::Informational,
++        | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. } => LogTone::Informational,
+         // CR 701.17a + CR 701.17c: never narrated, because the paired `ZoneChanged`
+         // already names the milled card and this event exists for mill triggers.
+         GameEvent::Milled { .. }
+@@ -1534,6 +1536,7 @@ fn categorize(event: &GameEvent) -> LogCategory {
+         | GameEvent::PhysicalContestResolved { .. }
+         | GameEvent::VoteCast { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::XValueChosen { .. } => LogCategory::Special,
+         GameEvent::CombatTaxPaid { .. } | GameEvent::CombatTaxDeclined { .. } => {
+             LogCategory::Combat
+@@ -2975,6 +2978,18 @@ fn format_segments_inner(
+         GameEvent::VoteCast { voter, choice, .. } => {
+             vec![player_seg(state, *voter), text(" voted "), text(choice)]
+         }
++        GameEvent::SecretChoicesRevealed { choices, .. } => {
++            let mut segs = vec![text("Secret choices revealed: ")];
++            for (i, (player, label)) in choices.iter().enumerate() {
++                if i > 0 {
++                    segs.push(text(", "));
++                }
++                segs.push(player_seg(state, *player));
++                segs.push(text(": "));
++                segs.push(text(label));
++            }
++            segs
++        }
+         GameEvent::VoteResolved { tallies, .. } => {
+             let mut segs = vec![text("Vote resolved: ")];
+             for (i, (label, count)) in tallies.iter().enumerate() {
+diff --git a/crates/engine/src/game/public_state.rs b/crates/engine/src/game/public_state.rs
+index 9dcfabf..6494313 100644
+--- a/crates/engine/src/game/public_state.rs
++++ b/crates/engine/src/game/public_state.rs
+@@ -633,6 +633,7 @@ pub fn mark_public_state_from_events(state: &mut GameState, events: &[GameEvent]
+             | GameEvent::VoteCast { .. }
+             | GameEvent::CardNamed { .. }
+             | GameEvent::VoteResolved { .. }
++            | GameEvent::SecretChoicesRevealed { .. }
+             | GameEvent::PowerToughnessChanged { .. }
+             | GameEvent::CascadeMissed { .. }
+             | GameEvent::CardPredicateGuessMade { .. }
+diff --git a/crates/engine/src/game/targeting.rs b/crates/engine/src/game/targeting.rs
+index c6d7070..d3a8e1c 100644
+--- a/crates/engine/src/game/targeting.rs
++++ b/crates/engine/src/game/targeting.rs
+@@ -4583,6 +4583,7 @@ pub(crate) fn extract_target_object_from_event(
+         | GameEvent::VoteCast { .. }
+         | GameEvent::CardNamed { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::DebugActionUsed { .. }
+diff --git a/crates/engine/src/game/trigger_index.rs b/crates/engine/src/game/trigger_index.rs
+index 8afe92b..5820e01 100644
+--- a/crates/engine/src/game/trigger_index.rs
++++ b/crates/engine/src/game/trigger_index.rs
+@@ -785,7 +785,7 @@ pub(crate) fn keys_from_event(event: &GameEvent, state: &GameState) -> Keys {
+         GameEvent::VoteCast { .. } | GameEvent::VoteResolved { .. } => {
+             push(TriggerEventKey::Voted);
+         }
+-        GameEvent::PowerToughnessChanged { .. } => {}
++        GameEvent::SecretChoicesRevealed { .. } | GameEvent::PowerToughnessChanged { .. } => {}
+         GameEvent::CascadeMissed { .. }
+         | GameEvent::CardNamed { .. }
+         | GameEvent::CardPredicateGuessMade { .. }
+diff --git a/crates/engine/src/game/trigger_matchers.rs b/crates/engine/src/game/trigger_matchers.rs
+index 5aca8d9..71f3407 100644
+--- a/crates/engine/src/game/trigger_matchers.rs
++++ b/crates/engine/src/game/trigger_matchers.rs
+@@ -1585,6 +1585,7 @@ fn count_matching_trigger_event_subjects(
+         | GameEvent::VoteCast { .. }
+         | GameEvent::CardNamed { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::CardPredicateGuessMade { .. }
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index 5e2462e..e830b10 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -14287,6 +14287,7 @@ fn as_enters_roller(roll: &GameEvent) -> Option<ObjectId> {
+         | GameEvent::Clash { .. }
+         | GameEvent::VoteCast { .. }
+         | GameEvent::VoteResolved { .. }
++        | GameEvent::SecretChoicesRevealed { .. }
+         | GameEvent::PowerToughnessChanged { .. }
+         | GameEvent::CascadeMissed { .. }
+         | GameEvent::DebugActionUsed { .. }
+diff --git a/crates/engine/src/types/events.rs b/crates/engine/src/types/events.rs
+index 9c6e867..2786490 100644
+--- a/crates/engine/src/types/events.rs
++++ b/crates/engine/src/types/events.rs
+@@ -2993,6 +2993,12 @@ pub enum GameEvent {
+         source_id: ObjectId,
+         tallies: Vec<(String, u32)>,
+     },
++    /// CR 608.2d: Secret non-vote choices are revealed together. Unlike
++    /// VoteResolved this is presentation only and never triggers voting abilities.
++    SecretChoicesRevealed {
++        source_id: ObjectId,
++        choices: Vec<(PlayerId, String)>,
++    },
+     /// Effective characteristic readings, not a replacement for rules observations.
+     PowerToughnessChanged {
+         object_id: ObjectId,
+@@ -3206,6 +3212,7 @@ impl GameEvent {
+             | Self::Clash { .. }
+             | Self::VoteCast { .. }
+             | Self::VoteResolved { .. }
++            | Self::SecretChoicesRevealed { .. }
+             | Self::PowerToughnessChanged { .. }
+             | Self::CascadeMissed { .. }
+             | Self::DebugActionUsed { .. }
+diff --git a/crates/engine/src/types/game_state.rs b/crates/engine/src/types/game_state.rs
+index 7c440fb..aad1e37 100644
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -28066,6 +28066,7 @@ impl GameState {
+                 | GameEvent::Clash { .. }
+                 | GameEvent::VoteCast { .. }
+                 | GameEvent::VoteResolved { .. }
++                | GameEvent::SecretChoicesRevealed { .. }
+                 | GameEvent::PowerToughnessChanged { .. }
+                 | GameEvent::CascadeMissed { .. }
+                 | GameEvent::DebugActionUsed { .. }
+@@ -56800,6 +56801,7 @@ impl GameState {
+                 | GameEvent::VoteCast { .. }
+                 | GameEvent::CardNamed { .. }
+                 | GameEvent::VoteResolved { .. }
++                | GameEvent::SecretChoicesRevealed { .. }
+                 | GameEvent::PowerToughnessChanged { .. }
+                 | GameEvent::CascadeMissed { .. }
+                 | GameEvent::DebugActionUsed { .. }
+@@ -57192,6 +57194,7 @@ impl GameState {
+                 | GameEvent::Clash { .. }
+                 | GameEvent::VoteCast { .. }
+                 | GameEvent::VoteResolved { .. }
++                | GameEvent::SecretChoicesRevealed { .. }
+                 | GameEvent::PowerToughnessChanged { .. }
+                 | GameEvent::CascadeMissed { .. }
+                 | GameEvent::DebugActionUsed { .. }
+@@ -57382,6 +57385,7 @@ impl GameState {
+                 | GameEvent::Clash { .. }
+                 | GameEvent::VoteCast { .. }
+                 | GameEvent::VoteResolved { .. }
++                | GameEvent::SecretChoicesRevealed { .. }
+                 | GameEvent::PowerToughnessChanged { .. }
+                 | GameEvent::CascadeMissed { .. }
+                 | GameEvent::DebugActionUsed { .. }
+diff --git a/crates/engine/tests/integration/parser_oracle_vote.rs b/crates/engine/tests/integration/parser_oracle_vote.rs
+index 57555f7..595f35c 100644
+--- a/crates/engine/tests/integration/parser_oracle_vote.rs
++++ b/crates/engine/tests/integration/parser_oracle_vote.rs
+@@ -275,3 +275,190 @@ fn stampede_all_wild_when_library_has_too_few_creatures() {
+     assert_eq!(runner.state().objects[&land].zone, Zone::Library);
+     assert_eq!(runner.state().objects[&free].zone, Zone::Hand);
+ }
++
++const PRISONERS_DILEMMA_FULL: &str = "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, Prisoner's Dilemma deals 4 damage to each of them. If each opponent chose snitch, Prisoner's Dilemma deals 8 damage to each of them. Otherwise, Prisoner's Dilemma deals 12 damage to each opponent who chose silence.\nFlashback {5}{R}{R}";
++
++#[test]
++fn prisoners_dilemma_full_card_has_typed_secret_nonvote() {
++    use engine::types::ability::{Effect, VoteVisibility, VoterScope};
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        PRISONERS_DILEMMA_FULL,
++        "Prisoner's Dilemma",
++        &[],
++        &["Sorcery".to_string()],
++        &[],
++    );
++    assert!(
++        parsed.parse_warnings.is_empty(),
++        "{:?}",
++        parsed.parse_warnings
++    );
++    let Effect::Vote {
++        choices,
++        visibility,
++        voter_scope,
++        per_choice_effect,
++        ..
++    } = parsed
++        .abilities
++        .first()
++        .expect("actual spell")
++        .effect
++        .as_ref()
++    else {
++        panic!("{:?}", parsed.abilities);
++    };
++    assert_eq!(choices, &vec!["silence".to_string(), "snitch".to_string()]);
++    assert_eq!(*visibility, VoteVisibility::Secret);
++    assert_eq!(*voter_scope, VoterScope::EachOpponent);
++    assert!(per_choice_effect
++        .iter()
++        .all(|a| matches!(a.effect.as_ref(), Effect::DamageAll { .. })));
++}
++
++fn dilemma_game(votes: &[&str], expected: &[i32], flashback: bool) {
++    use engine::game::scenario::{GameRunner, GameScenario, P0};
++    use engine::game::visibility::filter_state_for_viewer;
++    use engine::types::actions::GameAction;
++    use engine::types::events::GameEvent;
++    use engine::types::game_state::CastingVariant;
++    use engine::types::game_state::{PersistedGameState, PersistedRestoreFinalization, WaitingFor};
++    use engine::types::identifiers::ObjectId;
++    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
++    use engine::types::phase::Phase;
++    use engine::types::player::PlayerId;
++    use engine::types::zones::Zone;
++    let mut scenario = GameScenario::new_n_player((votes.len() + 1) as u8, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let spell = if flashback {
++        let mut b = scenario.add_spell_to_graveyard(P0, "Prisoner's Dilemma", false);
++        b.from_oracle_text(PRISONERS_DILEMMA_FULL);
++        b.with_mana_cost(ManaCost::Cost {
++            generic: 3,
++            shards: vec![ManaCostShard::Red, ManaCostShard::Red],
++        })
++        .id()
++    } else {
++        scenario
++            .add_spell_to_hand_from_oracle(P0, "Prisoner's Dilemma", false, PRISONERS_DILEMMA_FULL)
++            .with_mana_cost(ManaCost::Cost {
++                generic: 3,
++                shards: vec![ManaCostShard::Red, ManaCostShard::Red],
++            })
++            .id()
++    };
++    let mut runner = scenario.build();
++    for _ in 0..2 {
++        runner
++            .state_mut()
++            .add_mana_to_pool(P0, ManaUnit::new(ManaType::Red, ObjectId(0), false, vec![]));
++    }
++    for _ in 0..if flashback { 5 } else { 3 } {
++        runner.state_mut().add_mana_to_pool(
++            P0,
++            ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]),
++        );
++    }
++    let before: Vec<_> = (0..=votes.len())
++        .map(|p| runner.life(PlayerId(p as u8)))
++        .collect();
++    let cast = runner.cast(spell);
++    if flashback {
++        cast.casting_variant(CastingVariant::Flashback).resolve();
++    } else {
++        cast.resolve();
++    }
++    for (index, vote) in votes.iter().enumerate() {
++        assert!(
++            matches!(&runner.state().waiting_for, WaitingFor::VoteChoice { player, options, .. }
++            if player.0 as usize == index+1 && options == &vec!["silence".to_string(),"snitch".to_string()]),
++            "{:?}",
++            runner.state().waiting_for
++        );
++        for viewer in 0..=votes.len() {
++            let view = filter_state_for_viewer(runner.state(), PlayerId(viewer as u8));
++            assert!(
++                matches!(&view.waiting_for, WaitingFor::VoteChoice { tallies, ballots, .. }
++                if tallies.iter().all(|v| *v==0) && ballots.is_empty()),
++                "prior choice leaked"
++            );
++            assert_eq!(
++                runner.life(PlayerId(viewer as u8)),
++                before[viewer],
++                "damage before simultaneous reveal"
++            );
++        }
++        if index == 1 {
++            let json = serde_json::to_string(&PersistedGameState::capture(runner.state().clone()))
++                .unwrap();
++            let restored = serde_json::from_str::<PersistedGameState>(&json)
++                .unwrap()
++                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated)
++                .unwrap()
++                .finalize_after_rehydration(|_| Ok(()))
++                .unwrap();
++            runner = GameRunner::from_state(restored);
++        }
++        let result = runner
++            .act(GameAction::ChooseOption {
++                choice: (*vote).into(),
++            })
++            .expect("legal ballot");
++        assert!(
++            !result.events.iter().any(|e| matches!(
++                e,
++                GameEvent::VoteCast { .. } | GameEvent::VoteResolved { .. }
++            )),
++            "not an actual vote"
++        );
++        let revelations: Vec<_> = result
++            .events
++            .iter()
++            .filter_map(|e| {
++                if let GameEvent::SecretChoicesRevealed { choices, .. } = e {
++                    Some(choices)
++                } else {
++                    None
++                }
++            })
++            .collect();
++        if index + 1 == votes.len() {
++            let expected_choices: Vec<_> = votes
++                .iter()
++                .enumerate()
++                .map(|(i, v)| (PlayerId((i + 1) as u8), (*v).into()))
++                .collect();
++            assert_eq!(
++                revelations,
++                vec![&expected_choices],
++                "reveal every choice simultaneously"
++            );
++        } else {
++            assert!(revelations.is_empty(), "earlier secret choices exposed");
++        }
++    }
++    for (index, damage) in expected.iter().enumerate() {
++        assert_eq!(
++            before[index] - runner.life(PlayerId(index as u8)),
++            *damage,
++            "seat {index}"
++        );
++    }
++    assert_eq!(
++        runner.state().objects[&spell].zone,
++        if flashback {
++            Zone::Exile
++        } else {
++            Zone::Graveyard
++        }
++    );
++}
++#[test]
++fn prisoners_dilemma_unanimity_mixed_and_flashback_real_actions() {
++    dilemma_game(&["silence", "silence", "silence"], &[0, 4, 4, 4], false);
++    dilemma_game(&["snitch", "snitch", "snitch"], &[0, 8, 8, 8], false);
++    dilemma_game(&["silence", "snitch", "silence"], &[0, 12, 0, 12], false);
++    dilemma_game(&["snitch", "silence", "snitch"], &[0, 0, 12, 0], true);
++    dilemma_game(&["silence"], &[0, 4], false);
++    dilemma_game(&["snitch"], &[0, 8], true);
++}
+diff --git a/crates/phase-ai/src/search.rs b/crates/phase-ai/src/search.rs
+index 52fee68..4489a9a 100644
+--- a/crates/phase-ai/src/search.rs
++++ b/crates/phase-ai/src/search.rs
+@@ -501,6 +501,30 @@ fn choose_action_with_session_inner(
+             .map(|candidate| candidate.action.clone())
+             .collect()
+     };
++    // A Prisoner's Dilemma choice must not inspect earlier secret choices.
++    // Snitch is strictly dominant for the choosing player regardless of the
++    // other ballots: it deals no damage to that player in a mixed tally and
++    // eight instead of twelve when every other player snitches. Against all
++    // silence it likewise deals zero instead of four.
++    if let WaitingFor::VoteChoice {
++        options,
++        visibility,
++        voter_scope,
++        ..
++    } = &state.waiting_for
++    {
++        if *visibility == engine::types::ability::VoteVisibility::Secret
++            && *voter_scope == engine::types::ability::VoterScope::EachOpponent
++            && options.len() == 2
++            && options[0] == "silence"
++            && options[1] == "snitch"
++        {
++            let action = GameAction::ChooseOption {
++                choice: "snitch".into(),
++            };
++            return direct(in_contract(&action).then_some(action));
++        }
++    }
+     // CR 103.5: For simultaneous mulligan states, the AI controller's only
+     // job is to act on behalf of `ai_player`. If `ai_player` is not in the
+     // pending set, there is nothing to choose — return None so the WASM
+diff --git a/crates/phase-parser/src/parser/oracle_vote.rs b/crates/phase-parser/src/parser/oracle_vote.rs
+index 4f38f84..ec36662 100644
+--- a/crates/phase-parser/src/parser/oracle_vote.rs
++++ b/crates/phase-parser/src/parser/oracle_vote.rs
+@@ -65,6 +65,9 @@ pub(crate) fn parse_vote_block_ir(
+     kind: AbilityKind,
+     ctx: &ParseContext,
+ ) -> Option<VoteIr> {
++    if let Some(vote) = parse_secret_unanimity_damage_block(text, kind) {
++        return Some(vote.with_source(text).with_context(ctx));
++    }
+     // Case-insensitive nom tags (`tag_no_case`) match directly against the
+     // original-case input, so the entire vote-detection pipeline operates on
+     // `text` without an upfront `to_lowercase()` allocation. On the failure
+@@ -369,6 +372,83 @@ pub(crate) fn parse_vote_block_ir(
+     }
+ }
+ 
++/// A secret, non-vote simultaneous choice with a payoff for each of the two
++/// unanimous outcomes and a mixed-outcome payoff to one choice's participants.
++/// The ballot ledger counts the two alternatives without triggering voting
++/// abilities (CR 701.38c); DamageAll keeps each recipient set simultaneous.
++fn parse_secret_unanimity_damage_block(input: &str, kind: AbilityKind) -> Option<VoteIr> {
++    use crate::types::ability::{AbilityCondition, Comparator};
++
++    // All printed clauses must match; partial recognition would lose the
++    // unanimous or mixed alternative. The card's self-reference is normalized.
++    let (_, _) = nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++        "each opponent secretly chooses silence or snitch, then the choices are revealed. if each opponent chose silence, ~ deals 4 damage to each of them. if each opponent chose snitch, ~ deals 8 damage to each of them. otherwise, ~ deals 12 damage to each opponent who chose silence.",
++    )).parse(input.trim()).ok()?;
++    let vote_count = |choice_index| QuantityExpr::Ref {
++        qty: QuantityRef::VoteCount { choice_index },
++    };
++    // For a nonnegative ballot count, max(0, 1 - count) is the indicator
++    // that nobody made that choice. Referencing a ballot count also ensures
++    // the resolver runs the batch exactly once rather than once per ballot.
++    let absent = |index| QuantityExpr::Max {
++        exprs: vec![
++            QuantityExpr::Fixed { value: 0 },
++            QuantityExpr::Offset {
++                inner: Box::new(QuantityExpr::Multiply {
++                    factor: -1,
++                    inner: Box::new(vote_count(index)),
++                }),
++                offset: 1,
++            },
++        ],
++    };
++    let damage = |choice_index, amount| {
++        AbilityDefinition::new(
++            kind,
++            Effect::DamageAll {
++                amount,
++                target: TargetFilter::None,
++                player_filter: Some(PlayerFilter::VotedFor { choice_index }),
++                damage_source: None,
++            },
++        )
++    };
++    let silence = damage(
++        0,
++        QuantityExpr::Offset {
++            inner: Box::new(QuantityExpr::Multiply {
++                factor: -8,
++                inner: Box::new(absent(1)),
++            }),
++            offset: 12,
++        },
++    );
++    let mut snitch = damage(
++        1,
++        QuantityExpr::Multiply {
++            factor: 8,
++            inner: Box::new(absent(0)),
++        },
++    );
++    snitch.condition = Some(AbilityCondition::QuantityCheck {
++        lhs: vote_count(0),
++        comparator: Comparator::EQ,
++        rhs: QuantityExpr::Fixed { value: 0 },
++    });
++    Some(VoteIr::new(
++        Effect::Vote {
++            choices: vec!["silence".into(), "snitch".into()],
++            per_choice_effect: vec![Box::new(silence), Box::new(snitch)],
++            starting_with: ControllerRef::You,
++            voter_scope: VoterScope::EachOpponent,
++            tally_mode: VoteTally::PerVote,
++            subject: VoteSubject::Named,
++            visibility: VoteVisibility::Secret,
++        },
++        None,
++    ))
++}
++
+ /// CR 701.38 + CR 608.2c: a pair of aggregate tally instructions, with a
+ /// reveal-and-shuffle followed by an optional non-targeted hand placement.
+ /// Bind the count to the named ballots, not the individual voters.
