@@ -646,6 +646,25 @@ When this creature enters, you may search your library and/or graveyard for a ca
         found: Found::Named("Elspeth, Undaunted Hero"),
         variants: &["G", "L", "GM"],
     },
+    Spec {
+        name: "The First Doctor",
+        oracle: r####"When The First Doctor enters, search your library and/or graveyard for a card named TARDIS, reveal it, and put it into your hand. If you search your library this way, shuffle.
+Whenever you cast a spell with cascade, put a +1/+1 counter on target artifact or creature."####,
+        kind: Kind::Creature(2, 2),
+        subtypes: &["Time Lord", "Doctor"],
+        legendary: true,
+        generic: 1,
+        shards: &[ManaCostShard::White, ManaCostShard::Blue],
+        flow: Flow::Cast,
+        found: Found::Filler {
+            name: "TARDIS",
+            artifact: true,
+            enchantment: false,
+            subtypes: &["Vehicle"],
+            mv: 2,
+        },
+        variants: &["G", "L", "GM"],
+    },
 ];
 
 const MINDLOCK: &str = r####"Players can't search libraries."####;
@@ -790,6 +809,8 @@ struct Obs {
     frames_at_choice: Option<usize>,
     /// Whether `drive` serialized and restored the state at the copy choice.
     restored: bool,
+    elected: Option<Zone>,
+    attached_to_source: bool,
 }
 
 fn variant_name(w: &WaitingFor) -> String {
@@ -849,6 +870,7 @@ fn drive(
     obs: &mut Obs,
     accept: bool,
     restore_at_choice: bool,
+    elect_only: Option<Zone>,
 ) {
     for _ in 0..60 {
         let w = runner.state().waiting_for.clone();
@@ -880,9 +902,33 @@ fn drive(
                     )
                 }) =>
             {
-                runner.act(GameAction::ChooseBranch { index: 0 })
+                let index =
+                    if let Some(zone) = elect_only {
+                        assert!(runner.state().active_library_searches.is_empty());
+                        assert!(runner.state().active_search_decision_controls.is_empty());
+                        let index = branches.iter().position(|branch| matches!(
+                        branch.effect.as_ref(),
+                        engine::types::ability::Effect::SearchLibrary { source_zones, .. }
+                            if source_zones.as_slice() == [zone]
+                    )).expect("single eligible zone must be offered");
+                        obs.elected = Some(zone);
+                        index
+                    } else {
+                        0
+                    };
+                runner.act(GameAction::ChooseBranch { index })
             }
-            WaitingFor::SearchChoice { cards, .. } => {
+            WaitingFor::SearchChoice {
+                cards,
+                library_owner,
+                ..
+            } => {
+                if elect_only.is_some() && elect_only != Some(Zone::Library) {
+                    assert!(
+                        library_owner.is_none(),
+                        "nonlibrary election may not expose library"
+                    );
+                }
                 obs.prompts.push(name);
                 obs.offered = cards.len();
                 obs.pick_offered = cards.contains(&found);
@@ -1175,7 +1221,17 @@ fn run_case_deciding(spec: &Spec, variant: &str, accept: bool, restore_at_choice
             count_events(&mut obs, &r.events, found);
         }
     }
-    drive(&mut runner, found, &mut obs, accept, restore_at_choice);
+    drive(
+        &mut runner,
+        found,
+        &mut obs,
+        accept,
+        restore_at_choice,
+        variant.ends_with('E').then_some(zone),
+    );
+    obs.attached_to_source = runner.state().objects.get(&found).is_some_and(|obj| {
+        obj.attached_to == Some(engine::game::game_object::AttachTarget::Object(src))
+    });
     obs
 }
 
@@ -1427,4 +1483,37 @@ fn as_enters_choice_entry_between_search_and_shuffle_keeps_the_shuffle() {
         );
         assert_eq!(o.shuffles, 1, "{}: {o:?}", spec.name);
     }
+}
+
+/// Verify each printed search can explicitly elect only a nonlibrary zone
+/// even with the library still searchable. This is distinct from Mindlock Orb.
+#[test]
+fn nonlibrary_election_never_searches_or_shuffles_library_for_every_member() {
+    let mut failures = Vec::new();
+    for spec in SPECS {
+        for (variant, zone) in [("G", Zone::Graveyard), ("H", Zone::Hand)] {
+            if !spec.variants.contains(&variant) {
+                continue;
+            }
+            let o = run_case(spec, &format!("{variant}E"));
+            let valid = o.elected == Some(zone)
+                && o.pick_offered
+                && o.moves_of_found == 1
+                && o.stuck.is_none()
+                && o.completed
+                && o.searched == 0
+                && o.shuffles == 0
+                && matches!(o.found_zone, Some(Zone::Hand | Zone::Battlefield))
+                && (spec.name != "Runed Crown" || o.attached_to_source);
+            if valid {
+                println!(
+                    "verified nonlibrary election: {} {:?} -> {:?}, moves={}",
+                    spec.name, zone, o.found_zone, o.moves_of_found
+                );
+            } else {
+                failures.push(format!("{} {variant}: {o:?}", spec.name));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

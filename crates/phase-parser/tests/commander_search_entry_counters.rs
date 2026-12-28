@@ -93,3 +93,30 @@ fn zone_election_distinguishes_printed_and_or_and_or() {
         assert_eq!(searches, vec![(zones, selection)], "{text}");
     }
 }
+
+#[test]
+fn multizone_named_card_reveal_delivers_to_hand_only_once() {
+    let parsed = parse_oracle_text(
+        "Reach, deathtouch\nWhen this creature enters, search your library and/or graveyard for a card named Command Tower, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+        "Tower Winder",
+        &[],
+        &["Creature".into()],
+        &["Snake".into()],
+    );
+    let deliveries = parsed
+        .triggers
+        .iter()
+        .filter_map(|trigger| trigger.execute.as_deref())
+        .flat_map(|ability| std::iter::successors(Some(ability), |a| a.sub_ability.as_deref()))
+        .filter(|ability| {
+            matches!(
+                ability.effect.as_ref(),
+                Effect::ChangeZone {
+                    destination: Zone::Hand,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(deliveries, 1, "{parsed:?}");
+}

@@ -77,14 +77,60 @@ assert.equal(unproven.coverage.supported_unique, 4);
 assert.deepEqual(unproven.coverage.unsupported_cards.map((card) => card.name), ["Conspiracy"]);
 assert.deepEqual(unproven.coverage.unsupported_cards[0].gaps, ["Replacement:as_enters_projection"]);
 console.log("Unproven Conspiracy entry replacement remains separately warned.");
-const partial = engine.evaluate_deck_compatibility_js({
+// All exact 41 reviewed search mechanics in one legal deck. Keep the
+// Boonweaver attachment warning until that full interaction is proven.
+const searchCards = [
+  "Angrath's Fury",
+  "Ashiok's Forerunner",
+  "Basri's Aegis",
+  "Boonweaver Giant",
+  "Chandra's Firemaw",
+  "Delivery Moogle",
+  "Domri's Nodorog",
+  "Dovin's Dismissal",
+  "Elspeth's Devotee",
+  "Ethereal Elk",
+  "Fang-Druid Summoner",
+  "Finale of Devastation",
+  "Garruk's Warsteed",
+  "Gate to the Afterlife",
+  "Gideon's Battle Cry",
+  "Goldmane Griffin",
+  "Grand Master of Flowers",
+  "Grasping Current",
+  "Jace's Ruse",
+  "Last Light of Durin's Day",
+  "Liliana's Scorn",
+  "Niambi, Faithful Healer",
+  "Oko's Hospitality",
+  "Ral's Dispersal",
+  "Raven Clan War-Axe",
+  "Rhythmic Water Vortex",
+  "Rowan's Stalwarts",
+  "Runed Crown",
+  "Runeforge Champion",
+  "Sanctum of All",
+  "Sorin's Guide",
+  "Sun-Blessed Mount",
+  "Tale of Momo",
+  "Teferi's Wavecaster",
+  "Tezzeret's Betrayal",
+  "The First Doctor",
+  "Tower Winder",
+  "Visage of Bolas",
+  "Vraska's Scorn",
+  "Vraska's Stoneglare",
+  "Yanling's Harbinger"
+];
+const multiZoneDeck = engine.evaluate_deck_compatibility_js({
   commander: ["Rukarumel, Biologist"],
-  main_deck: ["Finale of Devastation", ...Array(98).fill("Island")],
+  main_deck: [...searchCards, ...Array(99 - searchCards.length).fill("Island")],
   sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
 });
-assert.equal(partial.selected_format_compatible, true, JSON.stringify(partial));
-assert.equal(partial.coverage.total_unique, 3);
-assert.equal(partial.coverage.supported_unique, 2);
-assert.deepEqual(partial.coverage.unsupported_cards.map(card => card.name), ["Finale of Devastation"]);
-console.log("Finale of Devastation remains separately warned until its full payoff is verified.");
+assert.equal(multiZoneDeck.selected_format_compatible, true, JSON.stringify(multiZoneDeck));
+assert.equal(multiZoneDeck.coverage.total_unique, 43);
+assert.equal(multiZoneDeck.coverage.supported_unique, 42, JSON.stringify(multiZoneDeck.coverage));
+assert.deepEqual(multiZoneDeck.coverage.unsupported_cards.map(card => card.name), ["Boonweaver Giant"]);
+assert.deepEqual(multiZoneDeck.coverage.unsupported_cards[0].gaps, ["Misparse:condition_wrong"]);
+console.log("Verified 40 repaired multi-zone cards supported (including Finale of Devastation); Boonweaver attachment warning retained.");
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

@@ -282,3 +282,113 @@ fn vision_quest_elects_zones_before_searching_and_preserves_x_and_shuffle() {
         assert!(runner.state().active_library_searches.is_empty());
     }
 }
+
+/// The printed Finale payoff is independent of the selected search zone and
+/// of whether the hidden search finds anything (CR 608.2c).
+#[test]
+fn finale_of_devastation_x10_payoff_is_independent_of_search_zone_and_find() {
+    use engine::game::object_reads::Reader;
+    use engine::types::ability::{Effect, SearchZoneSelection};
+    use engine::types::actions::GameAction;
+    use engine::types::events::{GameEvent, PlayerActionKind};
+    use engine::types::game_state::WaitingFor;
+    use engine::types::identifiers::ObjectId;
+    use engine::types::keywords::Keyword;
+    use engine::types::mana::{ManaCostShard, ManaType, ManaUnit};
+    for (x, zone, find) in [
+        (9u32, Zone::Graveyard, true),
+        (10, Zone::Graveyard, true),
+        (10, Zone::Library, false),
+        (10, Zone::Library, true),
+    ] {
+        let mut scenario =
+            GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        let existing = scenario.add_creature(P0, "Already here", 2, 3).id();
+        let opponent = scenario
+            .add_creature(engine::game::scenario::P1, "Opponent creature", 2, 3)
+            .id();
+        let library = scenario
+            .add_creature_to_library_top(P0, "Library creature", 3, 3)
+            .with_mana_cost(ManaCost::generic(3))
+            .id();
+        let grave = scenario
+            .add_creature_to_graveyard(P0, "Grave creature", 3, 3)
+            .with_mana_cost(ManaCost::generic(3))
+            .id();
+        let too_large = scenario
+            .add_creature_to_library_top(P0, "Eleven mana creature", 7, 7)
+            .with_mana_cost(ManaCost::generic(11))
+            .id();
+        let spell = scenario.add_spell_to_hand_from_oracle(P0, "Finale of Devastation", false,
+            "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn."
+        ).with_mana_cost(ManaCost::Cost { shards: vec![ManaCostShard::X, ManaCostShard::Green, ManaCostShard::Green], generic: 0 }).id();
+        let mana =
+            vec![ManaUnit::new(ManaType::Green, ObjectId(999), false, vec![]); (x + 2) as usize];
+        scenario.with_mana_pool(P0, mana);
+        let mut runner = scenario.build();
+        let outcome = runner.cast(spell).x(x).resolve();
+        let mut events = outcome.events().to_vec();
+        let WaitingFor::ChooseOneOfBranch { branches, .. } = &runner.state().waiting_for else {
+            panic!("no zone election");
+        };
+        let index = branches.iter().position(|branch| matches!(branch.effect.as_ref(), Effect::SearchLibrary { source_zones, zone_selection: SearchZoneSelection::Elected,.. } if source_zones.as_slice() == [zone])).unwrap();
+        events.extend(
+            runner
+                .act(GameAction::ChooseBranch { index })
+                .unwrap()
+                .events,
+        );
+        let WaitingFor::SearchChoice { cards, .. } = &runner.state().waiting_for else {
+            panic!("no search choice");
+        };
+        let chosen = if zone == Zone::Graveyard {
+            grave
+        } else {
+            library
+        };
+        assert_eq!(cards.as_slice(), &[chosen]);
+        assert!(!cards.contains(&too_large));
+        events.extend(
+            runner
+                .act(GameAction::SelectCards {
+                    cards: if find { vec![chosen] } else { vec![] },
+                })
+                .unwrap()
+                .events,
+        );
+        let amount = if x >= 10 { x as i32 } else { 0 };
+        let state = runner.state();
+        let obj = &state.objects[&existing];
+        assert_eq!(
+            (obj.power(Reader::Outside), obj.toughness(Reader::Outside)),
+            (Some(2 + amount), Some(3 + amount)),
+            "existing creature x={x} zone={zone:?} find={find}"
+        );
+        assert_eq!(obj.has_keyword(&Keyword::Haste), x >= 10);
+        assert_eq!(state.objects[&opponent].power(Reader::Outside), Some(2));
+        if find {
+            let obj = &state.objects[&chosen];
+            assert_eq!(obj.zone, Zone::Battlefield);
+            assert_eq!(
+                (obj.power(Reader::Outside), obj.toughness(Reader::Outside)),
+                (Some(3 + amount), Some(3 + amount))
+            );
+            assert_eq!(obj.has_keyword(&Keyword::Haste), x >= 10);
+        } else {
+            assert_eq!(state.objects[&chosen].zone, Zone::Library);
+        }
+        let count = |kind| {
+            events.iter().filter(|e| matches!(e, GameEvent::PlayerPerformedAction { player_id: P0, action, .. } if *action == kind)).count()
+        };
+        assert_eq!(
+            count(PlayerActionKind::SearchedLibrary),
+            usize::from(zone == Zone::Library)
+        );
+        assert_eq!(
+            count(PlayerActionKind::ShuffledLibrary),
+            usize::from(zone == Zone::Library)
+        );
+        assert!(state.stack.is_empty() && state.resolution_stack.is_empty());
+    }
+}
