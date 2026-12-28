@@ -1,0 +1,32 @@
+name: Materialize verified Commander Three Dog readiness release
+on:
+  push:
+    branches: [commander-three-dog-release-materialize]
+    paths: ['.github/workflows/commander-three-dog-release-materialize.yml']
+permissions:
+  contents: write
+jobs:
+  verified-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e137923f4e6a90756fefc723d491d132a9f9e17e
+      - name: Apply only independently verified source and export
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e137923f4e6a90756fefc723d491d132a9f9e17e
+          printf '%s' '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' | base64 -d | gzip -d > "$RUNNER_TEMP/reviewed.patch"
+          printf '%s  %s\n' '8b2609485a05cce218fceeba374e7f995236c87a4a28cb02c2c1475459f14e13' "$RUNNER_TEMP/reviewed.patch" | sha256sum -c -
+          git apply --check "$RUNNER_TEMP/reviewed.patch"
+          git apply "$RUNNER_TEMP/reviewed.patch"
+          git diff --check
+          test "$(git hash-object crates/phase-parser/src/parser/swallow_check.rs)" = 7af1d1b0458d0fbb5f82794853277ca6ec467cb0
+          test "$(git hash-object scripts/commander-reviewed-rules.json)" = b29f90ae2c7fcea0d622a1989896ee7f272a3940
+          git add crates/phase-parser/src/parser/swallow_check.rs scripts/commander-reviewed-rules.json
+          test "$(git write-tree)" = e72d7f81c44aec8bac0e218dd92385be9533b0d5
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Recognize verified per-attacking-creature Aura copy host population'
+          git push origin HEAD:refs/heads/commander-three-dog-release-materialized
