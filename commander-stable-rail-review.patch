@@ -1,0 +1,324 @@
+diff --git a/client/e2e/commander-mobile-stable-rail.spec.ts b/client/e2e/commander-mobile-stable-rail.spec.ts
+new file mode 100644
+index 0000000..a876a6e
+--- /dev/null
++++ b/client/e2e/commander-mobile-stable-rail.spec.ts
+@@ -0,0 +1,96 @@
++/// <reference lib="dom" />
++import { devices, expect, test, type Page } from "@playwright/test";
++import { openSave, sceneState } from "./phoneLayoutState";
++
++type Rect = [number, number, number, number];
++type Snapshot = { cards: Record<string, Rect>; hud: Rect; rail: Rect; action: Rect; status: Rect };
++
++async function snapshot(page: Page): Promise<Snapshot> {
++  return page.evaluate(() => {
++    const rect = (el: Element): [number, number, number, number] => {
++      const r = el.getBoundingClientRect();
++      return [r.x, r.y, r.width, r.height];
++    };
++    const own = document.querySelector('[data-testid="player-area-0"]')!;
++    const visible = (selector: string) => [...document.querySelectorAll(selector)].find(el => {
++      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0;
++    })!;
++    return {
++      cards: Object.fromEntries([...own.querySelectorAll("[data-permanent-card]")].filter(el => el.getBoundingClientRect().width > 0)
++        .map(el => [el.getAttribute("data-permanent-card")!, rect(el)])),
++      hud: rect(visible('[data-flex-zone="playerHud"]')),
++      rail: rect(visible("[data-mobile-action-right]")),
++      action: rect(visible('[data-testid="action-column"]')),
++      status: rect(visible('[data-stable-phone-status], [data-phone-portrait-status]')),
++    };
++  });
++}
++
++const close = (actual: Rect, expected: Rect, description: string) => actual.forEach((value, i) =>
++  expect(Math.abs(value - expected[i]), `${description} field ${i}: ${value} vs ${expected[i]}`).toBeLessThanOrEqual(1));
++
++for (const orientation of ["landscape", "portrait"] as const) {
++  test.describe(orientation, () => {
++    const pixel = devices["Pixel 7"];
++    const viewport = orientation === "landscape" ? { width: pixel.viewport.height, height: pixel.viewport.width } : pixel.viewport;
++    test.use({ ...pixel, viewport, serviceWorkers: "block" });
++    test("status changes preserve the actual four-seat battlefield, right dock and touch controls", async ({ page, context }) => {
++      let reference: Snapshot | undefined;
++      for (const variant of ["main", "draw", "end", "auto-summary", "short-hand", "opponent"] as const) {
++        const p = variant === "main" ? page : await context.newPage();
++        await p.route("**/audio/**", route => route.abort());
++        const state = sceneState("board", 4);
++        if (variant === "draw") state.phase = "Draw";
++        if (variant === "end") state.phase = "End";
++        if (variant === "opponent") {
++          state.priority_player = 1;
++          state.waiting_for = { type: "Priority", data: { player: 1 } };
++        }
++        if (variant === "short-hand") {
++          const players = state.players as { hand: number[]; library: number[] }[];
++          const moved = players[0].hand.splice(3);
++          for (const id of moved) {
++            players[0].library.push(id);
++            (state.objects as Record<number, { zone: string }>)[id].zone = "Library";
++          }
++        }
++        if (variant === "auto-summary") {
++          state.may_trigger_auto_choices = [{ selector: { type: "ExactInstance", data: { player: 0, source_id: 105, origin: { type: "Printed", trigger_index: 0 } } }, choice: { type: "Accept" } }];
++          state.priority_yields = [{ player: 0, target: { AllCopies: { card_id: 1, trigger_description: null } } }];
++          state.day_night = "Day";
++        }
++        await openSave(p, JSON.stringify(state), "split");
++        await expect(p.getByRole("button", { name: /Current phase:/ }).filter({ visible: true })).toBeVisible();
++        if (variant === "auto-summary") {
++          await expect(p.getByRole("button", { name: /^Auto-deciding/ }).filter({ visible: true })).toBeVisible();
++          await expect(p.getByRole("button", { name: /^Auto-passing/ }).filter({ visible: true })).toBeVisible();
++        }
++        await p.waitForTimeout(1000);
++        const current = await snapshot(p);
++        expect(Object.keys(current.cards).length).toBeGreaterThanOrEqual(6);
++        if (!reference) reference = current;
++        else {
++          expect(Object.keys(current.cards)).toEqual(Object.keys(reference.cards));
++          for (const id of Object.keys(current.cards)) close(current.cards[id], reference.cards[id], `${variant} card ${id}`);
++          close(current.hud, reference.hud, `${variant} HUD`);
++          close(current.action, reference.action, `${variant} action controls`);
++          close(current.status, reference.status, `${variant} status rows`);
++        }
++        const [x, y, w, h] = current.action;
++        expect(x).toBeGreaterThan(viewport.width / 2);
++        expect(x + w).toBeLessThanOrEqual(viewport.width + 1);
++        expect(y + h).toBeLessThanOrEqual(viewport.height + 1);
++        // The actual controls, not just the reserved container, have their taps.
++        await p.screenshot({ path: `test-results/stable-rail-${orientation}-${variant}.png` });
++        const hand = p.getByRole("button", { name: /^View full hand/ }).filter({ visible: true }).first();
++        await hand.tap();
++        await expect(p.getByRole("button", { name: "Close", exact: true })).toBeVisible();
++        await p.getByRole("button", { name: "Close", exact: true }).tap();
++        const phase = p.getByRole("button", { name: /Current phase:/ }).filter({ visible: true });
++        await phase.tap();
++        await expect(p.getByRole("dialog")).toBeVisible();
++        await p.close();
++      }
++    });
++  });
++}
+diff --git a/client/playwright.commander-stable-rail.config.ts b/client/playwright.commander-stable-rail.config.ts
+new file mode 100644
+index 0000000..0247a70
+--- /dev/null
++++ b/client/playwright.commander-stable-rail.config.ts
+@@ -0,0 +1,19 @@
++import { defineConfig } from "@playwright/test";
++
++export default defineConfig({
++  testDir: "./e2e",
++  testMatch: ["commander-mobile-stable-rail.spec.ts"],
++  workers: 1,
++  timeout: 120000,
++  use: {
++    browserName: "chromium",
++    locale: "en-US",
++    baseURL: "http://127.0.0.1:4178/Mtg/",
++  },
++  webServer: {
++    command: "pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort",
++    url: "http://127.0.0.1:4178/Mtg/",
++    reuseExistingServer: false,
++    timeout: 60000,
++  },
++});
+diff --git a/client/src/components/board/ActionRailStatusRow.tsx b/client/src/components/board/ActionRailStatusRow.tsx
+index 95fba66..5efe621 100644
+--- a/client/src/components/board/ActionRailStatusRow.tsx
++++ b/client/src/components/board/ActionRailStatusRow.tsx
+@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from "react";
+ import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
+ import { useIsMobile } from "../../hooks/useIsMobile.ts";
+ import { useIsSlimBar } from "../../hooks/useIsSlimBar.ts";
++import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
+ import { usePreferencesStore } from "../../stores/preferencesStore.ts";
+ import { MobilePhaseChip } from "../controls/MobilePhaseChip.tsx";
+ import { PriorityModeChip } from "../controls/PriorityModeChip.tsx";
+@@ -42,9 +43,28 @@ export function ActionRailStatusRow({ playerHud, railMaxScale = Infinity }: Acti
+   // Below `lg` the row only displays in landscape (portrait docks these chips
+   // on the left), so there a compact height is a short landscape screen.
+   // Desktop keeps the full row, however short the window.
++  const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
++  const stablePhone = phone && shortTouchLandscape;
+   const compact = isMobile && isCompactHeight;
+   const [row, setRow] = useState<HTMLDivElement | null>(null);
+-  const maxWidth = useHudClearanceWidth(row, playerHud, compact, railMaxScale);
++  const maxWidth = useHudClearanceWidth(row, playerHud, compact && !stablePhone, railMaxScale);
++
++  if (stablePhone) return (
++    <div data-testid="action-rail-status-row" data-stable-phone-status="" data-phone-rail-footprint="" data-tap-through>
++      {/* Two fixed rows: an absent chip leaves its slot instead of moving the board. */}
++      <div data-phone-status-top="" data-tap-through>
++        <div data-phone-status-slot="" data-tap-through><MobilePhaseChip compact /></div>
++        <PriorityModeChip />
++        <div data-phone-status-slot="" data-tap-through><HandBadge compact keepsPlace className="w-full" /></div>
++      </div>
++      <div data-phone-status-bottom="" data-tap-through>
++        <div data-phone-status-slot="" data-tap-through><TurnStatusLine compact className="w-full" /></div>
++        <div data-phone-status-slot="" data-tap-through><DayNightBadge /></div>
++        <div data-phone-status-summary="" data-tap-through><PriorityYieldList /></div>
++        <div data-phone-status-summary="" data-tap-through><MayTriggerAutoChoiceList /></div>
++      </div>
++    </div>
++  );
+ 
+   return (
+     <div
+diff --git a/client/src/hooks/useRailFootprintReserve.ts b/client/src/hooks/useRailFootprintReserve.ts
+index 858c7c3..6741455 100644
+--- a/client/src/hooks/useRailFootprintReserve.ts
++++ b/client/src/hooks/useRailFootprintReserve.ts
+@@ -5,7 +5,7 @@ import { choosePlateSpot } from "./railPlateSpot.ts";
+ /** What the action rail draws over the board. */
+ const RAIL_PARTS =
+   "[data-testid='turn-status-line'], button:not(.corner-action-offers button, .corner-action-fading button), .corner-action-offers, " +
+-  ".corner-action-panel, [data-combat-phase-indicator], [data-commander-home] [data-command-dock]";
++  ".corner-action-panel, [data-combat-phase-indicator], [data-commander-home] [data-command-dock], [data-phone-rail-footprint]";
+ /** Clear board kept between a card and the rail. */
+ const RAIL_GAP_PX = 8;
+ /** Long enough for a card that is sliding into place to arrive. */
+@@ -46,6 +46,9 @@ function railFootprints(rail: HTMLElement, area: DOMRect): Footprint[] {
+   const x = (at: number) => box.right - (box.right - at) * unscale;
+   const y = (at: number) => box.bottom - (box.bottom - at) * unscale;
+   return Array.from(rail.querySelectorAll(RAIL_PARTS)).flatMap((part) => {
++    // The fixed phone slots own their entire footprint, even while a chip is absent.
++    // Reading their changing children would reintroduce status-driven board motion.
++    if (!part.matches("[data-phone-rail-footprint]") && part.closest("[data-phone-rail-footprint]")) return [];
+     const rect = part.getBoundingClientRect();
+     // A first-run hint is transient: the board does not make room for it.
+     if (!rect.width || !rect.height || part.closest("[data-rail-nudge]")) return [];
+diff --git a/client/src/index.css b/client/src/index.css
+index 2bee500..50d3250 100644
+--- a/client/src/index.css
++++ b/client/src/index.css
+@@ -455,6 +455,91 @@ html body [data-flex-zone="actionRail"]:has([data-commander-rail-tab] .commander
+   }
+ }
+ 
++/* Phone status rail: absolute dock, two fixed status rows and a fixed corner
++   action-column width. The board measures the slots, NOT their changing labels.
++   Desktop/tablet rails and explicit long engine offers retain their layouts. */
++[data-stable-phone-status] {
++  display: grid;
++  width: 264px;
++  max-width: 100%;
++  gap: 2px;
++  pointer-events: none;
++}
++[data-phone-status-top], [data-phone-status-bottom] {
++  display: grid;
++  align-items: center;
++  justify-content: end;
++  gap: 4px;
++  min-width: 0;
++}
++[data-phone-status-top] {
++  grid-template-columns: 110px 88px 58px;
++  height: 44px;
++}
++[data-phone-status-bottom] {
++  grid-template-columns: 70px 24px 79px 79px;
++  height: 30px;
++}
++[data-phone-status-slot], [data-phone-status-summary] {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  min-width: 0;
++}
++[data-phone-status-slot] > button,
++[data-phone-status-summary] > button {
++  min-width: 0;
++  max-width: 100%;
++}
++[data-phone-status-top] > [data-phone-status-slot]:first-child > button { width: 100%; }
++[data-phone-status-top] > [data-phone-status-slot]:first-child > button > span:last-of-type {
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++[data-phone-status-summary] > button {
++  width: 100%;
++  padding-inline: 4px;
++  gap: 2px;
++  font-size: 10px;
++  justify-content: center;
++}
++[data-phone-status-summary] > button > span:first-of-type {
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  min-width: 0;
++}
++[data-phone-status-summary] > button > span:last-of-type { flex-shrink: 0; }
++/* The hand chip's old oversized invisible hit area was for a different row:
++   keep it clear of the other fixed slots. */
++[data-phone-status-top] > [data-phone-status-slot]:last-child > button {
++  min-height: 44px;
++}
++[data-phone-status-top] > [data-phone-status-slot]:last-child > button::before { inset: 0 !important; }
++@media (pointer: coarse) and (orientation: landscape) and (max-height: 699px) {
++  [data-stable-phone-rail] { width: 264px; }
++  [data-stable-phone-rail] > [data-testid="action-column"] {
++    width: 100%;
++    min-width: 0;
++    min-height: 52px;
++  }
++  [data-stable-phone-rail] .corner-action-panel:not(:has(.corner-action-offers)):has(> .corner-action-primary:only-child) {
++    width: 168px;
++    min-height: 52px;
++    --corner-pad: 3px;
++    --corner-primary-height: 44px;
++  }
++}
++@media (pointer: coarse) and (orientation: portrait) and (max-width: 699px) {
++  [data-phone-portrait-status] { height: 26px; }
++  [data-phone-portrait-status] > [data-testid="turn-status-line"] {
++    height: 100%;
++  }
++  [data-stable-phone-rail] > [data-testid="action-column"] {
++    min-height: 99px;
++  }
++}
++
+ /* ============================================================================
+    Design-system theme — the "modern client" redesign vocabulary, registered as
+    Tailwind v4 @theme tokens so they generate first-class utilities
+diff --git a/client/src/pages/GamePage.tsx b/client/src/pages/GamePage.tsx
+index 3534573..3290ebc 100644
+--- a/client/src/pages/GamePage.tsx
++++ b/client/src/pages/GamePage.tsx
+@@ -1182,6 +1182,7 @@ function GamePageContent({
+   const slimBar = useIsSlimBar();
+   const isCompactHeight = useIsCompactHeight();
+   // The query the rail strip's CSS reads (`max-lg:landscape`), so the copy that shows is the one with the tick.
++  const compactTouchRail = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
+   const railStripShown = useMediaQuery("(width < 64rem) and (orientation: landscape)");
+   const cardCarried = useUiStore((s) => s.isDragging || s.cardCarrySettleOwners.size > 0);
+   useGameViewportLock();
+@@ -2497,6 +2498,7 @@ function GamePageContent({
+         <div
+           data-mobile-action-right
+           data-corner-controls=""
++          data-stable-phone-rail={compactTouchRail && !slimBar ? "" : undefined}
+           data-slim-corner={slimBar ? "" : undefined}
+           data-tap-through
+           // Beside the slim bar the column's width is fixed, since the bar is
+@@ -2521,12 +2523,13 @@ function GamePageContent({
+             </div>
+           ) : (
+             <>
+-              <div data-tap-through className="hidden max-lg:portrait:block max-lg:portrait:w-full">
+-                <TurnStatusLine />
++              <div data-tap-through data-phone-portrait-status={compactTouchRail ? "" : undefined} data-phone-rail-footprint={compactTouchRail ? "" : undefined} className="hidden max-lg:portrait:block max-lg:portrait:w-full">
++                <TurnStatusLine compact={compactTouchRail} className={compactTouchRail ? "w-full" : undefined} />
+               </div>
+               <ActionRailStatusRow playerHud={playerHudElement} railMaxScale={drawnRailScale} />
+               <div
+                 data-testid="action-column"
++                data-phone-rail-footprint={compactTouchRail && !slimBar ? "" : undefined}
+                 data-tap-through
+                 // Beside the slim bar the column is one width whatever the button
+                 // says: the bar is placed from it.
