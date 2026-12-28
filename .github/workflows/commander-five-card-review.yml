@@ -1,0 +1,67 @@
+name: Test Ryan's five Commander card reports
+on:
+  push:
+    branches: [commander-table-five-card-review]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+      - name: Materialize exact proposed source in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 089490d64065c4bf8f1d44bd2adffce72cb9e0a4b6ac2560751cd026df02f4cb scripts/commander-five-card-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-five-card-candidate.patch
+          git apply scripts/commander-five-card-candidate.patch
+          cargo fmt --all
+          cargo fmt --all -- --check
+          cat > crates/engine/tests/commander_five_card_ci.rs <<'RS'
+          #[path="integration/commander_grothama_damage_history.rs"] mod grothama;
+          #[path="integration/commander_territorial_hellkite.rs"] mod territorial;
+          #[path="integration/commander_rain_of_riches.rs"] mod rain;
+          #[path="integration/parser_oracle_vote.rs"] mod stampede;
+          #[path="integration/issue_3248_steel_hellkite.rs"] mod steel;
+          RS
+      - name: Typecheck actual rules engine and focused test targets
+        run: cargo check --locked -p phase-engine --features test-support --test commander_five_card_ci
+      - name: Full exact Grothama parser test
+        run: cargo test --locked -p phase-parser --test commander_grothama_damage_history -- --nocapture
+      - name: Run actual card rule regressions
+        run: cargo test --locked -p phase-engine --features test-support --test commander_five_card_ci -- --nocapture
+      - name: Generate actual Oracle card data only after successful runtime tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-five"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Selvala's Stampede|Steel Hellkite|Territorial Hellkite|Grothama, All-Devouring|Rain of Riches" --output "$out/generated.json"
+          python - "$out/generated.json" <<'PY'
+          import sys,json
+          data=json.load(open(sys.argv[1]))
+          for key in ["selvala's stampede","steel hellkite","territorial hellkite","grothama, all-devouring","rain of riches"]:
+              card=data[key]
+              print(key, card["scryfall_oracle_id"],card.get("metadata",{}).get("confirmed_misparse"),card.get("parse_warnings"))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-five-card-tested-export
+          path: ${{ runner.temp }}/commander-five/generated.json
+          if-no-files-found: error
+          retention-days: 7

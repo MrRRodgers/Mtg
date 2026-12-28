@@ -1,0 +1,2010 @@
+diff --git a/crates/engine/src/ai_support/filter.rs b/crates/engine/src/ai_support/filter.rs
+index 6fd785c..1c37a31 100644
+--- a/crates/engine/src/ai_support/filter.rs
++++ b/crates/engine/src/ai_support/filter.rs
+@@ -1202,6 +1202,7 @@ fn filterprop_reads_only_candidate_fp(p: &FilterProp) -> bool {
+         | FilterProp::HasSingleTarget
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         // CR 722.3d: the prepare-spell marker (`prepared_copy_source`) is not part
+         // of the candidate fingerprint, so two objects differing only by it would
+         // share a memo key; memoizing it is unsound.
+diff --git a/crates/engine/src/analysis/repetition_delta.rs b/crates/engine/src/analysis/repetition_delta.rs
+index 2a059c1..f3f0a2b 100644
+--- a/crates/engine/src/analysis/repetition_delta.rs
++++ b/crates/engine/src/analysis/repetition_delta.rs
+@@ -811,6 +811,7 @@ fn compare(a: &GameState, b: &GameState, first: bool) -> Vec<RepetitionField> {
+         attacked_players_directly_this_turn,
+         attacked_defenders_last_turn,
+         creature_attacked_defenders_this_turn,
++        last_combat_direct_attacks,
+         creature_blocked_attackers_this_turn,
+         steps_started_this_turn,
+         creatures_attacked_this_turn,
+@@ -1174,7 +1175,7 @@ fn compare(a: &GameState, b: &GameState, first: bool) -> Vec<RepetitionField> {
+         players_attacked_this_step, players_attacked_this_turn, attacking_creatures_this_turn,
+         attacked_defenders_this_turn, attacked_players_directly_this_turn,
+         attacked_defenders_last_turn, creature_attacked_defenders_this_turn,
+-        creature_blocked_attackers_this_turn, creatures_attacked_this_turn,
++        last_combat_direct_attacks, creature_blocked_attackers_this_turn, creatures_attacked_this_turn,
+         creatures_blocked_this_turn, players_who_created_token_this_turn,
+         players_who_flipped_coins_this_turn, players_who_discarded_card_this_turn,
+         cards_discarded_this_turn_by_player, players_who_sacrificed_artifact_this_turn,
+@@ -3193,6 +3194,7 @@ impl AdvanceOperands for SpellCastRecord {
+             from_outside_game: _,
+             cast_variant: _,
+             was_kicked: _,
++            paid_with_treasure_mana: _,
+             spell_object_id,
+             prepared_copy_source,
+         } = self;
+diff --git a/crates/engine/src/game/ability_rw.rs b/crates/engine/src/game/ability_rw.rs
+index 074aba9..3295f02 100644
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2833,6 +2833,7 @@ fn legacy_filter_prop(p: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -3182,6 +3183,7 @@ fn member_bound_filter_prop(p: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -4725,6 +4727,7 @@ fn filter_prop_operand_reads(prop: &FilterProp) -> RwProfile {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index 7e65148..9fba37c 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -7093,6 +7093,7 @@ fn scan_filter_prop(x: &FilterProp, mode: ScanMode) -> Axes<'_> {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/ability_utils.rs b/crates/engine/src/game/ability_utils.rs
+index 5b5d527..15c5422 100644
+--- a/crates/engine/src/game/ability_utils.rs
++++ b/crates/engine/src/game/ability_utils.rs
+@@ -8046,6 +8046,7 @@ fn filter_prop_contains_quantity_scope(prop: &FilterProp, scope: ObjectScope) ->
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/casting.rs b/crates/engine/src/game/casting.rs
+index 50d2670..f203653 100644
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -1478,6 +1478,7 @@ fn captured_cast_name_property(prop: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::SameName
+@@ -17677,6 +17678,7 @@ impl<'a> SpellCostView<'a> {
+                 | FilterProp::HasXInManaCost
+                 | FilterProp::HasXInActivationCost
+                 | FilterProp::WasKicked
++                | FilterProp::PaidWithTreasureMana
+                 | FilterProp::HasManaAbility
+                 | FilterProp::HasNoAbilities
+                 | FilterProp::Named { .. }
+@@ -44711,6 +44713,7 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/casting_tests.rs b/crates/engine/src/game/casting_tests.rs
+index bc48e7e..e1c6a23 100644
+--- a/crates/engine/src/game/casting_tests.rs
++++ b/crates/engine/src/game/casting_tests.rs
+@@ -5232,6 +5232,7 @@ fn record_one_spell_cast_this_turn(state: &mut GameState, player: PlayerId) {
+             from_zone: Zone::Hand,
+             cast_variant: CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -13406,6 +13407,7 @@ fn self_cost_reduction_applies_from_graveyard() {
+                 from_zone: Zone::Hand,
+                 cast_variant: CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -13424,6 +13426,7 @@ fn self_cost_reduction_applies_from_graveyard() {
+                 from_zone: Zone::Hand,
+                 cast_variant: CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -26869,6 +26872,7 @@ fn second_kicked_spell_not_reduced_after_first_kicked_this_turn() {
+         .or_default()
+         .push_back(crate::types::game_state::SpellCastRecord {
+             was_kicked: true,
++            paid_with_treasure_mana: false,
+             ..Default::default()
+         });
+ 
+@@ -32661,6 +32665,7 @@ fn first_qualified_spell_reducer_only_applies_to_first_matching_spell() {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -32784,6 +32789,7 @@ fn first_x_spell_reducer_uses_x_filter_dynamic_counter_count_and_first_gate() {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -32866,6 +32872,7 @@ fn opponent_first_noncreature_tax_uses_caster_history() {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -55336,6 +55343,70 @@ fn install_first_spell_cascade_grant(state: &mut GameState) {
+         .push(grant);
+ }
+ 
++fn install_rain_of_riches(state: &mut GameState) {
++    let source = create_object(
++        state, CardId(7_530), PlayerId(0),
++        "Rain of Riches".to_string(), Zone::Battlefield,
++    );
++    state.objects.get_mut(&source).unwrap().static_definitions.push(
++        parse_static_line("The first spell you cast each turn that mana from a Treasure was spent to cast has cascade.")
++            .expect("Rain of Riches static should parse"),
++    );
++}
++
++fn cast_rain_test_spell(state: &mut GameState, card_id: CardId, treasure_mana: bool) -> bool {
++    let mana_source = create_object(
++        state, CardId(7_531), PlayerId(0),
++        if treasure_mana { "Treasure".to_string() } else { "Other source".to_string() },
++        Zone::Battlefield,
++    );
++    let source = state.objects.get_mut(&mana_source).unwrap();
++    source.card_types.core_types.push(CoreType::Artifact);
++    if treasure_mana {
++        source.card_types.subtypes.push("Treasure".to_string());
++    }
++    state.players[0].mana_pool.add(ManaUnit::new(
++        ManaType::Colorless, mana_source, false, Vec::new(),
++    ));
++    let spell = create_free_sorcery(state, card_id, PlayerId(0));
++    state.objects.get_mut(&spell).unwrap().mana_cost = ManaCost::generic(1);
++    let events = cast_free_sorcery_to_stack(state, spell, card_id);
++    assert_eq!(
++        state.spells_cast_this_turn_by_player[&PlayerId(0)].last().unwrap().paid_with_treasure_mana,
++        treasure_mana,
++        "cast history must remember the actual mana source",
++    );
++    let has_cascade = state.objects[&spell].cast_spell_keywords.iter().any(|k| matches!(k, Keyword::Cascade));
++    super::super::triggers::process_triggers(state, &events);
++    assert_eq!(
++        state.stack.iter().filter(|entry| matches!(&entry.kind,
++            StackEntryKind::TriggeredAbility { ability, .. } if matches!(ability.effect, Effect::Cascade)
++        )).count(),
++        usize::from(has_cascade),
++        "actual cast trigger must agree with the cast keyword snapshot",
++    );
++    clear_stack_to_priority(state);
++    has_cascade
++}
++
++#[test]
++fn rain_of_riches_only_first_treasure_paid_spell_cascades() {
++    let mut state = setup_game_at_main_phase();
++    install_rain_of_riches(&mut state);
++    assert!(!cast_rain_test_spell(&mut state, CardId(7_540), false));
++    assert!(cast_rain_test_spell(&mut state, CardId(7_541), true));
++    assert!(!cast_rain_test_spell(&mut state, CardId(7_542), true));
++    assert!(!cast_rain_test_spell(&mut state, CardId(7_543), false));
++}
++
++#[test]
++fn rain_of_riches_entering_after_qualifying_cast_does_not_reset_turn_history() {
++    let mut state = setup_game_at_main_phase();
++    assert!(!cast_rain_test_spell(&mut state, CardId(7_550), true));
++    install_rain_of_riches(&mut state);
++    assert!(!cast_rain_test_spell(&mut state, CardId(7_551), true));
++}
++
+ #[test]
+ fn snapshot_first_qualifying_spell_captures_grant_second_does_not() {
+     let mut state = setup_game_at_main_phase();
+@@ -55471,6 +55542,7 @@ fn convoke_query_before_record_unaffected_by_snapshot() {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+diff --git a/crates/engine/src/game/combat.rs b/crates/engine/src/game/combat.rs
+index fe3dcb6..5735a4d 100644
+--- a/crates/engine/src/game/combat.rs
++++ b/crates/engine/src/game/combat.rs
+@@ -429,6 +429,10 @@ pub struct CombatState {
+         serialize_with = "crate::types::deterministic_serde::hash_map_of_hash_set"
+     )]
+     pub creature_attacked_defenders_this_combat: HashMap<ObjectId, HashSet<PlayerId>>,
++    /// CR 508.6: declarations directly against a player, retaining exact
++    /// attacker incarnation even if the attacker subsequently leaves combat.
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub direct_attacks_this_combat: Vec<(ObjectIncarnationRef, PlayerId)>,
+     /// CR 400.7 + CR 508.1: exact current-combat attack ledger for source
+     /// intervening-if conditions. The raw-id defender map remains a display
+     /// history; this identity ledger must not match a re-entered object.
+@@ -500,6 +504,7 @@ impl PartialEq for CombatState {
+             pre_payment_board: _,
+             attacked_defenders_this_combat,
+             creature_attacked_defenders_this_combat,
++            direct_attacks_this_combat,
+             attacking_incarnations_this_combat,
+             creature_blocked_attackers_this_combat,
+             removed_attackers_this_combat,
+@@ -523,6 +528,7 @@ impl PartialEq for CombatState {
+             && attacked_defenders_this_combat == &other.attacked_defenders_this_combat
+             && creature_attacked_defenders_this_combat
+                 == &other.creature_attacked_defenders_this_combat
++            && direct_attacks_this_combat == &other.direct_attacks_this_combat
+             && attacking_incarnations_this_combat == &other.attacking_incarnations_this_combat
+             && creature_blocked_attackers_this_combat
+                 == &other.creature_blocked_attackers_this_combat
+@@ -560,6 +566,7 @@ impl std::fmt::Debug for CombatState {
+             pre_payment_board: _,
+             attacked_defenders_this_combat,
+             creature_attacked_defenders_this_combat,
++            direct_attacks_this_combat,
+             attacking_incarnations_this_combat,
+             creature_blocked_attackers_this_combat,
+             removed_attackers_this_combat,
+@@ -592,6 +599,7 @@ impl std::fmt::Debug for CombatState {
+                 "creature_attacked_defenders_this_combat",
+                 creature_attacked_defenders_this_combat,
+             )
++            .field("direct_attacks_this_combat", direct_attacks_this_combat)
+             .field(
+                 "attacking_incarnations_this_combat",
+                 attacking_incarnations_this_combat,
+@@ -707,6 +715,7 @@ impl CombatState {
+             pre_payment_board: _,
+             attacked_defenders_this_combat: _,
+             creature_attacked_defenders_this_combat,
++            direct_attacks_this_combat,
+             attacking_incarnations_this_combat,
+             creature_blocked_attackers_this_combat,
+             removed_attackers_this_combat,
+@@ -746,6 +755,9 @@ impl CombatState {
+             rename(&mut pair.1);
+         }
+         rekey(creature_attacked_defenders_this_combat, from, to);
++        for (pin, _) in direct_attacks_this_combat {
++            rename(&mut pin.object_id);
++        }
+         remap(attacking_incarnations_this_combat, |pin| {
+             rename(&mut pin.object_id)
+         });
+@@ -11372,7 +11384,18 @@ pub(super) fn commit_attack_declaration(
+         .iter()
+         .filter_map(|id| state.objects.get(id).map(ObjectIncarnationRef::from_object))
+         .collect();
++    let direct_attacks_this_combat = attacks
++        .iter()
++        .filter_map(|(id, target)| match target {
++            AttackTarget::Player(defender) => state
++                .objects
++                .get(id)
++                .map(|obj| (ObjectIncarnationRef::from_object(obj), *defender)),
++            _ => None,
++        })
++        .collect();
+     let combat = state.combat.get_or_insert_with(CombatState::default);
++    combat.direct_attacks_this_combat = direct_attacks_this_combat;
+     // R3-F1: a new attack declaration starts a new combat — drop any
+     // block-declaration backup from an earlier sequence.
+     state.block_declaration_backup = None;
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 65bb597..f6461c4 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -1441,6 +1441,7 @@ fn fmt_typed_filter(tf: &TypedFilter) -> String {
+             FilterProp::HasXInManaCost => parts.push("with {X} in cost".into()),
+             FilterProp::HasAdventure => parts.push("with an Adventure".into()),
+             FilterProp::WasKicked => parts.push("kicked".into()),
++            FilterProp::PaidWithTreasureMana => parts.push("paid with Treasure mana".into()),
+             FilterProp::HasXInActivationCost => parts.push("with {X} in activation cost".into()),
+             FilterProp::HasManaAbility => parts.push("with a mana ability".into()),
+             FilterProp::HasNoAbilities => parts.push("with no abilities".into()),
+diff --git a/crates/engine/src/game/effects/choose.rs b/crates/engine/src/game/effects/choose.rs
+index 608b043..3c32c95 100644
+--- a/crates/engine/src/game/effects/choose.rs
++++ b/crates/engine/src/game/effects/choose.rs
+@@ -1376,6 +1376,18 @@ pub(crate) fn compute_options(
+                 *distinctness != PlayerChoiceDistinctness::DistinctFromPriorChoices
+                     || !prior_choices.contains(id)
+             })
++            .filter(|id| {
++                if *distinctness != PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat {
++                    return true;
++                }
++                let source = trigger_source.map(|ctx| ctx.identity.reference).or_else(|| {
++                    source_incarnation.or_else(|| state.objects.get(&source_id).map(|o| o.incarnation))
++                        .map(|incarnation| crate::types::identifiers::ObjectIncarnationRef::of(source_id, incarnation))
++                });
++                !state.last_combat_direct_attacks.iter().any(|(player, attacker, defender)| {
++                    *player == choosing_player && Some(*attacker) == source && *defender == **id
++                })
++            })
+             .filter(|id| {
+                 restriction.as_ref().is_none_or(|filter| {
+                     super::matches_player_scope(state, **id, filter, choosing_player, source_id)
+@@ -2256,6 +2268,30 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn last_combat_random_opponent_excludes_exact_previous_direct_attack() {
++        let mut state = GameState::new_two_player(42);
++        let source = crate::types::identifiers::ObjectIncarnationRef::of(ObjectId(100), 7);
++        let choice = ChoiceType::Opponent { restriction: None, distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat };
++        let options = |state: &GameState, incarnation| compute_options(state, &choice, PlayerId(0), source.object_id, None, Some(incarnation), &[]);
++        assert_eq!(options(&state, 7), vec!["1".to_string()]);
++        state.combat = Some(crate::game::combat::CombatState {
++            direct_attacks_this_combat: vec![(source, PlayerId(1))], ..Default::default()
++        });
++        state.active_player = PlayerId(0);
++        crate::game::turns::remove_all_from_combat(&mut state);
++        assert!(options(&state, 7).is_empty());
++        assert_eq!(options(&state, 8), vec!["1".to_string()], "a new incarnation has no old memory");
++        state.active_player = PlayerId(1);
++        state.combat = Some(Default::default());
++        crate::game::turns::remove_all_from_combat(&mut state);
++        assert!(options(&state, 7).is_empty(), "other player's combat does not overwrite your history");
++        state.active_player = PlayerId(0);
++        state.combat = Some(Default::default());
++        crate::game::turns::remove_all_from_combat(&mut state);
++        assert_eq!(options(&state, 7), vec!["1".to_string()], "a later no-attack combat clears prior exclusions");
++    }
++
+     #[test]
+     fn choose_opponent_lists_opponents() {
+         let mut state = GameState::new_two_player(42);
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index f7d0f9d..49317a3 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -79088,6 +79088,42 @@ mod tests {
+     /// Abandon Attachments #81: stale cost_payment_failed_flag from a previous resolution
+     /// must not block the IfYouDo condition. The flag should be cleared when accepting
+     /// an optional effect.
++    #[test]
++    fn territorial_hellkite_parsed_trigger_taps_only_if_no_opponent_can_be_chosen() {
++        use crate::types::identifiers::ObjectIncarnationRef;
++        let parsed = crate::parser::parse_oracle_text(
++            "At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that opponent this combat if able. If you can't choose an opponent this way, tap this creature.",
++            "Territorial Hellkite", &[], &["Creature".to_string()], &[],
++        );
++        let trigger = parsed.triggers[0].execute.as_deref().expect("combat trigger must have a body");
++        for failed in [false, true] {
++            let mut state = GameState::new_two_player(42);
++            let source = create_object(
++                &mut state, CardId(1), PlayerId(0), "Territorial Hellkite".to_string(), Zone::Battlefield,
++            );
++            state.active_player = PlayerId(0);
++            state.phase = crate::types::phase::Phase::BeginCombat;
++            if failed {
++                let incarnation = state.objects[&source].incarnation;
++                state.last_combat_direct_attacks.push((PlayerId(0), ObjectIncarnationRef::of(source, incarnation), PlayerId(1)));
++            }
++            let ability = crate::game::ability_utils::build_resolved_from_def(trigger, source, PlayerId(0));
++            let mut events = Vec::new();
++            resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
++            assert_eq!(state.objects[&source].tapped, failed, "failed choice alone causes tap");
++            let has_required_attack = state.transient_continuous_effects.iter().any(|ce| {
++                ce.modifications.iter().any(|m| matches!(m,
++                    crate::types::ability::ContinuousModification::AddStaticMode {
++                        mode: crate::types::statics::StaticMode::MustAttackDefender {
++                            defender: crate::types::statics::RequiredDefender::Fixed { player }
++                        }
++                    } if *player == PlayerId(1)
++                ))
++            });
++            assert_eq!(has_required_attack, !failed, "only a successful choice installs attack obligation");
++        }
++    }
++
+     #[test]
+     fn optional_discard_if_you_do_not_blocked_by_stale_flag() {
+         let mut state = GameState::new_two_player(42);
+diff --git a/crates/engine/src/game/effects/vote.rs b/crates/engine/src/game/effects/vote.rs
+index 605572c..48fc3e8 100644
+--- a/crates/engine/src/game/effects/vote.rs
++++ b/crates/engine/src/game/effects/vote.rs
+@@ -381,6 +381,51 @@ pub(crate) fn resolve_tally_step(
+         }
+         // CR 701.38d: per-ballot fan-out (existing loop below) — multiple
+         // votes resolve together; per-ballot dispatch is card-defined.
++        // CR 608.2c: resolve these aggregate outcomes as ONE chain, preserving
++        // synchronous movement and parking/resuming child choices without
++        // beginning a later instruction early.
++        VoteTally::OrderedAggregates => {
++            state.last_vote_ballots = ballots.clone();
++            let mut ordered: Option<AbilityDefinition> = None;
++            for (template, votes) in per_choice_effect.iter().zip(tallies).rev() {
++                let mut def = template.as_ref().clone();
++                if let Effect::ChooseFromZone { count, .. } = def.effect.as_mut() {
++                    if *votes == 0 {
++                        continue;
++                    }
++                    *count = count.saturating_mul(*votes);
++                } else if !def.effect.count_expr().is_some_and(QuantityExpr::contains_vote_count) {
++                    return Err(EffectError::InvalidParam(
++                        "ordered aggregate vote without count operand".into(),
++                    ));
++                }
++                // Do not skip a count-bearing reveal on a zero tally: a
++                // following shuffle is unconditional (CR 701.24d).
++                let mut terminal = &mut def;
++                while let Some(ref mut child) = terminal.sub_ability {
++                    terminal = child;
++                }
++                if let Some(mut next) = ordered.take() {
++                    next.sub_link = crate::types::ability::SubAbilityLink::SequentialSibling;
++                    terminal.sub_ability = Some(Box::new(next));
++                }
++                ordered = Some(def);
++            }
++            let progress = if let Some(def) = ordered {
++                let chain = build_resolved_from_def_with_chain_root(
++                    &def, source_id, controller, chain_root_targets.to_vec(),
++                );
++                resolve_ability_chain_step(state, &chain, events, 1)?
++            } else {
++                ResolutionProgress::Complete
++            };
++            events.push(GameEvent::EffectResolved {
++                kind: EffectKind::Vote,
++                source_id,
++                subject: None,
++            });
++            return Ok(progress);
++        }
+         VoteTally::PerVote => {}
+     }
+ 
+diff --git a/crates/engine/src/game/filter.rs b/crates/engine/src/game/filter.rs
+index 3f9347c..26ce279 100644
+--- a/crates/engine/src/game/filter.rs
++++ b/crates/engine/src/game/filter.rs
+@@ -406,6 +406,7 @@ fn filter_prop_uses_object_population(prop: &FilterProp) -> bool {
+         | FilterProp::Transformed
+         | FilterProp::HasXInManaCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasXInActivationCost
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+@@ -1061,6 +1062,7 @@ fn filter_prop_characteristic_reads_at(
+         | FilterProp::Foretold
+         | FilterProp::HasAdventure
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::InZone { .. }
+         | FilterProp::AttachedTo { to: AttachmentReferent::Source }
+         | FilterProp::AttachedTo { to: AttachmentReferent::Recipient }
+@@ -1354,6 +1356,7 @@ fn entered_object_perturbs_filter_prop(
+         | FilterProp::Transformed
+         | FilterProp::HasXInManaCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasXInActivationCost
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+@@ -3518,6 +3521,7 @@ fn filter_prop_contains_input(
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+@@ -4339,6 +4343,7 @@ fn declared_group_controller(prop: &mut FilterProp) -> Option<&mut ControllerRef
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -5003,6 +5008,7 @@ fn absent_search_property_truth(prop: &FilterProp) -> Option<bool> {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -8080,6 +8086,7 @@ fn record_property_threshold_reads_candidate(prop: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -11468,6 +11475,7 @@ pub(super) fn filter_reads_pt(filter: &TargetFilter) -> bool {
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+@@ -11914,6 +11922,7 @@ fn spell_record_matches_property(record: &SpellCastRecord, prop: &FilterProp) ->
+         // the stack; this is distinct from casting the Adventure face.
+         FilterProp::HasAdventure => record.has_adventure,
+         FilterProp::WasKicked => record.was_kicked,
++        FilterProp::PaidWithTreasureMana => record.paid_with_treasure_mana,
+         // CR 708.4: A face-down spell is a real spell on the stack, not a
+         // battlefield-only state — a morph/megamorph/disguise card cast face down
+         // IS a face-down 2/2 creature spell (CR 702.37c / CR 702.168b). The record
+@@ -13754,6 +13763,7 @@ fn matches_filter_prop(
+         // bound before evaluation); an unbound read names no activation.
+         FilterProp::HasXInActivationCost => false,
+         FilterProp::WasKicked => crate::game::casting::spell_was_kicked(state, object_id),
++        FilterProp::PaidWithTreasureMana => crate::game::restrictions::spell_was_paid_with_treasure_mana(obj),
+         // CR 605.1: both mana-ability categories — an activated one (CR 605.1a,
+         // via the single activated classifier) or a triggered one (CR 605.1b,
+         // via the static definition classifier over the live trigger list).
+@@ -15368,6 +15378,7 @@ fn zone_change_record_matches_property(
+         // or never was a spell). Fail closed — the snapshot carries no such info.
+         | FilterProp::HasXInManaCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         // CR 602.1a: a fact of an activation, not of an object. An activation
+         // trigger's matcher binds it from its `AbilityActivated` event before
+         // the departed-source branch (`bind_activation_cost_x`), so this record
+@@ -21114,6 +21125,7 @@ mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -21233,6 +21245,7 @@ mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -21418,6 +21431,7 @@ mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -30307,6 +30321,7 @@ mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -30975,6 +30990,7 @@ mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -32722,6 +32738,7 @@ mod characteristic_read_classification_tests {
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/keywords.rs b/crates/engine/src/game/keywords.rs
+index 9f08be4..fd3ae8a 100644
+--- a/crates/engine/src/game/keywords.rs
++++ b/crates/engine/src/game/keywords.rs
+@@ -2081,6 +2081,7 @@ fn protection_prop_matches(
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/layers.rs b/crates/engine/src/game/layers.rs
+index 691ce24..3a3817c 100644
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -5950,6 +5950,7 @@ fn filter_prop_reads_player_state(
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -11727,6 +11728,7 @@ impl<'a> FilterTypeLineReads<'a> {
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/quantity.rs b/crates/engine/src/game/quantity.rs
+index a6bb225..4aa7ef8 100644
+--- a/crates/engine/src/game/quantity.rs
++++ b/crates/engine/src/game/quantity.rs
+@@ -22415,6 +22415,7 @@ mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -22433,6 +22434,7 @@ mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -22552,6 +22554,7 @@ mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+diff --git a/crates/engine/src/game/restrictions.rs b/crates/engine/src/game/restrictions.rs
+index ce889bd..4e9470e 100644
+--- a/crates/engine/src/game/restrictions.rs
++++ b/crates/engine/src/game/restrictions.rs
+@@ -519,6 +519,14 @@ pub(crate) fn live_spell_cast_record_for(
+ /// the COMBINED projection once the marker is set — the OR-gate lives HERE (the
+ /// single record authority) so every `_for` boundary is marker-safe and
+ /// byte-identical for the pre-fix callers.
++/// CR 601.2h: use the actual mana-source LKI, including a sacrificed Treasure.
++/// Merely having a Treasure or mana floating in the pool does not qualify.
++pub(crate) fn spell_was_paid_with_treasure_mana(obj: &GameObject) -> bool {
++    obj.mana_spent_source_snapshots.iter().any(|snapshot| {
++        snapshot.lki.subtypes.iter().any(|subtype| subtype.eq_ignore_ascii_case("Treasure"))
++    })
++}
++
+ pub(crate) fn spell_cast_record_for(
+     obj: &GameObject,
+     from_zone: Zone,
+@@ -551,6 +559,7 @@ pub(crate) fn spell_cast_record_for(
+         cast_variant,
+         // CR 702.33d: Kicker-paid state captured at cast time.
+         was_kicked: !obj.kickers_paid.is_empty(),
++        paid_with_treasure_mana: spell_was_paid_with_treasure_mana(obj),
+         // CR 400.7: stable storage id of the cast object — the canonical
+         // history record carries provenance so own-cast exclusion (CR 601.2i)
+         // can identify a permanent's own pending cast positionally.
+@@ -5077,6 +5086,7 @@ mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -5117,6 +5127,7 @@ mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -5135,6 +5146,7 @@ mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -5153,6 +5165,7 @@ mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+diff --git a/crates/engine/src/game/retarget_completion.rs b/crates/engine/src/game/retarget_completion.rs
+index 66daf1d..b8b0e9c 100644
+--- a/crates/engine/src/game/retarget_completion.rs
++++ b/crates/engine/src/game/retarget_completion.rs
+@@ -392,6 +392,7 @@ fn filter_prop_deps(prop: &FilterProp) -> RetargetDeps {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index fcad915..87b1c07 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -20514,6 +20514,7 @@ fn latched_property_kind(
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -23244,6 +23245,7 @@ fn filter_prop_binding_diverges(prop: &FilterProp, reader: BindingReader) -> boo
+         | FilterProp::WasPlayed
+         | FilterProp::CastFromZone { .. }
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::WasDealtDamageThisTurn
+         | FilterProp::DealtDamageThisTurn { .. }
+         | FilterProp::EnteredThisTurn
+@@ -35931,6 +35933,7 @@ pub mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -35949,6 +35952,7 @@ pub mod tests {
+             from_zone: Zone::Hand,
+             cast_variant: crate::types::game_state::CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             from_outside_game: false,
+             prepared_copy_source: None,
+@@ -46385,6 +46389,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -46403,6 +46408,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53466,6 +53472,7 @@ pub mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -53493,6 +53500,7 @@ pub mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+@@ -53521,6 +53529,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53539,6 +53548,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53570,6 +53580,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53588,6 +53599,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53617,6 +53629,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53635,6 +53648,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53653,6 +53667,7 @@ pub mod tests {
+                     from_zone: Zone::Hand,
+                     cast_variant: crate::types::game_state::CastingVariant::Normal,
+                     was_kicked: false,
++                    paid_with_treasure_mana: false,
+                     spell_object_id: None,
+                     from_outside_game: false,
+                     prepared_copy_source: None,
+@@ -53682,6 +53697,7 @@ pub mod tests {
+                 from_zone: Zone::Hand,
+                 cast_variant: crate::types::game_state::CastingVariant::Normal,
+                 was_kicked: false,
++                paid_with_treasure_mana: false,
+                 spell_object_id: None,
+                 from_outside_game: false,
+                 prepared_copy_source: None,
+diff --git a/crates/engine/src/game/turns.rs b/crates/engine/src/game/turns.rs
+index af3eca5..b3e6e01 100644
+--- a/crates/engine/src/game/turns.rs
++++ b/crates/engine/src/game/turns.rs
+@@ -765,12 +765,16 @@ pub fn end_turn_to_cleanup(state: &mut GameState, events: &mut Vec<GameEvent>) {
+ /// invalidating layers (CR 611.3a) only for a combat that differs from the
+ /// untouched default BeginCombat installs.
+ pub(crate) fn remove_all_from_combat(state: &mut GameState) {
+-    if state
+-        .combat
+-        .take()
+-        .is_some_and(|combat| combat != combat::CombatState::default())
+-    {
+-        state.layers_dirty.mark_full();
++    if let Some(combat) = state.combat.take() {
++        let team = combat::active_attacking_team(state);
++        state.last_combat_direct_attacks.retain(|(player, _, _)| !team.contains(player));
++        for player in team {
++            state.last_combat_direct_attacks.extend(combat.direct_attacks_this_combat.iter()
++                .map(|(attacker, defender)| (player, *attacker, *defender)));
++        }
++        if combat != combat::CombatState::default() {
++            state.layers_dirty.mark_full();
++        }
+     }
+ }
+ 
+diff --git a/crates/engine/src/game/visibility.rs b/crates/engine/src/game/visibility.rs
+index 5ead37d..c6e63da 100644
+--- a/crates/engine/src/game/visibility.rs
++++ b/crates/engine/src/game/visibility.rs
+@@ -7584,6 +7584,7 @@ fn redact_spell_cast_record(record: &mut crate::types::game_state::SpellCastReco
+         from_outside_game: _,
+         cast_variant: _,
+         was_kicked: _,
++        paid_with_treasure_mana: _,
+         spell_object_id,
+         // An id-only link kept as-is; stable-id tracking is out of scope.
+         prepared_copy_source: _,
+diff --git a/crates/engine/src/types/events.rs b/crates/engine/src/types/events.rs
+index c43c564..9c6e867 100644
+--- a/crates/engine/src/types/events.rs
++++ b/crates/engine/src/types/events.rs
+@@ -1003,6 +1003,7 @@ impl EventObjectSnapshot {
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             // CR 903.3: needs the live deck-pool commander registry (owner-scoped),
+             // not the subject snapshot. Parsed only inside mana-spend SPELL filters
+diff --git a/crates/engine/src/types/game_state.rs b/crates/engine/src/types/game_state.rs
+index c5b8456..c39b6ba 100644
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -2581,6 +2581,9 @@ pub struct SpellCastRecord {
+     /// cast-time for per-turn spell-history filters ("first kicked spell each turn").
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub was_kicked: bool,
++    /// CR 601.2h: Whether at least one mana actually paid came from a Treasure.
++    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
++    pub paid_with_treasure_mana: bool,
+     /// CR 400.7: Storage id of the spell object this record was created for. The
+     /// engine keeps ObjectId STABLE across zone changes — `zones::move_to_zone`
+     /// never reallocates ids; instead `reset_for_battlefield_entry` bumps the
+@@ -2646,6 +2649,7 @@ impl Default for SpellCastRecord {
+             from_outside_game: false,
+             cast_variant: CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             prepared_copy_source: None,
+             linked_exile: Vec::new(),
+@@ -40987,6 +40991,10 @@ declare_game_state! {
+     #[serde(default, skip_serializing_if = "omit_client_unread")]
+     #[serde(serialize_with = "crate::types::deterministic_serde::hash_map_of_hash_set")]
+     pub creature_attacked_defenders_this_turn: HashMap<ObjectId, HashSet<PlayerId>>,
++    /// CR 508.6 + CR 400.7: each active player's most recent completed combat's
++    /// directly attacked opponents, pinned to the declared attacker incarnation.
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub last_combat_direct_attacks: Vec<(PlayerId, ObjectIncarnationRef, PlayerId)>,
+     /// CR 509.1g + CR 400.7 + CR 500.8: The turn-scoped counterpart to
+     /// `CombatState::creature_blocked_attackers_this_combat`, accumulated across
+     /// every combat phase of the turn — effects can add phases to a turn
+@@ -53699,6 +53707,7 @@ impl GameState {
+             attacked_players_directly_this_turn: HashMap::new(),
+             attacked_defenders_last_turn: Box::default(),
+             creature_attacked_defenders_this_turn: HashMap::new(),
++            last_combat_direct_attacks: Vec::new(),
+             creature_blocked_attackers_this_turn: HashSet::new(),
+             steps_started_this_turn: StepTally::default(),
+             creatures_attacked_this_turn: HashSet::new(),
+@@ -58627,6 +58636,7 @@ impl GameState {
+             attacked_defenders_this_turn: _,
+             attacked_defenders_last_turn: _,
+             creature_attacked_defenders_this_turn: _,
++            last_combat_direct_attacks: _,
+             steps_started_this_turn: _,
+             creatures_attacked_this_turn: _,
+             creatures_blocked_this_turn: _,
+@@ -58859,6 +58869,7 @@ impl GameState {
+                 pre_payment_board: _,
+                 attacked_defenders_this_combat: _,
+                 creature_attacked_defenders_this_combat: _,
++                direct_attacks_this_combat: _,
+                 removed_attackers_this_combat: _,
+                 damage_assignments: _,
+                 first_strike_done: _,
+@@ -60139,6 +60150,7 @@ fn _gamestate_partition_is_total(s: &GameState) {
+         attacked_players_directly_this_turn: _,
+         attacked_defenders_last_turn: _,
+         creature_attacked_defenders_this_turn: _,
++        last_combat_direct_attacks: _,
+         creature_blocked_attackers_this_turn: _,
+         steps_started_this_turn: _,
+         creatures_attacked_this_turn: _,
+@@ -60906,6 +60918,7 @@ impl PartialEq for GameState {
+             && self.attacked_defenders_last_turn == other.attacked_defenders_last_turn
+             && self.creature_attacked_defenders_this_turn
+                 == other.creature_attacked_defenders_this_turn
++            && self.last_combat_direct_attacks == other.last_combat_direct_attacks
+             && self.creature_blocked_attackers_this_turn
+                 == other.creature_blocked_attackers_this_turn
+             && self.steps_started_this_turn == other.steps_started_this_turn
+@@ -88733,6 +88746,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
+             from_zone: Zone::Graveyard,
+             cast_variant: CastingVariant::Normal,
+             was_kicked: false,
++            paid_with_treasure_mana: false,
+             spell_object_id: None,
+             prepared_copy_source: None,
+             from_outside_game: false,
+diff --git a/crates/engine/tests/integration/commander_grothama_damage_history.rs b/crates/engine/tests/integration/commander_grothama_damage_history.rs
+new file mode 100644
+index 0000000..5c77d50
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_grothama_damage_history.rs
+@@ -0,0 +1,42 @@
++use engine::game::scenario::{GameScenario, P0, P1};
++use engine::types::actions::GameAction;
++use engine::types::game_state::WaitingFor;
++use engine::types::mana::ManaCost;
++use engine::types::phase::Phase;
++use engine::types::zones::Zone;
++
++const ORACLE: &str = "Other creatures have \"Whenever this creature attacks, you may have it fight Grothama, All-Devouring.\"\nWhen Grothama leaves the battlefield, each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled.";
++
++#[test]
++fn grothama_each_player_draws_only_their_own_damage_total() {
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let grothama = scenario.add_creature_from_oracle(P0,"Grothama, All-Devouring",10,8,ORACLE).as_legendary().id();
++    for n in 0..10 {
++        scenario.add_card_to_library_top(P0,&format!("P0 library {n}"));
++        scenario.add_card_to_library_top(P1,&format!("P1 library {n}"));
++    }
++    let first = scenario.add_spell_to_hand_from_oracle(P0,"First Bolt",true,"First Bolt deals 3 damage to any target.").with_mana_cost(ManaCost::generic(0)).id();
++    let second = scenario.add_spell_to_hand_from_oracle(P1,"Second Bolt",true,"Second Bolt deals 5 damage to any target.").with_mana_cost(ManaCost::generic(0)).id();
++    let mut r=scenario.build();
++    r.cast(first).target_object(grothama).resolve();
++    if matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == P0) {
++        r.act(GameAction::PassPriority).expect("P0 passes to P1");
++    }
++    assert!(matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == P1));
++    r.cast(second).target_object(grothama).resolve();
++    for _ in 0..32 {
++        match &r.state().waiting_for {
++            WaitingFor::Priority { .. } if !r.state().stack.is_empty() => { r.act(GameAction::PassPriority).unwrap(); },
++            WaitingFor::OrderTriggers { triggers, .. } => {
++                let order=(0..triggers.len()).collect();
++                r.act(GameAction::OrderTriggers{order}).unwrap();
++            },
++            _ => break,
++        }
++    }
++    assert_eq!(r.state().objects[&grothama].zone,Zone::Graveyard);
++    assert_eq!(r.state().players[0].hand.len(),3,"P0 draws from its own 3 damage");
++    assert_eq!(r.state().players[1].hand.len(),5,"P1 draws from its own 5 damage");
++    assert!(r.state().stack.is_empty(),"trigger resolved");
++}
+diff --git a/crates/engine/tests/integration/commander_rain_of_riches.rs b/crates/engine/tests/integration/commander_rain_of_riches.rs
+new file mode 100644
+index 0000000..db75296
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_rain_of_riches.rs
+@@ -0,0 +1,37 @@
++use engine::game::scenario::{GameRunner, GameScenario, P0};
++use engine::types::identifiers::ObjectId;
++use engine::types::mana::{ManaCost, ManaType, ManaUnit};
++use engine::types::keywords::Keyword;
++use engine::types::phase::Phase;
++
++const ORACLE: &str = "When this enchantment enters, create two Treasure tokens.\nThe first spell you cast each turn that mana from a Treasure was spent to cast has cascade.";
++const TREASURE: &str = "{T}, Sacrifice this artifact: Add one mana of any color.";
++
++fn cast(r:&mut GameRunner, spell:ObjectId, source:ObjectId, expected:bool) {
++    r.state_mut().add_mana_to_pool(P0,ManaUnit::new(ManaType::Colorless,source,false,vec![]));
++    // The real cast and mana spend authority—not a fabricated SpellCastRecord.
++    r.cast(spell).commit();
++    assert_eq!(r.state().objects[&spell].cast_spell_keywords.contains(&Keyword::Cascade),expected,"actual spell keyword at cast");
++    r.advance_until_stack_empty();
++}
++
++#[test]
++fn rain_of_riches_actual_payment_only_grants_first_qualifying_spell_cascade() {
++    let mut s=GameScenario::new();
++    s.at_phase(Phase::PreCombatMain);
++    s.add_enchantment_from_oracle(P0,"Rain of Riches",ORACLE);
++    let land=s.add_land(P0,"Forest").id();
++    // Tap the ordinary source after building so the only mana available is the
++    // exact one placed into the pool for this test.
++    let treasure=s.add_artifact_from_oracle(P0,"Treasure",TREASURE).with_subtypes(vec!["Treasure"]).id();
++    let a=s.add_spell_to_hand_from_oracle(P0,"First Test Spell",false,"You gain 1 life.").with_mana_cost(ManaCost::generic(1)).id();
++    let b=s.add_spell_to_hand_from_oracle(P0,"Second Test Spell",false,"You gain 1 life.").with_mana_cost(ManaCost::generic(1)).id();
++    let c=s.add_spell_to_hand_from_oracle(P0,"Third Test Spell",false,"You gain 1 life.").with_mana_cost(ManaCost::generic(1)).id();
++    for _ in 0..5 {s.add_land_to_library_top(P0,"Forest");}
++    let mut r=s.build();
++    r.state_mut().objects.get_mut(&land).unwrap().tapped=true;
++    r.state_mut().objects.get_mut(&treasure).unwrap().tapped=true;
++    cast(&mut r,a,land,false);
++    cast(&mut r,b,treasure,true);
++    cast(&mut r,c,treasure,false);
++}
+diff --git a/crates/engine/tests/integration/commander_territorial_hellkite.rs b/crates/engine/tests/integration/commander_territorial_hellkite.rs
+new file mode 100644
+index 0000000..e3a5f6b
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_territorial_hellkite.rs
+@@ -0,0 +1,37 @@
++use engine::game::combat::AttackTarget;
++use engine::game::scenario::{GameScenario, P0, P1};
++use engine::types::actions::GameAction;
++use engine::types::game_state::WaitingFor;
++use engine::types::mana::ManaCost;
++use engine::types::phase::Phase;
++
++const ORACLE: &str = "Flying, haste\nAt the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that player this combat if able. If you can't choose an opponent this way, tap this creature.";
++const ASSAULT: &str = "Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.";
++
++#[test]
++fn territorial_hellkite_attacks_first_combat_then_taps_in_extra_combat_with_no_eligible_opponent() {
++    let mut s=GameScenario::new();
++    s.at_phase(Phase::PreCombatMain);
++    let hellkite=s.add_creature_from_oracle(P0,"Territorial Hellkite",6,5,ORACLE).id();
++    let assault=s.add_spell_to_hand_from_oracle(P0,"Relentless Assault",false,ASSAULT).with_mana_cost(ManaCost::generic(0)).id();
++    let mut r=s.build();
++    r.advance_to_combat();
++    assert!(matches!(r.state().waiting_for,WaitingFor::DeclareAttackers{..}));
++    assert!(!r.state().objects[&hellkite].tapped,"eligible player chosen");
++    r.act(GameAction::DeclareAttackers{attacks:vec![(hellkite,AttackTarget::Player(P1))],bands:vec![]}).expect("chosen player's attack is legal");
++    for _ in 0..30 {
++        if r.state().phase==Phase::PostCombatMain {break;}
++        match r.state().waiting_for {
++            WaitingFor::Priority{..}=>{r.act(GameAction::PassPriority).unwrap();},
++            WaitingFor::DeclareBlockers{..}=>{r.act(GameAction::DeclareBlockers{assignments:vec![]}).unwrap();},
++            ref other=>panic!("unexpected combat prompt {other:?}"),
++        }
++    }
++    assert_eq!(r.state().phase,Phase::PostCombatMain);
++    assert_eq!(r.state().players[1].life,14,"actual direct combat damage");
++    r.cast(assault).resolve();
++    assert!(!r.state().objects[&hellkite].tapped,"assault untapped attacker");
++    r.advance_to_combat();
++    // Tap occurs during beginning-of-combat trigger resolution, before legal attackers.
++    assert!(r.state().objects[&hellkite].tapped,"only opponent was attacked last combat");
++}
+diff --git a/crates/engine/tests/integration/narset_jeskai_waymaster_draw_spells_cast.rs b/crates/engine/tests/integration/narset_jeskai_waymaster_draw_spells_cast.rs
+index 15f4c80..bad832b 100644
+--- a/crates/engine/tests/integration/narset_jeskai_waymaster_draw_spells_cast.rs
++++ b/crates/engine/tests/integration/narset_jeskai_waymaster_draw_spells_cast.rs
+@@ -50,6 +50,7 @@ fn spell_record(name: &str) -> SpellCastRecord {
+         from_zone: Zone::Hand,
+         cast_variant: engine::types::game_state::CastingVariant::Normal,
+         was_kicked: false,
++        paid_with_treasure_mana: false,
+         spell_object_id: None,
+         from_outside_game: false,
+         prepared_copy_source: None,
+diff --git a/crates/engine/tests/integration/parser_oracle_vote.rs b/crates/engine/tests/integration/parser_oracle_vote.rs
+index 57df380..d7c547b 100644
+--- a/crates/engine/tests/integration/parser_oracle_vote.rs
++++ b/crates/engine/tests/integration/parser_oracle_vote.rs
+@@ -37,3 +37,153 @@ fn you_and_target_opponent_each_draw_surfaces_opponent_target_slot() {
+         "target opponent draw must not allow targeting yourself"
+     );
+ }
++
++#[test]
++fn selvalas_stampede_parses_to_two_ordered_batch_outcomes() {
++    use engine::types::ability::{Effect, VoteTally};
++    let parsed = parse_effect_chain(
++        "Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
++        AbilityKind::Spell,
++    );
++    let Effect::Vote { choices, per_choice_effect, tally_mode, .. } = parsed.effect.as_ref()
++        else { panic!("not a vote: {:?}", parsed.effect); };
++    assert_eq!(choices, &vec!["wild".to_string(), "free".to_string()]);
++    assert_eq!(*tally_mode, VoteTally::OrderedAggregates);
++    assert!(matches!(per_choice_effect[0].effect.as_ref(),
++        Effect::RevealUntil { count, kept_destination: engine::types::zones::Zone::Battlefield, .. }
++        if count.contains_vote_count()));
++    assert!(matches!(per_choice_effect[0].sub_ability.as_ref().unwrap().effect.as_ref(),
++        Effect::Shuffle { .. }));
++    assert!(matches!(per_choice_effect[1].effect.as_ref(),
++        Effect::ChooseFromZone { count: 1, zone: engine::types::zones::Zone::Hand, up_to: true, .. }));
++    assert!(matches!(per_choice_effect[1].sub_ability.as_ref().unwrap().effect.as_ref(),
++        Effect::ChangeZoneAll { destination: engine::types::zones::Zone::Battlefield, .. }));
++}
++
++const STAMPEDE: &str = "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.";
++
++fn cast_stampede_with_ballots(
++    runner: &mut engine::game::scenario::GameRunner,
++    spell: engine::types::identifiers::ObjectId,
++    votes: &[&str],
++) -> Vec<engine::types::events::GameEvent> {
++    use engine::types::actions::GameAction;
++    use engine::types::game_state::WaitingFor;
++    runner.cast(spell).resolve();
++    let mut events = Vec::new();
++    for (seat, vote) in votes.iter().enumerate() {
++        assert!(matches!(&runner.state().waiting_for,
++            WaitingFor::VoteChoice { player, .. }
++                if player.0 as usize == seat));
++        let mut result = runner.act(GameAction::ChooseOption { choice: (*vote).to_string() })
++            .expect("legal vote");
++        events.append(&mut result.events);
++    }
++    events
++}
++
++#[test]
++fn stampede_mixed_ballots_reveal_and_put_as_two_separate_batches() {
++    use engine::game::scenario::{GameScenario, P0};
++    use engine::types::actions::GameAction;
++    use engine::types::game_state::WaitingFor;
++    use engine::types::mana::ManaCost;
++    use engine::types::phase::Phase;
++    use engine::types::zones::Zone;
++
++    let mut scenario = GameScenario::new_n_player(4, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    scenario.add_creature(P0, "Observer", 2, 2).from_oracle_text(
++        "Whenever one or more other creatures you control enter, you gain 1 life.",
++    );
++    let unrevealed = scenario.add_creature_to_library_top(P0, "Third Creature", 2, 2).id();
++    let wild_b = scenario.add_creature_to_library_top(P0, "Wild B", 2, 2).id();
++    let miss = scenario.add_land_to_library_top(P0, "Miss").id();
++    let wild_a = scenario.add_creature_to_library_top(P0, "Wild A", 2, 2).id();
++    let free_a = scenario.add_creature_to_hand(P0, "Free A", 2, 2).id();
++    let free_b = scenario.add_creature_to_hand(P0, "Free B", 2, 2).id();
++    let free_c = scenario.add_land_to_hand(P0, "Free C").id();
++    let nonpermanent = scenario.add_spell_to_hand_from_oracle(P0, "Not Permanent", false, "")
++        .id();
++    let spell = scenario.add_spell_to_hand_from_oracle(P0, "Selvala's Stampede", false, STAMPEDE)
++        .with_mana_cost(ManaCost::generic(0)).id();
++    let mut runner = scenario.build();
++    let life_before = runner.life(P0);
++    cast_stampede_with_ballots(&mut runner, spell, &["wild", "free", "wild", "free"]);
++
++    assert_eq!(runner.state().objects[&wild_a].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&wild_b].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&miss].zone, Zone::Library);
++    assert_eq!(runner.state().objects[&unrevealed].zone, Zone::Library);
++    assert_eq!(runner.state().objects[&free_a].zone, Zone::Hand);
++    match &runner.state().waiting_for {
++        WaitingFor::ChooseFromZoneChoice { player, cards, count, .. } => {
++            assert_eq!(*player, P0);
++            assert_eq!(*count, 2);
++            assert!(cards.contains(&free_a) && cards.contains(&free_b) && cards.contains(&free_c));
++            assert!(!cards.contains(&nonpermanent));
++        }
++        other => panic!("expected grouped free choice, got {other:?}"),
++    };
++    // No trigger or priority can resolve between the two printed batches.
++    assert_eq!(runner.life(P0), life_before);
++    runner.act(GameAction::SelectCards { cards: vec![free_a, free_b] })
++        .expect("select both eligible free permanents");
++    runner.advance_until_stack_empty();
++    assert_eq!(runner.state().objects[&free_a].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&free_b].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&free_c].zone, Zone::Hand);
++    assert_eq!(runner.state().objects[&nonpermanent].zone, Zone::Hand);
++    // The observer triggers once for the wild batch and once for the free batch.
++    assert_eq!(runner.life(P0), life_before + 2);
++}
++
++#[test]
++fn stampede_all_free_still_shuffles_and_permits_selecting_none() {
++    use engine::game::scenario::{GameScenario, P0};
++    use engine::types::actions::GameAction;
++    use engine::types::ability::EffectKind;
++    use engine::types::events::GameEvent;
++    use engine::types::game_state::WaitingFor;
++    use engine::types::mana::ManaCost;
++    use engine::types::phase::Phase;
++    use engine::types::zones::Zone;
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let creature = scenario.add_creature_to_library_top(P0, "Not Revealed", 2, 2).id();
++    scenario.add_land_to_library_top(P0, "Library Land");
++    let free = scenario.add_creature_to_hand(P0, "Optional", 2, 2).id();
++    let spell = scenario.add_spell_to_hand_from_oracle(P0, "Selvala's Stampede", false, STAMPEDE)
++        .with_mana_cost(ManaCost::generic(0)).id();
++    let mut runner = scenario.build();
++    let events = cast_stampede_with_ballots(&mut runner, spell, &["free", "free"]);
++    assert!(events.iter().any(|event| matches!(
++        event, GameEvent::EffectResolved { kind: EffectKind::Shuffle, .. }
++    )), "CR 701.24d requires shuffling even an empty set");
++    assert!(matches!(&runner.state().waiting_for, WaitingFor::ChooseFromZoneChoice { .. }));
++    runner.act(GameAction::SelectCards { cards: vec![] }).expect("free is optional");
++    runner.advance_until_stack_empty();
++    assert_eq!(runner.state().objects[&creature].zone, Zone::Library);
++    assert_eq!(runner.state().objects[&free].zone, Zone::Hand);
++}
++
++#[test]
++fn stampede_all_wild_when_library_has_too_few_creatures() {
++    use engine::game::scenario::{GameScenario, P0};
++    use engine::types::mana::ManaCost;
++    use engine::types::phase::Phase;
++    use engine::types::zones::Zone;
++    let mut scenario = GameScenario::new();
++    scenario.at_phase(Phase::PreCombatMain);
++    let creature = scenario.add_creature_to_library_top(P0, "Only Creature", 2, 2).id();
++    let land = scenario.add_land_to_library_top(P0, "Miss").id();
++    let free = scenario.add_creature_to_hand(P0, "Unused Hand Card", 2, 2).id();
++    let spell = scenario.add_spell_to_hand_from_oracle(P0, "Selvala's Stampede", false, STAMPEDE)
++        .with_mana_cost(ManaCost::generic(0)).id();
++    let mut runner = scenario.build();
++    cast_stampede_with_ballots(&mut runner, spell, &["wild", "wild"]);
++    runner.advance_until_stack_empty();
++    assert_eq!(runner.state().objects[&creature].zone, Zone::Battlefield);
++    assert_eq!(runner.state().objects[&land].zone, Zone::Library);
++    assert_eq!(runner.state().objects[&free].zone, Zone::Hand);
++}
+diff --git a/crates/engine/tests/integration/shard_2.rs b/crates/engine/tests/integration/shard_2.rs
+index b27ed16..0db42f4 100644
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -395,7 +395,10 @@ mod command_the_dreadhorde_production;
+ mod command_the_stage;
+ mod commander_draft_deck_legality;
+ mod commander_draft_filler;
++mod commander_grothama_damage_history;
++mod commander_rain_of_riches;
+ mod commander_team_formats;
++mod commander_territorial_hellkite;
+ mod commanders_plate_protection;
+ mod companion_special_action;
+ mod composite_cost_shared_resources;
+diff --git a/crates/phase-ast/data/confirmed-misparses.toml b/crates/phase-ast/data/confirmed-misparses.toml
+index 2121d79..a182b54 100644
+--- a/crates/phase-ast/data/confirmed-misparses.toml
++++ b/crates/phase-ast/data/confirmed-misparses.toml
+@@ -1433,7 +1433,6 @@ face = [
+   { key = "rageform", class = "missing_effect", clauses = ["Manifest the top card of your library and attach this enchantment to it."] },
+   { key = "raiding party", class = "dropped_qualifier", clauses = ["This enchantment can't be the target of white spells or abilities from white sources.", "For each creature tapped this way, that player chooses up to two Plains.", "Then destroy all Plains that weren't chosen this way by any player."] },
+   { key = "rain of gore", class = "dropped_qualifier", clauses = ["If a spell or ability would cause its controller to gain life, that player loses that much life instead."] },
+-  { key = "rain of riches", class = "dropped_qualifier", clauses = ["The first spell you cast each turn that mana from a Treasure was spent to cast has cascade."] },
+   { key = "rainbow vale", class = "wrong_player", clauses = ["An opponent gains control of this land at the beginning of the next end step."] },
+   { key = "rakshasa vizier", class = "dropped_qualifier", clauses = ["Whenever one or more cards are put into exile from your graveyard, put that many +1/+1 counters on this creature."] },
+   { key = "ral and the implicit maze", class = "missing_effect", clauses = ["III — Create a Spellgorger Weird token."] },
+@@ -1739,7 +1738,6 @@ face = [
+   { key = "steadfast armasaur", class = "target_wrong", clauses = ["{1}{W}, {T}: This creature deals damage equal to its toughness to target creature blocking or blocked by it."] },
+   { key = "steal the show", class = "wrong_count", clauses = ["Target player discards any number of cards, then draws that many cards."] },
+   { key = "steam augury", class = "wrong_object", clauses = ["and separate them into two piles.", "An opponent chooses one of those piles.", "Put that pile into your hand and the other into your graveyard."] },
+-  { key = "steel hellkite", class = "dropped_qualifier", clauses = ["{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn."] },
+   { key = "steeling stance", class = "cost_wrong", clauses = ["Forecast — {W}, Reveal this card from your hand: Target creature gets +1/+1 until end of turn."] },
+   { key = "stensia", class = "trigger_wrong", clauses = ["Whenever a creature deals damage to one or more players for the first time each turn, put a +1/+1 counter on it."] },
+   { key = "stickytongue sentinel", class = "target_wrong", clauses = ["When this creature enters, return up to one other target permanent you control to its owner's hand."] },
+@@ -1847,7 +1845,6 @@ face = [
+   { key = "tend to the kiln", class = "condition_wrong", clauses = ["When this enchantment enters, all non-Elemental instant and sorcery cards you own perpetually become Elemental kindreds in addition to their other types.", "Then if it has three or more flame counters on it, remove them", "conjure a card named Flamebraider onto the battlefield", "and it gains haste and \"At the beginning of the end step, sacrifice this creature.\""] },
+   { key = "tenza, godo's maul", class = "wrong_object", clauses = ["As long as it's legendary, it gets an additional +2/+2.", "As long as it's red, it has trample."] },
+   { key = "tephraderm", class = "trigger_wrong", clauses = ["Whenever a creature deals damage to this creature, this creature deals that much damage to that creature.", "Whenever a spell deals damage to this creature, this creature deals that much damage to that spell's controller."] },
+-  { key = "territorial hellkite", class = "dropped_qualifier", clauses = ["At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat.", "If you can't choose an opponent this way, tap this creature."] },
+   { key = "tesak, judith's hellhound", class = "other", clauses = ["Whenever Tesak attacks, add {R} for each attacking creature."] },
+   { key = "tetravus", class = "dropped_qualifier", clauses = ["At the beginning of your upkeep, you may exile any number of tokens created with this creature. If you do, put that many +1/+1 counters on this creature."] },
+   { key = "tetsuo umezawa", class = "dropped_qualifier", clauses = ["Tetsuo Umezawa can't be the target of Aura spells."] },
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index cdea977..236fe5e 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -1409,6 +1409,8 @@ pub enum PlayerChoiceDistinctness {
+     /// exclude every player this ability already chose earlier in this
+     /// resolution (`SpellContext::prior_player_choices`).
+     DistinctFromPriorChoices,
++    /// CR 508.6: exclude opponents directly attacked by this source incarnation during the chooser’s last combat.
++    NotAttackedBySourceDuringLastCombat,
+ }
+ 
+ /// What kind of named choice the player must make at resolution time.
+@@ -8827,6 +8829,8 @@ pub enum FilterProp {
+     /// (Vine Gecko). Live evaluation reads `pending_cast` / `GameObject.kickers_paid`;
+     /// turn-history evaluation reads `SpellCastRecord.was_kicked`.
+     WasKicked,
++    /// CR 106.3 + CR 601.2h: At least one mana actually spent casting this spell came from a Treasure.
++    PaidWithTreasureMana,
+     /// CR 605.1: Matches objects that have at least one ability classified as a
+     /// mana ability by the engine's authoritative mana-ability classifier.
+     /// Used for library filters such as "artifact card with a mana ability".
+@@ -9056,6 +9060,7 @@ impl FilterProp {
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+@@ -10345,6 +10350,7 @@ fn filter_prop_binds_prior_target(prop: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -10607,6 +10613,7 @@ pub fn filter_prop_contains(prop: &FilterProp, leaf: &dyn Fn(&TargetFilter) -> b
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -10912,6 +10919,7 @@ pub fn filter_prop_grammar_any(
+             | FilterProp::HasXInManaCost
+             | FilterProp::HasXInActivationCost
+             | FilterProp::WasKicked
++            | FilterProp::PaidWithTreasureMana
+             | FilterProp::HasManaAbility
+             | FilterProp::HasNoAbilities
+             | FilterProp::Named { .. }
+@@ -11597,6 +11605,7 @@ pub fn rewrite_filter_prop<C>(
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -14321,6 +14330,7 @@ fn filter_prop_has_unsupported_selected_ref(prop: &FilterProp, nested: bool) ->
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -32792,6 +32802,7 @@ fn filter_prop_recipient_read(prop: &FilterProp) -> RecipientRead {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -33046,6 +33057,7 @@ fn filter_prop_protection_read(prop: &FilterProp) -> ProtectionSourceRead {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -33954,6 +33966,10 @@ pub enum VoteTally {
+     /// tally for that choice. The historical default.
+     #[default]
+     PerVote,
++    /// CR 608.2c: Resolve each tally as one aggregate instruction, in order.
++    /// Fixed-size zone selections scale their size by the tally. A dynamic
++    /// count-bearing instruction still runs with a zero tally.
++    OrderedAggregates,
+     /// Card-defined top-tally selection (the vote procedure is CR 701.38a; the
+     /// winner-selection is card text). `tie` parameterizes winner cardinality.
+     TopVotes { tie: TieResolution },
+diff --git a/crates/phase-ast/src/types/source_zone.rs b/crates/phase-ast/src/types/source_zone.rs
+index a2f69ed..e08cd71 100644
+--- a/crates/phase-ast/src/types/source_zone.rs
++++ b/crates/phase-ast/src/types/source_zone.rs
+@@ -285,6 +285,7 @@ pub fn prop_zone_truth(prop: &FilterProp, zone: Option<Zone>) -> SourceZoneTruth
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/conditions.rs b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+index 4121175..7da0759 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/conditions.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+@@ -10249,6 +10249,17 @@ fn try_unrouted_nom_condition_tail(text: &str, ctx: &mut ParseContext) -> Option
+         });
+     }
+ 
++    // A failed named choice has no zone-change event; use the resolution
++    // mandatory-impossible signal, not the generic zone-change condition.
++    if matches!(
++        lower.trim().trim_end_matches('.'),
++        "you can't choose an opponent this way" | "you cannot choose an opponent this way"
++    ) {
++        return Some(AbilityCondition::Not {
++            condition: Box::new(AbilityCondition::current_scope_succeeded()),
++        });
++    }
++
+     // CR 608.2c: "if you can't, [effect]" — the preceding mandatory instruction
+     // could not be performed (no object changed zone this way). This is
+     // prior-instruction-referential (it reports whether the preceding chained
+diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+index 790a392..55eecb8 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+@@ -22915,7 +22915,7 @@ pub(super) fn try_parse_attack_if_able(
+             // is the single place that classifies which kind a filter denotes.
+             alt((
+                 value(TargetFilter::Controller, tag("you")),
+-                value(that_player_defender, tag("that player")),
++                value(that_player_defender, alt((tag("that player"), tag("that opponent")))),
+                 // CR 108.3 + CR 508.1d: "its owner" names the owner of each
+                 // affected object, resolved per member at install — "Each of
+                 // them attacks its owner" (My Crushing Masterstroke), "Each
+@@ -32670,6 +32670,33 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn territorial_hellkite_keeps_random_exclusion_attack_and_failure_tap() {
++        use crate::types::ability::{AbilityCondition, ChoiceType, PlayerChoiceDistinctness, TargetSelectionMode, TapStateChange};
++        let parsed = crate::parser::oracle::parse_oracle_text(
++            "At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that opponent this combat if able. If you can't choose an opponent this way, tap this creature.",
++            "Territorial Hellkite", &[], &["Creature".to_string()], &[],
++        );
++        assert_eq!(parsed.triggers.len(), 1);
++        let head = parsed.triggers[0].execute.as_deref().unwrap();
++        assert!(matches!(head.effect.as_ref(), Effect::Choose {
++            choice_type: ChoiceType::Opponent { distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat, .. },
++            selection: TargetSelectionMode::Random, ..
++        }), "{:?}", head.effect);
++        let attack = head.sub_ability.as_deref().unwrap();
++        match attack.effect.as_ref() {
++            Effect::ForceAttack { target, required_defender, duration, .. } => {
++                assert_eq!(*target, TargetFilter::SelfRef);
++                assert_eq!(required_defender.chosen_player_index(), Some(0));
++                assert_eq!(*duration, Duration::UntilEndOfCombat);
++            }
++            other => panic!("force attack required, got {other:?}"),
++        }
++        let tap = attack.sub_ability.as_deref().unwrap();
++        assert!(matches!(tap.effect.as_ref(), Effect::SetTapState { target: TargetFilter::SelfRef, state: TapStateChange::Tap, .. }), "{:?}", tap.effect);
++        assert_eq!(tap.condition, Some(AbilityCondition::Not { condition: Box::new(AbilityCondition::current_scope_succeeded()) }));
++    }
++
+     #[test]
+     fn ruhan_verbatim_keeps_chosen_player_binding() {
+         // Ruhan of the Fomori — verbatim Oracle text (fixture). Regression
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index bd55e6e..360bf1e 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -13663,6 +13663,25 @@ fn try_parse_choose_player_to_verb(
+         .parse(after_then)
+         .ok()?;
+ 
++    // CR 508.6: Territorial Hellkite's random choice domain excludes
++    // opponents directly attacked by this source during your last combat.
++    let after_player = if let ChoiceType::Opponent { distinctness, .. } = &mut choice_type {
++        if matches!(
++            after_player.trim().trim_end_matches('.'),
++            "at random that this creature didn't attack during your last combat"
++                | "at random that ~ didn't attack during your last combat"
++                | "at random that this creature did not attack during your last combat"
++                | "at random that ~ did not attack during your last combat"
++        ) {
++            *distinctness = PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat;
++            " at random"
++        } else {
++            after_player
++        }
++    } else {
++        after_player
++    };
++
+     // CR 102.3 + CR 608.2d: "choose an opponent with the most life [among your
+     // opponents]" narrows the pick to the highest-life opponent(s). Attach the
+     // restriction to the `Opponent` choice so it stays a single pick (CR 608.2d
+diff --git a/crates/phase-parser/src/parser/oracle_effect/tests.rs b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+index e7c7e38..ce8497e 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+@@ -88457,6 +88457,7 @@ fn prop_has_chosen_color(p: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_nom/quantity.rs b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+index 1493097..2e5dd92 100644
+--- a/crates/phase-parser/src/parser/oracle_nom/quantity.rs
++++ b/crates/phase-parser/src/parser/oracle_nom/quantity.rs
+@@ -3835,6 +3835,7 @@ fn is_admissible_zone_card_count_property(property: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+@@ -5441,6 +5442,22 @@ fn parse_attached_creature_pt_ref(input: &str) -> OracleResult<'_, QuantityRef>
+ fn parse_damage_dealt_this_turn_ref(input: &str) -> OracleResult<'_, QuantityRef> {
+     let (input, _) = opt(tag("the ")).parse(input)?;
+     alt((
++        // A distributive "each player" damage-history effect binds the
++        // damage-time source controller to that player (Grothama).
++        value(
++            QuantityRef::DamageDealtThisTurn {
++                source: Box::new(TargetFilter::Typed(
++                    TypedFilter::default().controller(ControllerRef::ScopedPlayer),
++                )),
++                target: Box::new(TargetFilter::SelfRef),
++                aggregate: AggregateFunction::Sum,
++                group_by: None,
++                damage_kind: DamageKindFilter::Any,
++                channel: DamageChannel::Total,
++                window: TurnWindow::ThisTurn,
++            },
++            tag("amount of damage dealt to ~ this turn by sources they controlled"),
++        ),
+         value(
+             QuantityRef::DamageDealtThisTurn {
+                 source: Box::new(TargetFilter::Any),
+diff --git a/crates/phase-parser/src/parser/oracle_static/keyword_grant.rs b/crates/phase-parser/src/parser/oracle_static/keyword_grant.rs
+index 4f4225d..073e81b 100644
+--- a/crates/phase-parser/src/parser/oracle_static/keyword_grant.rs
++++ b/crates/phase-parser/src/parser/oracle_static/keyword_grant.rs
+@@ -592,17 +592,24 @@ pub(crate) fn nth_qualified_spell_grant(
+     if !nom_primitives::scan_contains(subject_lower, "you cast ") {
+         return None;
+     }
+-    let NthQualifiedSpell::Supported {
+-        filter,
+-        timing,
+-        ordinal,
+-    } = parse_nth_qualified_spell_filter(subject_lower)
+-    else {
+-        return None;
++    let treasure_paid = subject_lower == "the first spell you cast each turn that mana from a treasure was spent to cast";
++    let (filter, timing, ordinal) = if treasure_paid {
++        (
++            TargetFilter::Typed(TypedFilter::card().properties(vec![FilterProp::PaidWithTreasureMana])),
++            super::oracle_trigger::NthEventTimingKind::Unrestricted,
++            1,
++        )
++    } else {
++        let NthQualifiedSpell::Supported { filter, timing, ordinal } =
++            parse_nth_qualified_spell_filter(subject_lower)
++        else {
++            return None;
++        };
++        (filter, timing, ordinal)
+     };
+     // CR 601.2f: trailing-residue guard (Rain of Riches' "that mana from a
+     // Treasure was spent to cast"; TARDIS Bay's post-timing MV qualifier).
+-    if !nth_qualified_spell_subject_fully_consumed(subject_lower) {
++    if !treasure_paid && !nth_qualified_spell_subject_fully_consumed(subject_lower) {
+         return None;
+     }
+     // CR 601.2a: scope `ControllerRef::You` to every leaf (And/Not recursion) so
+diff --git a/crates/phase-parser/src/parser/oracle_static/restriction.rs b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+index e2fcfc8..c4ef6f4 100644
+--- a/crates/phase-parser/src/parser/oracle_static/restriction.rs
++++ b/crates/phase-parser/src/parser/oracle_static/restriction.rs
+@@ -4409,6 +4409,7 @@ pub(crate) fn try_parse_counter_linked_exile_play_permission(
+         | FilterProp::FoughtThisTurn
+         | FilterProp::AttackedOrBlockedThisTurn
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         // Counter-adjacent near-misses: neither keys the pool. `Modified`
+         // (CR 700.9) is a three-leg disjunction (counters OR equipped OR
+         // enchanted) — its counters leg alone is insufficient to scope a
+diff --git a/crates/phase-parser/src/parser/oracle_static/tests.rs b/crates/phase-parser/src/parser/oracle_static/tests.rs
+index d8fc15f..d40ead3 100644
+--- a/crates/phase-parser/src/parser/oracle_static/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_static/tests.rs
+@@ -31109,25 +31109,24 @@ fn static_tardis_bay_post_timing_mv_qualifier_declined_to_existing() {
+ }
+ 
+ #[test]
+-fn static_rain_of_riches_treasure_qualifier_declined_to_existing() {
+-    // CR 601.2f: Rain of Riches — "that mana from a Treasure was spent to cast" is
+-    // unrepresentable and sits in the post-timing discarded region. The trailing-
+-    // residue guard declines the gated form (no Treasure-blind gate); the existing
+-    // gateless static is preserved (unchanged-broken, not regressed).
++fn static_rain_of_riches_treasure_qualifier_is_preserved() {
+     let def = parse_static_line(
+         "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade.",
+     )
+     .unwrap();
+-    assert_eq!(
+-        def.mode,
+-        StaticMode::CastWithKeyword {
+-            keyword: Keyword::Cascade,
+-        }
+-    );
+-    assert_eq!(
+-        def.condition, None,
+-        "unrepresentable Treasure qualifier must fall through to the gateless static"
+-    );
++    assert_eq!(def.mode, StaticMode::CastWithKeyword { keyword: Keyword::Cascade });
++    let Some(TargetFilter::Typed(affected)) = def.affected else {
++        panic!("expected a Treasure-mana spell filter");
++    };
++    assert!(affected.properties.contains(&FilterProp::PaidWithTreasureMana));
++    let Some(StaticCondition::QuantityComparison {
++        lhs: QuantityExpr::Ref { qty: QuantityRef::SpellsCast { filter: Some(filter), .. } },
++        comparator: Comparator::EQ,
++        rhs: QuantityExpr::Fixed { value: 0 },
++    }) = def.condition else {
++        panic!("expected first qualifying cast history gate");
++    };
++    assert!(matches!(filter, TargetFilter::Typed(tf) if tf.properties.contains(&FilterProp::PaidWithTreasureMana)));
+ }
+ 
+ #[test]
+diff --git a/crates/phase-parser/src/parser/oracle_target.rs b/crates/phase-parser/src/parser/oracle_target.rs
+index ddb9465..2a00db0 100644
+--- a/crates/phase-parser/src/parser/oracle_target.rs
++++ b/crates/phase-parser/src/parser/oracle_target.rs
+@@ -7224,6 +7224,7 @@ fn prop_reads_creature_pt(prop: &FilterProp) -> bool {
+         | FilterProp::HasXInManaCost
+         | FilterProp::HasXInActivationCost
+         | FilterProp::WasKicked
++        | FilterProp::PaidWithTreasureMana
+         | FilterProp::HasManaAbility
+         | FilterProp::HasNoAbilities
+         | FilterProp::Named { .. }
+diff --git a/crates/phase-parser/src/parser/oracle_vote.rs b/crates/phase-parser/src/parser/oracle_vote.rs
+index 2b05d4d..5274911 100644
+--- a/crates/phase-parser/src/parser/oracle_vote.rs
++++ b/crates/phase-parser/src/parser/oracle_vote.rs
+@@ -153,6 +153,14 @@ pub(crate) fn parse_vote_block_ir(
+     ) {
+         return Some(def.with_source(text).with_context(ctx));
+     }
++
++    // A reveal-until tally has a second sentence disposing of the revealed
++    // pile, followed by an independent optional zone-placement tally.
++    if let Some(def) = parse_ordered_reveal_and_hand_vote(
++        i, &choices, kind, starting_with.clone(), voter_scope, visibility,
++    ) {
++        return Some(def.with_source(text).with_context(ctx));
++    }
+     // Phase 3: per-choice clauses. Three shapes covered, dispatched by scope:
+     //   * "For each <choice> vote, <effect>."                     (Tivit / classic)
+     //   * "For each player who chose <choice>, <effect>."          (Master of Ceremonies)
+@@ -356,6 +364,124 @@ pub(crate) fn parse_vote_block_ir(
+     }
+ }
+ 
++
++/// CR 701.38 + CR 608.2c: a pair of aggregate tally instructions, with a
++/// reveal-and-shuffle followed by an optional non-targeted hand placement.
++/// Bind the count to the named ballots, not the individual voters.
++fn parse_ordered_reveal_and_hand_vote(
++    input: &str,
++    choices: &[String],
++    kind: AbilityKind,
++    starting_with: ControllerRef,
++    voter_scope: VoterScope,
++    visibility: VoteVisibility,
++) -> Option<VoteIr> {
++    use crate::types::ability::{
++        CardSelectionMode, DigRestOrder, LibraryInstructionActor, RevealUntilDisposition,
++        TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneOwner,
++    };
++    use crate::types::identifiers::TrackedSetId;
++    // Match the entire grammatical shape, with arbitrary vote labels. The
++    // ordered aggregate runtime preserves the two instructions' printed order.
++    if choices.len() != 2 {
++        return None;
++    }
++    let (first, rest) = read_sentence(input);
++    let (head, first_idx, tail) =
++        scan_preceded(first, |i| parse_for_each_vote_suffix(i, choices))?;
++    if !tail.trim().is_empty() || first_idx != 0 ||
++        !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++            "reveal cards from the top of your library until you reveal a creature card",
++        )).parse(head.trim()).is_ok()
++    {
++        return None;
++    }
++    let (second, rest) = read_sentence(rest);
++    if !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++        "put those creature cards onto the battlefield, then shuffle the rest into your library",
++    )).parse(second).is_ok() {
++        return None;
++    }
++    let (third, rest) = read_sentence(rest);
++    let (head, second_idx, tail) =
++        scan_preceded(third, |i| parse_for_each_vote_suffix(i, choices))?;
++    if second_idx != 1 || !tail.trim().is_empty() || !rest.trim().is_empty() ||
++        !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
++            "you may put a permanent card from your hand onto the battlefield",
++        )).parse(head.trim()).is_ok()
++    {
++        return None;
++    }
++
++    let mut reveal = AbilityDefinition::new(kind, Effect::RevealUntil {
++        player: TargetFilter::Controller,
++        filter: TargetFilter::Typed(TypedFilter::creature()),
++        count: QuantityExpr::Ref {
++            qty: QuantityRef::VoteCount { choice_index: first_idx as u32 },
++        },
++        matched_disposition: RevealUntilDisposition::KeepEach,
++        kept_destination: Zone::Battlefield,
++        rest_destination: Zone::Library,
++        rest_order: DigRestOrder::Preserve,
++        enter_tapped: EtbTapState::Unspecified,
++        enters_attacking: false,
++        kept_optional_to: None,
++        enters_under: None,
++        kept_destination_if: None,
++    });
++    // CR 701.24d: shuffle even when the set of misses is empty, including
++    // when no ballots chose the reveal instruction.
++    let mut shuffle = AbilityDefinition::new(kind, Effect::Shuffle {
++        target: TargetFilter::Controller,
++    });
++    shuffle.sub_link = SubAbilityLink::SequentialSibling;
++    reveal.sub_ability = Some(Box::new(shuffle));
++
++    let mut choose = AbilityDefinition::new(kind, Effect::ChooseFromZone {
++        count: 1,
++        zone: Zone::Hand,
++        additional_zones: Vec::new(),
++        zone_owner: ZoneOwner::Controller,
++        filter: Some(TargetFilter::Typed(TypedFilter::permanent())),
++        chooser: ZoneChoiceChooser::Controller,
++        candidate_source: ZoneChoiceCandidateSource::Direct,
++        reciprocal_role: None,
++        gather_role: None,
++        up_to: true,
++        selection: CardSelectionMode::Chosen,
++        constraint: None,
++    });
++    choose.sub_ability = Some(Box::new(AbilityDefinition::new(
++        kind,
++        Effect::ChangeZoneAll {
++            actor: LibraryInstructionActor::Controller,
++            origin: Some(Zone::Hand),
++            destination: Zone::Battlefield,
++            target: TargetFilter::TrackedSet { id: TrackedSetId(0) },
++            enters_under: None,
++            enter_tapped: EtbTapState::Unspecified,
++            enters_attacking: false,
++            enter_with_counters: Vec::new(),
++            conditional_enter_with_counters: Vec::new(),
++            face_down_profile: None,
++            library_position: None,
++            library_shuffle: Default::default(),
++            random_order: false,
++            host_restriction: None,
++        },
++    )));
++
++    Some(VoteIr::new(Effect::Vote {
++        choices: choices.to_vec(),
++        per_choice_effect: vec![Box::new(reveal), Box::new(choose)],
++        starting_with,
++        voter_scope,
++        tally_mode: VoteTally::OrderedAggregates,
++        subject: VoteSubject::Named,
++        visibility,
++    }, None))
++}
++
+ /// Compatibility entry point for non-trigger callers that still consume a
+ /// lowered definition. Trigger parsing uses [`parse_vote_block_ir`] so its root
+ /// goes through the ordinary trigger effect-chain arm.
+diff --git a/crates/phase-parser/tests/commander_grothama_damage_history.rs b/crates/phase-parser/tests/commander_grothama_damage_history.rs
+new file mode 100644
+index 0000000..2437f0f
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_grothama_damage_history.rs
+@@ -0,0 +1,24 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{AggregateFunction, ControllerRef, DamageChannel, DamageKindFilter, Effect, PlayerFilter, QuantityExpr, QuantityRef, TargetFilter, TypedFilter, TurnWindow};
++
++const ORACLE: &str = "Other creatures have \"Whenever this creature attacks, you may have it fight Grothama, All-Devouring.\"\nWhen Grothama leaves the battlefield, each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled.";
++
++#[test]
++fn grothama_full_oracle_maps_damage_sources_to_each_player() {
++    let parsed = parse_oracle_text(ORACLE, "Grothama, All-Devouring", &[], &["Creature".into()], &["Wurm".into()]);
++    let def = parsed.triggers.iter().find_map(|t| t.execute.as_ref()).expect("Grothama leave trigger");
++    assert_eq!(def.player_scope, Some(PlayerFilter::All));
++    let Effect::Draw { count, .. } = def.effect.as_ref() else {
++        panic!("draw must lower, not be dropped: {parsed:?}");
++    };
++    assert_eq!(*count, QuantityExpr::Ref { qty: QuantityRef::DamageDealtThisTurn {
++        source: Box::new(TargetFilter::Typed(TypedFilter::default().controller(ControllerRef::ScopedPlayer))),
++        target: Box::new(TargetFilter::SelfRef),
++        aggregate: AggregateFunction::Sum,
++        group_by: None,
++        damage_kind: DamageKindFilter::Any,
++        channel: DamageChannel::Total,
++        window: TurnWindow::ThisTurn,
++    }});
++    assert!(parsed.parse_warnings.is_empty(), "{parsed:?}");
++}
+diff --git a/scripts/commander-steel-hellkite-regression.mjs b/scripts/commander-steel-hellkite-regression.mjs
+new file mode 100644
+index 0000000..a4fa9c4
+--- /dev/null
++++ b/scripts/commander-steel-hellkite-regression.mjs
+@@ -0,0 +1,75 @@
++/** Actual packaged browser engine + actual card database; four legal Commander decks.
++ * Drive only engine-admitted actions. The stale coverage marker must not be
++ * cleared until this demonstrates the exact controller-damage qualifier. */
++import assert from "node:assert/strict";
++import { readFile } from "node:fs/promises";
++import { resolve } from "node:path";
++import { pathToFileURL } from "node:url";
++const [js, wasm, db] = process.argv.slice(2);
++assert(js && wasm && db);
++const e = await import(pathToFileURL(resolve(js)).href);
++await e.default({ module_or_path: await WebAssembly.compile(await readFile(wasm)) });
++assert(e.load_card_database(await readFile(db)) > 36_000);
++const config = e.getFormatRegistry().find(x => x.format === "Commander").default_config;
++const deck = (commander, land, cards=[]) => ({commander:[commander],main_deck:[...cards,...Array(99-cards.length).fill(land)],sideboard:[]});
++const decks = [
++  deck("Krenko, Mob Boss","Mountain",["Steel Hellkite"]),
++  deck("Isamaru, Hound of Konda","Plains",["Silvercoat Lion"]),
++  deck("Zurgo Bellstriker","Mountain"),
++  deck("Skrelv, Defector Mite","Plains"),
++];
++const s = () => e.get_game_state().state;
++const submit=(actor,action)=>{const r=e.submit_action(actor,action);assert.equal(r.status,"applied",JSON.stringify({actor,action,status:r.status}));};
++const seed=593;
++e.clear_game_state();
++e.initialize_game({player:decks[0],opponent:decks[1],ai_decks:decks.slice(2),ai_difficulties:["Medium","Medium","Medium"]},seed,config,{match_type:"Bo1"},4,0);
++const initial=JSON.parse(e.export_game_state_json()).state;
++const has=(p,n)=>initial.players[p].hand.some(id=>initial.objects[id].name===n);
++assert(has(0,"Steel Hellkite")&&has(1,"Silvercoat Lion"),"deterministic starting hands required");
++const id=(name)=>Object.values(initial.objects).find(o=>o.name===name).id;
++const steel=id("Steel Hellkite"), victim=id("Isamaru, Hound of Konda"), wrong=id("Silvercoat Lion"), spared=id("Zurgo Bellstriker"), spared2=id("Skrelv, Defector Mite");
++const casts=[[steel],[victim,wrong],[spared],[spared2]];
++for(let p=0;p<4;p++)submit(p,{type:"MulliganDecision",data:{choice:{type:"Keep"}}});
++let attacked=false, activated=false, xChosen=false, actions=0;
++for(;actions<1800;actions++){
++  const g=s(), q=g.waiting_for, actor=q.data?.player??q.data?.pending?.[0]?.player;
++  assert(actor!=null,JSON.stringify(q));
++  if(activated&&xChosen&&g.stack.length===0&&g.objects[victim].zone!=="Battlefield")break;
++  const legal=e.get_legal_actions_for_viewer_js(actor).actions;
++  const onBoard=n=>g.objects[n]?.zone==="Battlefield";
++  let a;
++  if(q.type==="Priority"){
++    if(attacked&&actor===0&&!activated&&g.players[1].life===35&&onBoard(steel)&&onBoard(victim)){
++      a=legal.find(a=>a.type==="ActivateAbility"&&a.data.source_id===steel&&a.data.ability_index===1);
++      activated=!!a;
++      if(a)console.log("activating X destroy",JSON.stringify(a));
++    }
++    if(!a&&!activated){
++      a=legal.find(a=>a.type==="PlayLand")??legal.find(a=>a.type==="CastSpell"&&casts[actor]?.includes(a.data.object_id));
++    }
++    a??=legal.find(a=>a.type==="PassPriority");
++  }else if(q.type==="DeclareAttackers"){
++    const ready=actor===0&&!attacked&&q.data.valid_attacker_ids.includes(steel)&&[victim,wrong,spared,spared2].every(onBoard);
++    if(ready){attacked=true;console.log("attack Hellkite",g.turn_number);}
++    a={type:"DeclareAttackers",data:{attacks:ready?[[steel,{type:"Player",data:1}]]:[]}};
++  }else if(q.type==="DeclareBlockers"){
++    a={type:"DeclareBlockers",data:{assignments:[]}};
++  }else if(q.type==="ChooseXValue"){
++    a={type:"ChooseX",data:{value:1}};
++    xChosen=true;
++  }else{
++    a=legal.find(a=>a.type==="ChooseCommanderZone"||a.type==="SelectCards"||a.type==="ChooseTarget"||a.type==="ChooseReplacement"||a.type==="OrderTriggers")??legal[0];
++  }
++  assert(a,JSON.stringify({q,legal}));
++  submit(actor,a);
++}
++const g=s();
++assert(attacked&&activated&&xChosen,"did not activate Hellkite with X=1");
++assert.equal(g.players[1].life,35,"exact Steel Hellkite combat damage");
++assert.equal(g.objects[victim].zone,"Graveyard","damaged player's MV1 permanent destroyed");
++assert.equal(g.objects[wrong].zone,"Battlefield","damaged player's wrong MV permanent spared");
++assert.equal(g.objects[spared].zone,"Battlefield","undamaged opponent's same MV permanent spared");
++assert.equal(g.objects[spared2].zone,"Battlefield","second undamaged opponent's same MV permanent spared");
++assert.equal(g.objects[steel].zone,"Battlefield");
++console.log(JSON.stringify({seed,actions,life:g.players.map(p=>p.life),victim:g.objects[victim].zone,wrong:g.objects[wrong].zone,spared:g.objects[spared].zone,spared2:g.objects[spared2].zone}));
++e.clear_game_state();
