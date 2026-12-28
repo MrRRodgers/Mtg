@@ -241,3 +241,140 @@
  mod commanders_plate_protection;
  mod companion_special_action;
  mod composite_cost_shared_resources;
+--- a/crates/engine/src/game/casting.rs
++++ b/crates/engine/src/game/casting.rs
+@@ -44746,6 +44746,59 @@
+     }
+ }
+ 
++/// CR 601.2c/f + CR 602.2b + CR 115.9a: a counted population of
++/// committed targets is a set of distinct announced objects satisfying the
++/// typed predicate. Announcement pins are POSITIONAL, unlike delayed-effect
++/// keyed creation-time pins. The generic quantity population matcher rightly
++/// requires the latter for resolution-time ParentTarget filters, so do not
++/// relax that matcher. Read exactly the declaration entries here instead.
++/// This narrow structural shape is shared by feasibility and final pricing.
++fn committed_activation_target_population_count(
++    state: &GameState,
++    player: PlayerId,
++    source_id: ObjectId,
++    ability: &ResolvedAbility,
++    expr: &QuantityExpr,
++) -> Option<i32> {
++    let QuantityExpr::Ref {
++        qty: QuantityRef::ObjectCount {
++            filter: TargetFilter::And { filters },
++        },
++    } = expr
++    else {
++        return None;
++    };
++    let predicate = match filters.as_slice() {
++        [TargetFilter::ParentTarget, typed @ TargetFilter::Typed(_)]
++        | [typed @ TargetFilter::Typed(_), TargetFilter::ParentTarget] => typed,
++        _ => return None,
++    };
++    if target_filter_reads_chosen_target(predicate, TargetRead::Any) {
++        return None;
++    }
++    let matching: HashSet<ObjectId> =
++        crate::game::ability_utils::declared_target_entries_in_chain(ability)
++            .into_iter()
++            .filter_map(|entry| {
++                let TargetRef::Object(id) = entry.target else {
++                    return None;
++                };
++                let pin = entry.pin?;
++                (pin.object_id == id
++                    && pin.is_current(state)
++                    && target_ref_matches_cost_filter(
++                        state,
++                        source_id,
++                        player,
++                        &TargetRef::Object(id),
++                        predicate,
++                    ))
++                .then_some(id)
++            })
++            .collect();
++    Some(i32::try_from(matching.len()).unwrap_or(i32::MAX))
++}
++
+ fn parsed_condition_satisfied_with_committed_targets(
+     state: &GameState,
+     player: PlayerId,
+@@ -44790,10 +44843,11 @@
+             rhs,
+         } if parsed_condition_reads_targets(condition, TargetRead::Any) => {
+             let chain = ability_with_chain_targets(ability);
+-            comparator.evaluate(
+-                super::quantity::resolve_quantity_with_targets(state, lhs, &chain),
+-                super::quantity::resolve_quantity_with_targets(state, rhs, &chain),
+-            )
++            let resolve = |expr: &QuantityExpr| {
++                committed_activation_target_population_count(state, player, source_id, ability, expr)
++                    .unwrap_or_else(|| super::quantity::resolve_quantity_with_targets(state, expr, &chain))
++            };
++            comparator.evaluate(resolve(lhs), resolve(rhs))
+         }
+         // The per-opponent comparison binds each opponent as the scoped player
+         // for its right-hand side, exactly as the target-free evaluator does,
+--- a/crates/engine/src/game/casting_tests.rs
++++ b/crates/engine/src/game/casting_tests.rs
+@@ -68331,3 +68331,56 @@
+         );
+     }
+ }
++
++
++#[test]
++fn committed_activation_target_population_counts_only_current_distinct_announced_objects() {
++    let mut scenario = GameScenario::new_n_player(4, 42);
++    scenario.at_phase(Phase::PreCombatMain);
++    let a = scenario.add_creature(P0, "Own A", 2, 4).id();
++    let b = scenario.add_creature(P0, "Own B", 2, 4).id();
++    let foreign = scenario.add_creature(PlayerId(3), "Foreign", 2, 4).id();
++    let source = scenario.add_creature(P0, "Source", 1, 5).id();
++    let mut runner = scenario.build();
++    let parsed = parse_oracle_text(
++        "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
++        "Test Source",
++        &[],
++        &["Creature".into()],
++        &[],
++    );
++    let def = &parsed.abilities[0];
++    let expr = QuantityExpr::Ref {
++        qty: QuantityRef::ObjectCount {
++            filter: TargetFilter::And {
++                filters: vec![
++                    TargetFilter::ParentTarget,
++                    TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
++                ],
++            },
++        },
++    };
++    let count = |state: &GameState, ability: &ResolvedAbility| {
++        committed_activation_target_population_count(state, P0, source, ability, &expr)
++    };
++    let assigned = |state: &GameState, targets: &[TargetRef]| {
++        let mut ability = build_resolved_from_def(def, source, P0);
++        crate::game::ability_utils::assign_targets_in_chain(state, &mut ability, targets).unwrap();
++        ability
++    };
++    let own = assigned(runner.state(), &[TargetRef::Object(a), TargetRef::Object(b)]);
++    assert_eq!(count(runner.state(), &own), Some(2));
++    let foreign_pair = assigned(runner.state(), &[TargetRef::Object(a), TargetRef::Object(foreign)]);
++    assert_eq!(count(runner.state(), &foreign_pair), Some(1));
++    // Deliberately feed a duplicate to the count itself; an actual fight
++    // independently forbids announcing it as the second target.
++    let duplicate = assigned(runner.state(), &[TargetRef::Object(a), TargetRef::Object(a)]);
++    assert_eq!(count(runner.state(), &duplicate), Some(1));
++    let blank = build_resolved_from_def(def, source, P0);
++    assert_eq!(count(runner.state(), &blank), Some(0));
++    // Departure/reentry reuses the storage id but is not the announced object.
++    let mut events = Vec::new();
++    zones::move_to_zone(runner.state_mut(), b, Zone::Hand, &mut events);
++    zones::move_to_zone(runner.state_mut(), b, Zone::Battlefield, &mut events);
++    assert_eq!(count(runner.state(), &own), Some(1));
++}
