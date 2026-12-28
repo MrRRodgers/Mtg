@@ -107,6 +107,7 @@ fn frontier_siege_response(remove_entrant: bool) {
         .with_mana_cost(ManaCost::generic(0))
         .id();
     let enemy = scenario.add_creature(P1, "Target creature", 2, 3).id();
+    let decoy = scenario.add_creature(P1, "Other legal target", 1, 1).id();
     let response = scenario
         .add_spell_to_hand_from_oracle(
             P0, "Response", true,
@@ -125,22 +126,26 @@ fn frontier_siege_response(remove_entrant: bool) {
                 let slot = &target_slots[selection.current_slot];
                 assert!(slot.legal_targets.contains(&TargetRef::Object(enemy)));
                 assert!(!slot.legal_targets.contains(&TargetRef::Object(entrant)));
+                assert!(slot.legal_targets.contains(&TargetRef::Object(decoy)));
                 runner.act(GameAction::ChooseTarget { target: Some(TargetRef::Object(enemy)) }).unwrap();
                 chose = true;
             }
-            WaitingFor::Priority { player } if player == P0 && chose &&
+            WaitingFor::Priority { player } if player == P0 &&
                 runner.state().stack.last().and_then(|entry| entry.ability())
-                    .is_some_and(|ability| matches!(ability.effect, Effect::Fight { .. })) => break,
+                    .is_some_and(|ability| matches!(ability.effect, Effect::Fight { .. })
+                        && ability.targets.contains(&TargetRef::Object(enemy))) => break,
             WaitingFor::Priority { .. } => { runner.act(GameAction::PassPriority).unwrap(); }
             other => panic!("expected a fight trigger, got {other:?}"),
         }
     }
-    assert!(chose, "target prompt was real");
+    assert!(chose, "two legal targets should present a real target prompt");
     assert!(runner.state().stack.last().and_then(|entry| entry.ability())
-        .is_some_and(|ability| matches!(ability.effect, Effect::Fight { .. })));
+        .is_some_and(|ability| matches!(ability.effect, Effect::Fight { .. })
+            && ability.targets.contains(&TargetRef::Object(enemy))));
     let removal_target = if remove_entrant { entrant } else { siege };
     runner.cast(response).target_object(removal_target).accept_optional().resolve();
     assert!(runner.state().stack.is_empty());
+    assert_eq!(runner.state().objects[&decoy].damage_marked(Reader::Outside), 0);
     if remove_entrant {
         assert_eq!(runner.state().objects[&entrant].zone, Zone::Hand);
         assert_eq!(runner.state().objects[&enemy].zone, Zone::Battlefield);
