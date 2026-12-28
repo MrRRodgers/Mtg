@@ -1,0 +1,177 @@
+name: Commander Calix complete rules and save compatibility review v3
+on:
+  push:
+    branches: [commander-calix-review-v3]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: true
+          rustflags: ''
+      - name: Apply exact isolated patch and pinned formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object review/commander-calix.patch)" = cdda4086a4821527d5a003301158ea4d0b110b6d
+          git apply --check review/commander-calix.patch
+          git apply review/commander-calix.patch
+          git add -N crates/engine/tests/integration/commander_calix.rs protocol/changes/a56bed67-dc5b-495a-96c8-ab200c8b3d43.json scripts/commander-calix-regression.mjs scripts/commander-calix-save-compat-regression.mjs
+          mapfile -t modified < <(git diff --name-only -- '*.rs')
+          rustfmt --edition 2021 --config skip_children=true "${modified[@]}"
+          rustfmt --edition 2021 --config skip_children=true --check "${modified[@]}"
+          mkdir -p "$RUNNER_TEMP/calix"
+          git diff -- crates client protocol scripts > "$RUNNER_TEMP/calix/candidate.patch"
+          sha256sum "$RUNNER_TEMP/calix/candidate.patch"
+          cat > crates/engine/tests/commander_calix_ci.rs <<'RS'
+          #[path="integration/commander_calix.rs"]
+          mod commander_calix;
+          #[path="integration/palace_jailer.rs"]
+          mod palace_jailer;
+          RS
+      - name: Verify exact Oracle and four-seat Calix gameplay plus other event-bounded exile
+        run: cargo test --locked -p phase-engine --features test-support --test commander_calix_ci -- --nocapture
+      - name: Fresh single-card Oracle export
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/calix"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Calix, Destiny's Hand" --output "$out/generated.json"
+          python - "$out/generated.json" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1]))
+          row=data["calix, destiny's hand"]
+          a=row["abilities"]
+          assert len(a)==3 and a[0]["effect"]["type"]=="Dig" and a[0]["effect"]["rest_order"]=="random"
+          assert a[0]["effect"]["up_to"] and not a[0]["effect"]["reveal"] and a[0]["effect"]["source"]=="library_reveal_chosen"
+          assert "UntilTargetLeavesPlay" in a[1]["duration"] and a[1]["sub_ability"]["effect"]["type"]=="TargetOnly"
+          assert a[2]["effect"]["type"]=="ChangeZoneAll"
+          assert "confirmed_misparse" not in row.get("metadata",{}) and "Unimplemented" not in json.dumps(row)
+          print("Fresh exact export contains all three loyalty abilities with separate target anchor")
+          PY
+          sha256sum "$out/generated.json" "$out/candidate.patch"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-calix-native-review-v3
+          path: |
+            ${{ runner.temp }}/calix/generated.json
+            ${{ runner.temp }}/calix/candidate.patch
+          if-no-files-found: error
+          retention-days: 7
+  packaged:
+    needs: [targeted]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-calix-native-review-v3
+          path: ${{ runner.temp }}/calix-proof
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          github-token: ${{ github.token }}
+          run-id: 52400004648
+          path: ${{ runner.temp }}/old-wasm
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Apply exactly tested files and build actual browser WASM
+        run: |
+          set -euo pipefail
+          git apply --check "$RUNNER_TEMP/calix-proof/candidate.patch"
+          git apply "$RUNNER_TEMP/calix-proof/candidate.patch"
+          node scripts/protocol-versions.mjs show --json
+          node scripts/protocol-versions.mjs generate
+          node scripts/check-protocol-version.mjs --base 6a01830a492e5a13f35e967325d6d7bedfd0bd75
+          ./scripts/build-wasm.sh wasm-e2e
+      - name: Build exact prior and restricted Calix-only repaired card databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/calix-proof"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/base.json"
+          echo "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  $out/base.json" | sha256sum --check
+          old=$(python scripts/commander-card-data-patch.py apply --base "$out/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out/old")
+          python scripts/commander-card-data-patch.py candidate --base "$out/base.json" --generated "$out/generated.json" --key "calix, destiny's hand" --output "$out/calix-manifest.json"
+          python - "$out" <<'PY'
+          import json,sys,pathlib
+          p=pathlib.Path(sys.argv[1])
+          current=json.load(open("scripts/commander-reviewed-rules.json"))
+          calix=json.load(open(p/"calix-manifest.json"))
+          assert [x["key"] for x in calix["patches"]]==["calix, destiny's hand"]
+          assert all(x["key"]!="calix, destiny's hand" for x in current["patches"])
+          current["patches"]+=calix["patches"]
+          with open(p/"new-manifest.json","w") as f: json.dump(current,f)
+          PY
+          new=$(python scripts/commander-card-data-patch.py apply --base "$out/base.json" --manifest "$out/new-manifest.json" --out-dir "$out/new")
+          echo "OLD_DB=$out/old/$old" >> "$GITHUB_ENV"
+          echo "NEW_DB=$out/new/$new" >> "$GITHUB_ENV"
+          echo "CARD_DATA_URL=/Mtg/$new" >> "$GITHUB_ENV"
+          cp "$out/new/$new" client/public/
+          cp "$RUNNER_TEMP/old-wasm/engine_wasm.js" "$RUNNER_TEMP/old-wasm/engine_wasm.mjs"
+          cp client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm.mjs
+          sha256sum "$out/calix-manifest.json" "$out/new/$new" "$RUNNER_TEMP/old-wasm/engine_wasm_bg.wasm" client/src/wasm/engine_wasm_bg.wasm
+      - name: Verify old negative, real repaired legal Commander play, and prior→new solo save restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          oldjs="$RUNNER_TEMP/old-wasm/engine_wasm.mjs"
+          oldwasm="$RUNNER_TEMP/old-wasm/engine_wasm_bg.wasm"
+          newjs="client/src/wasm/engine_wasm.mjs"
+          newwasm="client/src/wasm/engine_wasm_bg.wasm"
+          if timeout 300s node scripts/commander-calix-regression.mjs "$oldjs" "$oldwasm" "$OLD_DB" --old-data > "$RUNNER_TEMP/calix-proof/old-negative.log" 2>&1; then
+            echo "old uncorrected rule unexpectedly passed"; exit 1
+          fi
+          grep -F 'old data omitted the mandatory second target' "$RUNNER_TEMP/calix-proof/old-negative.log"
+          timeout 300s node scripts/commander-calix-regression.mjs "$newjs" "$newwasm" "$NEW_DB" | tee "$RUNNER_TEMP/calix-proof/play.log"
+          timeout 300s node scripts/commander-calix-save-compat-regression.mjs "$oldjs" "$oldwasm" "$newjs" "$newwasm" "$OLD_DB" "$NEW_DB" | tee "$RUNNER_TEMP/calix-proof/save-compat.log"
+      - name: Verify client protocol mismatch fencing and packaged TypeScript app
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/adapter/__tests__/p2p-adapter-multiplayer.test.ts -t 'refuses skewed wire protocol|refuses incompatible reconnect acknowledgement|host rejects incompatible peers'
+          pnpm build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-calix-packaged-proof-v3
+          path: |
+            ${{ runner.temp }}/calix-proof/calix-manifest.json
+            ${{ runner.temp }}/calix-proof/play.log
+            ${{ runner.temp }}/calix-proof/save-compat.log
+            ${{ runner.temp }}/calix-proof/old-negative.log
+          if-no-files-found: error
+          retention-days: 7
