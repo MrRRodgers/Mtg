@@ -1,9 +1,9 @@
 diff --git a/client/e2e/commander-mobile-stable-rail.spec.ts b/client/e2e/commander-mobile-stable-rail.spec.ts
 new file mode 100644
-index 0000000..c901feb
+index 0000000..1cf9dc9
 --- /dev/null
 +++ b/client/e2e/commander-mobile-stable-rail.spec.ts
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,115 @@
 +/// <reference lib="dom" />
 +import { devices, expect, test, type Page } from "@playwright/test";
 +import { openSave, sceneState } from "./phoneLayoutState";
@@ -35,6 +35,15 @@ index 0000000..c901feb
 +const close = (actual: Rect, expected: Rect, description: string) => actual.forEach((value, i) =>
 +  expect(Math.abs(value - expected[i]), `${description} field ${i}: ${value} vs ${expected[i]}`).toBeLessThanOrEqual(1));
 +
++function sameGeometry(current: Snapshot, reference: Snapshot, label: string) {
++  expect(Object.keys(current.cards)).toEqual(Object.keys(reference.cards));
++  for (const id of Object.keys(current.cards)) close(current.cards[id], reference.cards[id], `${label} card ${id}`);
++  close(current.hud, reference.hud, `${label} HUD`);
++  close(current.action, reference.action, `${label} action controls`);
++  close(current.status, reference.status, `${label} status rows`);
++  close(current.rail, reference.rail, `${label} right column`);
++}
++
 +for (const orientation of ["landscape", "portrait"] as const) {
 +  test.describe(orientation, () => {
 +    const pixel = devices["Pixel 7"];
@@ -42,13 +51,14 @@ index 0000000..c901feb
 +    test.use({ ...pixel, viewport, serviceWorkers: "block" });
 +    test("status changes preserve the actual four-seat battlefield, right dock and touch controls", async ({ page, context }) => {
 +      let reference: Snapshot | undefined;
-+      for (const variant of ["main", "draw", "end", "auto-summary", "short-hand", "opponent"] as const) {
++      for (const variant of ["main", "draw", "end", "auto-summary", "auto-choice-only", "short-hand", "opponent"] as const) {
 +        const p = variant === "main" ? page : await context.newPage();
 +        await p.route("**/audio/**", route => route.abort());
 +        const state = sceneState("board", 4);
 +        if (variant === "draw") state.phase = "Draw";
 +        if (variant === "end") state.phase = "End";
 +        if (variant === "opponent") {
++          state.active_player = 1;
 +          state.priority_player = 1;
 +          state.waiting_for = { type: "Priority", data: { player: 1 } };
 +        }
@@ -60,27 +70,36 @@ index 0000000..c901feb
 +            (state.objects as Record<number, { zone: string }>)[id].zone = "Library";
 +          }
 +        }
-+        if (variant === "auto-summary") {
++        if (variant === "auto-summary" || variant === "auto-choice-only") {
 +          state.may_trigger_auto_choices = [{ selector: { type: "ExactInstance", data: { player: 0, source_id: 105, origin: { type: "Printed", trigger_index: 0 } } }, choice: { type: "Accept" } }];
-+          state.priority_yields = [{ player: 0, target: { AllCopies: { card_id: 1, trigger_description: null } } }];
-+          state.day_night = "Day";
++          if (variant === "auto-summary") {
++            state.priority_yields = [{ player: 0, target: { AllCopies: { card_id: 1, trigger_description: null } } }];
++            state.day_night = "Day";
++          }
 +        }
 +        await openSave(p, JSON.stringify(state), "split");
 +        await expect(p.getByRole("button", { name: /Current phase:/ }).filter({ visible: true })).toBeVisible();
-+        if (variant === "auto-summary") {
++        if (variant === "auto-summary" || variant === "auto-choice-only") {
 +          await expect(p.getByRole("button", { name: /^Auto-deciding/ }).filter({ visible: true })).toBeVisible();
++        }
++        if (variant === "auto-summary") {
 +          await expect(p.getByRole("button", { name: /^Auto-passing/ }).filter({ visible: true })).toBeVisible();
 +        }
 +        await p.waitForTimeout(1000);
 +        const current = await snapshot(p);
 +        expect(Object.keys(current.cards).length).toBeGreaterThanOrEqual(6);
 +        if (!reference) reference = current;
-+        else {
-+          expect(Object.keys(current.cards)).toEqual(Object.keys(reference.cards));
-+          for (const id of Object.keys(current.cards)) close(current.cards[id], reference.cards[id], `${variant} card ${id}`);
-+          close(current.hud, reference.hud, `${variant} HUD`);
-+          close(current.action, reference.action, `${variant} action controls`);
-+          close(current.status, reference.status, `${variant} status rows`);
++        else sameGeometry(current, reference, variant);
++        // Ryan's recording showed the *same* phase, priority and Auto-deciding
++        // count oscillating multiple frames per second. Compare every card,
++        // land, HUD and rail box across two seconds without a state change.
++        if (variant === "auto-summary" || variant === "auto-choice-only") {
++          expect(Object.keys(current.cards).filter(id => [100, 101, 102].includes(Number(id))).length).toBeGreaterThanOrEqual(2);
++          for (let frame = 0; frame < 20; frame++) {
++            await p.waitForTimeout(100);
++            sameGeometry(await snapshot(p), current, `${variant} stable sample ${frame + 1}`);
++          }
++          console.log(`${orientation} ${variant}: 20 stable samples, rail=${JSON.stringify(current.rail)}, HUD=${JSON.stringify(current.hud)}, cards=${JSON.stringify(current.cards)}`);
 +        }
 +        const [x, y, w, h] = current.action;
 +        expect(x).toBeGreaterThan(viewport.width / 2);
