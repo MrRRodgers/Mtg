@@ -1,0 +1,64 @@
+name: Verify Winding Constrictor player counters
+on:
+  push:
+    branches: [commander-winding-constrictor-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          printf '%s  %s\n' ecb6b41e658ef954e1fc29e2115252d459a70f0db332dbf8254b5bf30930f602 scripts/commander-winding-constrictor-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-winding-constrictor-candidate.patch
+          git apply scripts/commander-winding-constrictor-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify explicit player scope and prior permanent rules
+        run: |
+          cargo test --locked -p phase-parser --lib winding_constrictor_player_replacement_is_player_only -- --nocapture
+          cargo test --locked -p phase-parser --lib counter_replacement_bare_wording_carries_no_effect_gate -- --nocapture
+      - name: Verify real four-seat counter pipeline
+        run: |
+          cat > crates/engine/tests/commander_winding_constrictor_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/wither_counter_pause_resume.rs"]
+          mod wither_counter_pause_resume;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_winding_constrictor_ci -- winding_constrictor_player_counter_replacement_full_four_seat --nocapture
+          rm crates/engine/tests/commander_winding_constrictor_ci.rs
+      - name: Export exact verified card data
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-winding-constrictor"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Winding Constrictor" --output "$out/generated.json"
+          rm "$out/AtomicCards.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-winding-constrictor-reviewed-export
+          path: ${{ runner.temp }}/commander-winding-constrictor/
+          if-no-files-found: error
+          retention-days: 7
