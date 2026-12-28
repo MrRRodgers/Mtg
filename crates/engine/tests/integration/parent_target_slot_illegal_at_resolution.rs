@@ -28,8 +28,7 @@ turn. Then those creatures fight each other. (Each deals damage equal to its pow
 
 // Goblin Welder now parses as the complete atomic sacrifice-and-return node.
 // Keep the original slot-binding failure mode reachable independently.
-const SLOT_RETURN: &str =
-    "{T}: Choose target artifact a player controls and target artifact card \
+const SLOT_RETURN: &str = "{T}: Choose target artifact a player controls and target artifact card \
 in that player's graveyard. Return the artifact card to the battlefield.";
 
 const STOLEN_UNIFORM: &str = "Choose target creature you control and target Equipment. Gain \

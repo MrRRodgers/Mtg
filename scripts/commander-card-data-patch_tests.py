@@ -82,6 +82,36 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid parse_warnings"):
             patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
 
+    def test_casting_rule_change_can_clear_exact_reviewed_misparse(self):
+        old = copy.deepcopy(self.base)
+        old["fixture artifact"]["casting_options"] = [{"condition": "wrong"}]
+        old["fixture artifact"]["metadata"]["confirmed_misparse"] = "condition_wrong"
+        new = copy.deepcopy(old)
+        new["fixture artifact"]["casting_options"] = [{"condition": "right"}]
+        del new["fixture artifact"]["metadata"]["confirmed_misparse"]
+        manifest = patcher.candidate_manifest(old, new, ["fixture artifact"], "a", "b")
+        patch = manifest["patches"][0]
+        self.assertEqual(patch["clear_confirmed_misparse"], "condition_wrong")
+        self.assertEqual(patch["after"]["casting_options"], [{"condition": "right"}])
+        result = patcher.apply_manifest(copy.deepcopy(old), manifest)
+        self.assertEqual(result, new)
+        self.assertEqual(patcher.apply_manifest(copy.deepcopy(result), manifest), result)
+        old["fixture artifact"]["metadata"]["confirmed_misparse"] = "wrong_count"
+        with self.assertRaisesRegex(ValueError, "Confirmed misparse differs"):
+            patcher.apply_manifest(old, manifest)
+
+    def test_misparse_marker_only_cannot_be_candidate(self):
+        self.base["fixture artifact"]["metadata"]["confirmed_misparse"] = "condition_wrong"
+        fake = copy.deepcopy(self.base)
+        del fake["fixture artifact"]["metadata"]["confirmed_misparse"]
+        with self.assertRaisesRegex(ValueError, "No rules change"):
+            patcher.candidate_manifest(self.base, fake, ["fixture artifact"], "a", "b")
+
+    def test_new_misparse_marker_cannot_be_candidate(self):
+        self.gen["fixture artifact"]["metadata"]["confirmed_misparse"] = "wrong_count"
+        with self.assertRaisesRegex(ValueError, "Unexpected new misparse"):
+            patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+
     def test_identity_change_cannot_be_candidate(self):
         self.gen["fixture artifact"]["scryfall_oracle_id"] = "fake"
         with self.assertRaisesRegex(ValueError, "Oracle identity changed"):

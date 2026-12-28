@@ -2649,7 +2649,9 @@ fn handle_replacement_choice_inner(
         .filter(|(_, expected)| {
             matches!(
                 expected,
-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                ProposedEvent::Destroy { .. }
+                    | ProposedEvent::Discard { .. }
+                    | ProposedEvent::Sacrifice { .. }
             )
         })
         .and_then(|(identity, expected)| {
@@ -3928,7 +3930,9 @@ fn handle_replacement_choice_inner(
                                 (&pending.proposed, boundary),
                                 (
                                     ProposedEvent::ZoneChange { .. },
-                                    ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                                    ProposedEvent::Destroy { .. }
+                                        | ProposedEvent::Discard { .. }
+                                        | ProposedEvent::Sacrifice { .. }
                                 )
                             ))
                         && (boundary.affected_object_id().is_some()

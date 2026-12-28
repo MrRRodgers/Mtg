@@ -11353,7 +11353,7 @@ fn player_filter_reads_life_history(filter: &PlayerFilter) -> bool {
         // actions players have taken, the effect can find actions that were
         // taken by a player who has left the game." A spell cast last turn is
         // such an action ("a player cast two or more spells last turn", Gatstaf
-        // Howler), so the last-turn spell attr joins the life-change attrs.
+        // Howler), so the spell history attrs join the life-change attrs.
         PlayerFilter::PlayerAttribute { attr, .. } => matches!(
             attr.as_ref(),
             QuantityRef::LifeLost { .. }
@@ -11361,7 +11361,7 @@ fn player_filter_reads_life_history(filter: &PlayerFilter) -> bool {
                     basis: LifeGainBasis::ThisTurn(_)
                 }
                 | QuantityRef::SpellsCast {
-                    window: TurnWindow::LastTurn,
+                    window: TurnWindow::ThisTurn | TurnWindow::LastTurn,
                     ..
                 }
         ),

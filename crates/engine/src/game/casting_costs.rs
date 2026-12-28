@@ -9282,7 +9282,8 @@ pub(crate) struct SpellCostPayment<'a> {
 
 pub(crate) fn pending_distinct_sacrifice_count(pending: &PendingCast) -> Option<usize> {
     pending.activation_ability_index?;
-    let sacrifice = super::casting::find_non_self_sacrifice_cost(pending.activation_cost.as_ref()?)?;
+    let sacrifice =
+        super::casting::find_non_self_sacrifice_cost(pending.activation_cost.as_ref()?)?;
     match sacrifice.requirement {
         SacrificeRequirement::DistinctNames { count } => Some(count as usize),
         _ => None,
@@ -11017,9 +11018,9 @@ pub(crate) fn handle_sacrifice_for_cost(
             || chosen.len() != count as usize
             || !super::casting::sacrifice_names_are_distinct(state, chosen)
         {
-            return Err(EngineError::InvalidAction(
-                format!("Must sacrifice {count} permanents with different names"),
-            ));
+            return Err(EngineError::InvalidAction(format!(
+                "Must sacrifice {count} permanents with different names"
+            )));
         }
     }
 
@@ -13588,10 +13589,12 @@ fn surface_next_interactive_activation_cost_leg(
             &sacrifice.target,
         );
         if let SacrificeRequirement::DistinctNames { count } = sacrifice.requirement {
-            if super::casting::distinct_sacrifice_names_witness(state, &eligible, count as usize).is_none() {
-                return Err(EngineError::ActionNotAllowed(
-                    format!("Not enough eligible permanents with different names (need {count})"),
-                ));
+            if super::casting::distinct_sacrifice_names_witness(state, &eligible, count as usize)
+                .is_none()
+            {
+                return Err(EngineError::ActionNotAllowed(format!(
+                    "Not enough eligible permanents with different names (need {count})"
+                )));
             }
         }
         let (min_count, max_count) =

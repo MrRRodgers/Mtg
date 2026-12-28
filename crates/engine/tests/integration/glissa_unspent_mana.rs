@@ -58,10 +58,17 @@ fn check_glissa(pool: &[ManaType], add_after_announcement: bool, expected: Zone)
         })
         .expect("Glissa can activate even when the mana values currently differ");
     let WaitingFor::TargetSelection { selection, .. } = &runner.state().waiting_for else {
-        panic!("expected target choice with two artifacts: {:?}", runner.state().waiting_for);
+        panic!(
+            "expected target choice with two artifacts: {:?}",
+            runner.state().waiting_for
+        );
     };
-    assert!(selection.current_legal_targets.contains(&TargetRef::Object(stone)));
-    assert!(selection.current_legal_targets.contains(&TargetRef::Object(other)));
+    assert!(selection
+        .current_legal_targets
+        .contains(&TargetRef::Object(stone)));
+    assert!(selection
+        .current_legal_targets
+        .contains(&TargetRef::Object(other)));
     runner
         .act(GameAction::ChooseTarget {
             target: Some(TargetRef::Object(stone)),

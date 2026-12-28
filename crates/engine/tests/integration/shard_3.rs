@@ -18,6 +18,7 @@ mod empty_declaration_settlement;
 mod fizzle_resolution_outcome;
 pub mod support;
 
+mod commander_opponent_spell_threshold;
 mod dark_confidant_upkeep;
 mod dark_depths_thespian_stage;
 mod dark_matter_manipulator;

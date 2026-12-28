@@ -18,6 +18,11 @@ await engine.default({ module_or_path: await WebAssembly.compile(wasm) });
 assert(engine.load_card_database(await readFile(dataPath)) > 36_000, "real database required");
 const fixtures = [
   {
+    commander: ["Talrand, Sky Summoner"],
+    main_deck: ["Mindbreak Trap", "Ertai's Scorn", ...Array(97).fill("Island")],
+    sideboard: [],
+  },
+  {
     commander: ["Krenko, Mob Boss"],
     main_deck: ["Goblin Welder", "Reckless Endeavor", "Transmutation Font", ...Array(96).fill("Mountain")],
     sideboard: [],

@@ -12724,7 +12724,7 @@ fn extract_quantity_features(qty: &QuantityExpr, features: &mut HashMap<String, 
 
 /// Coverage for the windowed history families read by
 /// `effects::candidate_player_scalar`. Both life-loss windows are readable.
-/// A this-turn spell attr, a filtered last-turn spell attr, `CardsCycled`, and
+/// Filtered spell attrs in either window, `CardsCycled`, and
 /// `DamageDealtThisTurn` (both windows) fail closed in that reader and must
 /// remain `Unhandled`. Other attrs are unchanged.
 fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
@@ -28382,7 +28382,11 @@ have been revealed, Aggressive Detective deals 2 damage to each opponent.";
             Some(TargetFilter::Typed(TypedFilter::creature())),
             TurnWindow::LastTurn
         )));
-        assert!(!supported_with(spell_attr(None, TurnWindow::ThisTurn)));
+        assert!(supported_with(spell_attr(None, TurnWindow::ThisTurn)));
+        assert!(!supported_with(spell_attr(
+            Some(TargetFilter::Typed(TypedFilter::creature())),
+            TurnWindow::ThisTurn
+        )));
         // Top-level filtered last-turn spell count: no per-spell data survives.
         assert!(!supported_with(TriggerCondition::QuantityComparison {
             lhs: QuantityExpr::Ref {

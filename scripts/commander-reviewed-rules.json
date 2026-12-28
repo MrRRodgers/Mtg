@@ -1,8 +1,196 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "93b20c3198251bf373e6aa7fe3e1d667d5568b054a016dcaeabac6b581a62a5a",
+  "generated_export_sha256": "c0161e41b98d68ba23a0bc02fb3f0f24dad8982a0909654837a5ece5853defa8",
   "patches": [
+    {
+      "key": "ertai's scorn",
+      "identity": {
+        "name": "Ertai's Scorn",
+        "scryfall_oracle_id": "76e6c0e7-593a-4b4a-9eb6-a912f9c3f26f",
+        "oracle_text": "This spell costs {U} less to cast if an opponent cast two or more spells this turn.\nCounter target spell.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Blue"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Counter",
+              "target": {
+                "type": "StackSpell"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Counter target spell.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "ModifyCost": {
+                "mode": "Reduce",
+                "amount": {
+                  "type": "Cost",
+                  "shards": [
+                    "Blue"
+                  ],
+                  "generic": 0
+                },
+                "spell_filter": null
+              }
+            },
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "SpellsCast",
+                  "scope": "Opponents"
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 2
+              }
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Hand",
+              "Stack",
+              "Command",
+              "Graveyard",
+              "Exile",
+              "Library"
+            ],
+            "characteristic_defining": false,
+            "description": "This spell costs {U} less to cast if an opponent cast two or more spells this turn."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Counter",
+              "target": {
+                "type": "StackSpell"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Counter target spell.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "ModifyCost": {
+                "mode": "Reduce",
+                "amount": {
+                  "type": "Cost",
+                  "shards": [
+                    "Blue"
+                  ],
+                  "generic": 0
+                },
+                "spell_filter": null
+              }
+            },
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "PlayerCount",
+                  "filter": {
+                    "type": "PlayerAttribute",
+                    "relation": {
+                      "type": "Opponent"
+                    },
+                    "attr": {
+                      "type": "SpellsCast",
+                      "scope": "ScopedPlayer"
+                    },
+                    "comparator": "GE",
+                    "value": {
+                      "type": "Fixed",
+                      "value": 2
+                    }
+                  }
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 1
+              }
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Hand",
+              "Stack",
+              "Command",
+              "Graveyard",
+              "Exile",
+              "Library"
+            ],
+            "characteristic_defining": false,
+            "description": "This spell costs {U} less to cast if an opponent cast two or more spells this turn."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
     {
       "key": "glissa sunseeker",
       "identity": {
@@ -365,6 +553,179 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "mindbreak trap",
+      "identity": {
+        "name": "Mindbreak Trap",
+        "scryfall_oracle_id": "48712d36-5c13-4ded-87a4-68106da4a5cd",
+        "oracle_text": "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": [
+            "Trap"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": null,
+              "destination": "Exile",
+              "target": {
+                "type": "StackSpell"
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Exile any number of target spells.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "multi_target": {
+              "min": 0,
+              "max": null
+            },
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [],
+        "casting_options": [
+          {
+            "kind": "AlternativeCost",
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 0
+              }
+            },
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "SpellsCast",
+                  "scope": "Opponents"
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 3
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": null,
+              "destination": "Exile",
+              "target": {
+                "type": "StackSpell"
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Exile any number of target spells.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "multi_target": {
+              "min": 0,
+              "max": null
+            },
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [],
+        "casting_options": [
+          {
+            "kind": "AlternativeCost",
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 0
+              }
+            },
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "PlayerCount",
+                  "filter": {
+                    "type": "PlayerAttribute",
+                    "relation": {
+                      "type": "Opponent"
+                    },
+                    "attr": {
+                      "type": "SpellsCast",
+                      "scope": "ScopedPlayer"
+                    },
+                    "comparator": "GE",
+                    "value": {
+                      "type": "Fixed",
+                      "value": 3
+                    }
+                  }
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 1
+              }
+            }
+          }
+        ]
+      },
+      "clear_confirmed_misparse": "condition_wrong"
     },
     {
       "key": "reckless endeavor",
@@ -1161,6 +1522,24 @@
         "replacements": [],
         "parse_warnings": []
       }
+    }
+  ],
+  "reviewed_exports": [
+    {
+      "generated_export_sha256": "93b20c3198251bf373e6aa7fe3e1d667d5568b054a016dcaeabac6b581a62a5a",
+      "keys": [
+        "glissa sunseeker",
+        "goblin welder",
+        "reckless endeavor",
+        "transmutation font"
+      ]
+    },
+    {
+      "generated_export_sha256": "c0161e41b98d68ba23a0bc02fb3f0f24dad8982a0909654837a5ece5853defa8",
+      "keys": [
+        "ertai's scorn",
+        "mindbreak trap"
+      ]
     }
   ]
 }

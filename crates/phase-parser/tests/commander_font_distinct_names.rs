@@ -11,20 +11,30 @@ fn font_keeps_both_activated_abilities_and_distinct_token_cost() {
         "Transmutation Font", &[], &["Artifact".into()], &[],
     );
     assert_eq!(parsed.abilities.len(), 2, "{parsed:?}");
-    assert!(matches!(&*parsed.abilities[0].effect, Effect::ChooseOneOf { branches, .. } if branches.len() == 3));
+    assert!(
+        matches!(&*parsed.abilities[0].effect, Effect::ChooseOneOf { branches, .. } if branches.len() == 3)
+    );
     let tutor = &parsed.abilities[1];
     assert!(matches!(&*tutor.effect, Effect::SearchLibrary { .. }));
-    assert!(tutor.activation_restrictions.contains(&ActivationRestriction::AsSorcery));
+    assert!(tutor
+        .activation_restrictions
+        .contains(&ActivationRestriction::AsSorcery));
     let Some(AbilityCost::Composite { costs }) = tutor.cost.as_ref() else {
         panic!("expected all three cost legs: {:?}", tutor.cost);
     };
     assert!(costs.iter().any(|cost| matches!(cost, AbilityCost::Tap)));
-    assert!(costs.iter().any(|cost| matches!(cost, AbilityCost::Mana { .. })));
+    assert!(costs
+        .iter()
+        .any(|cost| matches!(cost, AbilityCost::Mana { .. })));
     assert!(costs.iter().any(|cost| matches!(cost,
         AbilityCost::Sacrifice(SacrificeCost {
             requirement: SacrificeRequirement::DistinctNames { count: 3 },
             target: TargetFilter::Typed(filter),
         }) if filter.type_filters == vec![TypeFilter::Artifact] && filter.properties == vec![FilterProp::Token]
     )), "{costs:?}");
-    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
+    assert!(
+        parsed.parse_warnings.is_empty(),
+        "{:?}",
+        parsed.parse_warnings
+    );
 }

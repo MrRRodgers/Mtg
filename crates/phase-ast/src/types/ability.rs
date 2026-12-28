@@ -21462,7 +21462,9 @@ pub enum SacrificeAggregateStat {
 )]
 pub enum SacrificeRequirement {
     /// CR 201.2b + 701.21a: an exact number of permanents with pairwise distinct names.
-    DistinctNames { count: u32 },
+    DistinctNames {
+        count: u32,
+    },
     ObjectCount {
         bounds: CostObjectCount,
     },
@@ -21480,7 +21482,9 @@ pub enum SacrificeRequirement {
 #[derive(Deserialize)]
 #[serde(tag = "requirement", rename_all = "snake_case")]
 enum SacrificeRequirementWire {
-    DistinctNames { count: u32 },
+    DistinctNames {
+        count: u32,
+    },
     Count {
         #[serde(default = "default_one")]
         count: u32,
@@ -32199,7 +32203,8 @@ pub fn relative_controller_kind(
 /// generic companion verdict is the correct one, unchanged.
 pub fn paired_subject_filters(effect: &Effect) -> Option<[&TargetFilter; 2]> {
     match effect {
-        Effect::ExchangeControl { target_a, target_b } | Effect::SacrificeAndReturn { target_a, target_b } => Some([target_a, target_b]),
+        Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b } => Some([target_a, target_b]),
         Effect::ExchangeLifeTotals { player_a, player_b } => Some([player_a, player_b]),
         _ => None,
     }

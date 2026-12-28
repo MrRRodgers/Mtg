@@ -26,6 +26,7 @@ IDENTITY_FIELDS = (
     "power", "toughness", "loyalty", "defense", "keywords",
 )
 RULE_FIELDS = ("abilities", "triggers", "static_abilities", "replacements", "parse_warnings")
+OPTIONAL_RULE_FIELDS = ("casting_options",)
 
 
 def read(path):
@@ -39,10 +40,10 @@ def fields(record, keys):
     # Identity fields and every other rule field still require exact presence.
     result = {}
     for key in keys:
-        if key == "parse_warnings":
+        if key in ("parse_warnings", *OPTIONAL_RULE_FIELDS):
             value = record.get(key, [])
             if not isinstance(value, list):
-                raise ValueError("Invalid parse_warnings: expected diagnostic array")
+                raise ValueError(f"Invalid {key}: expected array")
             result[key] = value
         else:
             result[key] = record[key]
@@ -62,14 +63,29 @@ def candidate_manifest(base, generated, keys, base_sha, generated_sha):
             raise ValueError(f"Oracle identity changed for {key!r}; review source before patching")
         if not identity["scryfall_oracle_id"] or not identity["oracle_text"]:
             raise ValueError(f"Face {key!r} does not have a verifiable Oracle identity")
-        before = fields(old, RULE_FIELDS)
-        after = fields(new, RULE_FIELDS)
+        # Preserve schema-1 manifests and the byte-identical prior release:
+        # optional casting rules participate only for actual casting changes.
+        rule_fields = RULE_FIELDS + tuple(
+            field for field in OPTIONAL_RULE_FIELDS
+            if fields(old, [field]) != fields(new, [field])
+        )
+        before = fields(old, rule_fields)
+        after = fields(new, rule_fields)
         if before == after:
             raise ValueError(f"No rules change for {key!r}")
         # A removal of diagnostics by itself is never a repair.
-        if all(before[field] == after[field] for field in RULE_FIELDS if field != "parse_warnings"):
+        if all(before[field] == after[field] for field in rule_fields if field != "parse_warnings"):
             raise ValueError(f"Only diagnostics changed for {key!r}; refusing")
-        patches.append(copy.deepcopy({"key": key, "identity": identity, "before": before, "after": after}))
+        repair = {"key": key, "identity": identity, "before": before, "after": after}
+        old_misparse = old.get("metadata", {}).get("confirmed_misparse")
+        new_misparse = new.get("metadata", {}).get("confirmed_misparse")
+        if old_misparse != new_misparse:
+            if not isinstance(old_misparse, str) or new_misparse is not None:
+                raise ValueError(f"Unexpected new misparse for {key!r}; refusing")
+            # Only remove a precisely identified reviewed marker when the
+            # actual rules changed. Preserve every other metadata property.
+            repair["clear_confirmed_misparse"] = old_misparse
+        patches.append(copy.deepcopy(repair))
     return {
         "schema": 1,
         "review_base_sha256": base_sha,
@@ -91,18 +107,31 @@ def apply_manifest(base, manifest):
         identity, before, after = patch["identity"], patch["before"], patch["after"]
         if set(identity) != set(IDENTITY_FIELDS) or fields(original, IDENTITY_FIELDS) != identity:
             raise ValueError(f"Upstream identity differs for {key!r}; re-review patch")
-        if set(before) != set(RULE_FIELDS) or set(after) != set(RULE_FIELDS):
+        rule_fields = set(before)
+        if (set(after) != rule_fields or not set(RULE_FIELDS) <= rule_fields
+                or not rule_fields <= set(RULE_FIELDS + OPTIONAL_RULE_FIELDS)):
             raise ValueError(f"Unexpected rules fields for {key!r}")
-        if all(before[field] == after[field] for field in RULE_FIELDS if field != "parse_warnings"):
+        if all(before[field] == after[field] for field in rule_fields if field != "parse_warnings"):
             raise ValueError(f"No actual rules repair for {key!r}")
-        current = fields(original, RULE_FIELDS)
-        if current == after:
-            continue  # Upstream already shipped precisely the verified repair.
-        if current != before:
+        current = fields(original, rule_fields)
+        if current != before and current != after:
             raise ValueError(f"Upstream rules differ for {key!r}; re-review patch")
-        # Replace ONLY the complete parser-owned rule fields. Preserve source
-        # printing IDs, legality, art metadata, and unrelated card records.
-        base[key] = {**original, **copy.deepcopy(after)}
+        clear = patch.get("clear_confirmed_misparse")
+        metadata = original.get("metadata", {})
+        if clear is not None:
+            actual = metadata.get("confirmed_misparse")
+            if not isinstance(clear, str) or not clear or actual not in (clear, None):
+                raise ValueError(f"Confirmed misparse differs for {key!r}; re-review patch")
+            if actual is None and current != after:
+                raise ValueError(f"Missing expected confirmed misparse for {key!r}")
+        if current == after and (clear is None or metadata.get("confirmed_misparse") is None):
+            continue  # Upstream already shipped precisely the verified repair.
+        # Preserve source printing IDs, legality, art metadata, unrelated
+        # records, and all metadata except the explicitly reviewed marker.
+        updated = {**original, **copy.deepcopy(after)}
+        if clear is not None:
+            updated["metadata"] = {k: v for k, v in metadata.items() if k != "confirmed_misparse"}
+        base[key] = updated
     return base
 
 

@@ -628,7 +628,9 @@ impl ZoneMoveRequest {
                 source,
                 source_controller,
             },
-            ZoneChangeCause::Sacrifice { player } => PendingBatchZoneChangeCause::Sacrifice { player },
+            ZoneChangeCause::Sacrifice { player } => {
+                PendingBatchZoneChangeCause::Sacrifice { player }
+            }
             ZoneChangeCause::SpellResolutionDefault => {
                 PendingBatchZoneChangeCause::SpellResolutionDefault
             }
@@ -692,7 +694,9 @@ impl ZoneMoveRequest {
                 source: *source,
                 source_controller: *source_controller,
             },
-            ZoneChangeCause::Sacrifice { player } => PendingBatchZoneChangeCause::Sacrifice { player: *player },
+            ZoneChangeCause::Sacrifice { player } => {
+                PendingBatchZoneChangeCause::Sacrifice { player: *player }
+            }
             ZoneChangeCause::SpellResolutionDefault => {
                 PendingBatchZoneChangeCause::SpellResolutionDefault
             }
@@ -750,7 +754,9 @@ impl ZoneMoveRequest {
                 source,
                 source_controller,
             },
-            PendingBatchZoneChangeCause::Sacrifice { player } => ZoneChangeCause::Sacrifice { player },
+            PendingBatchZoneChangeCause::Sacrifice { player } => {
+                ZoneChangeCause::Sacrifice { player }
+            }
             PendingBatchZoneChangeCause::SpellResolutionDefault => {
                 ZoneChangeCause::SpellResolutionDefault
             }
@@ -2113,18 +2119,29 @@ pub(crate) fn move_sacrifice_return_population(
     source: ObjectId,
     events: &mut Vec<GameEvent>,
 ) -> BatchDeliveryResult {
-    assert!(state.objects.get(&sacrificed).is_some_and(|object|
-        object.zone == Zone::Battlefield && object.controller == player));
-    assert!(state.objects.get(&returned).is_some_and(|object|
-        object.zone == Zone::Graveyard && object.owner == player));
+    assert!(state
+        .objects
+        .get(&sacrificed)
+        .is_some_and(|object| object.zone == Zone::Battlefield && object.controller == player));
+    assert!(state
+        .objects
+        .get(&returned)
+        .is_some_and(|object| object.zone == Zone::Graveyard && object.owner == player));
     let sacrifice = ZoneMoveRequest {
         cause: ZoneChangeCause::Sacrifice { player },
         ..ZoneMoveRequest::state_based_action(sacrificed, Zone::Graveyard)
     };
     let returned = ZoneMoveRequest::effect(returned, Zone::Battlefield, source);
     deliver_simultaneous_batch(
-        state, vec![sacrifice, returned], BatchAdmission::SacrificeReturn,
-        Vec::new(), None, &mut None, None, None, events,
+        state,
+        vec![sacrifice, returned],
+        BatchAdmission::SacrificeReturn,
+        Vec::new(),
+        None,
+        &mut None,
+        None,
+        None,
+        events,
     )
 }
 
@@ -2432,11 +2449,15 @@ fn deliver_simultaneous_batch(
         // delivery-time consumers (Devour, dynamic as-enters counters, Clone)
         // before any member enters. Entry conditions are decided during staged
         // approval before delivery begins.
-        if admission == BatchAdmission::SacrificeReturn || reqs.iter().all(|req| req.to == Zone::Battlefield) {
+        if admission == BatchAdmission::SacrificeReturn
+            || reqs.iter().all(|req| req.to == Zone::Battlefield)
+        {
             staged.population_devour_snapshot =
                 crate::game::engine_replacement::pre_entry_snapshot_for_entry(
                     state,
-                    reqs.iter().filter(|req| req.to == Zone::Battlefield).map(|req| req.object_id),
+                    reqs.iter()
+                        .filter(|req| req.to == Zone::Battlefield)
+                        .map(|req| req.object_id),
                     Zone::Battlefield,
                 );
         }
@@ -3810,7 +3831,8 @@ fn drive_staged_approval(
         }
         if matches!(
             member.request.cause,
-            PendingBatchZoneChangeCause::Discard { .. } | PendingBatchZoneChangeCause::Sacrifice { .. }
+            PendingBatchZoneChangeCause::Discard { .. }
+                | PendingBatchZoneChangeCause::Sacrifice { .. }
         ) && member.state == StagedBatchMemberState::InnerConsulting
             && member.pending_outcome.is_none()
         {
@@ -5125,7 +5147,8 @@ fn consult_staged_member(
         (None, StagedBatchMemberState::InnerConsulting)
             if matches!(
                 member.request.cause,
-                PendingBatchZoneChangeCause::Discard { .. } | PendingBatchZoneChangeCause::Sacrifice { .. }
+                PendingBatchZoneChangeCause::Discard { .. }
+                    | PendingBatchZoneChangeCause::Sacrifice { .. }
             ) => {}
         (
             _,
@@ -5149,11 +5172,25 @@ fn consult_staged_member(
         );
         return StagedConsult::Continue;
     };
-    if let (PendingBatchZoneChangeCause::Sacrifice { player }, StagedBatchMemberState::Unconsulted) =
-        (&member.request.cause, member.state)
+    if let (
+        PendingBatchZoneChangeCause::Sacrifice { player },
+        StagedBatchMemberState::Unconsulted,
+    ) = (&member.request.cause, member.state)
     {
-        if object.controller != *player || super::static_abilities::object_cant_be_sacrificed_by(state, *player, request.object_id) {
-            mark_staged_member_terminal(state, owner, member.announcement_index as usize, ZoneMoveCompletion::Prevented, events);
+        if object.controller != *player
+            || super::static_abilities::object_cant_be_sacrificed_by(
+                state,
+                *player,
+                request.object_id,
+            )
+        {
+            mark_staged_member_terminal(
+                state,
+                owner,
+                member.announcement_index as usize,
+                ZoneMoveCompletion::Prevented,
+                events,
+            );
             return StagedConsult::Continue;
         }
     }
@@ -5204,18 +5241,19 @@ fn consult_staged_member(
     // is present in the pre-event battlefield and must not be suppressed as a
     // co-entrant while consulting the returning card's entry replacements.
     let event_members = if request.to == Zone::Battlefield
-        && owner.staged.as_ref().is_some_and(|staged| staged.members.iter().any(|member|
-            matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. })))
-    {
+        && owner.staged.as_ref().is_some_and(|staged| {
+            staged.members.iter().any(|member| {
+                matches!(
+                    member.request.cause,
+                    PendingBatchZoneChangeCause::Sacrifice { .. }
+                )
+            })
+        }) {
         &[][..]
     } else {
         owner.logical_zone_change_group.announced_members()
     };
-    let Some(mut prepared) = prepared_batch_member_event(
-        state,
-        &request,
-        event_members,
-    ) else {
+    let Some(mut prepared) = prepared_batch_member_event(state, &request, event_members) else {
         mark_staged_member_terminal(
             state,
             owner,
@@ -5286,7 +5324,12 @@ fn consult_staged_member(
                 member.state = StagedBatchMemberState::InnerConsulting;
                 return consult_staged_member(state, owner, events, cursor);
             }
-            if let ProposedEvent::Sacrifice { object_id, player_id, .. } = &event {
+            if let ProposedEvent::Sacrifice {
+                object_id,
+                player_id,
+                ..
+            } = &event
+            {
                 super::restrictions::record_sacrifice(state, *object_id, *player_id);
                 let member = &mut owner.staged.as_mut().expect("staged").members[cursor];
                 member.approved_outer = Some(event);
@@ -5630,7 +5673,12 @@ fn mark_staged_member_terminal(
         if let Some(member) = staged.members.get_mut(index) {
             if let Some(destruction) = member.completed_destruction() {
                 destroyed = Some(destruction);
-            } else if let Some(ProposedEvent::Sacrifice { object_id, player_id, .. }) = &member.approved_outer {
+            } else if let Some(ProposedEvent::Sacrifice {
+                object_id,
+                player_id,
+                ..
+            }) = &member.approved_outer
+            {
                 sacrificed = Some((*object_id, *player_id));
             } else if let PendingBatchZoneChangeCause::Discard { source, .. } = member.request.cause
             {
@@ -7159,8 +7207,10 @@ fn parked_staged_approval_member<'a>(
             ) && member.state == StagedBatchMemberState::OuterConsulting
         }
         (StagedMemberOperation::ZoneMove, ProposedEvent::Sacrifice { .. }) => {
-            matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. })
-                && member.state == StagedBatchMemberState::OuterConsulting
+            matches!(
+                member.request.cause,
+                PendingBatchZoneChangeCause::Sacrifice { .. }
+            ) && member.state == StagedBatchMemberState::OuterConsulting
         }
         (StagedMemberOperation::ZoneMove, ProposedEvent::ZoneChange { .. }) => true,
         (StagedMemberOperation::Destroy(_), ProposedEvent::Destroy { .. }) => {
@@ -7422,8 +7472,19 @@ fn finalize_staged_pending_outcome_on(
         (
             StagedBatchMemberState::OuterConsulting,
             StagedMemberOutcome::Approved(approved @ ProposedEvent::Sacrifice { .. }),
-        ) if matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. }) => {
-            let ProposedEvent::Sacrifice { object_id, player_id, .. } = &approved else { unreachable!() };
+        ) if matches!(
+            member.request.cause,
+            PendingBatchZoneChangeCause::Sacrifice { .. }
+        ) =>
+        {
+            let ProposedEvent::Sacrifice {
+                object_id,
+                player_id,
+                ..
+            } = &approved
+            else {
+                unreachable!()
+            };
             super::restrictions::record_sacrifice(state, *object_id, *player_id);
             member.approved_outer = Some(approved);
             member.state = StagedBatchMemberState::InnerConsulting;
@@ -7464,7 +7525,11 @@ fn finalize_staged_pending_outcome_on(
         ) => {
             let destroyed = member.completed_destruction();
             let sacrificed = match &member.approved_outer {
-                Some(ProposedEvent::Sacrifice { object_id, player_id, .. }) => Some((*object_id, *player_id)),
+                Some(ProposedEvent::Sacrifice {
+                    object_id,
+                    player_id,
+                    ..
+                }) => Some((*object_id, *player_id)),
                 _ => None,
             };
             member.approved_post_replacement = None;

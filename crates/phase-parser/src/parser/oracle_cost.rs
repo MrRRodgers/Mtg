@@ -1289,7 +1289,9 @@ pub(crate) fn parse_single_cost_in(text: &str, channel: CostChannel) -> AbilityC
             && requirement.fixed_count() == Some(3)
         {
             let Some(filter) = parse_sacrifice_cost_filter("artifact tokens") else {
-                return AbilityCost::Unimplemented { description: text.to_string() };
+                return AbilityCost::Unimplemented {
+                    description: text.to_string(),
+                };
             };
             return AbilityCost::Sacrifice(SacrificeCost::new(
                 filter,
@@ -3650,11 +3652,14 @@ mod tests {
         );
 
         let activation = parse_oracle_cost_in(font_text, CostChannel::ActivatedAbility);
-        assert!(matches!(&activation, AbilityCost::Sacrifice(SacrificeCost {
+        assert!(
+            matches!(&activation, AbilityCost::Sacrifice(SacrificeCost {
             requirement: SacrificeRequirement::DistinctNames { count: 3 },
             target: TargetFilter::Typed(tf),
         }) if tf.type_filters == vec![TypeFilter::Artifact]
-            && tf.properties == vec![FilterProp::Token]), "{activation:?}");
+            && tf.properties == vec![FilterProp::Token]),
+            "{activation:?}"
+        );
         // Discriminator for the case above: the rider-FREE twin still parses, so
         // the assertion is about the rider and not about the branch being broken.
         let plain = parse_oracle_cost("Sacrifice three artifact tokens");

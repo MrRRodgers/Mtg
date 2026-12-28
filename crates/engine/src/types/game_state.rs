@@ -11413,10 +11413,14 @@ impl PendingBatchDeliveries {
             member.request.cause,
             PendingBatchZoneChangeCause::Discard { .. }
         );
-        let sacrifice = matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { .. });
-        if sacrifice && (member.expected_origin != Some(Zone::Battlefield)
-            || member.request.destination != Zone::Graveyard
-            || member.operation != StagedMemberOperation::ZoneMove)
+        let sacrifice = matches!(
+            member.request.cause,
+            PendingBatchZoneChangeCause::Sacrifice { .. }
+        );
+        if sacrifice
+            && (member.expected_origin != Some(Zone::Battlefield)
+                || member.request.destination != Zone::Graveyard
+                || member.operation != StagedMemberOperation::ZoneMove)
         {
             return Err("sacrifice does not describe a battlefield-to-graveyard proposal".into());
         }
@@ -11447,7 +11451,11 @@ impl PendingBatchDeliveries {
                     && (merged_departure.is_none() || *from == Zone::Battlefield)
             }
             ProposedEvent::Destroy { object_id, .. } => *object_id == member.identity.object_id,
-            ProposedEvent::Sacrifice { object_id, player_id, .. } => {
+            ProposedEvent::Sacrifice {
+                object_id,
+                player_id,
+                ..
+            } => {
                 matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { player } if player == *player_id)
                     && *object_id == member.identity.object_id
             }
@@ -11482,7 +11490,11 @@ impl PendingBatchDeliveries {
                 .filter(|paused| paused.member == member.identity)
                 .map(|paused| &paused.expected_event);
             for event in held.into_iter().chain(asking) {
-                if matches!(event, ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }) && !approved_object(event) {
+                if matches!(
+                    event,
+                    ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                ) && !approved_object(event)
+                {
                     return Err("an outer consultation names another actor or occurrence".into());
                 }
             }
@@ -11507,7 +11519,8 @@ impl PendingBatchDeliveries {
                                 outer: StagedDestroyOuterApproval::Approved,
                                 ..
                             })
-                        ) || discard || sacrifice
+                        ) || discard
+                            || sacrifice
                             || member.request.cause
                                 == PendingBatchZoneChangeCause::MergedComponentRouting))
                 }
@@ -11575,7 +11588,9 @@ impl PendingBatchDeliveries {
                 outer, ProposedEvent::Destroy { object_id, .. }
                     if *object_id == member.identity.object_id
             );
-            let owns_approved_sacrifice = sacrifice && matches!(outer, ProposedEvent::Sacrifice { .. }) && approved_object(outer);
+            let owns_approved_sacrifice = sacrifice
+                && matches!(outer, ProposedEvent::Sacrifice { .. })
+                && approved_object(outer);
             if !consulted || !(owns_approved_destroy && names_member || owns_approved_sacrifice) {
                 return Err("a staged member carries an outer approval it cannot own".into());
             }
@@ -11610,7 +11625,12 @@ impl PendingBatchDeliveries {
                             if approved_object(event)
                                 && ((is_destroy
                                     && matches!(event, ProposedEvent::Destroy { .. }))
-                                    || (sacrifice && matches!(event, ProposedEvent::Sacrifice { .. } | ProposedEvent::ZoneChange { .. }))
+                                    || (sacrifice
+                                        && matches!(
+                                            event,
+                                            ProposedEvent::Sacrifice { .. }
+                                                | ProposedEvent::ZoneChange { .. }
+                                        ))
                                     || (discard
                                         && matches!(
                                             event,
@@ -11639,7 +11659,9 @@ impl PendingBatchDeliveries {
                         "an inner-consulting destroy member has no outer approval".to_string()
                     );
                 }
-                if sacrifice && !matches!(member.approved_outer, Some(ProposedEvent::Sacrifice { .. })) {
+                if sacrifice
+                    && !matches!(member.approved_outer, Some(ProposedEvent::Sacrifice { .. }))
+                {
                     return Err("an inner-consulting sacrifice has no outer approval".into());
                 }
                 if member.approved_event.is_some() || member.terminal.is_some() {
@@ -12057,7 +12079,9 @@ pub enum PendingBatchZoneChangeCause {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_controller: Option<PlayerId>,
     },
-    Sacrifice { player: PlayerId },
+    Sacrifice {
+        player: PlayerId,
+    },
     SpellResolutionDefault,
     StateBasedAction,
     CommanderRuleReturn,
@@ -47802,7 +47826,9 @@ impl PendingReplacement {
             (&self.proposed, predecessor),
             (
                 ProposedEvent::ZoneChange { .. },
-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                ProposedEvent::Destroy { .. }
+                    | ProposedEvent::Discard { .. }
+                    | ProposedEvent::Sacrifice { .. }
             )
         );
         if self.delivery_boundary.is_none()

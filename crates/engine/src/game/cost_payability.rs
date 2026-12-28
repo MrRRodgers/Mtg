@@ -823,9 +823,9 @@ fn object_leg_demand_and_candidates(
                 SacrificeRequirement::ObjectCount {
                     bounds: CostObjectCount::AtLeast { count },
                 } => ObjectLegDemand::ChosenAtLeast(*count as usize),
-                SacrificeRequirement::DistinctNames { .. } | SacrificeRequirement::Aggregate { .. } | SacrificeRequirement::All => {
-                    ObjectLegDemand::Unmodeled
-                }
+                SacrificeRequirement::DistinctNames { .. }
+                | SacrificeRequirement::Aggregate { .. }
+                | SacrificeRequirement::All => ObjectLegDemand::Unmodeled,
             };
             (demand, candidates)
         }
@@ -2010,13 +2010,24 @@ impl AbilityCostLegPayability for AbilityCost {
             // is always payable so long as the source exists on the battlefield.
             AbilityCost::Sacrifice(cost) => match &cost.requirement {
                 SacrificeRequirement::DistinctNames { count } => {
-                    if role != CostSourceRole::AbilitySource || payment != ObjectLegPayment::GuidedActivation {
+                    if role != CostSourceRole::AbilitySource
+                        || payment != ObjectLegPayment::GuidedActivation
+                    {
                         return false;
                     }
                     let eligible = super::casting::find_eligible_sacrifice_targets(
-                        state, player, source, granting_object, &cost.target
+                        state,
+                        player,
+                        source,
+                        granting_object,
+                        &cost.target,
                     );
-                    super::casting::distinct_sacrifice_names_witness(state, &eligible, *count as usize).is_some()
+                    super::casting::distinct_sacrifice_names_witness(
+                        state,
+                        &eligible,
+                        *count as usize,
+                    )
+                    .is_some()
                 }
                 SacrificeRequirement::ObjectCount {
                     bounds: CostObjectCount::Exactly { .. },

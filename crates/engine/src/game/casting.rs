@@ -819,7 +819,8 @@ pub fn sacrifice_cost_bounds(
     match requirement {
         SacrificeRequirement::ObjectCount {
             bounds: CostObjectCount::Exactly { count },
-        } | SacrificeRequirement::DistinctNames { count } => Some((*count as usize, *count as usize)),
+        }
+        | SacrificeRequirement::DistinctNames { count } => Some((*count as usize, *count as usize)),
         SacrificeRequirement::ObjectCount {
             bounds: bounds @ CostObjectCount::AtLeast { .. },
         } => Some((bounds.min_count(), eligible_len)),
@@ -866,29 +867,43 @@ pub(crate) fn distinct_sacrifice_names_witness(
     count: usize,
 ) -> Option<Vec<ObjectId>> {
     let mut unique = std::collections::HashSet::new();
-    let pool: Vec<_> = candidates.iter().filter_map(|id| {
-        let object = state.objects.get(id)?;
-        let mut names: Vec<_> = super::filter::object_shared_quality_values_public(
-            object,
-            &crate::types::ability::SharedQuality::Name,
-            &state.all_creature_types,
-        ).into_iter().collect();
-        names.sort_unstable();
-        if names.is_empty() || !unique.insert(names) { return None; }
-        Some(*id)
-    }).collect();
+    let pool: Vec<_> = candidates
+        .iter()
+        .filter_map(|id| {
+            let object = state.objects.get(id)?;
+            let mut names: Vec<_> = super::filter::object_shared_quality_values_public(
+                object,
+                &crate::types::ability::SharedQuality::Name,
+                &state.all_creature_types,
+            )
+            .into_iter()
+            .collect();
+            names.sort_unstable();
+            if names.is_empty() || !unique.insert(names) {
+                return None;
+            }
+            Some(*id)
+        })
+        .collect();
     fn walk(
         state: &GameState,
         pool: &[ObjectId],
         count: usize,
         selected: &mut Vec<ObjectId>,
     ) -> bool {
-        if selected.len() == count { return true; }
-        if pool.len() < count - selected.len() { return false; }
+        if selected.len() == count {
+            return true;
+        }
+        if pool.len() < count - selected.len() {
+            return false;
+        }
         for (i, &id) in pool.iter().enumerate() {
             selected.push(id);
-            if sacrifice_names_are_distinct(state, selected) &&
-                walk(state, &pool[i+1..], count, selected) { return true; }
+            if sacrifice_names_are_distinct(state, selected)
+                && walk(state, &pool[i + 1..], count, selected)
+            {
+                return true;
+            }
             selected.pop();
         }
         false

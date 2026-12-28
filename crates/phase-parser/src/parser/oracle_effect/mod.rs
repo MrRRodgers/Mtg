@@ -56740,22 +56740,43 @@ pub(crate) fn is_sacrifice_and_return_body(text: &str) -> bool {
     )
 }
 
-fn parse_sacrifice_and_return_ir(text: &str, kind: AbilityKind, ctx: &ParseContext) -> Option<EffectChainIr> {
-    if !is_sacrifice_and_return_body(text) { return None; }
+fn parse_sacrifice_and_return_ir(
+    text: &str,
+    kind: AbilityKind,
+    ctx: &ParseContext,
+) -> Option<EffectChainIr> {
+    if !is_sacrifice_and_return_body(text) {
+        return None;
+    }
     let effect = Effect::SacrificeAndReturn {
         target_a: TargetFilter::Typed(TypedFilter::new(TypeFilter::Artifact)),
         target_b: TargetFilter::Typed(TypedFilter::new(TypeFilter::Artifact).properties(vec![
-            FilterProp::InZone { zone: Zone::Graveyard },
+            FilterProp::InZone {
+                zone: Zone::Graveyard,
+            },
         ])),
     };
     let mut builder = ClauseIrBuilder::new(text);
-    builder.clause(text, parsed_clause(effect), None, ClauseDisposition::Emit {
-        followup: None, intrinsic: None,
-    }).push();
+    builder
+        .clause(
+            text,
+            parsed_clause(effect),
+            None,
+            ClauseDisposition::Emit {
+                followup: None,
+                intrinsic: None,
+            },
+        )
+        .push();
     Some(EffectChainIr {
-        clauses: builder.finish(), kind, continuation_kind: None,
-        player_scope_rewrite: PlayerScopeRewrite::Apply, chain_rounding: None,
-        actor: ctx.actor.clone(), in_trigger: ctx.in_trigger, repeat_until: None,
+        clauses: builder.finish(),
+        kind,
+        continuation_kind: None,
+        player_scope_rewrite: PlayerScopeRewrite::Apply,
+        chain_rounding: None,
+        actor: ctx.actor.clone(),
+        in_trigger: ctx.in_trigger,
+        repeat_until: None,
         injected_color_choice: InjectedColorChoice::Permitted,
     })
 }
