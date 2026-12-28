@@ -5736,7 +5736,11 @@ fn parse_type_phrase_folding_unbound<'a>(
     let counters_offset = lower[pos..].len() - remaining_counters.len();
     if let Ok((rest, _)) = (
         tag::<_, _, OracleError<'_>>("that had "),
-        alt((tag("a counter"), tag("counters"))),
+        alt((
+            tag("a double strike counter"),
+            tag("a counter"),
+            tag("counters"),
+        )),
         tag(" put on "),
         alt((tag("it"), tag("them"))),
         tag(" this way"),

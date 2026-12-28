@@ -22,10 +22,8 @@
 //! saw a raw-text `QuantityRef::Variable` and returned 0 — which is exactly what
 //! each assertion discriminates against.
 //!
-//! The participle list is deliberately restricted to the causes the engine
-//! actually stamps. "goaded" is NOT bound: `game/effects/goad.rs` publishes no
-//! tracked set, so Havoc Eater's "the total power of creatures goaded this way"
-//! would aggregate over an empty set and silently read 0. It stays an honest red.
+//! Targeted goad now publishes successful operations, allowing Havoc Eater's
+//! printed total-power consumer to bind to its own resolving ability.
 //!
 //! Oracle text below is read from the card export, not from memory.
 
@@ -164,36 +162,63 @@ fn this_way_singular_referent_reads_the_one_member_not_zero() {
     );
 }
 
-/// Negative control: "creatures goaded this way" (Havoc Eater) must NOT bind.
-///
-/// `game/effects/goad.rs` publishes no tracked set, so a `TrackedSetAggregate`
-/// here would aggregate over whatever unrelated set happened to be published
-/// last — or over nothing — and silently resolve to 0 while reading as
-/// supported. Binding it would manufacture exactly the lying-green class that
-/// #57 exists to eliminate. It must stay an honest red until goad publishes its
-/// set.
-///
-/// This asserts the PARSE, not the resolve: the clause must not lower to a
-/// quantity at all.
+/// Actual printed Havoc Eater, four seats, up to one target per opponent,
+/// including a creature already goaded by the same player (CR 701.15d).
 #[test]
-fn goaded_this_way_stays_an_honest_red_until_goad_publishes_a_set() {
-    let parsed = parse_oracle_text(
-        "Put X +1/+1 counters on ~, where X is the total power of creatures goaded this way.",
-        "~",
-        &[],
-        &["Creature".to_string()],
-        &[],
-    );
-    let has_unimplemented = parsed
-        .abilities
-        .iter()
-        .any(|def| matches!(&*def.effect, Effect::Unimplemented { .. }));
+fn havoc_eater_counts_only_creatures_successfully_goaded_this_way() {
+    use engine::game::object_reads::Reader;
+    use engine::types::counter::CounterType;
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaType, ManaUnit};
+    use engine::types::PlayerId;
 
-    assert!(
-        has_unimplemented,
-        "\"creatures goaded this way\" must remain an honest Effect::unimplemented gap: \
-         goad publishes no tracked set, so binding it to TrackedSetAggregate would \
-         resolve to 0 while rendering as supported. Parsed: {:?}",
-        parsed.abilities
-    );
+    let p1 = PlayerId(1);
+    let p2 = PlayerId(2);
+    let p3 = PlayerId(3);
+    for choose in [true, false] {
+        let mut scenario = GameScenario::new_n_player(4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        scenario.with_mana_pool(
+            P0,
+            (0..7)
+                .map(|_| ManaUnit::new(ManaType::Red, ObjectId(0), false, vec![]))
+                .collect(),
+        );
+        let a = scenario.add_creature(p1, "A", 3, 4).id();
+        let b = scenario.add_creature(p2, "B", 5, 6).id();
+        let prior = scenario.add_creature(p3, "Prior", 19, 20).id();
+        let decoy = scenario.add_creature(p1, "Decoy", 20, 20).id();
+        let own = scenario.add_creature(P0, "Own", 99, 99).id();
+        let havoc = scenario.add_creature_to_hand_from_oracle(
+            P0, "Havoc Eater", 3, 3,
+            "Flying\nWhen this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way.",
+        ).id();
+        let mut runner = scenario.build();
+        runner
+            .state_mut()
+            .objects
+            .get_mut(&prior)
+            .unwrap()
+            .goaded_by
+            .insert(P0);
+        let targets = if choose { vec![a, b, prior] } else { vec![] };
+        runner
+            .cast(havoc)
+            .target_players(&[p1, p2, p3])
+            .target_objects(&targets)
+            .resolve();
+        assert_eq!(runner.state().objects[&a].goaded_by.contains(&P0), choose);
+        assert_eq!(runner.state().objects[&b].goaded_by.contains(&P0), choose);
+        assert!(runner.state().objects[&prior].goaded_by.contains(&P0));
+        assert!(!runner.state().objects[&decoy].goaded_by.contains(&P0));
+        assert!(!runner.state().objects[&own].goaded_by.contains(&P0));
+        assert_eq!(
+            runner.state().objects[&havoc]
+                .counters(Reader::Outside)
+                .get(&CounterType::Plus1Plus1)
+                .copied()
+                .unwrap_or_default(),
+            if choose { 8 } else { 0 }
+        );
+    }
 }

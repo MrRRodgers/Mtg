@@ -20889,6 +20889,19 @@ fn affected_objects_from_events(
         Effect::DoublePTAll { target, .. } if is_sole_chain_producer(state, ability) => {
             pump::pump_all_affected_objects(state, ability, target)
         }
+        // CR 701.15a/d: targeted goad records only successful operations.
+        // Every per-opponent instance contributes to the same chain set.
+        Effect::Goad { .. } => events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::EffectResolved {
+                    kind: EffectKind::Goad,
+                    source_id,
+                    subject: Some(subject),
+                } if *source_id == ability.source_id => Some(subject.identity.object_id),
+                _ => None,
+            })
+            .collect(),
         // CR 701.15a: the creatures actually goaded.
         Effect::GoadAll { .. } if is_sole_chain_producer(state, ability) => {
             goad::goad_targets(state, ability)

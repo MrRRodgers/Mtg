@@ -173,3 +173,125 @@ fn feral_ghoul_dies_gives_every_opponent_rad_counters() {
          controller 3 and the opponents 0."
     );
 }
+
+const NUCLEAR_FALLOUT: &str =
+    "Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.";
+
+#[test]
+fn nuclear_fallout_actual_four_seat_signed_x_cast() {
+    use engine::game::object_reads::Reader;
+    use engine::types::format::FormatConfig;
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
+    use engine::types::zones::Zone;
+
+    for x in 0u32..=3 {
+        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        let mut creatures = Vec::new();
+        for player in [P0, P1, PlayerId(2), PlayerId(3)] {
+            for toughness in [1, 2, 3, 4, 5, 6, 7] {
+                let id = scenario
+                    .add_creature(
+                        player,
+                        &format!("Seat {} T{toughness}", player.0),
+                        8,
+                        toughness,
+                    )
+                    .id();
+                creatures.push((id, toughness));
+            }
+        }
+        let spell = scenario
+            .add_spell_to_hand_from_oracle(P0, "Nuclear Fallout", false, NUCLEAR_FALLOUT)
+            .with_mana_cost(ManaCost::Cost {
+                shards: vec![ManaCostShard::X, ManaCostShard::Black, ManaCostShard::Black],
+                generic: 0,
+            })
+            .id();
+        let mut mana =
+            vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); x as usize];
+        mana.extend(vec![
+            ManaUnit::new(
+                ManaType::Black,
+                ObjectId(999),
+                false,
+                vec![]
+            );
+            2
+        ]);
+        scenario.with_mana_pool(P0, mana);
+        let mut runner = scenario.build();
+        runner.cast(spell).x(x).resolve();
+        runner.advance_until_stack_empty();
+        assert_eq!(runner.state().objects[&spell].zone, Zone::Graveyard);
+        assert!(runner.state().stack.is_empty());
+        let reduction = 2 * x as i32;
+        for (id, old_toughness) in &creatures {
+            let object = &runner.state().objects[id];
+            if old_toughness <= &reduction {
+                assert_eq!(
+                    object.zone,
+                    Zone::Graveyard,
+                    "zero toughness dies at X={x}, T={old_toughness}"
+                );
+            } else {
+                assert_eq!(
+                    object.zone,
+                    Zone::Battlefield,
+                    "survivor at X={x}, T={old_toughness}"
+                );
+                assert_eq!(
+                    object.power(Reader::Outside),
+                    Some(8 - reduction),
+                    "signed power delta at X={x}"
+                );
+                assert_eq!(
+                    object.toughness(Reader::Outside),
+                    Some(old_toughness - reduction),
+                    "signed toughness delta at X={x}"
+                );
+            }
+        }
+        for player in &runner.state().players {
+            assert_eq!(
+                player.player_counter(&PlayerCounterKind::Rad),
+                x,
+                "each seat receives X not 2X"
+            );
+        }
+    }
+}
+
+#[test]
+fn nuclear_fallout_parser_signed_quantity_and_untargeted_creature_population() {
+    use engine::parser::oracle::parse_oracle_text;
+    use engine::types::ability::{
+        Duration, Effect, PtValue, QuantityExpr, QuantityRef, TargetFilter, TypedFilter,
+    };
+    let parsed = parse_oracle_text(
+        NUCLEAR_FALLOUT,
+        "Nuclear Fallout",
+        &[],
+        &["Sorcery".to_string()],
+        &[],
+    );
+    let root = &parsed.abilities[0];
+    let quantity = PtValue::Quantity(QuantityExpr::Multiply {
+        factor: -2,
+        inner: Box::new(QuantityExpr::Ref {
+            qty: QuantityRef::Variable {
+                name: "X".to_string(),
+            },
+        }),
+    });
+    assert_eq!(
+        root.effect.as_ref(),
+        &Effect::PumpAll {
+            power: quantity.clone(),
+            toughness: quantity,
+            target: TargetFilter::Typed(TypedFilter::creature())
+        }
+    );
+    assert_eq!(root.duration, Some(Duration::UntilEndOfTurn));
+}

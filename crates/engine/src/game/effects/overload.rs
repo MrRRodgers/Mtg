@@ -159,6 +159,22 @@ fn transform_effect_in_place(effect: &mut Effect) {
             toughness,
             target,
         },
+        // Spectacular Showdown: "put a double strike counter on target
+        // creature" becomes "on each creature". The tail consumes actual
+        // CounterAdded events, not this potential population, so a prevented
+        // counter placement does not goad a creature.
+        Effect::PutCounter {
+            counter_type:
+                counter_type @ crate::types::counter::CounterType::Keyword(
+                    crate::types::keywords::KeywordKind::DoubleStrike,
+                ),
+            count,
+            target: target @ TargetFilter::Typed(_),
+        } => Effect::PutCounterAll {
+            counter_type,
+            count,
+            target,
+        },
         Effect::DealDamage {
             amount,
             target,

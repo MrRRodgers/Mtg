@@ -392,3 +392,51 @@ fn finale_of_devastation_x10_payoff_is_independent_of_search_zone_and_find() {
         assert!(state.stack.is_empty() && state.resolution_stack.is_empty());
     }
 }
+
+#[test]
+fn contaminated_drink_draws_announced_x_and_rounds_rad_up_for_controller_only() {
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaCostShard, ManaType, ManaUnit};
+    use engine::types::player::PlayerCounterKind;
+    for x in [0u32, 1, 2, 3, 4, 5] {
+        let mut scenario =
+            GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        for n in 0..8 {
+            scenario.add_land_to_library_top(P0, &format!("Draw card {n}"));
+        }
+        let spell = scenario
+            .add_spell_to_hand_from_oracle(
+                P0,
+                "Contaminated Drink",
+                true,
+                "Draw X cards, then you get half X rad counters, rounded up.",
+            )
+            .with_mana_cost(ManaCost::Cost {
+                shards: vec![ManaCostShard::X, ManaCostShard::Blue, ManaCostShard::Black],
+                generic: 0,
+            })
+            .id();
+        let mut mana =
+            vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); x as usize];
+        mana.push(ManaUnit::new(ManaType::Blue, ObjectId(999), false, vec![]));
+        mana.push(ManaUnit::new(ManaType::Black, ObjectId(999), false, vec![]));
+        scenario.with_mana_pool(P0, mana);
+        let mut runner = scenario.build();
+        let initial_library = runner.state().players[P0.0 as usize].library.len();
+        runner.cast(spell).x(x).resolve();
+        assert_eq!(runner.state().objects[&spell].zone, Zone::Graveyard);
+        assert_eq!(
+            runner.state().players[P0.0 as usize].library.len(),
+            initial_library - x as usize
+        );
+        assert_eq!(
+            runner.state().players[P0.0 as usize].player_counter(&PlayerCounterKind::Rad),
+            (x + 1) / 2
+        );
+        for player in &runner.state().players[1..] {
+            assert_eq!(player.player_counter(&PlayerCounterKind::Rad), 0);
+        }
+        assert!(runner.state().stack.is_empty());
+    }
+}

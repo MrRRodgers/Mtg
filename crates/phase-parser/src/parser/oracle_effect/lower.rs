@@ -14384,11 +14384,38 @@ pub(super) fn parse_pump_modifier_phrase(input: &str) -> OracleResult<'_, (PtVal
         tag("additional "),
     )))
     .parse(input)?;
+    // CR 107.3a + CR 613.4c: "twice -X/-X" doubles the signed
+    // modification, not the creature's current power and toughness.
+    let (rest, twice) = opt(tag::<_, _, OracleError<'_>>("twice ")).parse(rest)?;
     let (rest, token) =
         take_till1(|c: char| c.is_whitespace() || c == ',' || c == '.').parse(rest)?;
     let (power, toughness) = parse_pt_modifier(token)
         .ok_or_else(|| nom::Err::Error(OracleError::new(token, nom::error::ErrorKind::Verify)))?;
-    Ok((rest, (power, toughness)))
+    if twice.is_none() {
+        return Ok((rest, (power, toughness)));
+    }
+    let double_modifier = |pt: PtValue| match pt {
+        PtValue::Fixed(value) => value.checked_mul(2).map(PtValue::Fixed),
+        PtValue::Variable(alias) if alias == "X" || alias == "-X" => {
+            Some(PtValue::Quantity(QuantityExpr::Multiply {
+                factor: if alias == "-X" { -2 } else { 2 },
+                inner: Box::new(QuantityExpr::Ref {
+                    qty: QuantityRef::Variable {
+                        name: "X".to_string(),
+                    },
+                }),
+            }))
+        }
+        _ => None,
+    };
+    let error = || nom::Err::Error(OracleError::new(token, nom::error::ErrorKind::Verify));
+    Ok((
+        rest,
+        (
+            double_modifier(power).ok_or_else(error)?,
+            double_modifier(toughness).ok_or_else(error)?,
+        ),
+    ))
 }
 
 pub(crate) fn try_parse_pump(lower: &str, _text: &str) -> Option<Effect> {
