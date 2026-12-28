@@ -823,12 +823,46 @@ index ba00081..c5b8456 100644
              )
          );
          if self.delivery_boundary.is_none()
+diff --git a/crates/engine/tests/integration/glissa_unspent_mana.rs b/crates/engine/tests/integration/glissa_unspent_mana.rs
+index 06e0b4b..b90e7b0 100644
+--- a/crates/engine/tests/integration/glissa_unspent_mana.rs
++++ b/crates/engine/tests/integration/glissa_unspent_mana.rs
+@@ -40,6 +40,13 @@ fn check_glissa(pool: &[ManaType], add_after_announcement: bool, expected: Zone)
+         .add_artifact_from_oracle(P1, "Mind Stone", MIND_STONE)
+         .with_mana_cost(ManaCost::generic(2))
+         .id();
++    // With one legal object the engine may auto-select it. Add an independent
++    // alternative to exercise the actual target prompt and prove the mana
++    // comparison does not filter the legal targets during announcement.
++    let other = scenario
++        .add_artifact_from_oracle(P1, "Other artifact", "")
++        .with_mana_cost(ManaCost::generic(5))
++        .id();
+     let land = scenario.add_basic_land(P0, ManaColor::Green);
+     let mut runner = scenario.build();
+ 
+@@ -50,10 +57,11 @@ fn check_glissa(pool: &[ManaType], add_after_announcement: bool, expected: Zone)
+             payment_mode: CastPaymentMode::Auto,
+         })
+         .expect("Glissa can activate even when the mana values currently differ");
+-    assert!(matches!(
+-        runner.state().waiting_for,
+-        WaitingFor::TargetSelection { .. }
+-    ));
++    let WaitingFor::TargetSelection { selection, .. } = &runner.state().waiting_for else {
++        panic!("expected target choice with two artifacts: {:?}", runner.state().waiting_for);
++    };
++    assert!(selection.current_legal_targets.contains(&TargetRef::Object(stone)));
++    assert!(selection.current_legal_targets.contains(&TargetRef::Object(other)));
+     runner
+         .act(GameAction::ChooseTarget {
+             target: Some(TargetRef::Object(stone)),
 diff --git a/crates/engine/tests/integration/goblin_welder_target_relation.rs b/crates/engine/tests/integration/goblin_welder_target_relation.rs
 new file mode 100644
-index 0000000..6932bbf
+index 0000000..a81182b
 --- /dev/null
 +++ b/crates/engine/tests/integration/goblin_welder_target_relation.rs
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,237 @@
 +//! CR 701.21a and CR 608.2c: linked targets and one simultaneous exchange.
 +use engine::ai_support::legal_actions_full;
 +use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
@@ -944,10 +978,25 @@ index 0000000..6932bbf
 +    runner.act(GameAction::ActivateAbility {
 +        source_id: welder, ability_index: 0, payment_mode: CastPaymentMode::Auto,
 +    }).expect("Welder activation");
-+    for target in [a,b] {
-+        runner.act(GameAction::ChooseTarget { target: Some(TargetRef::Object(target)) }).expect("linked artifact targets");
++    // The singleton linked pair may be auto-selected by the engine. If a
++    // target prompt is exposed, answer its actual slot; do not issue a
++    // redundant ChooseTarget in the post-activation priority window.
++    let expected = [TargetRef::Object(a), TargetRef::Object(b)];
++    for _ in 0..2 {
++        let WaitingFor::TargetSelection { selection, .. } = &runner.state().waiting_for else {
++            break;
++        };
++        let target = expected[selection.current_slot].clone();
++        assert!(selection.current_legal_targets.contains(&target));
++        runner.act(GameAction::ChooseTarget { target: Some(target) }).expect("linked artifact targets");
 +    }
 +    assert_eq!(runner.state().stack.len(), 1);
++    let entry = runner.state().stack.back().unwrap();
++    assert_eq!(entry.source_id, welder);
++    // Mandatory proof: whether manually chosen or auto-selected, the exact
++    // two intended targets are frozen on the ability before resolution.
++    assert_eq!(entry.ability().unwrap().targets.as_slice(), expected.as_slice());
++    assert!(runner.state().objects[&welder].tapped);
 +}
 +
 +#[test]
@@ -1123,6 +1172,19 @@ index 9423e47..7b1afb6 100644
  mod god_pharaohs_gift_second_instance_2350;
  mod golbez_artifact_count_scope_8751;
  mod gollum_obsessed_stalker_damage_history;
+diff --git a/crates/engine/tests/integration/transmutation_font_distinct_names.rs b/crates/engine/tests/integration/transmutation_font_distinct_names.rs
+index eaa0047..f3ab16e 100644
+--- a/crates/engine/tests/integration/transmutation_font_distinct_names.rs
++++ b/crates/engine/tests/integration/transmutation_font_distinct_names.rs
+@@ -79,7 +79,7 @@ fn transmutation_font_rejects_duplicate_names_and_tutors_after_valid_payment() {
+         assert!(runner.state().objects.get(&id).is_none_or(|object| object.zone != Zone::Battlefield));
+     }
+     runner.resolve_top();
+-    let WaitingFor::EffectZoneChoice { cards, .. } = &runner.state().waiting_for else {
++    let WaitingFor::SearchChoice { cards, count: 1, .. } = &runner.state().waiting_for else {
+         panic!("expected artifact search, got {:?}",runner.state().waiting_for);
+     };
+     assert_eq!(cards, &vec![artifact]);
 diff --git a/crates/engine/tests/integration/zero_moved_this_way_count.rs b/crates/engine/tests/integration/zero_moved_this_way_count.rs
 index 893b436..2ba2f73 100644
 --- a/crates/engine/tests/integration/zero_moved_this_way_count.rs
