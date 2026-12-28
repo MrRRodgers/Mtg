@@ -2100,10 +2100,14 @@ export const useGameStore = create<GameStore>()(
                 // including unmounted cards' pending tap edges, not just animation startup.
                 eventsPresented: accepted && opts.presentEvents !== false
                   && (typeof document === "undefined" || !document.hidden),
-                eventHistory: [...prev.eventHistory, ...opts.events].slice(-1000),
+                // Empty deliveries still clear current events, but must not
+                // copy the retained history or notify its subscribers.
+                eventHistory: opts.events.length
+                  ? [...prev.eventHistory, ...opts.events].slice(-1000)
+                  : prev.eventHistory,
               }
             : {}),
-          ...(opts?.logEntries
+          ...(stampedLogEntries.length
             ? {
                 logHistory: [...prev.logHistory, ...stampedLogEntries].slice(-2000),
                 nextLogSeq,

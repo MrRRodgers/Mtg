@@ -245,7 +245,6 @@ import { useUiStore } from "../stores/uiStore.ts";
 import { usePreferencesStore } from "../stores/preferencesStore.ts";
 import { skipsDrawMotion } from "../animation/cardFlightTiming.ts";
 import { applyAwaitedSeats, useClearEndedAbsences } from "../game/seatAbsence.ts";
-import { MULLIGAN_REVIEW_OVERLAP } from "../components/hand/handFanPresentation.ts";
 import {
   FORMAT_DEFAULTS,
   getOpponentDisplayName,
@@ -3563,17 +3562,16 @@ function MulliganDecisionPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="relative w-full overflow-x-auto">
-          <div data-draw-review-hand={playerId} className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="relative w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div data-draw-review-hand={playerId} className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {handObjects.map((obj, index) => (
               <motion.div
                 // Keyed to the deal too: a redraw that keeps a card (even the
                 // last one) re-deals it, so its completion unlocks this hand.
                 key={`${handKey}:${obj.id}`}
                 data-draw-hand-card={obj.id}
-                className="cursor-pointer flex-shrink-0 rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
+                className="cursor-pointer flex-shrink-0 snap-start rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
                 style={{
-                  marginLeft: index === 0 ? 0 : MULLIGAN_REVIEW_OVERLAP,
                   visibility: drawVeils.has(obj.id) ? "hidden" : undefined,
                 }}
                 initial={instant || drawVeils.has(obj.id) ? false : { opacity: 0, y: 80, scale: 0.8 }}
@@ -3663,15 +3661,12 @@ function CompanionRevealPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="w-full overflow-x-auto">
-          <div className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {eligibleCompanions.map((choice, index) => (
               <motion.div
                 key={`${choice.name}-${choice.source.type}`}
-                className="flex-shrink-0 rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(245,158,11,0.22)]"
-                style={{
-                  marginLeft: index === 0 ? 0 : "clamp(-26px, -3vw, -16px)",
-                }}
+                className="flex-shrink-0 snap-start rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(245,158,11,0.22)]"
                 initial={{ opacity: 0, y: 80, scale: 0.8 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{
@@ -3850,8 +3845,8 @@ function MulliganBottomCardsPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="w-full overflow-x-auto">
-          <div className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {handObjects.map((obj, index) => {
               const position = order.indexOf(obj.id) + 1;
               const isSelected = selectedCardIds.includes(obj.id);
@@ -3860,14 +3855,11 @@ function MulliganBottomCardsPrompt({
                   key={occurrence(obj)}
                   onClick={() => cycleSelectedCard(obj.id, count)}
                   disabled={!buttonsVisible}
-                  className={`relative flex-shrink-0 rounded-[18px] p-1 transition hover:z-50 ${
+                  className={`relative flex-shrink-0 snap-start rounded-[18px] p-1 transition hover:z-50 ${
                     isSelected
                       ? "z-40 ring-2 ring-cyan-300 shadow-[0_0_0_1px_rgba(103,232,249,0.55)] opacity-75"
                       : "hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
                   }`}
-                  style={{
-                    marginLeft: index === 0 ? 0 : "clamp(-26px, -3vw, -16px)",
-                  }}
                   initial={{ opacity: 0, y: 80, scale: 0.8 }}
                   animate={{ opacity: isSelected ? 0.75 : 1, y: 0, scale: 1 }}
                   transition={{

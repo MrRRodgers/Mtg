@@ -1,5 +1,5 @@
 import type { ParseKeys } from "i18next";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LOG_CATEGORIES, type GameLogEntry, type LogCategory, type ObjectId } from "../../adapter/types.ts";
@@ -63,12 +63,16 @@ function listEndVisible(body: HTMLDivElement | null): boolean {
   );
 }
 
-export function GameLogPanel() {
+export const GameLogPanel = memo(function GameLogPanel() {
   const { t } = useTranslation("game");
-  const logHistory = useGameStore((s) => s.logHistory ?? EMPTY_LOG);
   const logPanelLastChoice = usePreferencesStore((s) => s.logPanelLastChoice);
   const isGameOver = useGameStore((s) => s.gameState?.waiting_for?.type === "GameOver");
   const isOpen = useUiStore((s) => s.logPanelOpen);
+  // This panel remains mounted even when closed (mobile's default). Subscribe
+  // to a stable empty value while closed instead of filtering/formatting the
+  // entire 2,000-entry history on every engine commit. The real store retains
+  // the full history for inspection, export, reopening and undo.
+  const logHistory = useGameStore((s) => isOpen ? s.logHistory ?? EMPTY_LOG : EMPTY_LOG);
   const setLogPanelOpen = useUiStore((s) => s.setLogPanelOpen);
   const setLogPanelOpenByUser = useUiStore((s) => s.setLogPanelOpenByUser);
   const inspectObjectSticky = useUiStore((s) => s.inspectObjectSticky);
@@ -156,6 +160,9 @@ export function GameLogPanel() {
   }, [isGameOver, setLogPanelOpen]);
 
   useEffect(() => {
+    // Retain the last visible sequence across a closed interval. Reopening
+    // calculates the unread delta once against the current history.
+    if (!isOpen) return;
     const nextLogSeq = rows[rows.length - 1] && timelineRowSeq(rows[rows.length - 1]);
     const previousLogSeq = lastVisibleLogSeqRef.current;
     lastVisibleLogSeqRef.current = nextLogSeq;
@@ -184,7 +191,7 @@ export function GameLogPanel() {
       return;
     }
     setUnreadCount((count) => count + newEntries);
-  }, [filterSignature, gameSessionGeneration, rows]);
+  }, [filterSignature, gameSessionGeneration, isOpen, rows]);
 
   useEffect(() => () => {
     if (copyResetRef.current) clearTimeout(copyResetRef.current);
@@ -393,4 +400,4 @@ export function GameLogPanel() {
           <p className="sr-only top-0" aria-live="polite">{copyStatus === "success" ? t("log.copySuccess") : copyStatus === "failure" ? t("log.copyFailure") : filterSummary}</p>
         </aside>
   );
-}
+});

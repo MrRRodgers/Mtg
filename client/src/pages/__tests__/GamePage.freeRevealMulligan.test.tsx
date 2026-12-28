@@ -178,6 +178,34 @@ describe("GamePage free-reveal mulligan", () => {
     expect(dispatchMock).toHaveBeenCalledWith(FREE_REVEAL);
   });
 
+  it("shows each opening card face with positive spacing and a swipeable review strip", async () => {
+    const ids = [7, 8, 9, 10, 11, 12, 13];
+    const cards = ids.map((id) => gameObjectFactory.creature().withId(id).named(`Card ${id}`).inHand().build());
+    const state = gameStateFactory
+      .withPlayers(playerFactory.withId(0).withHand(...ids).build(), 1)
+      .withObjects(...cards)
+      .waitingFor(OPEN_ROUND)
+      .build();
+    act(() => {
+      useGameStore.setState({
+        gameId: "free-reveal", gameMode: "online", gameState: state, waitingFor: OPEN_ROUND, legalActions: [KEEP, MULLIGAN],
+      });
+    });
+    renderGamePage();
+    await screen.findByRole("heading", { name: "Review your opening hand" });
+    const row = document.querySelector('[data-draw-review-hand="0"]')!;
+    expect(row).not.toBeNull();
+    const handCards = Array.from(row.querySelectorAll<HTMLElement>("[data-draw-hand-card]"));
+    expect(handCards).toHaveLength(7);
+    expect(row.parentElement).toHaveClass("overflow-x-auto", "snap-x", "snap-proximity");
+    expect(row).toHaveClass("gap-2", "sm:gap-3");
+    for (const card of handCards.slice(1)) {
+      expect(card.style.marginLeft).toBe("");
+      expect(card).toHaveClass("snap-start");
+    }
+    expect(await screen.findByRole("button", { name: "Keep Hand" })).toBeInTheDocument();
+  });
+
   it("keeps the buttons locked after the card entrances finish while a draw flight is outstanding", async () => {
     const cards = [7, 9].map((id) => gameObjectFactory.creature().withId(id).named(`Card ${id}`).inHand().build());
     const state = gameStateFactory

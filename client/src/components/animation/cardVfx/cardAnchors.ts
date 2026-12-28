@@ -16,7 +16,6 @@ import {
   HAND_CARD_HEIGHT_SCALE,
   handFanGeometry,
   handFanVerticalMetrics,
-  MULLIGAN_REVIEW_OVERLAP,
   OPPONENT_HAND_COUNT_BADGE_CLASS,
   OPPONENT_HAND_VERTICAL_SCALE,
   opponentHandShowsCount,
@@ -688,12 +687,13 @@ function measureReviewHand(ownerId: PlayerId, ids: readonly ObjectId[], poses: M
   row.removeAttribute("data-draw-review-hand");
   row.inert = true;
   Object.assign(row.style, { position: "absolute", top: "0", left: "0", visibility: "hidden" });
-  const slots = ids.map((_, index) => {
+  const slots = ids.map(() => {
     const slot = document.createElement("div");
     slot.style.width = `${sample.offsetWidth}px`;
     slot.style.height = `${sample.offsetHeight}px`;
     slot.style.flexShrink = "0";
-    slot.style.marginLeft = index ? MULLIGAN_REVIEW_OVERLAP : "0";
+    // The clone of the live review row carries its responsive CSS gap.
+    // Do not add a second margin that would misalign the draw destination.
     return slot;
   });
   row.append(...slots);

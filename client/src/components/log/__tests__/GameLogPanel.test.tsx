@@ -15,6 +15,8 @@ import {
 import { buildGameObject, buildObjectMap } from "../../../test/factories/gameObjectFactory.ts";
 import { GameCardPreview } from "../../card/GameCardPreview.tsx";
 import { GameLogPanel } from "../GameLogPanel.tsx";
+import * as logFormatting from "../../../viewmodel/logFormatting.ts";
+import * as logSearch from "../../../viewmodel/logSearch.ts";
 
 vi.mock("../../../hooks/useCardImage.ts", () => ({
   useCardBackImage: () => ({ src: "card-back.png", isLoading: false }),
@@ -446,6 +448,36 @@ describe("GameLogPanel", () => {
 
     expect(screen.getByRole("region", { name: "Game log panel" })).toBeInTheDocument();
     expect(useUiStore.getState().logPanelOpen).toBe(true);
+  });
+
+  it("does no expensive history work during closed mobile log updates and restores the full log", () => {
+    setViewportWidth(390);
+    usePreferencesStore.setState({ logPanelLastChoice: "closed" });
+    useUiStore.setState({ logPanelOpen: false });
+    const history = Array.from({ length: 1990 }, (_, i) => entry(i, `Event ${i}`));
+    useGameStore.setState({ logHistory: history });
+    const filter = vi.spyOn(logFormatting, "filterLogByView");
+    const rows = vi.spyOn(logFormatting, "timelineRows");
+    const search = vi.spyOn(logSearch, "filterLogEntries");
+    render(<GameLogPanel />);
+    filter.mockClear();
+    rows.mockClear();
+    search.mockClear();
+    for (let i = 1990; i < 2000; i += 1) {
+      act(() => useGameStore.setState({
+        logHistory: [...useGameStore.getState().logHistory, entry(i, `Event ${i}`)],
+      }));
+    }
+    expect(filter).not.toHaveBeenCalled();
+    expect(rows).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
+    expect(useGameStore.getState().logHistory).toHaveLength(2000);
+    act(() => useUiStore.getState().setLogPanelOpen(true));
+    expect(filter).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Event 0")).toBeInTheDocument();
+    expect(screen.getByText("Event 1999")).toBeInTheDocument();
   });
 
   it("never seeds the panel open on a mobile viewport", () => {
