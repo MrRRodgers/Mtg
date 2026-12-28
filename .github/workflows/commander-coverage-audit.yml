@@ -1,0 +1,73 @@
+name: Audit Commander catalog and generate candidate rules
+on:
+  push:
+    branches: [commander-table-coverage-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-playable-web
+          run-id: 52208671580
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/verified-live
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Audit exact live Commander engine and data
+        shell: bash
+        run: |
+          set -euo pipefail
+          live="$RUNNER_TEMP/verified-live"
+          test "$(cat "$live/jaws-build.txt")" = "Commander Table browser build from 405c2e62604fc7a3b07b04b7fc34beef883670a1"
+          printf '%s  %s\n' fd9e0dcab01f6c657689083665a92b0e8932bde2ab76ba2ff0ee856cc336f6b0 "$live/card-data-fd9e0dcab01f6c65.json" | sha256sum --check
+          node --max-old-space-size=4096 scripts/commander-coverage-audit.mjs "$live/assets/engine_wasm-CYS0q-BP.js" "$live/assets/engine_wasm_bg-QOU9UewL.wasm" "$live/card-data-fd9e0dcab01f6c65.json" "$RUNNER_TEMP/coverage-baseline.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-coverage-baseline
+          path: ${{ runner.temp }}/coverage-baseline.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+      - name: Export current parser candidates (not a release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/coverage-candidates"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --output "$out/generated.json"
+      - name: Compare only changed, identity-matched rules in a scratch database
+        shell: bash
+        run: |
+          set -euo pipefail
+          live="$RUNNER_TEMP/verified-live"
+          out="$RUNNER_TEMP/coverage-candidates"
+          python scripts/commander-candidate-census.py --live "$live/card-data-fd9e0dcab01f6c65.json" --generated "$out/generated.json" --baseline "$RUNNER_TEMP/coverage-baseline.json" --out "$out"
+          node --max-old-space-size=4096 scripts/commander-coverage-audit.mjs "$live/assets/engine_wasm-CYS0q-BP.js" "$live/assets/engine_wasm_bg-QOU9UewL.wasm" "$out/candidate-comparison.json" "$out/candidate-coverage.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-coverage-candidate-export
+          path: |
+            ${{ runner.temp }}/coverage-candidates/generated.json
+            ${{ runner.temp }}/coverage-candidates/candidate-manifest.json
+            ${{ runner.temp }}/coverage-candidates/candidate-coverage.json
+          if-no-files-found: error
+          retention-days: 7
