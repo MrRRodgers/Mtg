@@ -1,0 +1,39 @@
+/**
+ * Verify that the exact packaged browser engine accepts the exact generated
+ * database and reports the repaired cards as supported in real legal decks.
+ * Native integration tests separately exercise each actual resolution.
+ * Usage: node scripts/commander-reviewed-rules-smoke.mjs <engine JS> <WASM> <card-data.json>
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [modulePath, wasmPath, dataPath] = process.argv.slice(2);
+if (!modulePath || !wasmPath || !dataPath) throw new Error("Missing exact packaged engine/WASM/data paths");
+const engine = await import(pathToFileURL(resolve(modulePath)).href);
+const wasm = await readFile(wasmPath);
+assert(WebAssembly.validate(wasm), "invalid browser WASM");
+await engine.default({ module_or_path: await WebAssembly.compile(wasm) });
+assert(engine.load_card_database(await readFile(dataPath)) > 36_000, "real database required");
+const fixtures = [
+  {
+    commander: ["Krenko, Mob Boss"],
+    main_deck: ["Goblin Welder", "Reckless Endeavor", "Transmutation Font", ...Array(96).fill("Mountain")],
+    sideboard: [],
+  },
+  {
+    commander: ["Glissa Sunseeker"],
+    main_deck: Array(99).fill("Forest"),
+    sideboard: [],
+  },
+];
+for (const deck of fixtures) {
+  const verdict = engine.evaluate_deck_compatibility_js({
+    ...deck, selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+  });
+  assert.equal(verdict.selected_format_compatible, true, JSON.stringify(verdict));
+  console.log(deck.commander[0], JSON.stringify(verdict.coverage));
+  assert.equal(verdict.coverage.supported_unique, verdict.coverage.total_unique, "Incomplete card rules remain in exact build");
+}
+console.log("Exact new browser engine and reviewed data recognize every targeted card.");

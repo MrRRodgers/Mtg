@@ -1,0 +1,75 @@
+name: Materialize tested Commander release source
+on:
+  push:
+    branches: [commander-table-release-prep]
+permissions:
+  contents: read
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-reviewed-rule-candidates
+          run-id: 52206953750
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/reviewed-rules
+      - name: Create only the isolated actual source candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          common=bb4ada35c9da16599e1c87aeba875800d20883a0
+          production=5a9060a05146ca2b53eb0599c955e4aaa18ab666
+          qa=7a49d4d1a58d87cdb3d6fba873c22dde61847672
+          candidate=commander-table-release-candidate-v2
+          out="$RUNNER_TEMP/reviewed-rules"
+          source="$RUNNER_TEMP/source.patch"
+          release="$RUNNER_TEMP/commander-release"
+          test "$(git ls-remote --heads origin refs/heads/jaws-commander-practice | cut -f1)" = "$production"
+          test -z "$(git ls-remote --heads origin "refs/heads/$candidate")"
+          git fetch --no-tags --depth=1 origin "$common" "$production" "$qa"
+          printf '%s  %s\n' bc494fc3bb1e658a813c3d6b429a6d377b9554837136f8935b10fdb3a0c19f31 scripts/commander-welder-candidate.patch | sha256sum --check
+          git apply --index --check scripts/commander-welder-candidate.patch
+          git apply --index scripts/commander-welder-candidate.patch
+          tested_tree=$(git write-tree)
+          paths=(crates client/src/adapter/types.ts client/src/game/__tests__/commanderPod.integration.test.ts scripts/commander-card-data-patch.py scripts/commander-card-data-patch_tests.py)
+          git diff --binary "$common" "$tested_tree" -- "${paths[@]}" > "$source"
+          test -s "$source"
+          git worktree add --detach "$release" "$production"
+          cd "$release"
+          git apply --index --check "$source"
+          git apply --index "$source"
+          git diff --cached --exit-code "$tested_tree" -- "${paths[@]}"
+          git apply --index --check "$GITHUB_WORKSPACE/scripts/commander-release-workflow.patch"
+          git apply --index "$GITHUB_WORKSPACE/scripts/commander-release-workflow.patch"
+          test "$(git hash-object .github/workflows/jaws-playable-web.yml)" = 2cb0babfd48910214cb4fa3f6f56aecf8015a213
+          git show "$qa:scripts/commander-combat-regression.mjs" > scripts/commander-combat-regression.mjs
+          test "$(git hash-object scripts/commander-combat-regression.mjs)" = d9f4f11b3d3f30a6774d21480a6014496456d3ee
+          test "$(git hash-object client/src/game/__tests__/commanderPod.integration.test.ts)" = 53ca075bf0136deb02a2268ceeccc599672b1ec1
+          cp "$GITHUB_WORKSPACE/scripts/commander-reviewed-rules-smoke.candidate.mjs" scripts/commander-reviewed-rules-smoke.mjs
+          test "$(git hash-object scripts/commander-reviewed-rules-smoke.mjs)" = 53791eb27f281046ee1d026f7447fefa64d53905
+          # Do not trust a filename alone: regenerate the manifest from the exact
+          # exported rules and pinned original. Verify strict application.
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$out/upstream.json" | sha256sum --check
+          python scripts/commander-card-data-patch.py candidate --base "$out/upstream.json" --generated "$out/generated-repairs.json" --key 'glissa sunseeker' --key 'reckless endeavor' --key 'transmutation font' --key 'goblin welder' --output "$out/recomputed.json"
+          cmp "$out/manifest.json" "$out/recomputed.json"
+          python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest "$out/manifest.json" --out-dir "$out/review"
+          cp "$out/manifest.json" scripts/commander-reviewed-rules.json
+          git add scripts/commander-combat-regression.mjs scripts/commander-reviewed-rules-smoke.mjs scripts/commander-reviewed-rules.json
+          git diff --cached --check
+          git diff --cached --name-only | awk '
+            /^crates\// || /^client\/src\/adapter\/types\.ts$/ || /^client\/src\/game\/__tests__\/commanderPod\.integration\.test\.ts$/ || /^\.github\/workflows\/jaws-playable-web\.yml$/ || /^scripts\/commander-(card-data-patch\.py|card-data-patch_tests\.py|combat-regression\.mjs|reviewed-rules-smoke\.mjs|reviewed-rules\.json)$/ {next}
+            {print "Unexpected changed file: " $0; bad=1} END {exit bad}'
+          git config user.name 'Commander Table CI'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Implement and verify four Commander card-rule repairs with reviewed Oracle data'
+          test "$(git rev-parse HEAD^)" = "$production"
+          test "$(git ls-remote --heads origin refs/heads/jaws-commander-practice | cut -f1)" = "$production"
+          git push origin "HEAD:refs/heads/$candidate"
+          printf 'Candidate commit: %s\nCandidate tree: %s\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})"
