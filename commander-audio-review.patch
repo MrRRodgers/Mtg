@@ -1,0 +1,736 @@
+diff --git a/client/e2e/commander-mobile-audio.spec.ts b/client/e2e/commander-mobile-audio.spec.ts
+new file mode 100644
+index 0000000..aecd49b
+--- /dev/null
++++ b/client/e2e/commander-mobile-audio.spec.ts
+@@ -0,0 +1,137 @@
++/// <reference lib="dom" />
++import { devices, expect, test, type Page } from "@playwright/test";
++import { openScene, savedGame } from "./phoneLayoutState";
++
++test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
++
++type AudioEvidence = {
++  decoded: string[];
++  starts: { url: string; running: boolean; duration: number; peak: number; ended: boolean }[];
++  contexts: string[];
++};
++
++async function installAudioObserver(page: Page) {
++  await page.addInitScript(() => {
++    const evidence: AudioEvidence = { decoded: [], starts: [], contexts: [] };
++    (window as Window & { audioEvidence?: AudioEvidence }).audioEvidence = evidence;
++    const inputUrls = new WeakMap<ArrayBuffer, string>();
++    const bufferUrls = new WeakMap<AudioBuffer, string>();
++    const arrayBuffer = Response.prototype.arrayBuffer;
++    Response.prototype.arrayBuffer = async function () {
++      const result = await arrayBuffer.call(this);
++      if (this.url.includes("/audio/sfx/")) inputUrls.set(result, this.url);
++      return result;
++    };
++    const decode = AudioContext.prototype.decodeAudioData;
++    AudioContext.prototype.decodeAudioData = function (input, success, failure) {
++      const url = inputUrls.get(input);
++      return decode.call(this, input, success, failure).then((buffer) => {
++        if (url) {
++          bufferUrls.set(buffer, url);
++          evidence.decoded.push(url);
++          evidence.contexts.push(this.state);
++        }
++        return buffer;
++      });
++    };
++    const resume = AudioContext.prototype.resume;
++    AudioContext.prototype.resume = function () {
++      const context = this;
++      return resume.call(context).then(() => { evidence.contexts.push(context.state); });
++    };
++    const start = AudioBufferSourceNode.prototype.start;
++    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
++      const buffer = this.buffer;
++      const url = buffer && bufferUrls.get(buffer);
++      if (buffer && url) {
++        let peak = 0;
++        for (const sample of buffer.getChannelData(0)) peak = Math.max(peak, Math.abs(sample));
++        const entry = { url, running: this.context.state === "running", duration: buffer.duration, peak, ended: false };
++        evidence.starts.push(entry);
++        this.addEventListener("ended", () => { entry.ended = true; }, { once: true });
++      }
++      return start.apply(this, args);
++    };
++  });
++}
++
++const readEvidence = (page: Page): Promise<AudioEvidence> => page.evaluate(
++  () => (window as Window & { audioEvidence: AudioEvidence }).audioEvidence,
++);
++
++async function stopUnrelatedMedia(page: Page, failSfx = () => false) {
++  await page.context().route("**/*", (route) => {
++    const url = route.request().url();
++    // No external music/audio, artwork or feed retrieval is needed to prove
++    // sound effects. Only the actual bundled SFX files are decoded.
++    if (url.includes("/audio/music/") || /planeswalker-(?:menu|battle|deck|lobby|victory|defeat).*\.m4a/.test(url)) return route.abort();
++    if (!url.startsWith("http://127.0.0.1:4178/")) return route.abort();
++    if (url.includes("/audio/sfx/") && failSfx()) return route.fulfill({ status: 503, body: "temporary test outage" });
++    return route.continue();
++  });
++}
++
++test("Android packaged /Mtg/ audio decodes and plays the actual LandPlayed sound after mute and unmute", async ({ page }) => {
++  await stopUnrelatedMedia(page);
++  await installAudioObserver(page);
++  const requested: string[] = [];
++  page.on("request", r => { if (r.url().includes("/audio/sfx/")) requested.push(r.url()); });
++  // Real packaged menu -> stock Load Game State UI -> four-seat engine board;
++  // only the deterministic card state is seeded. No audio API is stubbed.
++  await openScene(page, "board", 4, "split", {
++    masterVolume: 100, sfxVolume: 70, masterMuted: false, sfxMuted: false, musicMuted: true,
++  });
++  await expect.poll(async () => (await readEvidence(page)).decoded.length, { timeout: 20000 }).toBeGreaterThanOrEqual(14);
++  expect(requested.length).toBeGreaterThan(0);
++  expect(requested.every(url => new URL(url).pathname.startsWith("/Mtg/audio/sfx/"))).toBe(true);
++
++  const menu = page.getByRole("button", { name: "Game menu", exact: true });
++  if (await menu.getAttribute("aria-expanded") !== "true") await menu.tap();
++  const mute = page.getByRole("button", { name: "Mute", exact: true });
++  await expect(mute).toBeVisible();
++  await expect(mute).not.toHaveAttribute("aria-describedby", /.+/);
++  await mute.tap();
++  const unmute = page.getByRole("button", { name: "Unmute", exact: true });
++  await expect(unmute).toBeVisible();
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.masterMuted)).toBe(true);
++  await unmute.tap();
++  await expect(mute).toBeVisible();
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.masterMuted)).toBe(false);
++  await expect.poll(async () => (await readEvidence(page)).decoded.length).toBeGreaterThanOrEqual(28);
++  if (await menu.getAttribute("aria-expanded") === "true") await menu.tap();
++  await page.getByRole("button", { name: /^View full hand/ }).first().tap();
++  const land = page.locator('[data-drawer-card][data-object-id="904"]');
++  await expect(land).toBeVisible();
++  await land.tap();
++  await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 30000 }).toBe("Battlefield");
++  // Exact game's decoded LandPlayed buffer, nonzero PCM and a running clock.
++  // Calling start then observing ended demonstrates real playback, not merely
++  // successful HTTP or a mock play() invocation.
++  await expect.poll(async () => (await readEvidence(page)).starts.some(
++    e => e.url.endsWith("/sfx_land_play_001.m4a") && e.running && e.duration > 0 && e.peak > 0 && e.ended,
++  ), { timeout: 30000 }).toBe(true);
++});
++
++test("Android initial SFX outage boots, then the real volume control retries without changing saved mute", async ({ page }) => {
++  let failing = true;
++  await stopUnrelatedMedia(page, () => failing);
++  await installAudioObserver(page);
++  await page.addInitScript(() => {
++    localStorage.setItem("phase-preferences", JSON.stringify({ version: 42, state: {
++      masterVolume: 100, sfxVolume: 70, masterMuted: false, sfxMuted: false, musicMuted: true,
++    } }));
++  });
++  await page.goto("./");
++  await expect(page.getByRole("heading", { name: "Commander Table" })).toBeVisible({ timeout: 60000 });
++  const retry = page.getByRole("button", { name: "Retry audio", exact: true });
++  await expect(retry).toBeVisible({ timeout: 30000 });
++  expect((await readEvidence(page)).decoded).toEqual([]);
++  failing = false;
++  await retry.tap();
++  const mute = page.getByRole("button", { name: "Mute", exact: true });
++  await expect(mute).toBeVisible({ timeout: 30000 });
++  await expect(mute).not.toHaveAttribute("aria-describedby", /.+/);
++  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.masterMuted)).toBe(false);
++  await expect.poll(async () => (await readEvidence(page)).decoded.length).toBeGreaterThanOrEqual(14);
++  await expect.poll(async () => (await readEvidence(page)).contexts).toContain("running");
++});
+diff --git a/client/playwright.commander-audio.config.ts b/client/playwright.commander-audio.config.ts
+new file mode 100644
+index 0000000..0f28d74
+--- /dev/null
++++ b/client/playwright.commander-audio.config.ts
+@@ -0,0 +1,19 @@
++import { defineConfig } from "@playwright/test";
++
++export default defineConfig({
++  testDir: "./e2e",
++  testMatch: ["commander-mobile-audio.spec.ts"],
++  workers: 1,
++  timeout: 120000,
++  use: {
++    browserName: "chromium",
++    locale: "en-US",
++    baseURL: "http://127.0.0.1:4178/Mtg/",
++  },
++  webServer: {
++    command: "pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort",
++    url: "http://127.0.0.1:4178/Mtg/",
++    reuseExistingServer: false,
++    timeout: 60000,
++  },
++});
+diff --git a/client/src/audio/AudioManager.ts b/client/src/audio/AudioManager.ts
+index 4cc9fe0..524ad3a 100644
+--- a/client/src/audio/AudioManager.ts
++++ b/client/src/audio/AudioManager.ts
+@@ -1,5 +1,6 @@
+ import type { StepEffect } from "../animation/types";
+ import { usePreferencesStore } from "../stores/preferencesStore";
++import { useAudioHealthStore } from "../stores/audioHealthStore";
+ 
+ import { fetchWithCache } from "./audioCache";
+ import { PLANESWALKER_THEME } from "./planeswalkerTheme";
+@@ -561,18 +562,27 @@ class AudioManager {
+    */
+   ensurePlayback(): void {
+     if (this.disabled) return;
+-    this.warmUp();
+-    this.preloadSfx();
+-
+-    if (this.ctx?.state === "suspended") {
+-      this.ctx.resume();
+-    }
++    this.resumeOnGesture();
++    void this.preloadSfx();
+ 
+     if (!this.currentAudio) {
+       this.setContext(this.activeContext, true);
+     }
+   }
+ 
++  /** Open/resume the context synchronously in the trusted gesture handler.
++   * No await (including manifest/cache lookups) may precede the unlock.
++   * A blocked context remains retryable on the next explicit gesture.
++   */
++  resumeOnGesture(): void {
++    if (this.disabled) return;
++    this.warmUp();
++    const ctx = this.ctx;
++    if (ctx && ctx.state !== "running" && ctx.state !== "closed") {
++      void ctx.resume().catch(() => {});
++    }
++  }
++
+   /** Read current preferences and update gain node values. */
+   updateVolumes(): void {
+     if (!this.sfxGain || !this.musicGain || !this.ctx) return;
+@@ -616,7 +626,7 @@ class AudioManager {
+     const context = this.activeContext;
+     const phase = this.battlefieldPhase;
+     this.dispose();
+-    this.warmUp();
++    this.resumeOnGesture();
+     try {
+       const prefs = usePreferencesStore.getState();
+       const manifest = await findManifest(
+@@ -715,6 +725,13 @@ class AudioManager {
+       for (const et of eventTypes) {
+         this.sfxBuffers.set(et, audioBuffer);
+       }
++      // An actual playable buffer is the authority for recovery. Clear the
++      // browser-only failure status as soon as one succeeds, even if a
++      // sibling decode hangs. Never clear a native system failure here.
++      const health = useAudioHealthStore.getState();
++      if (health.unavailable === "web-media-unavailable") {
++        health.setUnavailable(null);
++      }
+       console.debug(`[SFX] Loaded ${url} → [${eventTypes.join(", ")}]`);
+     } catch (err) {
+       console.warn(`[SFX] Failed to load: ${url}`, err);
+@@ -865,7 +882,7 @@ export function initAudioOnInteraction(): void {
+     document.removeEventListener("touchstart", handler);
+     document.removeEventListener("keydown", handler);
+ 
+-    audioManager.warmUp();
++    audioManager.resumeOnGesture();
+     try {
+       const prefs = usePreferencesStore.getState();
+       const manifest = await findManifest(
+diff --git a/client/src/audio/__tests__/AudioManager.test.ts b/client/src/audio/__tests__/AudioManager.test.ts
+index d0c1192..e9fa48f 100644
+--- a/client/src/audio/__tests__/AudioManager.test.ts
++++ b/client/src/audio/__tests__/AudioManager.test.ts
+@@ -642,6 +642,14 @@ describe("AudioManager", () => {
+     expect(musicGain.gain.value).toBe(0);
+   });
+ 
++  it("requests unlock synchronously on the trusted gesture before async theme work", () => {
++    contextState = "suspended";
++    mockResume.mockClear();
++    audioManager.resumeOnGesture();
++    expect(mockResume).toHaveBeenCalledOnce();
++    contextState = "running";
++  });
++
+   // --- initAudioOnInteraction ---
+ 
+   it("initAudioOnInteraction attaches event listeners and removes them after first fire", () => {
+diff --git a/client/src/audio/__tests__/themeRegistry.test.ts b/client/src/audio/__tests__/themeRegistry.test.ts
+index 6559063..0eb5954 100644
+--- a/client/src/audio/__tests__/themeRegistry.test.ts
++++ b/client/src/audio/__tests__/themeRegistry.test.ts
+@@ -1,4 +1,4 @@
+-import { describe, expect, it } from "vitest";
++import { describe, expect, it, vi } from "vitest";
+ 
+ import { PLANESWALKER_THEME } from "../planeswalkerTheme";
+ import {
+@@ -61,6 +61,33 @@ describe("themeRegistry", () => {
+       }
+     });
+ 
++    it("resolves bundled media under a non-root Vite base, without rewriting custom URLs", async () => {
++      vi.stubEnv("BASE_URL", "/Mtg/");
++      vi.resetModules();
++      try {
++        const { PLANESWALKER_THEME: mounted } = await import("../planeswalkerTheme");
++        const { resolveTheme: resolveMounted } = await import("../themeRegistry");
++        for (const sound of mounted.sfx) {
++          expect(sound.url).toMatch(/^\/Mtg\/audio\/sfx\//);
++        }
++        expect(resolveMounted(mounted).sfxMap.LandPlayed).toBe("/Mtg/audio/sfx/sfx_land_play_001.m4a");
++        const custom: AudioThemeManifest = {
++          id: "custom", name: "Custom", version: 1,
++          baseUrl: "https://example.test/custom/",
++          sfx: [{ eventType: "DamageDealt", url: "https://another.example.test/sfx.m4a" },
++            { eventType: "LandPlayed", url: "/explicit-root/sfx.m4a" }],
++          music: { battlefield: [{ id: "bf", url: "battle.m4a" }] },
++        };
++        const resolvedCustom = resolveMounted(custom);
++        expect(resolvedCustom.sfxMap.DamageDealt).toBe("https://another.example.test/sfx.m4a");
++        expect(resolvedCustom.sfxMap.LandPlayed).toBe("/explicit-root/sfx.m4a");
++        expect(resolvedCustom.musicByContext.battlefield[0].url).toBe("https://example.test/custom/battle.m4a");
++      } finally {
++        vi.unstubAllEnvs();
++        vi.resetModules();
++      }
++    });
++
+     it("uses absolute URLs for SFX (bundled locally)", () => {
+       for (const sfx of PLANESWALKER_THEME.sfx) {
+         expect(sfx.url).toMatch(/^\/audio\/sfx\//);
+diff --git a/client/src/audio/planeswalkerTheme.ts b/client/src/audio/planeswalkerTheme.ts
+index eb51ca4..3b0c0f8 100644
+--- a/client/src/audio/planeswalkerTheme.ts
++++ b/client/src/audio/planeswalkerTheme.ts
+@@ -6,6 +6,10 @@ import type { AudioThemeManifest, GamePhaseTag } from "./types";
+  * Declared as __AUDIO_BASE_URL__ so Vite can inject it at build time.
+  */
+ declare const __AUDIO_BASE_URL__: string;
++// Vite owns the deployed pathname (for example /Mtg/ on GitHub Pages).
++// Keep only our bundled assets relative to it; the optional external CDN
++// and custom manifest URLs retain their existing resolution semantics.
++const LOCAL_AUDIO_ROOT = `${import.meta.env.BASE_URL}audio`;
+ const AUDIO_BASE_URL =
+   typeof __AUDIO_BASE_URL__ !== "undefined" ? __AUDIO_BASE_URL__ : "";
+ 
+@@ -27,24 +31,24 @@ export const PLANESWALKER_THEME: AudioThemeManifest = {
+   author: "phase.rs (AI-generated via Suno)",
+   description:
+     "Epic fantasy orchestral soundtrack with phase-aware battlefield music that intensifies as the game progresses",
+-  baseUrl: AUDIO_BASE_URL || "/audio/music",
++  baseUrl: AUDIO_BASE_URL || `${LOCAL_AUDIO_ROOT}/music`,
+   phaseBreakpoints: { mid: 5, late: 10 },
+   sfx: [
+-    { eventType: "DamageDealt", url: "/audio/sfx/sfx_combat_block_001.m4a" },
+-    { eventType: "LifeGained", url: "/audio/sfx/sfx_life_gain_001.m4a" },
+-    { eventType: "LifeLost", url: "/audio/sfx/sfx_life_loss_001.m4a" },
+-    { eventType: "SpellCast", url: "/audio/sfx/sfx_spell_cast_001.m4a" },
+-    { eventType: "CreatureDestroyed", url: "/audio/sfx/sfx_creature_destroy_001.m4a" },
+-    { eventType: "AttackersDeclared", url: "/audio/sfx/sfx_attack_declare_001.m4a" },
+-    { eventType: "BlockersDeclared", url: "/audio/sfx/sfx_combat_block_001.m4a" },
+-    { eventType: "LandPlayed", url: "/audio/sfx/sfx_land_play_001.m4a" },
+-    { eventType: "CardDrawn", url: "/audio/sfx/sfx_card_draw_002.m4a", volume: 0.3 },
+-    { eventType: "SpellCountered", url: "/audio/sfx/sfx_spell_counter_001.m4a" },
+-    { eventType: "TokenCreated", url: "/audio/sfx/sfx_token_create_001.m4a" },
+-    { eventType: "GameStarted", url: "/audio/sfx/sfx_game_start_001.m4a" },
+-    { eventType: "PermanentSacrificed", url: "/audio/sfx/sfx_sacrifice_001.m4a" },
+-    { eventType: "CounterAdded", url: "/audio/sfx/sfx_counter_add_001.m4a" },
+-    { eventType: "AbilityActivated", url: "/audio/sfx/sfx_ability_activate_001.m4a" },
++    { eventType: "DamageDealt", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_combat_block_001.m4a` },
++    { eventType: "LifeGained", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_life_gain_001.m4a` },
++    { eventType: "LifeLost", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_life_loss_001.m4a` },
++    { eventType: "SpellCast", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_spell_cast_001.m4a` },
++    { eventType: "CreatureDestroyed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_creature_destroy_001.m4a` },
++    { eventType: "AttackersDeclared", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_attack_declare_001.m4a` },
++    { eventType: "BlockersDeclared", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_combat_block_001.m4a` },
++    { eventType: "LandPlayed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_land_play_001.m4a` },
++    { eventType: "CardDrawn", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_card_draw_002.m4a`, volume: 0.3 },
++    { eventType: "SpellCountered", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_spell_counter_001.m4a` },
++    { eventType: "TokenCreated", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_token_create_001.m4a` },
++    { eventType: "GameStarted", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_game_start_001.m4a` },
++    { eventType: "PermanentSacrificed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_sacrifice_001.m4a` },
++    { eventType: "CounterAdded", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_counter_add_001.m4a` },
++    { eventType: "AbilityActivated", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_ability_activate_001.m4a` },
+   ],
+   music: {
+     menu: [
+diff --git a/client/src/components/chrome/VolumeControl.tsx b/client/src/components/chrome/VolumeControl.tsx
+index 0aeafc4..1cf2a71 100644
+--- a/client/src/components/chrome/VolumeControl.tsx
++++ b/client/src/components/chrome/VolumeControl.tsx
+@@ -33,6 +33,7 @@ function SpeakerLowIcon({ className }: { className?: string }) {
+ const UNAVAILABLE_MESSAGE = {
+   "device-wedged": "volume.deviceBlocked",
+   "media-unavailable": "volume.mediaUnavailable",
++  "web-media-unavailable": "volume.webMediaUnavailable",
+ } as const satisfies Record<AudioUnavailableReason, string>;
+ 
+ interface VolumeControlProps {
+@@ -52,7 +53,14 @@ export function VolumeControl({ variant }: VolumeControlProps) {
+   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const unavailableStatusId = useId();
+ 
++  const retryable = unavailable === "web-media-unavailable" && !masterMuted && masterVolume > 0;
+   const handleToggleMute = useCallback(() => {
++    if (retryable) {
++      // The crossed icon represents a failed browser preload, not a saved
++      // mute preference. A tap should retry rather than mute working audio.
++      audioManager.ensurePlayback();
++      return;
++    }
+     const next = !masterMuted;
+     setMasterMuted(next);
+     if (next) {
+@@ -62,7 +70,7 @@ export function VolumeControl({ variant }: VolumeControlProps) {
+       // Rebuild from scratch — resume() alone can't recover from iOS "interrupted" state
+       audioManager.restart();
+     }
+-  }, [masterMuted, setMasterMuted]);
++  }, [masterMuted, setMasterMuted, retryable]);
+ 
+   const handleVolumeChange = useCallback(
+     (e: React.ChangeEvent<HTMLInputElement>) => {
+@@ -128,7 +136,7 @@ export function VolumeControl({ variant }: VolumeControlProps) {
+   // (mute/unmute); the unavailable status is exposed as a description (sr-only
+   // span + aria-describedby) so touch/AT users can reach it without a
+   // hover-only title.
+-  const actionLabel = masterMuted ? t("volume.unmute") : t("volume.mute");
++  const actionLabel = retryable ? t("volume.retryAudio") : masterMuted ? t("volume.unmute") : t("volume.mute");
+   const unavailableMessage = unavailable === null ? null : t(UNAVAILABLE_MESSAGE[unavailable]);
+   const muteTitle = unavailableMessage ?? actionLabel;
+ 
+diff --git a/client/src/components/chrome/__tests__/VolumeControl.test.tsx b/client/src/components/chrome/__tests__/VolumeControl.test.tsx
+index 79576fc..86f5334 100644
+--- a/client/src/components/chrome/__tests__/VolumeControl.test.tsx
++++ b/client/src/components/chrome/__tests__/VolumeControl.test.tsx
+@@ -1,4 +1,4 @@
+-import { cleanup, render, screen } from "@testing-library/react";
++import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+ import { afterEach, describe, expect, it, vi } from "vitest";
+ 
+ vi.mock("../../../audio/AudioManager.ts", () => ({
+@@ -10,10 +10,14 @@ import {
+   useAudioHealthStore,
+ } from "../../../stores/audioHealthStore.ts";
+ import { VolumeControl } from "../VolumeControl";
++import { audioManager } from "../../../audio/AudioManager";
++import { usePreferencesStore } from "../../../stores/preferencesStore";
+ 
+ afterEach(() => {
+   cleanup();
+   useAudioHealthStore.setState({ unavailable: null });
++  usePreferencesStore.setState({ masterMuted: false, masterVolume: 100 });
++  vi.clearAllMocks();
+ });
+ 
+ // Each reason has its own remedy, so the description must name the fault the
+@@ -24,6 +28,7 @@ const REASON_MESSAGE = {
+     "Audio unavailable — system audio server is not responding. Restart the app to retry.",
+   "media-unavailable":
+     "Audio unavailable — this system is missing the media components needed to play sound. Install your distribution's GStreamer plugin packages, then restart the app.",
++  "web-media-unavailable": "Sound could not start. Tap to retry.",
+ } as const satisfies Record<AudioUnavailableReason, string>;
+ 
+ describe.each([["game"], ["chrome"]] as const)("VolumeControl (%s variant)", (variant) => {
+@@ -33,7 +38,8 @@ describe.each([["game"], ["chrome"]] as const)("VolumeControl (%s variant)", (va
+       useAudioHealthStore.setState({ unavailable: reason });
+       render(<VolumeControl variant={variant} />);
+ 
+-      const button = screen.getByRole("button", { name: "Mute" });
++      const expectedAction = reason === "web-media-unavailable" ? "Retry audio" : "Mute";
++      const button = screen.getByRole("button", { name: expectedAction });
+       const describedById = button.getAttribute("aria-describedby");
+       expect(describedById).toBeTruthy();
+ 
+@@ -41,10 +47,28 @@ describe.each([["game"], ["chrome"]] as const)("VolumeControl (%s variant)", (va
+       expect(status).toHaveTextContent(message);
+       expect(status).toHaveClass("sr-only");
+       // Action name stays the action, not the status (round-2 review requirement).
+-      expect(button).toHaveAccessibleName("Mute");
++      expect(button).toHaveAccessibleName(expectedAction);
+     },
+   );
+ 
++  it("a retryable browser failure retries without turning the saved mute bit on", () => {
++    useAudioHealthStore.setState({ unavailable: "web-media-unavailable" });
++    render(<VolumeControl variant={variant} />);
++    fireEvent.click(screen.getByRole("button", { name: "Retry audio" }));
++    expect(audioManager.ensurePlayback).toHaveBeenCalledOnce();
++    expect(usePreferencesStore.getState().masterMuted).toBe(false);
++  });
++
++  it("a saved zero volume is respected rather than treated as a retry", () => {
++    useAudioHealthStore.setState({ unavailable: "web-media-unavailable" });
++    usePreferencesStore.setState({ masterMuted: true, masterVolume: 0 });
++    render(<VolumeControl variant={variant} />);
++    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
++    expect(usePreferencesStore.getState().masterVolume).toBe(0);
++    expect(usePreferencesStore.getState().masterMuted).toBe(false);
++    expect(audioManager.ensurePlayback).not.toHaveBeenCalled();
++  });
++
+   it("omits the description entirely when audio is healthy", () => {
+     render(<VolumeControl variant={variant} />);
+ 
+diff --git a/client/src/i18n/locales/de/common.json b/client/src/i18n/locales/de/common.json
+index 9f244ac..59a02c6 100644
+--- a/client/src/i18n/locales/de/common.json
++++ b/client/src/i18n/locales/de/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Kartendaten: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Audio erneut versuchen",
++    "webMediaUnavailable": "Der Ton konnte nicht gestartet werden. Tippe, um es erneut zu versuchen.",
+     "deviceBlocked": "Audio nicht verfügbar — der System-Audioserver antwortet nicht. App neu starten, um es erneut zu versuchen.",
+     "mediaUnavailable": "Audio nicht verfügbar — auf diesem System fehlen die Medienkomponenten für die Tonwiedergabe. Installiere die GStreamer-Plugin-Pakete deiner Distribution und starte die App neu.",
+     "mute": "Stummschalten",
+diff --git a/client/src/i18n/locales/en/common.json b/client/src/i18n/locales/en/common.json
+index 9157c03..cb2008d 100644
+--- a/client/src/i18n/locales/en/common.json
++++ b/client/src/i18n/locales/en/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Card data: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Retry audio",
++    "webMediaUnavailable": "Sound could not start. Tap to retry.",
+     "deviceBlocked": "Audio unavailable — system audio server is not responding. Restart the app to retry.",
+     "mediaUnavailable": "Audio unavailable — this system is missing the media components needed to play sound. Install your distribution's GStreamer plugin packages, then restart the app.",
+     "mute": "Mute",
+diff --git a/client/src/i18n/locales/es/common.json b/client/src/i18n/locales/es/common.json
+index 5ba8805..046dcaf 100644
+--- a/client/src/i18n/locales/es/common.json
++++ b/client/src/i18n/locales/es/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Datos de cartas: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Reintentar audio",
++    "webMediaUnavailable": "No se pudo iniciar el sonido. Toca para reintentar.",
+     "deviceBlocked": "Audio no disponible — el servidor de audio del sistema no responde. Reinicia la aplicación para reintentar.",
+     "mediaUnavailable": "Audio no disponible — a este sistema le faltan los componentes multimedia necesarios para reproducir sonido. Instala los paquetes de complementos de GStreamer de tu distribución y reinicia la aplicación.",
+     "mute": "Silenciar",
+diff --git a/client/src/i18n/locales/fr/common.json b/client/src/i18n/locales/fr/common.json
+index ab46088..33f9d14 100644
+--- a/client/src/i18n/locales/fr/common.json
++++ b/client/src/i18n/locales/fr/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Données de cartes : {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Réessayer l’audio",
++    "webMediaUnavailable": "Le son n’a pas pu démarrer. Touchez pour réessayer.",
+     "deviceBlocked": "Audio indisponible — le serveur audio du système ne répond pas. Redémarrez l'application pour réessayer.",
+     "mediaUnavailable": "Audio indisponible — les composants multimédias nécessaires à la lecture du son sont absents de ce système. Installez les paquets de greffons GStreamer de votre distribution, puis redémarrez l'application.",
+     "mute": "Couper le son",
+diff --git a/client/src/i18n/locales/it/common.json b/client/src/i18n/locales/it/common.json
+index 7186642..728cf29 100644
+--- a/client/src/i18n/locales/it/common.json
++++ b/client/src/i18n/locales/it/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Dati carte: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Riprova audio",
++    "webMediaUnavailable": "Impossibile avviare l’audio. Tocca per riprovare.",
+     "deviceBlocked": "Audio non disponibile — il server audio di sistema non risponde. Riavvia l'app per riprovare.",
+     "mediaUnavailable": "Audio non disponibile — in questo sistema mancano i componenti multimediali necessari per riprodurre l'audio. Installa i pacchetti dei plugin GStreamer della tua distribuzione e riavvia l'app.",
+     "mute": "Disattiva audio",
+diff --git a/client/src/i18n/locales/ja/common.json b/client/src/i18n/locales/ja/common.json
+index d25d219..f281509 100644
+--- a/client/src/i18n/locales/ja/common.json
++++ b/client/src/i18n/locales/ja/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "カードデータ: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "音声を再試行",
++    "webMediaUnavailable": "音声を開始できませんでした。タップして再試行してください。",
+     "deviceBlocked": "音声を利用できません — システムの音声サーバーが応答していません。アプリを再起動して再試行してください。",
+     "mediaUnavailable": "音声を利用できません — このシステムには再生に必要なメディアコンポーネントがありません。ディストリビューションのGStreamerプラグインパッケージをインストールして、アプリを再起動してください。",
+     "mute": "ミュート",
+diff --git a/client/src/i18n/locales/pl/common.json b/client/src/i18n/locales/pl/common.json
+index fd38de4..8953e2a 100644
+--- a/client/src/i18n/locales/pl/common.json
++++ b/client/src/i18n/locales/pl/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Dane kart: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Ponów próbę dźwięku",
++    "webMediaUnavailable": "Nie udało się uruchomić dźwięku. Dotknij, aby spróbować ponownie.",
+     "deviceBlocked": "Dźwięk niedostępny — serwer audio systemu nie odpowiada. Uruchom aplikację ponownie, aby spróbować jeszcze raz.",
+     "mediaUnavailable": "Dźwięk niedostępny — w tym systemie brakuje komponentów multimedialnych potrzebnych do odtwarzania dźwięku. Zainstaluj pakiety wtyczek GStreamer swojej dystrybucji i uruchom aplikację ponownie.",
+     "mute": "Wycisz",
+diff --git a/client/src/i18n/locales/pt/common.json b/client/src/i18n/locales/pt/common.json
+index 3e9ab8c..cfa6b35 100644
+--- a/client/src/i18n/locales/pt/common.json
++++ b/client/src/i18n/locales/pt/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "Dados das cartas: {{date}}"
+   },
+   "volume": {
++    "retryAudio": "Tentar áudio novamente",
++    "webMediaUnavailable": "Não foi possível iniciar o som. Toque para tentar novamente.",
+     "deviceBlocked": "Áudio indisponível — o servidor de áudio do sistema não responde. Reinicie o aplicativo para tentar novamente.",
+     "mediaUnavailable": "Áudio indisponível — faltam neste sistema os componentes de mídia necessários para reproduzir som. Instale os pacotes de plugins do GStreamer da sua distribuição e reinicie o aplicativo.",
+     "mute": "Silenciar",
+diff --git a/client/src/i18n/locales/zh/common.json b/client/src/i18n/locales/zh/common.json
+index 9fc969b..f4484d6 100644
+--- a/client/src/i18n/locales/zh/common.json
++++ b/client/src/i18n/locales/zh/common.json
+@@ -118,6 +118,8 @@
+     "cardDataTitle": "卡牌数据：{{date}}"
+   },
+   "volume": {
++    "retryAudio": "重试音频",
++    "webMediaUnavailable": "无法启动声音。点击重试。",
+     "deviceBlocked": "音频不可用 — 系统音频服务器无响应。重启应用后重试。",
+     "mediaUnavailable": "音频不可用 — 本系统缺少播放声音所需的媒体组件。请安装你所使用发行版的 GStreamer 插件包，然后重启应用。",
+     "mute": "静音",
+diff --git a/client/src/startup/__tests__/preloadAssets.test.ts b/client/src/startup/__tests__/preloadAssets.test.ts
+index 4cbf308..a83859c 100644
+--- a/client/src/startup/__tests__/preloadAssets.test.ts
++++ b/client/src/startup/__tests__/preloadAssets.test.ts
+@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ // DISABLE WIRING (verdict → disable → silent, completed boot) and its
+ // ordering. The service's own seam (isTauri, invoke, timeout race) is proven
+ // in services/__tests__/audioHealth.test.ts.
+-const { audioDeviceSafeMock } = vi.hoisted(() => ({
++const { audioDeviceSafeMock, isTauriMock } = vi.hoisted(() => ({
+   audioDeviceSafeMock: vi.fn(),
++  isTauriMock: vi.fn(),
+ }));
+ vi.mock("../../services/audioHealth", () => ({ audioDeviceSafe: audioDeviceSafeMock }));
++vi.mock("../../services/platform", async (load) => ({ ...(await load<typeof import("../../services/platform")>()), isTauri: isTauriMock }));
+ 
+ // Swappable so a test can reproduce the WebKitGTK failure mode from issue
+ // #6744: a decode that neither resolves nor rejects because the pipeline it
+@@ -69,6 +71,7 @@ async function freshBoot() {
+ describe("ensurePreload audio gate", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    isTauriMock.mockReturnValue(true);
+     decodeAudioData = () => Promise.resolve({});
+   });
+ 
+@@ -150,6 +153,7 @@ describe("ensurePreload audio gate", () => {
+ describe("ensurePreload SFX deadline", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    isTauriMock.mockReturnValue(true);
+     vi.useFakeTimers();
+     audioDeviceSafeMock.mockResolvedValue(true);
+     decodeAudioData = () => Promise.resolve({});
+@@ -244,6 +248,45 @@ describe("ensurePreload SFX deadline", () => {
+     warn.mockRestore();
+   });
+ 
++  it("browser initial decode failures are retryable and actual playable sound clears the status", async () => {
++    isTauriMock.mockReturnValue(false);
++    decodeAudioData = () => Promise.reject(new Error("temporarily offline"));
++    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
++    const { ensurePreload, audioManager, useAudioHealthStore } = await freshBoot();
++    await ensurePreload();
++    expect(audioManager.isDisabled).toBe(false);
++    expect(useAudioHealthStore.getState().unavailable).toBe("web-media-unavailable");
++    expect(audioManager.sfxAvailability()).toBe("none");
++    decodeAudioData = () => Promise.resolve({});
++    await audioManager.preloadSfx();
++    expect(useAudioHealthStore.getState().unavailable).toBeNull();
++    expect(audioManager.sfxAvailability()).toBe("loaded");
++    audioManager.playSfx("LandPlayed");
++    expect(createBufferSourceSpy).toHaveBeenCalled();
++    warn.mockRestore();
++  });
++
++  it("a browser timeout does not latch the audio manager off; a late decoded buffer recovers", async () => {
++    isTauriMock.mockReturnValue(false);
++    let resolveLate!: (buffer: unknown) => void;
++    let count = 0;
++    decodeAudioData = () => ++count === 1
++      ? new Promise((resolve) => { resolveLate = resolve; })
++      : new Promise(() => {});
++    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
++    const { ensurePreload, audioManager, useAudioHealthStore, SFX_PRELOAD_DEADLINE_MS } = await freshBoot();
++    const boot = ensurePreload();
++    await vi.advanceTimersByTimeAsync(SFX_PRELOAD_DEADLINE_MS);
++    await boot;
++    expect(audioManager.isDisabled).toBe(false);
++    expect(useAudioHealthStore.getState().unavailable).toBe("web-media-unavailable");
++    resolveLate({});
++    await vi.advanceTimersByTimeAsync(0);
++    expect(useAudioHealthStore.getState().unavailable).toBeNull();
++    expect(audioManager.sfxAvailability()).toBe("partial");
++    warn.mockRestore();
++  });
++
+   // Partial failure is not platform failure: one unreachable sound must leave
+   // audio on. This is the arm that stops "report failure when a decode fails"
+   // from being over-applied.
+diff --git a/client/src/startup/preloadAssets.ts b/client/src/startup/preloadAssets.ts
+index b22dc9c..b72cd9f 100644
+--- a/client/src/startup/preloadAssets.ts
++++ b/client/src/startup/preloadAssets.ts
+@@ -1,5 +1,6 @@
+ import { audioManager, initAudioOnInteraction, type SfxPreloadResult } from "../audio/AudioManager";
+ import { audioDeviceSafe } from "../services/audioHealth";
++import { isTauri } from "../services/platform";
+ import { useAudioHealthStore } from "../stores/audioHealthStore";
+ 
+ export interface PreloadProgress {
+@@ -140,13 +141,22 @@ export function ensurePreload(): Promise<void> {
+           "Continuing with the ones that did.",
+       );
+     } else {
+-      // Nothing decoded, or the preload failed outright: this host cannot play
+-      // sound. Latch audio off so no later pipeline — theme loads, music
+-      // tracks, a gesture handler's ensurePlayback() — hangs or fails the same
+-      // way.
+-      audioManager.disable();
+-      useAudioHealthStore.getState().setUnavailable("media-unavailable");
+-      console.error(sfxFailureDiagnostic(outcome));
++      // Nothing decoded, or the preload failed outright. The native shell
++      // must stay away from a broken media stack; the web can retry an asset
++      // transport/decode failure without blocking boot.
++      if (isTauri()) {
++        // The native Linux media device can wedge. Retain the existing
++        // definitive failure latch and its actionable GStreamer guidance.
++        audioManager.disable();
++        useAudioHealthStore.getState().setUnavailable("media-unavailable");
++        console.error(sfxFailureDiagnostic(outcome));
++      } else {
++        // In a browser an empty preload may simply be offline, slow, or
++        // waiting on autoplay/decoding. The app must boot, but a later
++        // gesture or successful decode can recover without reload.
++        useAudioHealthStore.getState().setUnavailable("web-media-unavailable");
++        console.warn("[audio] Initial browser sound preload failed. Audio can be retried.");
++      }
+     }
+     emit({ phase: "complete", percent: 100 });
+   })();
+diff --git a/client/src/stores/audioHealthStore.ts b/client/src/stores/audioHealthStore.ts
+index d261f08..7b78171 100644
+--- a/client/src/stores/audioHealthStore.ts
++++ b/client/src/stores/audioHealthStore.ts
+@@ -12,8 +12,10 @@ import { create } from "zustand";
+  *   never finished decoding a sound within the boot deadline. On Linux this is
+  *   WebKitGTK with no usable GStreamer plugin set; the shell prints which
+  *   plugins are missing (`src-tauri/src/media_stack.rs`).
++ * - `web-media-unavailable`: initial browser assets failed or timed out;
++ *   retry on a user gesture rather than permanently disabling audio.
+  */
+-export type AudioUnavailableReason = "device-wedged" | "media-unavailable";
++export type AudioUnavailableReason = "device-wedged" | "media-unavailable" | "web-media-unavailable";
+ 
+ interface AudioHealthState {
+   /** `null` while audio is healthy. */
