@@ -1,0 +1,68 @@
+name: Commander Wayta real activation review
+on:
+  push:
+    branches: [commander-wayta-review]
+    paths: ['.github/workflows/commander-wayta-review.yml']
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: true
+          rustflags: ''
+      - name: Apply exact isolated patch, format with pinned toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object review/commander-wayta.patch)" = b87aadd2e4fc24962f24b64a0c15f7e7be8cb342
+          git apply --check review/commander-wayta.patch
+          git apply review/commander-wayta.patch
+          rustfmt --edition 2021 crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs
+          rustfmt --edition 2021 --check crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs
+          mkdir -p "$RUNNER_TEMP/wayta"
+          git add -N crates/engine/tests/integration/commander_wayta.rs
+          git diff -- crates > "$RUNNER_TEMP/wayta/candidate.patch"
+          sha256sum "$RUNNER_TEMP/wayta/candidate.patch"
+          cat > crates/engine/tests/commander_wayta_ci.rs <<'RS'
+          #[path="integration/commander_wayta.rs"]
+          mod commander_wayta;
+          #[path="integration/conditional_cost_reduction_3223.rs"]
+          mod conditional_cost_reduction;
+          #[path="integration/issue_2439_wayta_trigger_doubling.rs"]
+          mod damage_doubler;
+          RS
+      - name: Verify original conditional cost repairs, exact new typed condition and actual four-seat activation price/fight/triggers
+        run: cargo test --locked -p phase-engine --features test-support --test commander_wayta_ci -- --nocapture
+      - name: Fresh single-card Oracle export
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/wayta"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Wayta, Trainer Prodigy" --output "$out/generated.json"
+          python - "$out/generated.json" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1]))
+          flat=json.dumps(data)
+          assert 'QuantityComparison' in flat and 'ParentTarget' in flat and 'DoubleTriggers' in flat, "exact printed mechanics absent"
+          assert 'SwallowedClause' not in flat and 'Unimplemented' not in flat, "fresh export must not leave a swallowed or unimplemented clause"
+          print("Fresh export contains exact target-count discount and trigger doubler, no rule gaps")
+          PY
+          sha256sum "$out/generated.json" "$out/candidate.patch"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-wayta-reviewed-export
+          path: |
+            ${{ runner.temp }}/wayta/generated.json
+            ${{ runner.temp }}/wayta/candidate.patch
+          if-no-files-found: error
+          retention-days: 7
