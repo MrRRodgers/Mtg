@@ -1,0 +1,409 @@
+diff --git a/crates/engine/src/analysis/resource.rs b/crates/engine/src/analysis/resource.rs
+index 33cd6d2..482ba95 100644
+--- a/crates/engine/src/analysis/resource.rs
++++ b/crates/engine/src/analysis/resource.rs
+@@ -24337,6 +24337,7 @@ mod tests {
+             player_id: PlayerId(0),
+             amount: 1,
+             applied: Default::default(),
++            origin: Default::default(),
+             damage_source: Default::default(),
+         }];
+         assert!(
+diff --git a/crates/engine/src/game/ability_scan.rs b/crates/engine/src/game/ability_scan.rs
+index cb5ae38..0944fd8 100644
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -7606,7 +7606,7 @@ fn scan_replacement_condition(x: &ReplacementCondition, mode: ScanMode) -> Axes<
+         // CR 614.16: reads only the event's own `CounterCause` (carried on the
+         // placement) — event-scoped like `EffectCausedDiscard`'s flag, no board
+         // census and no projected player resource.
+-        ReplacementCondition::EffectCausedPlacement => Axes::NONE,
++        ReplacementCondition::EffectCausedPlacement | ReplacementCondition::LifeLossFromRadiation => Axes::NONE,
+         // CR 614.1a: reads only the event's own placement origin — event-scoped like EffectCausedPlacement, no board census and no projected player resource.
+         ReplacementCondition::PlacementByTaggedAbility { tag: _ } => Axes::NONE,
+         ReplacementCondition::OnlyExtraTurn => Axes::NONE,
+@@ -12539,6 +12539,7 @@ fn replacement_condition_comparators(
+         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
+         | ReplacementCondition::EventSourceControlledBy { .. }
+         | ReplacementCondition::EffectCausedDiscard
++        | ReplacementCondition::LifeLossFromRadiation
+         | ReplacementCondition::EffectCausedPlacement
+         | ReplacementCondition::PlacementByTaggedAbility { .. }
+         | ReplacementCondition::OnlyExtraTurn
+diff --git a/crates/engine/src/game/effects/life.rs b/crates/engine/src/game/effects/life.rs
+index dd6dc8c..61e51dd 100644
+--- a/crates/engine/src/game/effects/life.rs
++++ b/crates/engine/src/game/effects/life.rs
+@@ -314,6 +314,7 @@ pub(crate) fn proposed_life_loss(
+         player_id,
+         amount,
+         applied: HashSet::new(),
++        origin: Default::default(),
+         damage_source: Default::default(),
+     })
+ }
+@@ -4046,6 +4047,7 @@ mod tests {
+                 player_id: player,
+                 amount: 3,
+                 applied: HashSet::new(),
++                origin: Default::default(),
+                 damage_source: Default::default(),
+             };
+             let mut events = Vec::new();
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..92b4630 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -14941,6 +14941,7 @@ fn replacement_condition_reads_filter_population(
+         | ReplacementCondition::SourceTappedState { .. }
+         | ReplacementCondition::EventSourceControlledBy { .. }
+         | ReplacementCondition::EffectCausedDiscard
++        | ReplacementCondition::LifeLossFromRadiation
+         | ReplacementCondition::EffectCausedPlacement
+         | ReplacementCondition::PlacementByTaggedAbility { .. }
+         | ReplacementCondition::OnlyExtraTurn
+diff --git a/crates/engine/src/game/effects/rad_counters.rs b/crates/engine/src/game/effects/rad_counters.rs
+index 415862c..c1da45d 100644
+--- a/crates/engine/src/game/effects/rad_counters.rs
++++ b/crates/engine/src/game/effects/rad_counters.rs
+@@ -116,6 +116,7 @@ pub fn resolve(
+                 player_id,
+                 amount: nonland_count,
+                 applied: HashSet::new(),
++                origin: crate::types::proposed_event::LifeLossOrigin::Radiation,
+                 damage_source: Default::default(),
+             };
+ 
+diff --git a/crates/engine/src/game/effects/stack_reach.rs b/crates/engine/src/game/effects/stack_reach.rs
+index b142090..7385761 100644
+--- a/crates/engine/src/game/effects/stack_reach.rs
++++ b/crates/engine/src/game/effects/stack_reach.rs
+@@ -1100,6 +1100,7 @@ fn proposed_events(
+                 player_id,
+                 amount: 1,
+                 applied: Default::default(),
++                origin: Default::default(),
+                 damage_source: Default::default(),
+             })
+             .collect(),
+diff --git a/crates/engine/src/game/engine_replacement.rs b/crates/engine/src/game/engine_replacement.rs
+index c3694c1..82ed29e 100644
+--- a/crates/engine/src/game/engine_replacement.rs
++++ b/crates/engine/src/game/engine_replacement.rs
+@@ -413,6 +413,7 @@ pub(crate) fn replacement_condition_reads_battlefield(condition: &ReplacementCon
+         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
+         | ReplacementCondition::EventSourceControlledBy { .. }
+         | ReplacementCondition::EffectCausedDiscard
++        | ReplacementCondition::LifeLossFromRadiation
+         | ReplacementCondition::EffectCausedPlacement
+         | ReplacementCondition::PlacementByTaggedAbility { .. }
+         | ReplacementCondition::OnlyExtraTurn
+diff --git a/crates/engine/src/game/replacement.rs b/crates/engine/src/game/replacement.rs
+index 5e2ff45..4513dfb 100644
+--- a/crates/engine/src/game/replacement.rs
++++ b/crates/engine/src/game/replacement.rs
+@@ -7268,6 +7268,7 @@ fn lose_life_applier(
+             player_id,
+             amount,
+             applied,
++            origin,
+             damage_source,
+         } = event
+         else {
+@@ -7287,6 +7288,7 @@ fn lose_life_applier(
+             player_id,
+             amount: new_amount,
+             applied,
++            origin,
+             damage_source,
+         });
+     }
+@@ -7300,6 +7302,7 @@ fn lose_life_applier(
+                 player_id,
+                 amount,
+                 applied,
++                origin,
+                 damage_source,
+             },
+             Effect::LoseLife {
+@@ -7313,6 +7316,7 @@ fn lose_life_applier(
+                     player_id: *player_id,
+                     amount: new_amount,
+                     applied: applied.clone(),
++                    origin: *origin,
+                     damage_source: *damage_source,
+                 });
+             }
+@@ -13469,6 +13473,13 @@ fn evaluate_replacement_condition_on(
+         // spell/ability effect itself, or another replacement/prevention
+         // effect's modification. Cost payments and turn-based actions stamp
+         // `Other` and fail closed here.
++        ReplacementCondition::LifeLossFromRadiation => matches!(
++            event,
++            ProposedEvent::LifeLoss {
++                origin: crate::types::proposed_event::LifeLossOrigin::Radiation,
++                ..
++            }
++        ),
+         ReplacementCondition::EffectCausedPlacement => {
+             let cause = match event {
+                 ProposedEvent::AddCounter { placement, .. } => match placement {
+@@ -29226,6 +29237,7 @@ mod tests {
+                     player_id: PlayerId(0),
+                     amount: 1,
+                     applied: HashSet::new(),
++                    origin: Default::default(),
+                     damage_source: Default::default(),
+                 },
+                 vec![
+@@ -31309,6 +31321,7 @@ mod tests {
+             player_id: PlayerId(1),
+             amount,
+             applied: HashSet::new(),
++            origin: Default::default(),
+             damage_source: Default::default(),
+         }
+     }
+@@ -42822,6 +42835,7 @@ mod tests {
+             player_id: PlayerId(1),
+             amount: 3,
+             applied: HashSet::new(),
++            origin: Default::default(),
+             damage_source: Default::default(),
+         };
+         let mut events = Vec::new();
+@@ -42890,6 +42904,7 @@ mod tests {
+                         player_id: *recipient,
+                         amount: 3,
+                         applied: HashSet::new(),
++                        origin: Default::default(),
+                         damage_source: Default::default(),
+                     },
+                     &mut events,
+@@ -42926,6 +42941,7 @@ mod tests {
+                 player_id: PlayerId(1),
+                 amount: 3,
+                 applied: HashSet::new(),
++                origin: Default::default(),
+                 damage_source: Default::default(),
+             },
+             &mut events,
+@@ -42957,6 +42973,7 @@ mod tests {
+                 player_id: PlayerId(1),
+                 amount: 3,
+                 applied: HashSet::new(),
++                origin: Default::default(),
+                 damage_source: Default::default(),
+             },
+             &mut events,
+@@ -43001,6 +43018,7 @@ mod tests {
+             player_id: PlayerId(1),
+             amount: 3,
+             applied: HashSet::new(),
++            origin: Default::default(),
+             damage_source: Default::default(),
+         };
+         let mut events = Vec::new();
+diff --git a/crates/engine/src/types/proposed_event.rs b/crates/engine/src/types/proposed_event.rs
+index 154827a..762784e 100644
+--- a/crates/engine/src/types/proposed_event.rs
++++ b/crates/engine/src/types/proposed_event.rs
+@@ -736,6 +736,21 @@ impl From<Option<PlayerId>> for EntryOwnershipActor {
+     }
+ }
+ 
++/// CR 728.1: provenance of life loss; only the inherent rad-counter
++/// instruction stamps Radiation, never damage or other loss events.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
++pub enum LifeLossOrigin {
++    #[default]
++    Ordinary,
++    Radiation,
++}
++
++impl LifeLossOrigin {
++    pub fn is_ordinary(&self) -> bool {
++        matches!(self, Self::Ordinary)
++    }
++}
++
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub enum ProposedEvent {
+     ZoneChange {
+@@ -1053,6 +1068,8 @@ pub enum ProposedEvent {
+     },
+     LifeLoss {
+         player_id: PlayerId,
++        #[serde(default, skip_serializing_if = "LifeLossOrigin::is_ordinary")]
++        origin: LifeLossOrigin,
+         amount: u32,
+         #[serde(serialize_with = "crate::types::deterministic_serde::hash_set")]
+         applied: HashSet<AppliedReplacementKey>,
+diff --git a/crates/engine/tests/integration/feral_ghoul_dies_rad_counters.rs b/crates/engine/tests/integration/feral_ghoul_dies_rad_counters.rs
+index 6f2c7c5..a178290 100644
+--- a/crates/engine/tests/integration/feral_ghoul_dies_rad_counters.rs
++++ b/crates/engine/tests/integration/feral_ghoul_dies_rad_counters.rs
+@@ -173,3 +173,66 @@ fn feral_ghoul_dies_gives_every_opponent_rad_counters() {
+          controller 3 and the opponents 0."
+     );
+ }
++
++const STRONG_ORACLE: &str = "Ward {2}\nEnrage — Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.";
++
++/// CR 728.1: Strong changes only the loss from the actual inherent radiation
++/// trigger for its controller; milling and rad removal still happen.
++#[test]
++fn strong_radiation_replacement_actual_four_seat_turn() {
++    use engine::types::player::{PlayerCounterKind, PlayerId};
++    use engine::types::phase::Phase;
++    use engine::types::zones::Zone;
++    for controller in [P0, P1] {
++        let mut s = GameScenario::new_n_player(4, 42);
++        s.at_phase(Phase::Upkeep);
++        s.with_life(P0, 40);
++        s.with_life(P1, 40);
++        s.with_life(PlayerId(2), 40);
++        s.with_life(PlayerId(3), 40);
++        s.add_creature_from_oracle(controller, "Strong, the Brutish Thespian", 7, 7, STRONG_ORACLE).with_subtypes(vec!["Mutant", "Berserker"]).from_oracle_text_with_keywords(&["Ward"], STRONG_ORACLE);
++        let a = s.add_spell_to_library_top(P0, "Nonland A", true).id();
++        let land = s.add_land_to_library_top(P0, "Forest").id();
++        let b = s.add_spell_to_library_top(P0, "Nonland B", false).id();
++        let draw = s.add_land_to_library_top(P0, "Draw Forest").id();
++        let mut r = s.build();
++        r.state_mut().players[0].add_player_counters(&PlayerCounterKind::Rad, 3);
++        r.advance_to_phase(Phase::PreCombatMain);
++        assert_eq!(r.state().phase, Phase::PreCombatMain);
++        r.advance_until_stack_empty();
++        assert_eq!(r.state().objects[&draw].zone, Zone::Hand);
++        for id in [a, land, b] {
++            assert_eq!(r.state().objects[&id].zone, Zone::Graveyard);
++        }
++        assert_eq!(r.state().players[0].player_counter(&PlayerCounterKind::Rad), 1);
++        let after = if controller == P0 {42} else {38};
++        assert_eq!(r.state().players[0].life, after);
++        // Ordinary life loss remains loss even if Strong is still present.
++        engine::game::effects::life::apply_life_loss(r.state_mut(), P0, 4, &mut vec![]).unwrap();
++        assert_eq!(r.state().players[0].life, after - 4);
++        for p in 1..4 {
++            assert_eq!(r.state().players[p].life, 40);
++        }
++    }
++}
++
++/// The unchanged printed enrage still grants the actual player rad counters
++/// and creature counters, and the Ward {2} keyword remains on the card.
++#[test]
++fn strong_enrage_and_ward_survive_radiation_replacement() {
++    use engine::game::object_reads::Reader;
++    use engine::types::counter::CounterType;
++    use engine::types::keywords::{Keyword, WardCost};
++    use engine::types::mana::ManaCost;
++    use engine::types::phase::Phase;
++    use engine::types::player::PlayerCounterKind;
++    let mut s = GameScenario::new_n_player(4, 42);
++    s.at_phase(Phase::PreCombatMain);
++    let strong = s.add_creature_from_oracle(P0, "Strong, the Brutish Thespian", 7, 7, STRONG_ORACLE).with_subtypes(vec!["Mutant", "Berserker"]).from_oracle_text_with_keywords(&["Ward"], STRONG_ORACLE).id();
++    let hit = s.add_spell_to_hand_from_oracle(P0, "Shock", true, "Shock deals 2 damage to target creature or player.").with_mana_cost(ManaCost::generic(0)).id();
++    let mut r = s.build();
++    assert!(r.state().objects[&strong].has_keyword(&Keyword::Ward(WardCost::Mana(ManaCost::generic(2)))));
++    r.cast(hit).target_object(strong).resolve();
++    assert_eq!(r.state().objects[&strong].counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied(), Some(3));
++    assert_eq!(r.state().players[0].player_counter(&PlayerCounterKind::Rad), 3);
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..69159a0 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -46511,6 +46511,8 @@ pub enum ReplacementCondition {
+     /// (`ProposedEvent::AddCounter` via its `CounterPlacement`, or the add
+     /// stage of `ProposedEvent::MoveCounter`).
+     EffectCausedPlacement,
++    /// CR 728.1: only the radiation instruction's life loss.
++    LifeLossFromRadiation,
+     /// CR 614.1a + CR 702.43a: Replacement applies only to an object counter placement proposed by a resolving ability whose keyword origin is `tag` (Zabaz, the Glimmerwasp: "If a modular triggered ability would put one or more +1/+1 counters on ..."). RUNTIME-evaluated by `evaluate_replacement_condition` against `CounterPlacement::Object::ability_tag`, which is snapshotted at proposal and survives modification by other replacements (CR 616.1f + CR 616.2). Player, energy, and `MoveCounter` placements carry no origin and never match.
+     PlacementByTaggedAbility { tag: AbilityTag },
+     /// CR 500.7 + CR 614.10: Replacement applies only when the triggering
+@@ -46680,6 +46682,7 @@ impl ReplacementCondition {
+             | Self::DealtDamageThisTurnBySource { .. }
+             | Self::EventSourceControlledBy { .. }
+             | Self::EffectCausedDiscard
++            | Self::LifeLossFromRadiation
+             | Self::EffectCausedPlacement
+             | Self::PlacementByTaggedAbility { .. }
+             | Self::OnlyExtraTurn
+diff --git a/crates/phase-parser/src/parser/oracle_classifier.rs b/crates/phase-parser/src/parser/oracle_classifier.rs
+index 7357b69..01f5fa3 100644
+--- a/crates/phase-parser/src/parser/oracle_classifier.rs
++++ b/crates/phase-parser/src/parser/oracle_classifier.rs
+@@ -1132,6 +1132,10 @@ pub(crate) fn is_instruction_led_replacement_rider(lower: &str) -> bool {
+ }
+ 
+ fn is_replacement_pattern_head_scoped(lower: &str) -> bool {
++    if super::oracle_replacement::is_radiation_life_replacement(lower) {
++        return true;
++    }
++
+     if super::oracle_replacement::is_search_found_replacement_pattern(lower) {
+         return true;
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_replacement.rs b/crates/phase-parser/src/parser/oracle_replacement.rs
+index 4875660..9517d49 100644
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -717,6 +717,22 @@ fn parse_replacement_line_inner(
+         return Some(def);
+     }
+ 
++    // CR 728.1: the printed radiation-only life-loss replacement.
++    if is_radiation_life_replacement(&lower) {
++        let mut def = ReplacementDefinition::new(ReplacementEvent::LoseLife)
++            .condition(ReplacementCondition::LifeLossFromRadiation)
++            .execute(AbilityDefinition::new(
++                AbilityKind::Spell,
++                Effect::GainLife {
++                    amount: QuantityExpr::Ref { qty: QuantityRef::EventContextAmount },
++                    player: TargetFilter::Controller,
++                },
++            ))
++            .description(text.to_string());
++        def.valid_player = Some(ReplacementPlayerScope::You);
++        return Some(def);
++    }
++
+     // --- "If [someone] would lose life, they lose twice that much life instead" ---
+     if let Some(def) = parse_lose_life_replacement(&text, &lower) {
+         return Some(def);
+@@ -1814,6 +1830,10 @@ fn parse_assemble_contraption_subject(subject: &str) -> Option<TargetFilter> {
+ ///
+ /// Handles Bloodletter-style doublers and preserves generic "If you would lose
+ /// life, instead ..." replacement recognition without substring dispatch.
++pub(crate) fn is_radiation_life_replacement(lower: &str) -> bool {
++    lower.trim().trim_end_matches('.') == "you gain life rather than lose life from radiation"
++}
++
+ fn parse_lose_life_replacement(text: &str, lower: &str) -> Option<ReplacementDefinition> {
+     let ((scope, during_your_turn, quantity_modification), rest) =
+         nom_on_lower(text, lower, |i| {
+@@ -22830,6 +22850,21 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn strong_radiation_only_life_replacement_is_typed() {
++        let def = parse_replacement_line(
++            "You gain life rather than lose life from radiation.",
++            "Strong, the Brutish Thespian",
++        ).expect("radiation replacement");
++        assert_eq!(def.event, ReplacementEvent::LoseLife);
++        assert_eq!(def.valid_player, Some(ReplacementPlayerScope::You));
++        assert_eq!(def.condition, Some(ReplacementCondition::LifeLossFromRadiation));
++        assert!(matches!(def.execute.as_deref().map(|a| a.effect.as_ref()), Some(Effect::GainLife {
++            amount: QuantityExpr::Ref { qty: QuantityRef::EventContextAmount },
++            player: TargetFilter::Controller,
++        })));
++    }
++
+     #[test]
+     fn replacement_lose_life_instead_preserves_generic_shape() {
+         let def = parse_replacement_line(
