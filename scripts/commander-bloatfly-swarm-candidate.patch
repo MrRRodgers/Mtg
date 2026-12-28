@@ -1,0 +1,176 @@
+diff --git a/crates/engine/tests/integration/static_damage_prevention_disabled.rs b/crates/engine/tests/integration/static_damage_prevention_disabled.rs
+index ea07b41..170deb1 100644
+--- a/crates/engine/tests/integration/static_damage_prevention_disabled.rs
++++ b/crates/engine/tests/integration/static_damage_prevention_disabled.rs
+@@ -412,3 +412,59 @@ fn alternate_unpreventable_damage_lightning_surge_without_threshold() {
+         "Lightning Surge deals 4 damage to any target.\nThreshold — If there are seven or more cards in your graveyard, instead Lightning Surge deals 6 damage to that permanent or player and the damage can't be prevented.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+     );
+ }
++
++const BLOATFLY_SWARM: &str = "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.";
++
++#[test]
++fn bloatfly_swarm_real_four_seat_damage_and_actual_removed_rads() {
++    use engine::types::player::PlayerCounterKind;
++    use engine::types::keywords::Keyword;
++    for (damage, unpreventable, prohibit_rad, anthem) in [
++        (1, false, false, false),
++        (3, false, false, false),
++        (8, false, false, false),
++        (1, true, false, false),
++        (3, true, false, false),
++        (3, false, true, false),
++        (8, false, false, true),
++    ] {
++        let mut s = GameScenario::new_n_player(4, 42);
++        s.at_phase(Phase::PreCombatMain);
++        let fly = s.add_creature_to_hand_from_oracle(P0,"Bloatfly Swarm",0,0,BLOATFLY_SWARM).with_mana_cost(ManaCost::zero()).from_oracle_text_with_keywords(&["Flying"], BLOATFLY_SWARM).id();
++        if anthem {
++            s.add_enchantment_from_oracle(P0,"Glorious Anthem","Creatures you control get +1/+1.");
++        }
++        if unpreventable { leyline(&mut s); }
++        let solemnity = s.add_enchantment_to_hand_from_oracle(P0,"Solemnity","Players can't get counters.\nCounters can't be put on artifacts, creatures, enchantments, or lands.").with_mana_cost(ManaCost::zero()).id();
++        let hit = instant(&mut s, P0, "Hit", &format!("Hit deals {damage} damage to target creature."));
++        let second_hit = instant(&mut s,P0,"Second Hit","Second Hit deals 1 damage to target creature.");
++        let mut r = s.build();
++        settled(&r.cast(fly).resolve());
++        assert_eq!(r.state().objects[&fly].zone,Zone::Battlefield);
++        assert!(r.state().objects[&fly].has_keyword(&Keyword::Flying));
++        assert_eq!(r.state().objects[&fly].counters(Reader::Outside).get(&CounterType::Plus1Plus1),Some(&5));
++        if prohibit_rad { settled(&r.cast(solemnity).resolve()); }
++        let out = r.cast(hit).target_object(fly).resolve();
++        settled(&out);
++        let removed = 5u32.min(damage);
++        let expected_rad = if prohibit_rad {0} else {removed};
++        for p in &r.state().players {
++            assert_eq!(p.player_counter(&PlayerCounterKind::Rad),expected_rad,"{damage} {unpreventable} {prohibit_rad} {anthem}: seat {:?}",p.id);
++        }
++        let dies = (!anthem && removed == 5) || (unpreventable && damage >= 5-removed);
++        assert_eq!(r.state().objects[&fly].zone,if dies {Zone::Graveyard} else {Zone::Battlefield});
++        if !dies {
++            assert_eq!(r.state().objects[&fly].counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied().unwrap_or_default(),5-removed);
++            assert_eq!(r.state().objects[&fly].damage_marked(Reader::Outside),if unpreventable {damage} else {0});
++        }
++        if anthem {
++            // With no counters left, Bloatfly survives as a 1/1; the next
++            // damage is unshielded and must give no further rad counters.
++            settled(&r.cast(second_hit).target_object(fly).resolve());
++            assert_eq!(r.state().objects[&fly].zone,Zone::Graveyard);
++            for p in &r.state().players {
++                assert_eq!(p.player_counter(&PlayerCounterKind::Rad),5);
++            }
++        }
++    }
++}
+diff --git a/crates/phase-parser/src/parser/oracle_replacement.rs b/crates/phase-parser/src/parser/oracle_replacement.rs
+index 4875660..57bd2ef 100644
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -16692,10 +16692,13 @@ fn parse_damage_prevention_replacement_with_provenance(
+     }
+ 
+     // CR 615.5: "prevent that damage, remove that many …, then …" lists additional
+-    // effects this parser can't carry (Bloatfly Swarm, Sekki, Seasons' Guide). Fail
+-    // closed: a shield without them reads as supported, and a gate quantity on the
+-    // same line would discharge the swallow audit.
+-    if nom_primitives::scan_contains(working_lower, "prevent that damage, ") {
++    // effects this parser must carry as a single typed chain. The proven
++    // rad distribution list below is the exception; any other listed
++    // rider stays fail closed rather than silently becoming a bare shield.
++    let listed_rad_rider = strip_after(working_lower, "prevent that damage, ")
++        .is_some_and(|tail| tail.trim().trim_end_matches('.') ==
++            "remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way");
++    if nom_primitives::scan_contains(working_lower, "prevent that damage, ") && !listed_rad_rider {
+         return Err(PreventionDecline::FailsClosed(
+             PreventionFailClosed::ListedRider,
+         ));
+@@ -17096,7 +17099,40 @@ fn parse_damage_prevention_replacement_with_provenance(
+     // consumes the damage. Class members: Phyrexian Hydra, Vigor, Stormwild
+     // Capridor, Hostility.
+     let mut history = Vec::new();
+-    if let Some((followup, condition)) = extract_prevention_followup(original_text) {
++    if listed_rad_rider {
++        // The printed compound is a self shield with an actual counter-removal
++        // producer. Offered damage (CR 615.12) and settled removal (CR 609.3)
++        // are different quantities. Pin the latter to its named instruction
++        // so the all-player fanout reads the same count for every seat.
++        if !recipient_is_self_scoped || def.condition.is_none() {
++            return Err(PreventionDecline::FailsClosed(PreventionFailClosed::ListedRider));
++        }
++        use crate::types::ability::{CounterRemovalScope, InstructionResultDeclaration, InstructionResultRead, PreventionDamageBasis, ReturnResultId};
++        let result_id = ReturnResultId(1);
++        let mut remove = AbilityDefinition::new(
++            AbilityKind::Spell,
++            Effect::RemoveCounter {
++                counter_type: Some(CounterType::Plus1Plus1),
++                target: TargetFilter::SelfRef,
++                count: QuantityExpr::Ref { qty: QuantityRef::PreventionDamageAmount { basis: PreventionDamageBasis::Offered } },
++                scope: CounterRemovalScope::Single,
++            },
++        );
++        remove.declares_return_result = Some(InstructionResultDeclaration::Amount(result_id));
++        let mut rad = AbilityDefinition::new(
++            AbilityKind::Spell,
++            Effect::GivePlayerCounter {
++                counter_kind: crate::types::player::PlayerCounterKind::Rad,
++                count: QuantityExpr::Ref { qty: QuantityRef::InstructionResultAmount { producer: Some(result_id) } },
++                target: TargetFilter::Controller,
++            },
++        );
++        rad.reads_return_result = Some((result_id, InstructionResultRead::Amount));
++        rad.player_scope = Some(PlayerFilter::All);
++        rad.sub_link = SubAbilityLink::SequentialSibling;
++        remove.sub_ability = Some(Box::new(rad));
++        def = def.execute(remove);
++    } else if let Some((followup, condition)) = extract_prevention_followup(original_text) {
+         // CR 608.2k: Static self-prevention replacements split into two
+         // anaphor cohorts depending on what the rider counter/effect targets:
+         //
+@@ -36318,17 +36354,39 @@ Escape—{4}{B}{G}, Exile six other cards from your graveyard.";
+     }
+ 
+     /// CR 615.5: additional effects listed after "prevent that damage," fail closed
+-    /// as a line-owned gap, not a shield missing its riders. Bloatfly Swarm and
+-    /// Sekki, Seasons' Guide are the printed cards with that list.
++    /// as a line-owned gap, not a shield missing its riders. Sekki stays
++    /// unimplemented; Bloatfly's separately proven list is now admitted.
++    #[test]
++    fn bloatfly_swarm_listed_riders_preserve_distinct_amounts() {
++        use crate::types::ability::{InstructionResultDeclaration, InstructionResultRead, PreventionDamageBasis};
++        let text = "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.";
++        let def = parse_replacement_line(text, "Bloatfly Swarm").expect("complete typed compound");
++        assert_eq!(def.event, ReplacementEvent::DamageDone);
++        assert_eq!(def.valid_card, Some(TargetFilter::SelfRef));
++        assert!(def.condition.is_some());
++        let remove = def.execute.as_deref().expect("actual removal");
++        assert!(matches!(remove.effect.as_ref(), Effect::RemoveCounter {
++            counter_type: Some(CounterType::Plus1Plus1),
++            target: TargetFilter::SelfRef,
++            count: QuantityExpr::Ref { qty: QuantityRef::PreventionDamageAmount { basis: PreventionDamageBasis::Offered } },
++            ..
++        }));
++        let Some(InstructionResultDeclaration::Amount(id)) = remove.declares_return_result else {
++            panic!("removal defines a settled amount");
++        };
++        let rad = remove.sub_ability.as_deref().expect("rad distribution");
++        assert_eq!(rad.player_scope, Some(PlayerFilter::All));
++        assert_eq!(rad.reads_return_result, Some((id, InstructionResultRead::Amount)));
++        assert!(matches!(rad.effect.as_ref(), Effect::GivePlayerCounter {
++            counter_kind: crate::types::player::PlayerCounterKind::Rad,
++            count: QuantityExpr::Ref { qty: QuantityRef::InstructionResultAmount { producer: Some(producer) } },
++            target: TargetFilter::Controller,
++        } if *producer == id));
++    }
++
+     #[test]
+     fn prevention_listed_riders_fail_closed() {
+         for (name, text, keywords, line) in [
+-            (
+-                "Bloatfly Swarm",
+-                "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
+-                vec!["Flying".to_string()],
+-                "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
+-            ),
+             (
+                 "Sekki, Seasons' Guide",
+                 "Sekki enters with eight +1/+1 counters on it.\nIf damage would be dealt to Sekki, prevent that damage, remove that many +1/+1 counters from Sekki, and create that many 1/1 colorless Spirit creature tokens.\nSacrifice eight Spirits: Return this card from your graveyard to the battlefield.",
