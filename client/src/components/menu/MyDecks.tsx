@@ -14,6 +14,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   type DeckFolder,
 } from "../../constants/storage";
+import { DECK_RECORD_CHANGED, getDeckMatchRecord } from "../../services/deckMatchRecords";
 import { withSavedDeckLibrary } from "../../services/savedDeckTransaction";
 import { attemptSavedDeckWrite } from "../../services/savedDeckWriteFailure";
 import { PROFILE_REPLACED_EVENT } from "../../stores/cloudSyncStore";
@@ -263,6 +264,29 @@ function BracketChipForDeck({ candidate }: { candidate: DeckCatalogCandidate }) 
   return <EstimatedBracketChipForDeck candidate={candidate} />;
 }
 
+function DeckMatchRecordBadge({ deckName }: { deckName: string }) {
+  const [record, setRecord] = useState(() => getDeckMatchRecord(deckName));
+  useEffect(() => {
+    const refresh = () => setRecord(getDeckMatchRecord(deckName));
+    refresh();
+    window.addEventListener(DECK_RECORD_CHANGED, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(DECK_RECORD_CHANGED, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [deckName]);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/10 pt-2 text-[11px] font-semibold tabular-nums"
+      aria-label={`Solo Commander record: ${record.wins} wins, ${record.losses} losses, ${record.draws} draws`}>
+      <span className="text-emerald-300">{record.wins} W</span>
+      <span className="text-rose-300">{record.losses} L</span>
+      {record.draws > 0 && <span className="text-slate-300">{record.draws} D</span>}
+      <span className="ml-auto text-slate-400">{record.winRate === null ? "—" : `${record.winRate}%`} win</span>
+    </div>
+  );
+}
+
 interface DeckTileProps {
   deckName: string;
   isActive: boolean;
@@ -499,6 +523,7 @@ const DeckTile = memo(function DeckTile({ deckName, isActive, compatibility, onC
             );
           })()}
         </div>
+        {canDelete && <DeckMatchRecordBadge deckName={deckName} />}
       </div>
     </div>
   );

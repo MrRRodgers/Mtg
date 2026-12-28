@@ -28,6 +28,7 @@ import { audioManager } from "../audio/AudioManager";
 import type { NativeAiSeat, WsAdapterEvent } from "../adapter/ws-adapter";
 import {
   ACTIVE_DECK_KEY,
+  captureSavedDeck,
   isRandomDeckSelection,
   loadActiveDeck,
   loadActiveDeckBracket,
@@ -75,6 +76,7 @@ import {
   type SubmittedDeck,
   type SubmissionDeck,
 } from "../services/deckSubmission";
+import { bindSoloDeckMatch } from "../services/deckMatchRecords";
 import { formatSuppliesDeck } from "../data/formatRegistry";
 import { emptySeatDeck, pileSeatDeck, pileSourceFromParam, type PileSource } from "../services/pileSource";
 import { consumeRecentAutoUpdateMarker } from "../pwa/updateMarker";
@@ -592,6 +594,7 @@ export async function buildLocalAiDeckList(
   seats: readonly LocalAiSeatPlan[],
   launchDeck?: LaunchDeckSnapshot,
   localSleeves?: GameSleeveBindings,
+  onRandomPlayerDeck?: (savedName: string | null) => void,
 ): Promise<DeckListPayload> {
   const presentation = launchDeck?.presentation ?? (deck && !(formatConfig && formatSuppliesDeck(formatConfig.format))
     ? captureActiveDeckSleeve()
@@ -776,6 +779,7 @@ export async function buildLocalAiDeckList(
       );
     }
     playerDeck = playerPick.deck;
+    onRandomPlayerDeck?.(playerPick.source.type === "saved" ? playerPick.name : null);
     playerDeclarations = candidateDeclarations(playerPick);
     excludeIds.add(playerPick.id);
   }
@@ -1992,9 +1996,13 @@ export function GameProvider({
           combo: loadActiveDeckComboDeclaration(),
           ...captureSeatSleeve(randomPlayerDeck ? null : activeDeckName),
         });
+    const recordSelection = !suppliesDeck && !randomPlayerDeck && localSelection.name
+      ? captureSavedDeck(localSelection.name)
+      : null;
     activateGameSleeve(gameId);
     const buildLocalDeckList = async () => {
       const localSleeves: GameSleeveBindings = { 0: localSelection.localSleeve };
+      let recordDeck = recordSelection;
       const list = await buildLocalAiDeckList(
         tRef.current,
         randomPlayerDeck ? null : (localSelection.parsedDeck ?? EMPTY_PARSED_DECK),
@@ -2007,7 +2015,13 @@ export function GameProvider({
         resolveLocalAiSeatPlan(gameId, playerCount ?? 2, launchAiSeats),
         localSelection,
         localSleeves,
+        (savedName) => { recordDeck = savedName ? captureSavedDeck(savedName) : null; },
       );
+      // Bind before the accepted engine snapshot can publish a result. Only
+      // the Commander-vs-bots game we actually built is eligible.
+      if (!cancelled && mode === "ai" && formatConfig?.format === "Commander" && source !== "draft" && source !== "multiplayer") {
+        await bindSoloDeckMatch(gameId, recordDeck);
+      }
       if (!cancelled) activateGameSleeve(gameId, localSleeves);
       return list;
     };

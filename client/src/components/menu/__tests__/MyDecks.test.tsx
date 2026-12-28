@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 
 import { MyDecks } from "../MyDecks";
+import { bindSoloDeckMatch, recordSoloDeckOutcome } from "../../../services/deckMatchRecords";
 import {
   ACTIVE_DECK_KEY,
   DECK_FOLDERS_KEY,
@@ -181,6 +182,20 @@ describe("MyDecks", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows independent local W/L and win rate on saved deck tiles", async () => {
+    saveDeck("Jaws Record", { main: [{ name: "Mountain", count: 99 }], sideboard: [] });
+    saveDeck("Pirates Record", { main: [{ name: "Island", count: 99 }], sideboard: [] });
+    await bindSoloDeckMatch("win", "Jaws Record");
+    recordSoloDeckOutcome("win", "win");
+    await bindSoloDeckMatch("loss", "Jaws Record");
+    recordSoloDeckOutcome("loss", "loss");
+    render(<MyDecks mode="manage" activeDeckName={null} />);
+    const marker = await screen.findByLabelText("Solo Commander record: 1 wins, 1 losses, 0 draws");
+    expect(marker).toHaveTextContent("1 W");
+    expect(marker).toHaveTextContent("1 L");
+    expect(marker).toHaveTextContent("50% win");
+    expect(await screen.findByLabelText("Solo Commander record: 0 wins, 0 losses, 0 draws")).toHaveTextContent("— win");
+  });
   it("shows a saved manual bracket only for Commander-family decks", async () => {
     localStorage.setItem(STORAGE_KEY_PREFIX + "Standard Bracket", JSON.stringify({
       main: [{ name: "Island", count: 60 }],
@@ -1590,8 +1605,8 @@ describe("MyDecks", () => {
       // the full legal catalog, so the warning to the real bracket-5 base is
       // retained.
       await userEvent.type(screen.getByPlaceholderText(/Search decks/), "Bracket Five");
-      expect(screen.getByRole("button", { name: "Bracket Five 99 cards" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Bracket Two 99 cards" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Bracket Five 99 cards/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Bracket Two 99 cards/ })).not.toBeInTheDocument();
       expect(screen.getByRole("checkbox", { name: "Bracket Five" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Your random pool 1 of 2.*0 playable/ })).toBeInTheDocument();
       expect(screen.getAllByText(/None of the 1 selected/)).toHaveLength(2);

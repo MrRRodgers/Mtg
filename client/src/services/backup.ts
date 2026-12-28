@@ -143,6 +143,7 @@ function isDeckMeta(value: unknown): value is DeckMeta {
   if (!isRecord(value) || typeof value.addedAt !== "number") return false;
   return (
     (value.lastPlayedAt === undefined || typeof value.lastPlayedAt === "number") &&
+    (value.matchRecordId === undefined || typeof value.matchRecordId === "string") &&
     (value.folderId === undefined || typeof value.folderId === "string") &&
     (value.starred === undefined || typeof value.starred === "boolean") &&
     (value.autosaveSlot === undefined || isDraftAutosaveSlot(value.autosaveSlot))

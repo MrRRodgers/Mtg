@@ -16,28 +16,16 @@ import type { SupportedLng } from "../../i18n/resources.ts";
 const VIEW_BOX = "0 0 60 40";
 
 function FlagEN({ className }: { className?: string }) {
-  // Simplified Stars and Stripes (US): 13 stripes + blue canton with a star grid.
-  // Recognizable at chip size, not heraldically exact (the star count is reduced).
-  const stripeH = 40 / 13;
-  const whiteStripes = [1, 3, 5, 7, 9, 11];
-  const starCols = 5;
-  const starRows = 4;
+  // Commander Table's English-language chip uses the Canadian maple leaf.
+  // This is a UI language icon only; server-region flags remain unchanged.
   return (
-    <svg viewBox={VIEW_BOX} className={className} aria-hidden="true">
-      <rect width="60" height="40" fill="#B22234" />
-      {whiteStripes.map((i) => (
-        <rect key={i} y={i * stripeH} width="60" height={stripeH} fill="#fff" />
-      ))}
-      <rect width="24" height={stripeH * 7} fill="#3C3B6E" />
-      {Array.from({ length: starCols * starRows }, (_, k) => (
-        <circle
-          key={k}
-          cx={3 + (k % starCols) * 4.5}
-          cy={3 + Math.floor(k / starCols) * 5}
-          r="1.1"
-          fill="#fff"
-        />
-      ))}
+    <svg viewBox={VIEW_BOX} className={className} aria-hidden="true" data-flag-country="CA">
+      <rect width="60" height="40" fill="#D80621" />
+      <rect x="15" width="30" height="40" fill="#fff" />
+      <path transform="translate(30 20) scale(.86) translate(-30 -20)"
+        fill="#D80621"
+        d="M30 4 33.1 11.4 35.9 9.7 35 17.4 39.4 13.6 40.3 16.7 44.1 15.8 42.4 21.4 45 22.5 36 29.1 37.1 32 31 31.1 31.6 36 28.4 36 29 31.1 22.9 32 24 29.1 15 22.5 17.6 21.4 15.9 15.8 19.7 16.7 20.6 13.6 25 17.4 24.1 9.7 26.9 11.4Z"
+      />
     </svg>
   );
 }

@@ -27,6 +27,7 @@ test("cold menu can reopen with a locally saved deck without loading the rules d
   await reopened.goto(base);
   await expect(reopened.getByRole("heading", { name: "Commander Table" })).toBeVisible({ timeout: 30000 });
   await expect(reopened.getByRole("button", { name: "Play Commander vs AI" })).toBeEnabled();
+  await expect(reopened.locator('svg[data-flag-country="CA"]')).toBeVisible();
   await expect(reopened.getByText("Reopen Test", { exact: true })).toBeVisible();
   expect(await reopened.evaluate(() => localStorage.getItem("phase-deck:Reopen Test"))).toContain("Island");
   expect(requested.filter((url) => /(?:card-data-[a-f0-9]+\.json|engine_wasm_bg-.*\.wasm)$/.test(url))).toEqual([]);

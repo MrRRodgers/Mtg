@@ -338,6 +338,9 @@ export function HostControlTile() {
       ? formatJoinShare(hostGameCode, serverInfo.publicUrl)
       : null;
   const aiDeckCatalog = useAiDeckCatalog({
+    // This chrome stays mounted even when nobody is hosting. An invisible
+    // idle tile must not warm the full card engine/catalog on a phone.
+    enabled: hostingStatus !== "idle" && hostSession !== null,
     selectedFormat: hostSession?.formatConfig.format,
     selectedMatchType: hostSession?.matchType,
   });

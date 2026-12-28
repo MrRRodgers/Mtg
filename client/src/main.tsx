@@ -23,6 +23,8 @@ import { installTauriExternalLinkHandler } from "./services/externalLinks";
 import { importLegacyStorage, markRemoteLoadOk } from "./services/legacyMigration";
 import { installTelemetry } from "./services/telemetryEvents";
 import { initializeHostPlatform } from "./services/platform";
+import { observeSoloDeckMatch } from "./services/deckMatchRecords";
+import { useGameStore } from "./stores/gameStore";
 import { initializeConnectivity } from "./stores/connectivityStore";
 
 export async function bootstrap(): Promise<void> {
@@ -43,6 +45,14 @@ export async function bootstrap(): Promise<void> {
   // StrictMode is scoped inside App.tsx instead of wrapping the root. P2P game
   // sessions own PeerJS resources whose cleanup is intentionally destructive, so
   // those routes opt out of dev-only StrictMode double-mounting.
+  // Watch committed engine boards, not transient animations or the active
+  // deck selector. The persisted binding supplies the real game/deck identity.
+  useGameStore.subscribe((s) => s.gameState, (state) => {
+    const { gameId, gameMode } = useGameStore.getState();
+    if (state && gameId && (gameMode === "ai" || gameMode === "native-ai")) {
+      observeSoloDeckMatch(gameId, state);
+    }
+  });
   createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);
 
   registerServiceWorker();

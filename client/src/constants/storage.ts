@@ -169,6 +169,8 @@ export interface DeckMeta {
   addedAt: number;
   sleeve?: DeckSleeveRecord;
   lastPlayedAt?: number;
+  /** Stable identity for local solo match history; follows the deck on rename. */
+  matchRecordId?: string;
   /** Id of the folder this deck lives in. Absent ⇒ "Unfiled". */
   folderId?: string;
   /** Whether the deck is starred (pinned above folders in the library). */
@@ -245,6 +247,17 @@ export function setDeckSleeve(txn: SavedDeckTxn, deckName: string, sleeve: DeckS
   store[deckName] = { ...entry, sleeve };
   saveMetadataStore(txn, store);
   notifyDecksChanged();
+}
+
+/** Assign a stable match-record identity only to the exact saved deck selected. */
+export function ensureDeckMatchRecordId(txn: SavedDeckTxn, deck: SavedDeckSnapshot): string | null {
+  if (!savedDeckUnchanged(txn, deck) || isRandomDeckSelection(deck.name)) return null;
+  const store = loadMetadataStore();
+  const existing = Object.prototype.hasOwnProperty.call(store, deck.name) ? store[deck.name] : undefined;
+  if (typeof existing?.matchRecordId === "string" && existing.matchRecordId) return existing.matchRecordId;
+  const id = crypto.randomUUID();
+  saveMetadataStore(txn, { ...store, [deck.name]: { ...existing, addedAt: existing?.addedAt ?? Date.now(), matchRecordId: id } });
+  return id;
 }
 
 /** Update the lastPlayedAt timestamp for a deck. Call when starting a game. */

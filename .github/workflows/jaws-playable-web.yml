@@ -182,7 +182,13 @@ jobs:
             src/pages/__tests__/MenuPage.android.test.tsx \
             src/utils/__tests__/device.test.ts \
             src/game/controllers/__tests__/aiController.test.ts \
-            src/game/controllers/__tests__/gameLoopController.passTurnLoop.test.tsx
+            src/game/controllers/__tests__/gameLoopController.passTurnLoop.test.tsx \
+            src/services/__tests__/deckMatchRecords.test.ts \
+            src/hooks/__tests__/useConcedeHandler.test.tsx \
+            src/providers/__tests__/GameProvider.localResumePersistence.test.tsx \
+            src/providers/__tests__/GameProvider.hordeDeckList.test.tsx \
+            src/components/ui/__tests__/LanguageFlag.test.tsx \
+            src/components/chrome/__tests__/HostControlTile.test.tsx
           pnpm build
       - name: Test Android Chrome close and reopen against the packaged app
         working-directory: client
