@@ -1,0 +1,314 @@
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..74d09d2 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -34169,7 +34169,32 @@ fn resolve_chain_body(
+                     .as_ref()
+                     .is_some_and(condition_references_scoped_player)
+         });
+-        if (after_scope.is_none() || scoped_template.optional || after_scope_is_own_scoped_tail)
++        // A cross-player receipt comparison runs once after the
++        // simultaneous discard, never between the two private choices.
++        let after_scope_reads_discard_comparison = after_scope.as_deref().is_some_and(|tail| {
++            tail.player_scope.is_none()
++                && matches!(&tail.condition, Some(AbilityCondition::And { conditions })
++                    if conditions.len() == 2
++                    && conditions.iter().any(|condition| matches!(condition,
++                        AbilityCondition::QuantityCheck {
++                            lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
++                                caused_by: Some(crate::types::ability::ThisWayCause::Discarded), destination: None, ..
++                            }}, .. }
++                    ))
++                    && conditions.iter().any(|condition| matches!(condition,
++                        AbilityCondition::QuantityCheck {
++                            lhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(left) },
++                            rhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(right) }, ..
++                        } if [left, right].iter().all(|aggregate|
++                            aggregate.property() == ObjectProperty::ManaValue
++                            && matches!(aggregate.source(), CardTypeSetSource::TrackedSet {
++                                caused_by: Some(crate::types::ability::ThisWayCause::Discarded), ..
++                            }))
++                    ))
++                )
++        });
++        if (after_scope.is_none() || scoped_template.optional || after_scope_is_own_scoped_tail
++            || after_scope_reads_discard_comparison)
+             && scoped_discard::should_collect_player_scope_choices(&scoped_template)
+         {
+             progress = scoped_discard::start_player_scope_choices(
+diff --git a/crates/engine/src/game/quantity.rs b/crates/engine/src/game/quantity.rs
+index 384bdf5..7f3223f 100644
+--- a/crates/engine/src/game/quantity.rs
++++ b/crates/engine/src/game/quantity.rs
+@@ -6525,6 +6525,31 @@ fn resolve_ref_exact(
+         // requires. `ManaValue` doesn't need LKI: the printed mana cost is
+         // stable across zones.
+         QuantityRef::PropertyAggregate(aggregate) => {
++            // CR 701.9c: an unrevealed card discarded into a hidden zone
++            // has no defined mana value. Read the settled instruction receipt.
++            if let CardTypeSetSource::TrackedSet {
++                set: TrackedAnaphorSource::ChainSet,
++                caused_by: Some(crate::types::ability::ThisWayCause::Discarded),
++                filter,
++            } = aggregate.source()
++            {
++                if aggregate.property() == ObjectProperty::ManaValue {
++                    if let Some(receipt) = state.settled_discards_this_way.as_deref() {
++                        let values = receipt.discards.iter()
++                            .filter_map(|discard| discard.public_departure.as_deref())
++                            .filter(|record| filter.as_ref().is_none_or(|filter| {
++                                crate::game::filter::matches_target_filter_on_zone_change_record(
++                                    state, record, filter, &filter_ctx,
++                                )
++                            }))
++                            .map(|record| u32_to_i32_saturating(record.mana_value));
++                        return match aggregate.function() {
++                            AggregateFunction::Sum => sum_exact_i64(values),
++                            function => i64::from(reduce_property_values(values, function)),
++                        };
++                    }
++                }
++            }
+             let journal_controller = ability
+                 .and_then(|ability| ability.original_controller)
+                 .unwrap_or(controller);
+diff --git a/crates/engine/tests/integration/commander_cait.rs b/crates/engine/tests/integration/commander_cait.rs
+new file mode 100644
+index 0000000..0675400
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_cait.rs
+@@ -0,0 +1,74 @@
++use engine::game::combat::AttackTarget;
++use engine::game::object_reads::Reader;
++use engine::game::scenario::{GameScenario, P0, P1};
++use engine::types::actions::GameAction;
++use engine::types::counter::CounterType;
++use engine::types::events::GameEvent;
++use engine::types::game_state::WaitingFor;
++use engine::types::mana::ManaCost;
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++const CAIT: &str = "During your turn, Cait has indestructible.\nWhenever Cait attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on Cait if you discarded the card with the greatest mana value among those cards or tied for greatest.";
++
++#[test]
++fn cait_actual_attack_draws_both_then_collects_private_discards_and_compares_only_pair() {
++    let p2 = PlayerId(2);
++    let p3 = PlayerId(3);
++    for (own_mv, opp_mv, skip_own, expected) in [(5,2,false,2), (2,2,false,2), (1,4,false,0), (0,0,false,2), (0,0,true,0)] {
++        let mut scenario = GameScenario::new_n_player(4, 42);
++        scenario.at_phase(Phase::PreCombatMain);
++        let cait = scenario.add_creature_from_oracle(P0, "Cait, Cage Brawler", 1, 1, CAIT).id();
++        let own = if skip_own {
++            scenario.add_creature_from_oracle(P1, "Maralen of the Mornsong", 2, 3,
++                "Players can't draw cards.\nAt the beginning of each player's draw step, that player loses 3 life, searches their library for a card, puts it into their hand, then shuffles.");
++            None
++        } else {
++            let id = scenario.add_creature_to_hand(P0, "Own selected card", 2, 2).with_mana_cost(ManaCost::generic(own_mv)).id();
++            scenario.add_card_to_hand(P0, "Retained own card");
++            Some(id)
++        };
++        let opp = scenario.add_creature_to_hand(p2, "Defender selected card", 2, 2).with_mana_cost(ManaCost::generic(opp_mv)).id();
++        scenario.add_card_to_hand(p2, "Retained defender card");
++        scenario.add_card_to_hand(P1, "Uninvolved P1 hand");
++        scenario.add_card_to_hand(p3, "Uninvolved P3 hand");
++        let _unrelated = scenario.add_creature_to_graveyard(P0, "Unrelated large graveyard card", 2, 2).with_mana_cost(ManaCost::generic(20)).id();
++        for seat in [P0,P1,p2,p3] {
++            scenario.with_library_top(seat, &["Drawn card", "Other"]);
++        }
++        let mut runner = scenario.build();
++        runner.advance_to_combat();
++        let initial = [P0,P1,p2,p3].map(|seat| runner.hand_count(seat));
++        let mut events = runner.declare_attackers(&[(cait, AttackTarget::Player(p2))]).expect("legal attack on P2").events;
++        let mut picks = Vec::new();
++        for _ in 0..100 {
++            let action = match &runner.state().waiting_for {
++                WaitingFor::Priority { .. } if runner.state().stack.is_empty() && !picks.is_empty() => break,
++                WaitingFor::Priority { .. } => GameAction::PassPriority,
++                WaitingFor::OrderTriggers { triggers, .. } => GameAction::OrderTriggers { order: (0..triggers.len()).collect() },
++                WaitingFor::DiscardChoice { player, cards, count, .. } => {
++                    assert_eq!(*count, 1);
++                    assert_eq!(runner.hand_count(P0), initial[0] + usize::from(!skip_own), "all draws before choices; no earlier discard");
++                    assert_eq!(runner.hand_count(p2), initial[2] + usize::from(!skip_own), "defender has drawn before any choice");
++                    assert_eq!(runner.state().objects[&opp].zone, Zone::Hand);
++                    if let Some(own) = own { assert_eq!(runner.state().objects[&own].zone, Zone::Hand, "first pick remains private until defender chooses"); }
++                    let pick = if *player == P0 { own.expect("own player eligible") } else { assert_eq!(*player, p2); opp };
++                    assert!(cards.contains(&pick));
++                    picks.push(*player);
++                    GameAction::SelectCards { cards: vec![pick] }
++                }
++                other => panic!("unexpected prompt {other:?}"),
++            };
++            events.extend(runner.act(action).expect("action accepted").events);
++        }
++        assert_eq!(picks, if skip_own { vec![p2] } else { vec![P0,p2] });
++        assert!(runner.state().stack.is_empty(), "attack trigger settled");
++        assert_eq!(runner.state().objects[&opp].zone, Zone::Graveyard);
++        if let Some(own) = own { assert_eq!(runner.state().objects[&own].zone, Zone::Graveyard); }
++        assert_eq!(runner.hand_count(P1), initial[1]); assert_eq!(runner.hand_count(p3), initial[3]);
++        assert_eq!(runner.state().objects[&cait].counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied().unwrap_or(0), expected);
++        let discards: Vec<_> = events.iter().filter_map(|event| match event { GameEvent::Discarded {player_id, object_id, ..} => Some((*player_id,*object_id)), _=>None }).collect();
++        assert_eq!(discards, if let Some(own) = own { vec![(P0,own),(p2,opp)] } else {vec![(p2,opp)]});
++    }
++}
+diff --git a/crates/engine/tests/integration/song_of_inspiration_target_set_aggregate.rs b/crates/engine/tests/integration/song_of_inspiration_target_set_aggregate.rs
+index c577d28..1cf431f 100644
+--- a/crates/engine/tests/integration/song_of_inspiration_target_set_aggregate.rs
++++ b/crates/engine/tests/integration/song_of_inspiration_target_set_aggregate.rs
+@@ -434,20 +434,19 @@ fn command_dreadhorde_damage_is_the_target_set_aggregate() {
+     );
+ }
+ 
+-/// C-3 anti-overclaim — Amzu and Cait fail upstream of the aggregate (their
+-/// markers are `put` / `unbound_subject`, class D.4) and must stay red: PR C
+-/// binds no `TargetedObjects` source into either card.
++/// C-3 anti-overclaim: Amzu stays red; Cait has its own separately
++/// implemented coordinated discard comparison, never a targeted-object set.
+ #[test]
+-fn amzu_and_cait_stay_red() {
++fn amzu_stays_red_and_cait_names_no_target_set() {
+     const AMZU: &str = "Flying, menace\nOther Insects you control have menace.\nWhenever one or more cards leave your graveyard, you may create a 1/1 black and green Insect creature token, then put a number of +1/+1 counters on it equal to the greatest mana value among those cards. Do this only once each turn.";
+     const CAIT: &str = "During your turn, Cait has indestructible.\nWhenever Cait attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on Cait if you discarded the card with the greatest mana value among those cards or tied for greatest.";
+     let creature = vec!["Creature".to_string()];
+     for (name, oracle) in [("Amzu, Swarm's Hunger", AMZU), ("Cait, Cage Brawler", CAIT)] {
+         let parsed = parse_oracle_text(oracle, name, &[], &creature, &[]);
+         let json = serde_json::to_string(&parsed).expect("serializes");
+-        assert!(
+-            json.contains("\"type\":\"Unimplemented\""),
+-            "{name} must stay red, got {json}"
++        assert_eq!(
++            json.contains("\"type\":\"Unimplemented\""), name.starts_with("Amzu"),
++            "{name}: {json}"
+         );
+         assert!(
+             !json.contains("\"TargetedObjects\""),
+diff --git a/crates/phase-parser/src/parser/oracle_effect/conditions.rs b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+index 7da0759..6a54a10 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/conditions.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/conditions.rs
+@@ -6110,6 +6110,62 @@ pub(super) fn strip_routed_suffix_conditional(
+     };
+ 
+     let condition_text = lower[if_pos + " if ".len()..].trim_end_matches('.').trim();
++    // CR 202.3 + CR 701.9c + CR 608.2c: read the exact completed
++    // coordinated discard, requiring a known controller-owned discard.
++    if ctx.in_trigger
++        && condition_text == "you discarded the card with the greatest mana value among those cards or tied for greatest"
++    {
++        use crate::types::ability::{
++            AggregateFunction, CardTypeSetSource, PlayerFilter, PropertyAggregate,
++            ThisWayCause, TrackedAnaphorSource,
++        };
++        let coordinated = PlayerFilter::AnyOf {
++            filters: vec![PlayerFilter::Controller, PlayerFilter::DefendingPlayer],
++        };
++        let proven_discard = preceding.last().is_some_and(|prior| {
++            matches!(&prior.parsed.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 },
++                target: TargetFilter::ScopedPlayer, .. })
++                && prior.player_scope.as_ref() == Some(&coordinated)
++                && prior.parsed.sub_ability.as_deref().is_some_and(|discard| {
++                    matches!(&*discard.effect, Effect::Discard {
++                        count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::ScopedPlayer,
++                        selection, filter: None, unless_filter: None, ..
++                    } if selection.is_chosen())
++                        && discard.player_scope.as_ref() == Some(&coordinated)
++                        && discard.sub_ability.is_none()
++                })
++        });
++        if proven_discard {
++            let own = TargetFilter::Typed(TypedFilter::card().properties(vec![
++                FilterProp::Owned { controller: ControllerRef::You },
++            ]));
++            let max_of = |filter| QuantityExpr::Ref {
++                qty: QuantityRef::PropertyAggregate(PropertyAggregate::new(
++                    AggregateFunction::Max, ObjectProperty::ManaValue,
++                    CardTypeSetSource::TrackedSet {
++                        set: TrackedAnaphorSource::ChainSet,
++                        caused_by: Some(ThisWayCause::Discarded), filter,
++                    },
++                ).expect("discard receipt supports mana value")),
++            };
++            return (
++                general(AbilityCondition::And { conditions: vec![
++                    AbilityCondition::QuantityCheck {
++                        lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
++                            filter: Box::new(own.clone()),
++                            caused_by: Some(ThisWayCause::Discarded), destination: None,
++                        }},
++                        comparator: Comparator::GE,
++                        rhs: QuantityExpr::Fixed { value: 1 },
++                    },
++                    AbilityCondition::QuantityCheck {
++                        lhs: max_of(Some(own)), comparator: Comparator::GE, rhs: max_of(None),
++                    },
++                ]}),
++                text[..if_pos].trim().to_owned(),
++            );
++        }
++    }
+     if reveal_performance_condition(condition_text) {
+         if !super::optional_reveal_of_peek(preceding) {
+             return (None, text.to_owned());
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..36a5c15 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -31307,7 +31307,22 @@ fn bind_coordinated_player_set(
+     if let Effect::Unimplemented { name, .. } = &*body.effect {
+         return parsed_clause(Effect::unimplemented(name.clone(), clause_text));
+     }
+-    if !seat_order_is_unobservable(&body) {
++    // CR 121.2 + CR 101.4: complete both draws before either player
++    // chooses a discard. Stamp a separate coordinated instruction.
++    let simple_draw_then_discard = ctx.in_trigger && matches!(member, PlayerFilter::DefendingPlayer)
++        && matches!(&*body.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, .. })
++        && body.condition.is_none() && !body.optional && body.cost.is_none()
++        && body.sub_ability.as_deref().is_some_and(|discard| {
++            matches!(&*discard.effect, Effect::Discard {
++                count: QuantityExpr::Fixed { value: 1 }, selection,
++                filter: None, unless_filter: None, ..
++            } if selection.is_chosen())
++                && discard.sub_ability.is_none() && discard.else_ability.is_none()
++                && discard.condition.is_none() && discard.cost.is_none() && !discard.optional
++        });
++    if simple_draw_then_discard {
++        body.sub_ability.as_deref_mut().unwrap().sub_link = SubAbilityLink::SequentialSibling;
++    } else if !seat_order_is_unobservable(&body) {
+         return parsed_clause(Effect::unimplemented(
+             subject::UNBOUND_SUBJECT_GAP,
+             clause_text,
+diff --git a/crates/phase-parser/tests/commander_cait.rs b/crates/phase-parser/tests/commander_cait.rs
+new file mode 100644
+index 0000000..ee13470
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_cait.rs
+@@ -0,0 +1,28 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{AbilityCondition, Effect, PlayerFilter, QuantityExpr, SubAbilityLink, TargetFilter};
++use phase_parser::types::triggers::TriggerMode;
++use phase_parser::types::counter::CounterType;
++
++#[test]
++fn cait_draw_and_discard_are_separate_ordered_player_scope_actions() {
++    let parsed = parse_oracle_text(
++        "During your turn, Cait has indestructible.\nWhenever Cait attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on Cait if you discarded the card with the greatest mana value among those cards or tied for greatest.",
++        "Cait, Cage Brawler", &[], &["Creature".into()], &["Human".into(), "Warrior".into()],
++    );
++    assert_eq!(parsed.triggers.len(), 1);
++    let trigger = &parsed.triggers[0];
++    assert_eq!(trigger.mode, TriggerMode::Attacks);
++    let draw = trigger.execute.as_deref().expect("draw");
++    let scope = Some(PlayerFilter::AnyOf { filters: vec![PlayerFilter::Controller, PlayerFilter::DefendingPlayer] });
++    assert_eq!(draw.player_scope, scope);
++    assert!(matches!(&*draw.effect, Effect::Draw {target: TargetFilter::ScopedPlayer, count: QuantityExpr::Fixed { value: 1 }}), "{draw:?}");
++    let discard = draw.sub_ability.as_deref().expect("discard");
++    assert_eq!(discard.player_scope, scope);
++    assert_eq!(discard.sub_link, SubAbilityLink::SequentialSibling);
++    assert!(matches!(&*discard.effect, Effect::Discard { target: TargetFilter::ScopedPlayer, selection, count: QuantityExpr::Fixed { value: 1 }, .. } if selection.is_chosen()));
++    let counters = discard.sub_ability.as_deref().expect("comparison");
++    assert_eq!(counters.player_scope, None);
++    assert!(matches!(&*counters.effect, Effect::PutCounter {target: TargetFilter::SelfRef, counter_type: CounterType::Plus1Plus1, count: QuantityExpr::Fixed { value: 2 }}));
++    assert!(matches!(counters.condition, Some(AbilityCondition::And { .. })), "{counters:?}");
++    assert!(trigger.condition.is_none());
++}
