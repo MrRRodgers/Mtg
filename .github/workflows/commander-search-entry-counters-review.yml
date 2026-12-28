@@ -1,0 +1,60 @@
+name: Test Commander search delivery counters
+on:
+  push:
+    branches: [commander-search-counter-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 27b5ca03f618d8488647bdcda88fd62b2215f2e4de5d35c120a712ea6ae46e74 scripts/commander-search-entry-counters-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-search-entry-counters-candidate.patch
+          git apply scripts/commander-search-entry-counters-candidate.patch
+          cargo fmt --all
+      - name: Parse actual Commander cards and a negative control
+        run: cargo test --locked -p phase-parser --test commander_search_entry_counters -- --nocapture
+      - name: Test sacrifice, search eligibility and entry counters in the real game
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp crates/engine/tests/integration/commander_search_entry_counters.rs crates/engine/tests/commander_search_entry_counters_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_search_entry_counters_ci -- --nocapture
+          rm crates/engine/tests/commander_search_entry_counters_ci.rs
+      - name: Export full card rules for inspection without clearing any warning
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-search"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Neoform|Captain Jean-Luc Picard|Vision Quest" --output "$out/generated.json"
+          git add -N crates/phase-parser/tests/commander_search_entry_counters.rs crates/engine/tests/integration/commander_search_entry_counters.rs
+          git diff --check
+          git diff -- crates/phase-parser/src/parser/oracle_effect/sequence.rs crates/phase-parser/tests/commander_search_entry_counters.rs crates/engine/tests/integration/commander_search_entry_counters.rs > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-search-counters-reviewed-export
+          path: ${{ runner.temp }}/commander-search/
+          if-no-files-found: error
+          retention-days: 7
