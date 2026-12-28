@@ -1,0 +1,331 @@
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..9261e42 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -4596,6 +4596,9 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
+                 }
+                 None => {}
+             }
++            if let Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member }) = eligibility {
++                d.push(("eligibility".into(), format!("all source spell target slots, mana per member {mana_per_member:?}")));
++            }
+             if let Some(ObjectSelectionEligibility::RemovableCounter { counter_type }) = eligibility
+             {
+                 d.push((
+diff --git a/crates/engine/src/game/effects/choose_objects_into_tracked_set.rs b/crates/engine/src/game/effects/choose_objects_into_tracked_set.rs
+index aa49676..67af5b3 100644
+--- a/crates/engine/src/game/effects/choose_objects_into_tracked_set.rs
++++ b/crates/engine/src/game/effects/choose_objects_into_tracked_set.rs
+@@ -97,6 +97,14 @@ pub fn resolve(
+         }
+     };
+ 
++    let max = match &eligibility {
++        Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member }) => {
++            let ceiling = super::pay::resolution_mana_per_unit_max(state, chooser, ability.source_id, mana_per_member);
++            Some(max.unwrap_or(eligible.len() as u32).min(ceiling))
++        }
++        _ => max,
++    };
++
+     // CR 608.2c: Surface the interactive selection. Even with an empty
+     // `eligible` set the prompt is raised — the player's act of submitting an
+     // empty selection IS a legal resolution-time choice (CR 608.2d: choosing
+@@ -133,6 +141,8 @@ fn eligible_targets(
+         .filter(|&&obj_id| matches_target_filter(state, obj_id, filter, ctx))
+         .filter(|&&obj_id| match eligibility {
+             None => true,
++            Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { .. }) =>
++                super::copy_spell::can_copy_triggering_spell_to(state, obj_id),
+             Some(ObjectSelectionEligibility::RemovableCounter { counter_type }) => {
+                 state.objects.get(&obj_id).is_some_and(|object| {
+                     object
+diff --git a/crates/engine/src/game/effects/copy_spell.rs b/crates/engine/src/game/effects/copy_spell.rs
+index dd314d9..6b294f2 100644
+--- a/crates/engine/src/game/effects/copy_spell.rs
++++ b/crates/engine/src/game/effects/copy_spell.rs
+@@ -19,6 +19,26 @@ use crate::types::player::PlayerId;
+ use crate::types::statics::StaticMode;
+ use crate::types::zones::Zone;
+ 
++/// CR 707.10d: every declared target must be moved to the same creature,
++/// using the same exact full-vector retarget validator as the copy UI.
++fn can_retarget_all_spell_targets(state: &GameState, entry: &StackEntry, member: ObjectId) -> bool {
++    let Some(search) = crate::game::retarget_completion::RetargetSearch::for_entry(state, entry) else {return false};
++    search.current_targets().iter().all(|target| matches!(target, TargetRef::Object(_)))
++        && search.validate(&vec![Some(TargetRef::Object(member)); search.len()]).is_ok()
++}
++
++pub(super) fn can_copy_triggering_spell_to(state: &GameState, member: ObjectId) -> bool {
++    let Some(source) = crate::game::targeting::triggering_spell(state) else {return false};
++    let (entry, object) = match source {
++        TriggeringSpell::OnStack(entry) => (entry, state.objects.get(&entry.id)),
++        TriggeringSpell::Departed(departed) => (&departed.entry, Some(departed.object.as_ref())),
++        TriggeringSpell::Gone => return false,
++    };
++    matches!(entry.kind, StackEntryKind::Spell { .. })
++        && !stack_entry_cant_be_copied(state, entry, object)
++        && can_retarget_all_spell_targets(state, entry, member)
++}
++
+ /// CR 707.10: Copy a spell or ability by putting a copy onto the stack with the
+ /// same characteristics and choices.
+ /// CR 707.10c: Some copy effects let the controller choose new targets before
+@@ -526,6 +546,11 @@ fn prepare_from_source(
+                 TargetRef::Player(_) => None,
+             })
+         {
++            if matches!(state.current_trigger_event, Some(GameEvent::SpellCast { .. }))
++                && !can_retarget_all_spell_targets(state, &top_entry.entry, member)
++            {
++                return Ok(None);
++            }
+             let member_pin = state
+                 .objects
+                 .get(&member)
+diff --git a/crates/engine/src/game/effects/mod.rs b/crates/engine/src/game/effects/mod.rs
+index 37c9254..58c57cd 100644
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -38955,6 +38955,7 @@ fn resolve_chain_body(
+                     signal: EffectOutcomeSignal::OptionalEffectPerformed,
+                 }
+             ) && !effect_references_tracked_set(&sub.effect)
++                && !sub.repeat_for.as_ref().is_some_and(quantity_expr_references_tracked_set)
+             {
+                 state.chain_tracked_set_id = None;
+             }
+diff --git a/crates/engine/src/game/effects/pay.rs b/crates/engine/src/game/effects/pay.rs
+index f389baa..dcc59ce 100644
+--- a/crates/engine/src/game/effects/pay.rs
++++ b/crates/engine/src/game/effects/pay.rs
+@@ -587,7 +587,7 @@ fn x_concrete_checked(cost: &ManaCost, x: u32) -> Option<ManaCost> {
+ /// CR 605.3a + CR 605.3b: the chosen amount is paid through `pay_unless_cost`,
+ /// which has no resume root, so the offered range must not count a mana source
+ /// whose own cost would pause.
+-fn resolution_mana_per_unit_max(
++pub(super) fn resolution_mana_per_unit_max(
+     state: &GameState,
+     payer: PlayerId,
+     source_id: ObjectId,
+diff --git a/crates/engine/tests/integration/commander_feather.rs b/crates/engine/tests/integration/commander_feather.rs
+new file mode 100644
+index 0000000..70c0b5b
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_feather.rs
+@@ -0,0 +1,100 @@
++use engine::game::game_object::AttachTarget;
++use engine::game::object_reads::Reader;
++use engine::game::scenario::{GameRunner, GameScenario,P0,P1};
++use engine::types::ability::TargetRef;
++use engine::types::actions::GameAction;
++use engine::types::events::GameEvent;
++use engine::types::game_state::WaitingFor;
++use engine::types::identifiers::ObjectId;
++use engine::types::mana::{ManaCost,ManaCostShard,ManaType,ManaUnit};
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++const ORACLE:&str="Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)";
++
++fn stocked(n:usize)->Vec<ManaUnit> {(0..n).map(|_|ManaUnit::new(ManaType::Colorless,ObjectId(0),false,vec![])).collect()}
++
++fn drive(r:&mut GameRunner, original:ObjectId, feather:ObjectId, picks:&[ObjectId], illegal:&[ObjectId], expected_max:u32, accept:bool, events:&mut Vec<GameEvent>)->bool {
++    let mut selected=false;
++    for _ in 0..140 {
++        let action=match &r.state().waiting_for {
++            WaitingFor::Priority{..} if r.state().stack.is_empty()=>break,
++            WaitingFor::Priority{..}=>GameAction::PassPriority,
++            WaitingFor::OptionalEffectChoice{player:P0,..}=>GameAction::DecideOptionalEffect{accept},
++            WaitingFor::ChooseObjectsSelection{player:P0,eligible,min,max,..}=>{
++                assert!(accept);
++                assert!(!selected,"one selection for original spell");
++                assert_eq!(*min,0);
++                assert_eq!(*max,Some(expected_max));
++                assert!(!eligible.contains(&TargetRef::Object(feather)));
++                for id in illegal {assert!(!eligible.contains(&TargetRef::Object(*id)),"illegal card offered {id:?}");}
++                for id in picks {assert!(eligible.contains(&TargetRef::Object(*id)),"eligible card missing {id:?}");}
++                selected=true;
++                GameAction::SelectTargets{targets:picks.iter().copied().map(TargetRef::Object).collect()}
++            }
++            WaitingFor::OrderTriggers{triggers,..}=>GameAction::OrderTriggers{order:(0..triggers.len()).collect()},
++            other=>panic!("unexpected prompt {other:?}"),
++        };
++        events.extend(r.act(action).expect("valid announced response").events);
++        // The original remains under all copied spells until their resolution.
++        for event in events.iter().filter(|event| matches!(event,GameEvent::SpellCopied{original_id,..} if *original_id==original)) {
++            assert!(matches!(event,GameEvent::SpellCopied{controller:P0,..}));
++        }
++    }
++    assert!(r.state().stack.is_empty());
++    selected
++}
++
++#[test]
++fn feather_four_player_x_spell_copies_preserve_x_exclude_illegal_and_pay_exactly() {
++    for (mana, count, accept) in [(8,2,true),(5,1,true),(8,0,true),(8,0,false)] {
++        let mut s=GameScenario::new_n_player(4,42);
++        s.at_phase(Phase::PreCombatMain);
++        let feather=s.add_creature_from_oracle(P0,"Feather, Radiant Arbiter",4,3,ORACLE).id();
++        let a=s.add_creature(P0,"Own bear",2,2).id();
++        let b=s.add_creature(P1,"Enemy bear",2,2).id();
++        let c=s.add_creature(PlayerId(2),"Other legal bear",2,2).id();
++        let d=s.add_creature_from_oracle(PlayerId(3),"Shrouded bear",2,2,"Shroud").id();
++        let spell=s.add_spell_to_hand_from_oracle(P0,"X pump fixture",true,"Target creature gets +X/+X until end of turn.").with_mana_cost(ManaCost::Cost{shards:vec![ManaCostShard::X],generic:0}).id();
++        s.with_mana_pool(P0,stocked(mana));
++        let mut r=s.build();
++        drop(r.cast(spell).x(2).target_object(feather).commit());
++        let mut events=Vec::new();
++        let picks=&[a,b][..count];
++        let possible=((mana-2)/2).min(3) as u32;
++        assert_eq!(drive(&mut r,spell,feather,picks,&[d],possible,accept,&mut events),accept);
++        assert_eq!(r.state().players[0].mana_pool.total() as usize,mana-2-count*2);
++        for id in [a,b,c,d] {assert_eq!(r.state().objects[&id].power(Reader::Outside),Some(if picks.contains(&id){4}else{2}),"{id:?}");}
++        assert_eq!(r.state().objects[&feather].power(Reader::Outside),Some(6));
++        let copies=events.iter().filter(|event|matches!(event,GameEvent::SpellCopied{original_id,..}if *original_id==spell)).count();
++        assert_eq!(copies,count);
++        assert!(!events.iter().any(|e|matches!(e,GameEvent::SpellCast{object_id,..} if *object_id!=spell)));
++    }
++}
++
++#[test]
++fn feather_aura_spell_chooses_other_enchantable_creature_and_copy_becomes_attached_token() {
++    let mut s=GameScenario::new_n_player(4,42);
++    s.at_phase(Phase::PreCombatMain);
++    let feather=s.add_creature_from_oracle(P0,"Feather, Radiant Arbiter",4,3,ORACLE).id();
++    let own=s.add_creature(P0,"Own alternative",2,2).id();
++    let enemy=s.add_creature(P1,"Opposing creature",2,2).id();
++    let enemy2=s.add_creature(PlayerId(2),"Opposing creature 2",2,2).id();
++    let enemy3=s.add_creature(PlayerId(3),"Opposing creature 3",2,2).id();
++    let aura=s.add_spell_to_hand(P0,"Aura fixture",false).as_enchantment().with_subtypes(vec!["Aura"]).from_oracle_text_with_keywords(&["Enchant"],"Enchant creature you control\nEnchanted creature gets +1/+1.").with_mana_cost(ManaCost::generic(0)).id();
++    s.with_mana_pool(P0,stocked(2));
++    let mut r=s.build();
++    drop(r.cast(aura).target_object(feather).commit());
++    let mut events=Vec::new();
++    assert!(drive(&mut r,aura,feather,&[own],&[enemy,enemy2,enemy3],1,true,&mut events));
++    assert_eq!(r.state().players[0].mana_pool.total(),0);
++    assert_eq!(r.state().objects[&aura].attached_to,Some(AttachTarget::Object(feather)));
++    let copies:Vec<_>=events.iter().filter_map(|event|match event{GameEvent::SpellCopied{object_id,original_id,..}if *original_id==aura=>Some(*object_id),_=>None}).collect();
++    assert_eq!(copies.len(),1);
++    let copy=&r.state().objects[&copies[0]];
++    assert_eq!(copy.zone,Zone::Battlefield);
++    assert!(copy.is_token);
++    assert_eq!(copy.attached_to,Some(AttachTarget::Object(own)));
++    assert_eq!(r.state().objects[&own].power(Reader::Outside),Some(3));
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..bea15eb 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -401,6 +401,10 @@ impl ObjectSelectionCardinality {
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub enum ObjectSelectionEligibility {
+     RemovableCounter { counter_type: Option<CounterType> },
++    /// CR 707.10d: a resolving choice for copies of one observed spell.
++    /// Every originally announced target must legally be moved to the member;
++    /// the selected count cannot exceed the payer's per-member mana ceiling.
++    TriggeringSpellAllTargets { mana_per_member: ManaCost },
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..c279286 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -56995,6 +56995,39 @@ fn parse_effect_chain_ir_body(
+             && enclosing_damage_context.is_none()
+             && ctx.body_scope == BodyScope::WholeAbility
+     });
++    // CR 707.10d + CR 608.2d: Feather's other-creature selection is not
++    // targeting by the triggered ability. Choose a legal, affordable set,
++    // pay exactly once for its size, then copy the observed spell per member.
++    // Admit only this complete printed shape; do not drop further riders.
++    if ctx.in_trigger && matches!(text.to_ascii_lowercase().trim().trim_end_matches('.'),
++        "choose any number of other creatures that spell could target and pay {2} for each of those creatures. if you do, for each of those creatures, copy that spell. the copy targets that creature"
++        | "you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. if you do, for each of those creatures, copy that spell. the copy targets that creature")
++    {
++        let cost = ManaCost::generic(2);
++        let mut root = parsed_clause(Effect::ChooseObjectsIntoTrackedSet {
++            chooser: TargetFilter::Controller,
++            filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Another])),
++            min: 0, max: None, cardinality: None,
++            eligibility: Some(crate::types::ability::ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member: cost.clone() }),
++        });
++        let mut pay = AbilityDefinition::new(kind, Effect::PayCost {
++            cost: AbilityCost::Mana { cost },
++            scale: Some(QuantityExpr::Ref { qty: QuantityRef::TrackedSetSize }),
++            payer: TargetFilter::Controller,
++        });
++        let mut copy = AbilityDefinition::new(kind, Effect::CopySpell {
++            target: TargetFilter::TriggeringSource,
++            retarget: CopyRetargetPermission::RetargetEachCopyToIterationMember,
++            copier: None, additional_modifications: vec![], starting_loyalty_from_casualty_sacrifice: false,
++        });
++        copy.repeat_for = Some(QuantityExpr::Ref { qty: QuantityRef::ObjectCount { filter: TargetFilter::TrackedSet { id: TrackedSetId(0) } } });
++        copy.condition = Some(AbilityCondition::EffectOutcome { signal: EffectOutcomeSignal::OptionalEffectPerformed });
++        copy.sub_link = SubAbilityLink::SequentialSibling;
++        pay.sub_link = SubAbilityLink::SequentialSibling;
++        pay.sub_ability = Some(Box::new(copy));
++        root.sub_ability = Some(Box::new(pay));
++        return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
++    }
+     if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
+         return ir;
+     }
+diff --git a/crates/phase-parser/src/parser/oracle_effect/tests.rs b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+index f1031a0..2cd5e47 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/tests.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/tests.rs
+@@ -14116,20 +14116,12 @@ fn for_each_of_those_artifacts_after_choosing_creatures_stays_a_gap() {
+ }
+ 
+ /// Verbatim Oracle. Each sentence restates the chosen objects, but its
+-/// instruction is not a token copy: Feather copies a spell, Winter's Chill
++/// instruction is not a token copy: Winter's Chill
+ /// offers a payment and Clarion Ultimatum searches. Those do not act once for
+ /// each object by themselves, so the sentence stays a reported gap.
+ #[test]
+ fn for_each_of_those_chosen_objects_claims_only_a_token_copy() {
+     for (name, keywords, types, text, chosen, sentence) in [
+-        (
+-            "Feather, Radiant Arbiter",
+-            &["Flying", "Lifelink"][..],
+-            &["Legendary", "Creature"][..],
+-            "Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)",
+-            TypeFilter::Creature,
+-            "for each of those creatures, copy that spell",
+-        ),
+         (
+             "Winter's Chill",
+             &[][..],
+diff --git a/crates/phase-parser/tests/commander_feather.rs b/crates/phase-parser/tests/commander_feather.rs
+new file mode 100644
+index 0000000..24dd78d
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_feather.rs
+@@ -0,0 +1,24 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{AbilityCondition, AbilityCost, CopyRetargetPermission, Effect, EffectOutcomeSignal, FilterProp, ObjectSelectionEligibility, QuantityExpr, QuantityRef, TargetFilter, TypedFilter};
++use phase_parser::types::mana::ManaCost;
++use phase_parser::types::triggers::TriggerMode;
++
++const ORACLE: &str = "Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)";
++
++#[test]
++fn feather_exact_oracle_selects_legal_affordable_set_then_pays_and_copies_per_member() {
++    let parsed=parse_oracle_text(ORACLE,"Feather, Radiant Arbiter",&[],&["Creature".into()],&["Angel".into()]);
++    assert_eq!(parsed.triggers.len(),1);
++    let trigger=&parsed.triggers[0];
++    assert_eq!(trigger.mode,TriggerMode::SpellCast);
++    let choose=trigger.execute.as_deref().unwrap();
++    assert!(trigger.optional || choose.optional);
++    assert!(matches!(&*choose.effect,Effect::ChooseObjectsIntoTrackedSet{chooser:TargetFilter::Controller,filter,min:0,max:None,eligibility:Some(ObjectSelectionEligibility::TriggeringSpellAllTargets{mana_per_member}),..} if *filter==TargetFilter::Typed(TypedFilter::creature().properties(vec![FilterProp::Another])) && *mana_per_member==ManaCost::generic(2)),"{choose:?}");
++    let pay=choose.sub_ability.as_deref().unwrap();
++    assert!(matches!(&*pay.effect,Effect::PayCost{cost:AbilityCost::Mana{cost},scale:Some(QuantityExpr::Ref{qty:QuantityRef::TrackedSetSize}),payer:TargetFilter::Controller} if *cost==ManaCost::generic(2)),"{pay:?}");
++    let copy=pay.sub_ability.as_deref().unwrap();
++    assert!(matches!(&*copy.effect,Effect::CopySpell{target:TargetFilter::TriggeringSource,retarget:CopyRetargetPermission::RetargetEachCopyToIterationMember,..}),"{copy:?}");
++    assert!(matches!(copy.repeat_for,Some(QuantityExpr::Ref{qty:QuantityRef::ObjectCount{filter:TargetFilter::TrackedSet{..}}})));
++    assert_eq!(copy.condition,Some(AbilityCondition::EffectOutcome{signal:EffectOutcomeSignal::OptionalEffectPerformed}));
++    assert!(copy.sub_ability.is_none());
++}
