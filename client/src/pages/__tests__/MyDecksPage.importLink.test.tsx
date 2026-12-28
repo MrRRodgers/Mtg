@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
+import { MemoryRouter, Navigate, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
 
 import i18n from "../../i18n";
 import germanMenu from "../../i18n/locales/de/menu.json";
@@ -14,7 +14,6 @@ import { loadActiveGame, saveActiveGame } from "../../stores/gameStore";
 import { usePreferencesStore } from "../../stores/preferencesStore";
 import { UNDECLARED_COMBO } from "../../types/bracketEstimate";
 import { MyDecksPage } from "../MyDecksPage";
-import { JAWS_PRACTICE_DECK_LIST, JAWS_GAME_READY_DECK_LIST } from "../../data/jawsPracticeDeck";
 import { detectAndParseDeck } from "../../services/deckParser";
 
 const mocks = vi.hoisted(() => ({
@@ -118,7 +117,7 @@ function renderAt(hash: string, { strict = false, path = "/my-decks" } = {}) {
       <NavigateProbe />
       <Routes>
         <Route path="/my-decks" element={<MyDecksPage />} />
-        <Route path="/jaws" element={<MyDecksPage />} />
+        <Route path="/jaws" element={<Navigate to="/my-decks" replace />} />
         <Route path="/game/:id" element={<GameRoute />} />
       </Routes>
     </MemoryRouter>
@@ -156,59 +155,26 @@ describe("MyDecksPage import link", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("opens /jaws directly against AI in 40-life Commander mode", async () => {
+  it("retired public practice URL redirects to the personal deck library without launching or changing saved decks", async () => {
     renderAt("", { path: "/jaws" });
-    const state = await routeState();
-    expect(loadActiveGame()?.formatConfig?.format).toBe("Commander");
-    expect(state.launchDeck.parsedDeck.commander).toEqual(["Jaws, Relentless Predator"]);
-    expect(state.launchDeck.parsedDeck.main.reduce((n: number, c: { count: number }) => n + c.count, 0)).toBe(99);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/my-decks\|$/));
+    expect(screen.getByRole("button", { name: "Create New" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /practice deck/i })).toBeNull();
+    expect(screen.queryByPlaceholderText(/Paste deck list here/i)).toBeNull();
+    expect(launchAiGame).not.toHaveBeenCalled();
     expect(storedDeckKeys()).toEqual(seededKeys);
+    expect(localStorage.getItem(ACTIVE_DECK_KEY)).toBe("Other Deck");
   });
 
-  it("opens the built-in Jaws Commander practice list in the existing importer", async () => {
-    const user = userEvent.setup();
-    renderAt("");
-
-    await user.click(await screen.findByRole("button", { name: "Play Jaws practice deck" }));
-    expect(await screen.findByPlaceholderText(/Paste deck list here/i)).toHaveValue(JAWS_GAME_READY_DECK_LIST);
-
-    // The imported deck must keep Jaws out of the 99-card main deck, rather
-    // than treating its commander as a 100th main-deck card.
-    const parsed = detectAndParseDeck(JAWS_GAME_READY_DECK_LIST);
-    expect(parsed.commander).toEqual(["Jaws, Relentless Predator"]);
+  it("still accepts a player-supplied Commander list of exactly 100 cards without saving", async () => {
+    const list = "Name: Player deck\nCommander\n1 Isamaru, Hound of Konda\nDeck\n99 Plains";
+    const parsed = detectAndParseDeck(list);
+    expect(parsed.commander).toEqual(["Isamaru, Hound of Konda"]);
     expect(parsed.main.reduce((count, entry) => count + entry.count, 0)).toBe(99);
-    expect(parsed.main.find((entry) => entry.name === "Mountain")?.count).toBe(33);
-    // Preserve all 100 original cards, but use real card Oracle identities for
-    // the three flavor-name printings Phase cannot otherwise recognize.
-    const names = parsed.main.map((entry) => entry.name);
-    expect(names).toContain("Academy Manufactor");
-    expect(names).toContain("Descent into Avernus");
-    expect(names).toContain("Abrade");
-    expect(names).not.toContain("Krobus");
-    expect(names).not.toContain("Panic on Amity Island");
-    expect(names).not.toContain("You're Gonna Need a Bigger Boat");
-    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 Krobus");
-    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 Panic on Amity Island");
-    expect(JAWS_PRACTICE_DECK_LIST).toContain("1 You're Gonna Need a Bigger Boat");
-    expect(parsed.main.find((entry) => entry.name === "Academy Manufactor")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"7188"});
-    expect(parsed.main.find((entry) => entry.name === "Descent into Avernus")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"2176"});
-    expect(parsed.main.find((entry) => entry.name === "Abrade")?.sourcePrinting).toEqual({setCode:"sld",collectorNumber:"2179"});
-  });
-
-  it("starts a Commander practice game from the Jaws shortcut without saving a deck", async () => {
-    const user = userEvent.setup();
-    renderAt("");
-
-    await user.click(await screen.findByRole("button", { name: "Play Jaws practice deck" }));
-    await user.click(await screen.findByRole("button", { name: "Play without saving" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: "Start game" }));
-
+    renderAt(`#import=${encodeURIComponent(list)}&play=ai&format=Commander&start=now`);
     const state = await routeState();
     expect(loadActiveGame()?.formatConfig?.format).toBe("Commander");
-    expect(state.launchDeck.name).toBeNull();
-    expect(state.launchDeck.parsedDeck.commander).toEqual(["Jaws, Relentless Predator"]);
-    expect(state.launchDeck.parsedDeck.main.reduce((n: number, card: { count: number }) => n + card.count, 0)).toBe(99);
+    expect(state.launchDeck.parsedDeck.commander).toEqual(["Isamaru, Hound of Konda"]);
     expect(storedDeckKeys()).toEqual(seededKeys);
   });
 

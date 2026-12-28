@@ -1,6 +1,6 @@
 import { CardFoilClockProvider } from "./components/animation/cardVfx/CardFoilOverlay.tsx";
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Routes, Route, Outlet, useSearchParams } from "react-router";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from "react-router";
 
 import { AppShell } from "./components/chrome/AppShell";
 import { AppToast } from "./components/chrome/AppToast";
@@ -143,7 +143,7 @@ function AppContent() {
             <Route path="/setup" element={<DevStrict><GameSetupPage /></DevStrict>} />
             <Route path="/multiplayer" element={<DevStrict><MultiplayerPage /></DevStrict>} />
             <Route path="/my-decks" element={<DevStrict><MyDecksPage /></DevStrict>} />
-            <Route path="/jaws" element={<DevStrict><MyDecksPage /></DevStrict>} />
+            <Route path="/jaws" element={<Navigate to="/my-decks" replace />} />
             <Route path="/deck-builder" element={<DevStrict><DeckBuilderPage /></DevStrict>} />
             <Route path="/coverage" element={<DevStrict><CoveragePage /></DevStrict>} />
             <Route path="/draft" element={<DevStrict><DraftLandingPage /></DevStrict>} />

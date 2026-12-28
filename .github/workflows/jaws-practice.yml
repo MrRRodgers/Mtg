@@ -37,7 +37,7 @@ jobs:
         run: cargo test --locked -p phase-engine --test integration_4 jaws_sacrificed_or_destroyed_trigger -- --nocapture
 
   jaws-deck-ui:
-    name: One-tap Jaws import
+    name: Commander import privacy
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -53,6 +53,6 @@ jobs:
       - name: Install client dependencies
         working-directory: client
         run: pnpm install --frozen-lockfile
-      - name: Check Jaws deck import in React
+      - name: Check ordinary deck import and retired practice route
         working-directory: client
         run: pnpm exec vitest run --coverage.enabled=false src/pages/__tests__/MyDecksPage.importLink.test.tsx

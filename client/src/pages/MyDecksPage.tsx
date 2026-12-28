@@ -12,8 +12,6 @@ import { parseDeckImportLink, type DeckImportLink } from "../services/deckImport
 import { captureParsedLaunchDeck } from "../services/deckSubmission";
 import { loadActiveGame } from "../services/gamePersistence";
 import { useCardDataStore } from "../stores/cardDataStore";
-import { JAWS_GAME_READY_DECK_LIST } from "../data/jawsPracticeDeck";
-import { AI_DECK_RANDOM } from "../stores/preferencesStore";
 
 export function MyDecksPage() {
   const navigate = useNavigate();
@@ -34,31 +32,6 @@ export function MyDecksPage() {
     (launch: ImportedDeckLaunch) => launchImportedDeck(navigate, launch),
     [navigate],
   );
-
-  // /jaws is a direct, player-owned Commander practice entry point.
-  // Reuse the already tested Phase importer and engine launch (not our
-  // standalone HTML rules shortcuts). The one-time guard prevents repeated
-  // launches when React rerenders or the card database finishes warming.
-  const jawsRouteConsumed = useRef(false);
-  useEffect(() => {
-    if (location.pathname !== "/jaws" || location.hash || jawsRouteConsumed.current) return;
-    jawsRouteConsumed.current = true;
-    const link: DeckImportLink = {
-      text: JAWS_GAME_READY_DECK_LIST,
-      launch: {
-        difficulty: "Medium",
-        format: "Commander",
-        opponent: AI_DECK_RANDOM,
-        confirmation: "Immediate",
-      },
-    };
-    // Do not silently overwrite an ongoing or suspended real game.
-    if (loadActiveGame()) {
-      openLinkDialog({ ...link, launch: { ...link.launch!, confirmation: "Dialog" } }, null);
-    } else {
-      setImmediateLink(link);
-    }
-  }, [location.pathname, location.hash, openLinkDialog]);
 
   // An import deep link is read once per arrival, at mount or on a later navigation to this
   // page, and then cleared from the URL. `start=now` falls back to the dialog while a resumable
@@ -137,27 +110,6 @@ export function MyDecksPage() {
         description={t("myDecksPage.description")}
         layout="stacked"
       >
-        <div className="mx-auto w-full max-w-3xl px-2">
-          <button
-            type="button"
-            onClick={() => openLinkDialog({
-              text: JAWS_GAME_READY_DECK_LIST,
-              launch: {
-                difficulty: "Medium",
-                format: "Commander",
-                opponent: AI_DECK_RANDOM,
-                confirmation: "Dialog",
-              },
-            }, null)}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-950/35 px-4 py-3 text-sm font-semibold text-amber-100 transition-colors hover:border-amber-300/70 hover:bg-amber-900/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-          >
-            <span aria-hidden="true">🦈</span>
-            Play Jaws practice deck
-          </button>
-          <p className="mt-2 text-center text-xs text-white/55">
-            Optional sample deck for testing. Import or create any Commander deck below.
-          </p>
-        </div>
         <MyDecks
           mode="manage"
           onCreateDeck={() => navigate("/deck-builder?create=1&returnTo=%2Fmy-decks")}
