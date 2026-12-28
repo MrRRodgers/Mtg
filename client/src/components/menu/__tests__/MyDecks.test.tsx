@@ -933,14 +933,14 @@ describe("MyDecks", () => {
     vi.mocked(evaluateDeckCompatibilityBatch).mockResolvedValue({});
     render(<MyDecks mode="manage" activeDeckName="JAWS (real)" onCreateDeck={vi.fn()} onEditDeck={vi.fn()} />);
 
-    const trash = await screen.findByRole("button", { name: "Delete deck: Jaws", exact: true });
+    const trash = await screen.findByRole("button", { name: "Delete deck: Jaws" });
     expect(trash).toHaveClass("h-11", "w-11");
     expect(trash).not.toHaveClass("opacity-0");
     await userEvent.click(trash);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(localStorage.getItem(STORAGE_KEY_PREFIX + "Jaws")).toBe(JSON.stringify(earlier));
-    await userEvent.click(screen.getByRole("button", { name: "Delete deck: Jaws", exact: true }));
-    await userEvent.click(screen.getByRole("button", { name: "Delete", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete deck: Jaws" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(localStorage.getItem(STORAGE_KEY_PREFIX + "Jaws")).toBeNull());
     expect(localStorage.getItem(STORAGE_KEY_PREFIX + "JAWS (real)")).toBe(JSON.stringify(keeper));
     expect(localStorage.getItem(ACTIVE_DECK_KEY)).toBe("JAWS (real)");
