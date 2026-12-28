@@ -14,7 +14,7 @@ jobs:
       - name: Verify and apply isolated mobile rail patch
         run: |
           set -euo pipefail
-          echo '1311eeb0eb242df3e397be7f38f1b086798a7dcaeab31da82b85afe92291288b  commander-stable-rail-review.patch' | sha256sum -c
+          echo '4ffa15731c609b786e34b0ad6ae68d10c53b91e1de0a663d9a38da62515d0831  commander-stable-rail-review.patch' | sha256sum -c
           git apply --check commander-stable-rail-review.patch
           git apply commander-stable-rail-review.patch
           git add -N client/e2e/commander-mobile-stable-rail.spec.ts client/playwright.commander-stable-rail.config.ts

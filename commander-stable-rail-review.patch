@@ -1,12 +1,15 @@
 diff --git a/client/e2e/commander-mobile-stable-rail.spec.ts b/client/e2e/commander-mobile-stable-rail.spec.ts
 new file mode 100644
-index 0000000..1cf9dc9
+index 0000000..11b847a
 --- /dev/null
 +++ b/client/e2e/commander-mobile-stable-rail.spec.ts
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,117 @@
 +/// <reference lib="dom" />
 +import { devices, expect, test, type Page } from "@playwright/test";
 +import { openSave, sceneState } from "./phoneLayoutState";
++
++const pixel = devices["Pixel 7"];
++test.use({ ...pixel, serviceWorkers: "block" });
 +
 +type Rect = [number, number, number, number];
 +type Snapshot = { cards: Record<string, Rect>; hud: Rect; rail: Rect; action: Rect; status: Rect };
@@ -46,9 +49,8 @@ index 0000000..1cf9dc9
 +
 +for (const orientation of ["landscape", "portrait"] as const) {
 +  test.describe(orientation, () => {
-+    const pixel = devices["Pixel 7"];
 +    const viewport = orientation === "landscape" ? { width: pixel.viewport.height, height: pixel.viewport.width } : pixel.viewport;
-+    test.use({ ...pixel, viewport, serviceWorkers: "block" });
++    test.use({ viewport });
 +    test("status changes preserve the actual four-seat battlefield, right dock and touch controls", async ({ page, context }) => {
 +      let reference: Snapshot | undefined;
 +      for (const variant of ["main", "draw", "end", "auto-summary", "auto-choice-only", "short-hand", "opponent"] as const) {
