@@ -1,0 +1,97 @@
+name: Materialize tested five-card rules on current Commander Table
+on:
+  push:
+    branches: [commander-table-five-card-release-prep]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-five-card-tested-export
+          run-id: 52226081693
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/five-reviewed
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+      - name: Apply exact rebased source against current production
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/rebased-five.patch"
+          cp scripts/commander-five-card-rebased.patch "$patch"
+          cp scripts/commander-five-card-materialize.py "$RUNNER_TEMP/materialize.py"
+          printf '%s  %s\n' deee172758c1beb711d6fd8707bdcea7c8d3d91d8d105f2a591557e174681bf3 "$patch" | sha256sum --check
+          expected=cd3ac2867abebf5d849ea80ace85188e45128d9e
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-five-card-release-candidate)" ]]
+          git fetch --depth=1 --no-tags origin "$expected"
+          git switch --detach "$expected"
+          git apply --check "$patch"
+          git apply --index "$patch"
+          cargo fmt --all
+          cargo fmt --all -- --check
+          test -f client/src/services/deckMatchRecords.ts
+          test -f client/e2e/commander-mobile-reopen.spec.ts
+          cat > crates/engine/tests/commander_five_card_ci.rs <<'RS'
+          #[path="integration/commander_grothama_damage_history.rs"] mod grothama;
+          #[path="integration/commander_territorial_hellkite.rs"] mod territorial;
+          #[path="integration/commander_rain_of_riches.rs"] mod rain;
+          #[path="integration/parser_oracle_vote.rs"] mod stampede;
+          #[path="integration/issue_3248_steel_hellkite.rs"] mod steel;
+          RS
+      - name: Retest actual merged rules against engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_grothama_damage_history -- --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_five_card_ci -- --nocapture
+          rm crates/engine/tests/commander_five_card_ci.rs
+      - name: Merge only ten actual reviewed rules and one exact stale Steel marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/commander-upstream.json"
+          hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' "$hash" "$source" | sha256sum --check
+          prior=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP/previous")
+          [[ "$prior" == card-data-e3dd2d5bbfede9b1.json ]]
+          REVIEW_BASE="$source" REVIEW_GENERATED="$RUNNER_TEMP/five-reviewed/generated.json" python "$RUNNER_TEMP/materialize.py"
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP/combined")
+          [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ && "$filename" != "$prior" ]]
+          sha256sum "$RUNNER_TEMP/combined/$filename"
+          echo "Exact candidate data: $filename"
+          git add scripts/commander-card-data-patch.py scripts/commander-reviewed-rules.json scripts/commander-reviewed-rules-smoke.mjs
+          git add -u crates
+          git diff --cached --check
+          git diff --cached --stat
+          git diff --cached --name-only | python -c 'import sys; files = sys.stdin.read().splitlines(); assert files and all(f.startswith("crates/") or f.startswith("scripts/commander-") for f in files), files'
+      - name: Save verified source-only isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=cd3ac2867abebf5d849ea80ace85188e45128d9e
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-five-card-release-candidate)" ]]
+          git config user.name "Commander Table"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Repair four Commander mechanics and verify Steel Hellkite coverage"
+          [[ "$(git rev-parse HEAD^)" == "$expected" ]]
+          git show --stat --oneline HEAD
+          git push origin HEAD:refs/heads/commander-table-five-card-release-candidate
