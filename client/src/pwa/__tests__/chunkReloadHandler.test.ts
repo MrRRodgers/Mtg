@@ -3,8 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChunkReloadHandler } from "../chunkReloadHandler";
 
 const mocks = vi.hoisted(() => ({
-  isMultiplayerGameLive: vi.fn<() => boolean>(() => false),
-  deferUntilMultiplayerSessionEnds: vi.fn<
+  isBrowserGameLive: vi.fn<() => boolean>(() => false),
+  deferUntilBrowserGameEnds: vi.fn<
     (action: () => void) => { deferred: boolean; cancel: () => void }
   >(),
   trackEvent: vi.fn(),
@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../multiplayerGuard", () => ({
-  isMultiplayerGameLive: mocks.isMultiplayerGameLive,
-  deferUntilMultiplayerSessionEnds: mocks.deferUntilMultiplayerSessionEnds,
+  isBrowserGameLive: mocks.isBrowserGameLive,
+  deferUntilBrowserGameEnds: mocks.deferUntilBrowserGameEnds,
 }));
 vi.mock("../updateStatus", () => ({
   claimUpdateStatus: mocks.claimUpdateStatus,
@@ -84,9 +84,9 @@ describe("chunkReloadHandler loop breaker", () => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
     gameEndCallbacks = [];
-    mocks.isMultiplayerGameLive.mockReturnValue(false);
-    mocks.deferUntilMultiplayerSessionEnds.mockImplementation((action: () => void) => {
-      if (!mocks.isMultiplayerGameLive()) {
+    mocks.isBrowserGameLive.mockReturnValue(false);
+    mocks.deferUntilBrowserGameEnds.mockImplementation((action: () => void) => {
+      if (!mocks.isBrowserGameLive()) {
         action();
         return { deferred: false, cancel: () => {} };
       }
@@ -244,7 +244,7 @@ describe("chunkReloadHandler loop breaker", () => {
   });
 
   it("never trips during a multiplayer game: queuing is not counting", () => {
-    mocks.isMultiplayerGameLive.mockReturnValue(true);
+    mocks.isBrowserGameLive.mockReturnValue(true);
     const message = `Failed to fetch dynamically imported module: ${CHUNK_URL}`;
 
     firePreloadError(message);
@@ -253,7 +253,7 @@ describe("chunkReloadHandler loop breaker", () => {
 
     // First-failure-wins: one queued reload, no executed reloads, no breach.
     expect(reloadSpy).not.toHaveBeenCalled();
-    expect(mocks.deferUntilMultiplayerSessionEnds).toHaveBeenCalledTimes(1);
+    expect(mocks.deferUntilBrowserGameEnds).toHaveBeenCalledTimes(1);
     expect(mocks.setUpdateStatus).toHaveBeenCalledWith("deferred");
     expect(mocks.setUpdateError).not.toHaveBeenCalled();
     expect(guardEntry(message)).toBeNull();
@@ -265,12 +265,12 @@ describe("chunkReloadHandler loop breaker", () => {
   });
 
   it("leaves an already-queued deferred reload intact when a later error breaches", () => {
-    mocks.isMultiplayerGameLive.mockReturnValue(true);
+    mocks.isBrowserGameLive.mockReturnValue(true);
     const message =
       "Failed to fetch dynamically imported module: https://phase-rs.dev/assets/GamePage-mp.js";
 
     firePreloadError(message);
-    expect(mocks.deferUntilMultiplayerSessionEnds).toHaveBeenCalledTimes(1);
+    expect(mocks.deferUntilBrowserGameEnds).toHaveBeenCalledTimes(1);
 
     // A breach mid-game (counter pre-filled from before the game started)
     // must not queue more work, but must not cancel the queued reload either.
@@ -280,7 +280,7 @@ describe("chunkReloadHandler loop breaker", () => {
     );
     firePreloadError(message);
 
-    expect(mocks.deferUntilMultiplayerSessionEnds).toHaveBeenCalledTimes(1);
+    expect(mocks.deferUntilBrowserGameEnds).toHaveBeenCalledTimes(1);
     expect(mocks.setUpdateError).toHaveBeenCalledTimes(1);
     expectAbortEvent(message);
 

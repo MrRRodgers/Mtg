@@ -8,7 +8,10 @@ import {
 } from "../../stores/multiplayerDraftStore";
 import {
   deferUntilMultiplayerSessionEnds,
+  deferUntilBrowserGameEnds,
+  isBrowserGameLive,
   isMultiplayerGameLive,
+  notifyBrowserUpdateRouteChanged,
   whenMultiplayerGameEnds,
 } from "../multiplayerGuard";
 
@@ -60,6 +63,38 @@ describe("multiplayerGuard", () => {
       expect(isMultiplayerGameLive()).toBe(false);
     },
   );
+
+  it("parks browser updates even during solo resume before the adapter is installed", () => {
+    useGameStore.setState({ gameMode: "ai", gameId: "resume-loading", adapter: null, gameState: null });
+    expect(isBrowserGameLive()).toBe(true);
+    expect(isMultiplayerGameLive()).toBe(false);
+    const web = vi.fn();
+    const desktop = vi.fn();
+    expect(deferUntilBrowserGameEnds(web, "reload").deferred).toBe(true);
+    expect(deferUntilMultiplayerSessionEnds(desktop, "reload").deferred).toBe(false);
+    expect(desktop).toHaveBeenCalledOnce();
+    expect(web).not.toHaveBeenCalled();
+    useGameStore.setState({ gameMode: null, gameId: null });
+    expect(web).toHaveBeenCalledOnce();
+  });
+
+  it("holds cold game routes and releases on navigation even if the last local mode is retained", () => {
+    const original = window.location.pathname;
+    window.history.replaceState(null, "", "/game/loading");
+    useGameStore.setState({ gameMode: "ai", gameId: null, adapter: null, gameState: null });
+    const activate = vi.fn();
+    try {
+      expect(isBrowserGameLive()).toBe(true);
+      expect(deferUntilBrowserGameEnds(activate, "activation").deferred).toBe(true);
+      window.history.replaceState(null, "", "/");
+      notifyBrowserUpdateRouteChanged();
+      expect(isBrowserGameLive()).toBe(false);
+      expect(activate).toHaveBeenCalledOnce();
+    } finally {
+      window.history.replaceState(null, "", original);
+      useGameStore.setState({ gameMode: null, gameId: null });
+    }
+  });
 
   it("requires a pod role so stale phases do not block an update", () => {
     setDraftPod(null, "deckbuilding");

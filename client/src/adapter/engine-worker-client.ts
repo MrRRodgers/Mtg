@@ -256,10 +256,10 @@ export class EngineWorkerClient {
     });
   }
 
-  async initialize(): Promise<void> {
+  async initialize(timeoutMs = ENGINE_INITIALIZATION_TIMEOUT_MS): Promise<void> {
     await this.request<null>(
       { type: "init" },
-      ENGINE_INITIALIZATION_TIMEOUT_MS,
+      timeoutMs,
       "reject",
     );
   }

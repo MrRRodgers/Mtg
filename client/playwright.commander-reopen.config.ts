@@ -2,10 +2,10 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "commander-mobile-reopen.spec.ts",
+  testMatch: ["commander-mobile-reopen.spec.ts", "commander-fullscreen-resume.spec.ts"],
   workers: 1,
   timeout: 120000,
-  use: { browserName: "chromium", locale: "en-US" },
+  use: { browserName: "chromium", locale: "en-US", baseURL: "http://127.0.0.1:4178/Mtg/" },
   webServer: {
     command: "pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort",
     url: "http://127.0.0.1:4178/Mtg/",

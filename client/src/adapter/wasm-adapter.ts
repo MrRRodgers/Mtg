@@ -466,7 +466,11 @@ export class WasmAdapter
       let candidateEngine: EngineWorkerClient | null = null;
       try {
         candidateEngine = new EngineWorkerClient();
-        await candidateEngine.initialize();
+        // A phone can take longer to compile the large rules module after
+        // a cold refresh or suspended tab. Fail with a retryable error instead
+        // of instantiating the same giant module on the UI thread.
+        if (isMemoryConstrainedDevice()) await candidateEngine.initialize(90_000);
+        else await candidateEngine.initialize();
         if (this.lifecycleGeneration !== generation) {
           throw new AdapterError(
             AdapterErrorCode.NOT_INITIALIZED,
@@ -484,7 +488,18 @@ export class WasmAdapter
             true,
           );
         }
-        // Worker creation or initialization failed — fall back to main-thread WASM
+        // A failed worker on a memory-constrained phone must not trigger a
+        // second 100 MB WASM instantiation on the UI thread. That fallback
+        // can hang the renderer and prevent even the retry UI from painting.
+        // The rejected init promise is cleared below; no save is deleted.
+        if (isMemoryConstrainedDevice()) {
+          throw new AdapterError(
+            AdapterErrorCode.NOT_INITIALIZED,
+            "The game engine could not start. No saved data was cleared; return to the menu and try Resume.",
+            true,
+          );
+        }
+        // Worker creation or initialization failed — fall back to main-thread WASM on desktop.
         console.warn(
           "Web Worker initialization failed, falling back to main-thread WASM",
           error,

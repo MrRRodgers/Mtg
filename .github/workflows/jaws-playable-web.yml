@@ -44,10 +44,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=405c2e62604fc7a3b07b04b7fc34beef883670a1
+          baseline=cb7933ebcda9ba918efb3c0c8b6c4555fb3ec21b
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
-             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' ':(exclude).github/workflows/jaws-practice.yml' ':(exclude)community-decks/jaws-compatibility-request.json' ':(exclude)community-decks/jaws-relentless-predator.dck' &&
+             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' &&
              git diff --quiet "$baseline" HEAD -- client/src/wasm; then
             eligible=true
           fi
@@ -59,7 +59,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: jaws-browser-wasm
-          run-id: 52208671580
+          run-id: 52235713205
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/verified-commander-wasm
       - name: Check restored binding files
@@ -73,7 +73,14 @@ jobs:
           src="$RUNNER_TEMP/verified-commander-wasm"
           if [[ "$RESTORE_OK" == "true" &&
                 -s "$src/engine_wasm.js" && -s "$src/engine_wasm_bg.wasm" &&
-                -s "$src/draft_wasm.js" && -s "$src/draft_wasm_bg.wasm" ]]; then
+                -s "$src/draft_wasm.js" && -s "$src/draft_wasm_bg.wasm" ]] &&
+             (cd "$src" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          df2340f34bc989b1a0d13f6f1d72081270d743c1b75cf40d664430e9d5328642  engine_wasm_bg.wasm
+          0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
+          c38efa7bd07da97ce191cc2d85036a786bdba0a8feaa149d6dd3cea84b72a179  draft_wasm_bg.wasm
+          SHA
+             ); then
             mkdir -p client/src/wasm
             cp -a "$src/." client/src/wasm/
             reused=true
@@ -197,9 +204,15 @@ jobs:
             src/stores/__tests__/gameStoreUndoLog.test.ts \
             src/stores/__tests__/gameStore.test.ts \
             src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx \
-            src/components/animation/cardVfx/__tests__/cardAnchors.test.ts
+            src/components/animation/cardVfx/__tests__/cardAnchors.test.ts \
+            src/pwa/__tests__/multiplayerGuard.test.ts \
+            src/pwa/__tests__/chunkReloadHandler.test.ts \
+            src/utils/__tests__/screenScale.test.ts \
+            src/components/chrome/__tests__/FullscreenButton.test.tsx \
+            src/adapter/__tests__/wasm-adapter.test.ts \
+            src/adapter/__tests__/engine-worker-client.test.ts
           pnpm build
-      - name: Test Android Chrome close and reopen against the packaged app
+      - name: Test Android Chrome menu and active-match fullscreen resume against the packaged app
         working-directory: client
         env:
           VITE_BASE_PATH: /Mtg/

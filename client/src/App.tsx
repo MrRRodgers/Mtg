@@ -1,6 +1,7 @@
 import { CardFoilClockProvider } from "./components/animation/cardVfx/CardFoilOverlay.tsx";
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from "react-router";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams } from "react-router";
+import { notifyBrowserUpdateRouteChanged } from "./pwa/multiplayerGuard";
 
 import { AppShell } from "./components/chrome/AppShell";
 import { AppToast } from "./components/chrome/AppToast";
@@ -74,6 +75,14 @@ export function App() {
   );
 }
 
+/** Release parked browser updates after SPA navigation, even when an aborted
+ * game initialization never published a store owner or a cleanup snapshot. */
+function BrowserUpdateRouteObserver() {
+  const { pathname } = useLocation();
+  useEffect(() => { notifyBrowserUpdateRouteChanged(); }, [pathname]);
+  return null;
+}
+
 function AppContent() {
   const effectiveOffline = useEffectiveOffline();
   const feedInitializationReady = useFeedInitialization(effectiveOffline);
@@ -130,6 +139,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-gray-950 text-white">
       <RouteTelemetry />
+      <BrowserUpdateRouteObserver />
       {showSplash && (
         <SplashScreen progress={progress} onComplete={handleSplashComplete} label={loadLabel} />
       )}

@@ -81,37 +81,37 @@ vi.mock("../main-thread-engine", () => ({
   ensureWasmInit,
   ensureComboTable,
   ensureCardDatabase: vi.fn().mockResolvedValue(100),
-  loadEngineModule: () => import("@wasm/engine"),
-}));
-
-vi.mock("@wasm/engine", () => ({
-  default: fallbackWasm.init,
-  initialize_game: fallbackWasm.initializeGame,
-  submit_interaction_js: fallbackSubmitInteraction,
-  preview_mana_payment_js: fallbackPreviewManaPayment,
-  resume_restored_game_state: resumeRestoredGameState,
-  resume_multiplayer_host_state: resumeMultiplayerHostState,
-  preview_interaction_js: previewInteractionJs,
-  initialize_multiplayer_host_game: initializeMultiplayerHostGameJs,
-  get_game_state: getGameStateJs,
-  local_game_position: localGamePositionJs,
-  capture_local_checkpoint: captureLocalCheckpointJs,
-  eligible_local_checkpoints: eligibleLocalCheckpointsJs,
-  restore_game_state: restoreGameStateJs,
-  undo_to_checkpoint: undoToCheckpointJs,
-  submit_action: submitActionJs,
-  drive_contest_js: driveContestJs,
-  get_legal_actions_js: getLegalActionsJs,
-  get_legal_actions_for_viewer_js: getLegalActionsForViewerJs,
-  get_viewer_transition_snapshot_js: getViewerTransitionSnapshotJs,
-  get_filtered_game_state: getFilteredGameStateJs,
-  get_viewer_snapshot_js: getViewerSnapshotJs,
-  set_multiplayer_mode: setMultiplayerModeJs,
-  clear_game_state: clearGameStateJs,
-  canonicalCardNames: canonicalCardNamesJs,
-  state_codec_decode: stateCodecDecodeJs,
-  buildLlmDecisionRequest: buildLlmDecisionRequestJs,
-  getAiActionProposalFromLlmResponse: getAiActionProposalFromLlmResponseJs,
+  // The unit test owns the fallback engine even when generated
+  // wasm-bindgen artifacts are present in the production package gate.
+  loadEngineModule: async () => ({
+    default: fallbackWasm.init,
+    initialize_game: fallbackWasm.initializeGame,
+    submit_interaction_js: fallbackSubmitInteraction,
+    preview_mana_payment_js: fallbackPreviewManaPayment,
+    resume_restored_game_state: resumeRestoredGameState,
+    resume_multiplayer_host_state: resumeMultiplayerHostState,
+    preview_interaction_js: previewInteractionJs,
+    initialize_multiplayer_host_game: initializeMultiplayerHostGameJs,
+    get_game_state: getGameStateJs,
+    local_game_position: localGamePositionJs,
+    capture_local_checkpoint: captureLocalCheckpointJs,
+    eligible_local_checkpoints: eligibleLocalCheckpointsJs,
+    restore_game_state: restoreGameStateJs,
+    undo_to_checkpoint: undoToCheckpointJs,
+    submit_action: submitActionJs,
+    drive_contest_js: driveContestJs,
+    get_legal_actions_js: getLegalActionsJs,
+    get_legal_actions_for_viewer_js: getLegalActionsForViewerJs,
+    get_viewer_transition_snapshot_js: getViewerTransitionSnapshotJs,
+    get_filtered_game_state: getFilteredGameStateJs,
+    get_viewer_snapshot_js: getViewerSnapshotJs,
+    set_multiplayer_mode: setMultiplayerModeJs,
+    clear_game_state: clearGameStateJs,
+    canonicalCardNames: canonicalCardNamesJs,
+    state_codec_decode: stateCodecDecodeJs,
+    buildLlmDecisionRequest: buildLlmDecisionRequestJs,
+    getAiActionProposalFromLlmResponse: getAiActionProposalFromLlmResponseJs,
+  }),
 }));
 
 // Mock EngineWorkerClient to avoid actual Worker creation in tests
@@ -541,6 +541,26 @@ describe("WasmAdapter", () => {
   });
 
   describe("initialize", () => {
+    it("avoids the giant main-thread fallback on Android and allows a clean retry", async () => {
+      const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 7)");
+      try {
+        mockWorkerClient.initialize.mockRejectedValueOnce(new Error("WASM initialization timed out"));
+        await expect(adapter.initialize()).rejects.toMatchObject({
+          code: AdapterErrorCode.NOT_INITIALIZED,
+          recoverable: true,
+        });
+        expect(mockWorkerClient.initialize).toHaveBeenCalledWith(90_000);
+        expect(mockWorkerClient.dispose).toHaveBeenCalledOnce();
+        expect(ensureWasmInit).not.toHaveBeenCalled();
+        expect(adapter.getEngineClient()).toBeNull();
+        await adapter.initialize();
+        expect(vi.mocked(EngineWorkerClient)).toHaveBeenCalledTimes(2);
+        expect(adapter.getEngineClient()).not.toBeNull();
+      } finally {
+        ua.mockRestore();
+      }
+    });
+
     it("creates worker client and initializes", async () => {
       await adapter.initialize();
       expect(mockWorkerClient.initialize).toHaveBeenCalledOnce();

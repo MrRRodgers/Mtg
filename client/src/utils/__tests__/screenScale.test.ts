@@ -51,6 +51,40 @@ describe("screenScale", () => {
     expect(measure).toHaveBeenCalledTimes(3);
   });
 
+  it("coalesces Android fullscreen/visual viewport/resume bursts and measures only the final visible size", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 7)");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const requests: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      requests.push(callback);
+      return requests.length;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const sizes: number[][] = [];
+    size(390, 844);
+    const stop = observeViewportSize(() => sizes.push([window.innerWidth, window.innerHeight]));
+    expect(sizes).toEqual([[390, 844]]);
+    size(0, 0);
+    window.dispatchEvent(new Event("resize"));
+    expect(raf).not.toHaveBeenCalled();
+    size(844, 390);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    window.dispatchEvent(new Event("resize"));
+    window.visualViewport?.dispatchEvent(new Event("resize"));
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockReturnValue(false);
+    size(844, 336);
+    window.dispatchEvent(new Event("pageshow"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(raf).toHaveBeenCalledTimes(1);
+    requests[0](1);
+    expect(sizes).toEqual([[390, 844], [844, 336]]);
+    window.dispatchEvent(new Event("resize"));
+    stop();
+    expect(cancel).toHaveBeenCalledWith(2);
+  });
+
   it("refreshes both responsive modes on visible resume without a resize event", () => {
     size(1920, 1080);
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);

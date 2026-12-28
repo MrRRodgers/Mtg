@@ -26,12 +26,28 @@ export function isMultiplayerGameLive(): boolean {
   return isRemoteGameLive() || isDraftPodLive();
 }
 
+/** Browser updates also protect solo and local sessions, including the
+ * route's in-flight resume before an engine adapter has attached. A reload
+ * immediately after a phone returns to Chrome would otherwise start a second
+ * expensive boot while the first rules engine is still resident. */
+export function isBrowserGameLive(): boolean {
+  const { gameId, gameMode, gameState, adapter } = useGameStore.getState();
+  const gameIsNotOver = gameState?.waiting_for?.type !== "GameOver";
+  // A game route can be loading before the provider publishes an owner.
+  // Conversely, local teardown may retain its last mode in the menu.
+  const gameRoute = typeof window !== "undefined" && /(?:^|\/)game\/[^/]+\/?$/.test(window.location.pathname);
+  const localStartingOrPlaying = gameMode !== null && !isAuthorityRemote(gameMode)
+    && Boolean(gameId || gameState || adapter);
+  return (gameIsNotOver && (gameRoute || localStartingOrPlaying)) || isMultiplayerGameLive();
+}
+
 export type DeferredMultiplayerActionKind = "activation" | "reload" | "install" | "observer";
 
 interface QueuedMultiplayerAction {
   id: number;
   kind: DeferredMultiplayerActionKind;
   action: () => void;
+  blocked: () => boolean;
 }
 
 const ACTION_PRIORITY: Record<DeferredMultiplayerActionKind, number> = {
@@ -54,15 +70,16 @@ function stopLivenessSubscription(): void {
 }
 
 function releaseQueuedActions(): void {
-  if (isMultiplayerGameLive() || queuedActions.length === 0) return;
+  if (queuedActions.length === 0) return;
 
-  // Stop watching before actions run: an activation can synchronously trigger
-  // a controller-change event, which must either run immediately (the pod is
-  // over) or create a fresh wait for a newly-live session.
-  stopLivenessSubscription();
-  const ready = queuedActions
-    .sort((left, right) => ACTION_PRIORITY[left.kind] - ACTION_PRIORITY[right.kind] || left.id - right.id);
-  queuedActions = [];
+  // Web and desktop have distinct liveness policies. Release only entries
+  // whose own guard is clear, and keep listening for a still-protected game.
+  const ready = queuedActions.filter((queued) => !queued.blocked());
+  if (ready.length === 0) return;
+  const readyIds = new Set(ready.map((queued) => queued.id));
+  queuedActions = queuedActions.filter((queued) => !readyIds.has(queued.id));
+  if (queuedActions.length === 0) stopLivenessSubscription();
+  ready.sort((left, right) => ACTION_PRIORITY[left.kind] - ACTION_PRIORITY[right.kind] || left.id - right.id);
   for (const queued of ready) queued.action();
 }
 
@@ -84,14 +101,15 @@ function ensureLivenessSubscription(): void {
 function queueUntilMultiplayerSessionEnds(
   action: () => void,
   kind: DeferredMultiplayerActionKind,
+  blocked: () => boolean = isMultiplayerGameLive,
 ): { deferred: boolean; cancel: () => void } {
-  if (!isMultiplayerGameLive()) {
+  if (!blocked()) {
     action();
     return { deferred: false, cancel: NOOP };
   }
 
   const id = nextActionId++;
-  queuedActions.push({ id, kind, action });
+  queuedActions.push({ id, kind, action, blocked });
   ensureLivenessSubscription();
 
   let active = queuedActions.some((queued) => queued.id === id);
@@ -133,4 +151,21 @@ export function deferUntilMultiplayerSessionEnds(
   kind: DeferredMultiplayerActionKind = "reload",
 ): DeferredMultiplayerAction {
   return queueUntilMultiplayerSessionEnds(action, kind);
+}
+
+
+/** Web-only update policy: don't interrupt a resumable local board either. */
+export function deferUntilBrowserGameEnds(
+  action: () => void,
+  kind: DeferredMultiplayerActionKind = "reload",
+): DeferredMultiplayerAction {
+  return queueUntilMultiplayerSessionEnds(action, kind, isBrowserGameLive);
+}
+
+
+/** BrowserRouter has already committed a new route. A canceled, unpublished
+ * local setup may never publish another store value, so also wake the guard
+ * on navigation rather than treating its last gameMode as a live session. */
+export function notifyBrowserUpdateRouteChanged(): void {
+  releaseQueuedActions();
 }

@@ -3,7 +3,7 @@ import { registerSW } from "virtual:pwa-register";
 import { isBundledTauriOrigin } from "../services/platform";
 import { markRemoteLoadOk } from "../services/legacyMigration";
 import { getEffectiveOffline, subscribeEffectiveOffline } from "../stores/connectivityStore";
-import { deferUntilMultiplayerSessionEnds, isMultiplayerGameLive } from "./multiplayerGuard";
+import { deferUntilBrowserGameEnds, isBrowserGameLive } from "./multiplayerGuard";
 import { claimServiceWorkerReload, hasServiceWorkerReloadBudget, markPendingAutoUpdate } from "./updateMarker";
 import {
   claimUpdateStatus,
@@ -68,9 +68,12 @@ interface Lifecycle {
   queuedProbe: boolean;
   deferredReload: (() => void) | null;
   deferredReloadCancel: (() => void) | null;
+  deferredCheckCancel: (() => void) | null;
+  reloadSubmitted: boolean;
   lifecycleStatus: LifecycleStatus;
   ownsLifecycleStatus: boolean;
   beforeUnload: (() => void) | null;
+  controllerListener: (() => void) | null;
 }
 
 interface Installation {
@@ -294,13 +297,33 @@ function pauseLifecycle(candidate: Lifecycle): void {
   candidate.queuedProbe = false;
   candidate.deferredReloadCancel?.();
   candidate.deferredReloadCancel = null;
+  candidate.deferredCheckCancel?.();
+  candidate.deferredCheckCancel = null;
   settleLifecycleStatus(candidate);
+}
+
+function deferCheckUntilGameEnds(candidate: Lifecycle): void {
+  if (candidate.deferredCheckCancel || candidate.deferredReload) return;
+  const scheduled = deferUntilBrowserGameEnds(() => {
+    candidate.deferredCheckCancel = null;
+    // A queued reload takes precedence; don't start another download on the
+    // document that is already navigating.
+    if (isCurrent(candidate) && !getEffectiveOffline() && !candidate.deferredReload && !candidate.reloadSubmitted
+      && hasServiceWorkerReloadBudget()) {
+      void requestCheck(candidate, "resume");
+    }
+  }, "observer");
+  if (scheduled.deferred) candidate.deferredCheckCancel = scheduled.cancel;
 }
 
 async function runCheck(candidate: Lifecycle, probeScript: boolean): Promise<void> {
   const registration = candidate.registration;
-  if (!registration || !isCurrent(candidate) || getEffectiveOffline()) return;
-  if (registration.installing || candidate.deferredReload) return;
+  if (!registration || !isCurrent(candidate) || getEffectiveOffline() || candidate.reloadSubmitted) return;
+  if (registration.installing || registration.waiting || candidate.deferredReload) return;
+  if (isBrowserGameLive()) {
+    deferCheckUntilGameEnds(candidate);
+    return;
+  }
 
   setLifecycleStatus(candidate, "checking");
   const checkToken = candidate.token;
@@ -320,6 +343,10 @@ async function runCheck(candidate: Lifecycle, probeScript: boolean): Promise<voi
       }
     }
     if (!isCurrent(candidate) || checkToken !== candidate.token || policyGeneration !== candidate.policyGeneration || getEffectiveOffline() || candidate.deferredReload) return;
+    if (isBrowserGameLive()) {
+      deferCheckUntilGameEnds(candidate);
+      return;
+    }
     await registration.update();
     if (!isCurrent(candidate) || checkToken !== candidate.token || policyGeneration !== candidate.policyGeneration || getEffectiveOffline()) return;
     clearUpdateError();
@@ -335,7 +362,7 @@ async function runCheck(candidate: Lifecycle, probeScript: boolean): Promise<voi
 }
 
 function requestCheck(candidate: Lifecycle, reason: "startup" | "resume" | "interval" | "visibility" | "manual"): Promise<void> {
-  if (!isCurrent(candidate) || getEffectiveOffline() || !candidate.registration) return Promise.resolve();
+  if (!isCurrent(candidate) || getEffectiveOffline() || !candidate.registration || candidate.reloadSubmitted) return Promise.resolve();
   if (candidate.deferredReload) return Promise.resolve();
   if (candidate.checkActive) {
     candidate.checkQueued = true;
@@ -365,7 +392,7 @@ function requestCheck(candidate: Lifecycle, reason: "startup" | "resume" | "inte
 function submitRetainedReload(candidate: Lifecycle): void {
   const reload = candidate.deferredReload;
   if (!reload || !isCurrent(candidate) || getEffectiveOffline() || candidate.deferredReloadCancel) return;
-  const scheduled = deferUntilMultiplayerSessionEnds(() => {
+  const scheduled = deferUntilBrowserGameEnds(() => {
     if (!isCurrent(candidate) || getEffectiveOffline() || candidate.deferredReload !== reload) return;
     candidate.deferredReload = null;
     candidate.deferredReloadCancel = null;
@@ -374,6 +401,7 @@ function submitRetainedReload(candidate: Lifecycle): void {
       settleLifecycleStatus(candidate);
       return;
     }
+    candidate.reloadSubmitted = true;
     markPendingAutoUpdate();
     settleLifecycleStatus(candidate);
     pushUpdateDebug("Service worker update ready; reloading.");
@@ -383,7 +411,7 @@ function submitRetainedReload(candidate: Lifecycle): void {
   if (scheduled.deferred) {
     candidate.deferredReloadCancel = scheduled.cancel;
     setLifecycleStatus(candidate, "deferred");
-    pushUpdateDebug("Service worker update ready during multiplayer; deferring reload.", "warn");
+    pushUpdateDebug("Service worker update ready during a game; deferring reload.", "warn");
   }
 }
 
@@ -432,6 +460,13 @@ function primeDeploymentConfigCache(): void {
   }, { once: true });
 }
 
+function onReplacementWorkerControlling(candidate: Lifecycle): void {
+  if (!isCurrent(candidate) || candidate.reloadSubmitted) return;
+  clearUpdateError();
+  candidate.deferredReload ??= () => {};
+  submitRetainedReload(candidate);
+}
+
 function startRegistration(candidate: Lifecycle): void {
   if (!isCurrent(candidate) || getEffectiveOffline() || candidate.registration || candidate.attempt) return;
   const attempt: RegistrationAttempt = { token: ++attemptToken, terminal: false };
@@ -441,8 +476,7 @@ function startRegistration(candidate: Lifecycle): void {
     immediate: true,
     onNeedReload() {
       if (!isCurrent(candidate) || candidate.successfulAttempt !== attempt) return;
-      candidate.deferredReload ??= () => {};
-      submitRetainedReload(candidate);
+      onReplacementWorkerControlling(candidate);
     },
     onRegisteredSW(swUrl, registration) {
       if (!isCurrent(candidate) || candidate.attempt !== attempt || attempt.terminal) return;
@@ -527,7 +561,7 @@ export async function checkDeployedBuild(): Promise<DeployedBuildStatus> {
 export function updateToLatestBuild({ deadlineMs }: { deadlineMs: number }): Promise<BuildUpdateOutcome> {
   // A live game is never reloaded from here, on any branch; with no budget left
   // no automatic reload can happen this session.
-  if (isMultiplayerGameLive() || !hasServiceWorkerReloadBudget()) return Promise.resolve("manual");
+  if (isBrowserGameLive() || !hasServiceWorkerReloadBudget()) return Promise.resolve("manual");
   if (!("serviceWorker" in navigator) || navigator.serviceWorker.controller === null) {
     // Nothing is cached by a worker, so a plain reload fetches the deployed
     // build. It spends the same per-session budget as the worker path.
@@ -581,12 +615,12 @@ export function isBuildUpdateInFlight(): boolean {
 }
 
 /**
- * The user-driven Refresh: reloads unless a multiplayer game is live, in which
+ * The user-driven Refresh: reloads unless a browser game is live, in which
  * case it returns `false` and reloads nothing. It does not claim the service
  * worker reload budget.
  */
 export function reloadIfNoLiveGame(): boolean {
-  if (isMultiplayerGameLive()) return false;
+  if (isBrowserGameLive()) return false;
   window.location.reload();
   return true;
 }
@@ -653,11 +687,26 @@ export function registerServiceWorker(): void {
     queuedProbe: false,
     deferredReload: null,
     deferredReloadCancel: null,
+    deferredCheckCancel: null,
+    reloadSubmitted: false,
     lifecycleStatus: null,
     ownsLifecycleStatus: false,
     beforeUnload: null,
+    controllerListener: null,
   };
   lifecycle = candidate;
+  // The browser's controllerchange event is authoritative, including when a
+  // different tab installed the worker and Workbox did not claim its event.
+  // First install is not an update; only replacement of a prior controller
+  // requests the guarded reload.
+  let previousController = navigator.serviceWorker.controller;
+  candidate.controllerListener = () => {
+    const next = navigator.serviceWorker.controller;
+    const replaced = previousController !== null && next !== null && previousController !== next;
+    previousController = next;
+    if (replaced) onReplacementWorkerControlling(candidate);
+  };
+  navigator.serviceWorker.addEventListener?.("controllerchange", candidate.controllerListener);
   candidate.unsubscribe = subscribeEffectiveOffline((offline, previousOffline) => {
     if (!isCurrent(candidate)) return;
     if (offline) pauseLifecycle(candidate);
@@ -686,8 +735,12 @@ function disposeCurrentServiceWorkerLifecycle(candidate: Lifecycle): void {
   candidate.probeAbort = null;
   candidate.deferredReloadCancel?.();
   candidate.deferredReloadCancel = null;
+  candidate.deferredCheckCancel?.();
+  candidate.deferredCheckCancel = null;
   candidate.deferredReload = null;
   if (candidate.beforeUnload) window.removeEventListener("beforeunload", candidate.beforeUnload);
+  if (candidate.controllerListener) navigator.serviceWorker.removeEventListener?.("controllerchange", candidate.controllerListener);
+  candidate.controllerListener = null;
   settleLifecycleStatus(candidate);
 }
 

@@ -1,3 +1,5 @@
+import { isMemoryConstrainedDevice } from "./device";
+
 /** Pixel ceilings grow with the tighter viewport axis above 1920×1080. */
 export function screenScale(): number {
   if (typeof window === "undefined") return 1;
@@ -12,16 +14,41 @@ export function decorationScale(element: Element): number {
     || 1;
 }
 
-/** A background tab may resume without receiving intermediate resize events. */
+/** A background tab may resume without receiving intermediate resize events.
+ * Android also emits resize/visualViewport/fullscreen events in bursts as the
+ * browser chrome returns. At most one measurement per paint on phones keeps
+ * intermediate viewport dimensions from triggering repeated board layouts. */
 export function observeViewportSize(measure: () => void): () => void {
-  const resume = () => {
-    if (!document.hidden) measure();
+  const coalesce = isMemoryConstrainedDevice();
+  let frame: number | null = null;
+  const valid = () => !document.hidden && window.innerWidth > 0 && window.innerHeight > 0;
+  const run = () => {
+    frame = null;
+    if (valid()) measure();
   };
+  const schedule = () => {
+    if (!valid()) return;
+    if (!coalesce) {
+      measure();
+      return;
+    }
+    if (frame === null) frame = window.requestAnimationFrame(run);
+  };
+  // Initial sync is necessary to render the first layout; subsequent mobile
+  // lifecycle changes go through a paint boundary.
   measure();
-  window.addEventListener("resize", measure);
-  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("resize", schedule);
+  window.addEventListener("pageshow", schedule);
+  document.addEventListener("visibilitychange", schedule);
+  document.addEventListener("fullscreenchange", schedule);
+  const viewport = window.visualViewport;
+  if (coalesce) viewport?.addEventListener("resize", schedule);
   return () => {
-    window.removeEventListener("resize", measure);
-    document.removeEventListener("visibilitychange", resume);
+    window.removeEventListener("resize", schedule);
+    window.removeEventListener("pageshow", schedule);
+    document.removeEventListener("visibilitychange", schedule);
+    document.removeEventListener("fullscreenchange", schedule);
+    if (coalesce) viewport?.removeEventListener("resize", schedule);
+    if (frame !== null) window.cancelAnimationFrame(frame);
   };
 }
