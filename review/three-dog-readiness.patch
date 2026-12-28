@@ -1,0 +1,127 @@
+--- a/crates/phase-parser/src/parser/swallow_check.rs
++++ b/crates/phase-parser/src/parser/swallow_check.rs
+@@ -3536,6 +3536,62 @@
+     raised > 0 && represented >= raised
+ }
+ 
++/// CR 608.2c + CR 303.4i: copying one Aura onto each other attacking creature
++/// uses a typed, untargeted host population, not a QuantityExpr. Only the
++/// exact represented host-iteration clause consumes a single dynamic marker.
++fn per_attacking_aura_host_copies_cover_marker(
++    cleaned: &str,
++    markers: &[&'static str],
++    scoped: &ParsedAbilities,
++) -> bool {
++    use crate::types::ability::{ControllerRef, TypedFilter};
++
++    if markers != ["for each "] || cleaned.matches("for each ").count() != 1 {
++        return false;
++    }
++    let Some((_, tail)) = cleaned.split_once("for each ") else {
++        return false;
++    };
++    if tail.trim().trim_end_matches('.')
++        != "other attacking creature you control, create a token that's a copy of that aura attached to that creature"
++    {
++        return false;
++    }
++
++    fn per_host_copy_count(def: &AbilityDefinition) -> usize {
++        let hosts = TargetFilter::Typed(
++            TypedFilter::creature()
++                .controller(ControllerRef::You)
++                .properties(vec![
++                    FilterProp::Attacking {
++                        defender: None,
++                        scope: Default::default(),
++                    },
++                    FilterProp::Another,
++                ]),
++        );
++        let mut count = 0;
++        let _ = visit_ability_def(def, &mut |effect| {
++            if matches!(
++                effect,
++                Effect::CopyTokenOf {
++                    target: TargetFilter::TriggeringSource,
++                    owner: TargetFilter::Controller,
++                    source_filter: None,
++                    attachment_hosts: Some(filter),
++                    count: QuantityExpr::Fixed { value: 1 },
++                    ..
++                } if *filter == hosts
++            ) {
++                count += 1;
++            }
++            ControlFlow::Continue(())
++        });
++        count
++    }
++    root_aware_count(scoped, per_host_copy_count) == 1
++}
++
+ /// A unit's text with the card's own name collapsed to its self-reference
+ /// (CR 201.5), lowercased and parenthetical-free. A distinct type so it cannot be
+ /// passed where [`detect_dynamic_qty`] or [`detect_condition_as_long_as`] expects
+@@ -3933,6 +3989,12 @@
+     if per_opponent_choices_cover_all_for_each_markers(cleaned, &markers, scoped) {
+         return;
+     }
++    // CR 303.4i: a single Aura copy per other attacking host carries its
++    // cardinality in CopyTokenOf.attachment_hosts; demand the exact clause
++    // and population so unrelated quantities are not silenced.
++    if per_attacking_aura_host_copies_cover_marker(cleaned, &markers, scoped) {
++        return;
++    }
+     // CR 705.2: "For each flip you won, …" (Crazed Firecat, Mirror March, Goblin
+     // Traprunner) is deliberately NOT exempted. `FlipCoins` runs its count-one
+     // `win_effect` once per won flip, so the reward is not one batched addition
+@@ -14551,6 +14613,48 @@
+         )
+     }
+ 
++    #[test]
++    fn dynamic_qty_aura_host_population_is_exact_and_occurrence_scoped() {
++        let oracle = "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.";
++        let parsed = parse_named(oracle, "Three Dog, Galaxy News DJ", &["Creature"]);
++        assert!(!has_swallowed_detector(&parsed, "DynamicQty"), "{:?}", parsed.parse_warnings);
++        assert!(unit_has_effect(&parsed, &|e| matches!(e,
++            Effect::CopyTokenOf { attachment_hosts: Some(_), .. }
++        )));
++        let exact = oracle.to_ascii_lowercase();
++        let probe = |text: &str, parsed: &ParsedAbilities| {
++            let evidence = UnitEvidence::of(parsed);
++            let mut diagnostics = Vec::new();
++            super::detect_dynamic_qty(
++                text, super::NameNormalized(text), text, parsed, &evidence, &mut diagnostics,
++            );
++            dynamic_qty_descriptions(&diagnostics).len()
++        };
++        assert_eq!(probe(&exact, &parsed), 0);
++        // The old host carrier cannot account for a second quantity, a different
++        // marker kind, or a clause describing a different host population.
++        for text in [
++            format!("draw a card for each artifact. {exact}"),
++            format!("draw cards equal to your life total. {exact}"),
++            exact.replace("other attacking creature", "attacking creature"),
++            format!("{exact} draw a card for each artifact."),
++        ] {
++            assert_eq!(probe(&text, &parsed), 1, "{text}");
++        }
++
++        for wrong_host in [None, Some(TargetFilter::Controller)] {
++            let mut broken = parsed.clone();
++            let copy = broken.triggers[0].execute.as_deref_mut().unwrap()
++                .sub_ability.as_deref_mut().unwrap()
++                .sub_ability.as_deref_mut().unwrap();
++            let Effect::CopyTokenOf { attachment_hosts, .. } = &mut *copy.effect else {
++                panic!("expected the typed host-copy effect");
++            };
++            *attachment_hosts = wrong_host;
++            assert_eq!(probe(&exact, &broken), 1, "wrong/missing host scope");
++        }
++    }
++
+     /// CR 205.2 + CR 608.2c/d: a single `DistinctCardTypes` `ChooseFromZone`
+     /// constraint consumes exactly ONE raised "for each " occurrence. The
+     /// direct-probe counterpart of the Atraxa parse test: the evidence tree is
