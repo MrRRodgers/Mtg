@@ -33,6 +33,7 @@ function SpeakerLowIcon({ className }: { className?: string }) {
 const UNAVAILABLE_MESSAGE = {
   "device-wedged": "volume.deviceBlocked",
   "media-unavailable": "volume.mediaUnavailable",
+  "web-media-unavailable": "volume.webMediaUnavailable",
 } as const satisfies Record<AudioUnavailableReason, string>;
 
 interface VolumeControlProps {
@@ -52,7 +53,14 @@ export function VolumeControl({ variant }: VolumeControlProps) {
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unavailableStatusId = useId();
 
+  const retryable = unavailable === "web-media-unavailable" && !masterMuted && masterVolume > 0;
   const handleToggleMute = useCallback(() => {
+    if (retryable) {
+      // The crossed icon represents a failed browser preload, not a saved
+      // mute preference. A tap should retry rather than mute working audio.
+      audioManager.ensurePlayback();
+      return;
+    }
     const next = !masterMuted;
     setMasterMuted(next);
     if (next) {
@@ -62,7 +70,7 @@ export function VolumeControl({ variant }: VolumeControlProps) {
       // Rebuild from scratch — resume() alone can't recover from iOS "interrupted" state
       audioManager.restart();
     }
-  }, [masterMuted, setMasterMuted]);
+  }, [masterMuted, setMasterMuted, retryable]);
 
   const handleVolumeChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,7 +136,7 @@ export function VolumeControl({ variant }: VolumeControlProps) {
   // (mute/unmute); the unavailable status is exposed as a description (sr-only
   // span + aria-describedby) so touch/AT users can reach it without a
   // hover-only title.
-  const actionLabel = masterMuted ? t("volume.unmute") : t("volume.mute");
+  const actionLabel = retryable ? t("volume.retryAudio") : masterMuted ? t("volume.unmute") : t("volume.mute");
   const unavailableMessage = unavailable === null ? null : t(UNAVAILABLE_MESSAGE[unavailable]);
   const muteTitle = unavailableMessage ?? actionLabel;
 

@@ -118,6 +118,8 @@
     "cardDataTitle": "Kartendaten: {{date}}"
   },
   "volume": {
+    "retryAudio": "Audio erneut versuchen",
+    "webMediaUnavailable": "Der Ton konnte nicht gestartet werden. Tippe, um es erneut zu versuchen.",
     "deviceBlocked": "Audio nicht verfügbar — der System-Audioserver antwortet nicht. App neu starten, um es erneut zu versuchen.",
     "mediaUnavailable": "Audio nicht verfügbar — auf diesem System fehlen die Medienkomponenten für die Tonwiedergabe. Installiere die GStreamer-Plugin-Pakete deiner Distribution und starte die App neu.",
     "mute": "Stummschalten",
