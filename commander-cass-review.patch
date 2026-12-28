@@ -156,19 +156,20 @@ index b2700ad..ab6aa59 100644
  
      /// CR 608.2d: split ids into those this pick may offer and those it withholds, in order.
 diff --git a/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs b/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
-index ba79c66..73426f1 100644
+index ba79c66..4e4f328 100644
 --- a/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
 +++ b/crates/engine/tests/integration/issue_4956_gift_of_immortality_reattach.rs
-@@ -2153,6 +2153,8 @@ fn cass_preserves_equipment_reattach_continuation() {
+@@ -2153,6 +2153,9 @@ fn cass_preserves_equipment_reattach_continuation() {
          .first()
          .and_then(|t| t.execute.as_ref())
          .expect("Cass dies trigger");
 +    println!("Cass parsed execute: {execute:#?}");
 +    assert!(matches!(execute.effect.as_ref(), Effect::TargetOnly { .. }), "one root declared host");
++    assert_eq!(execute.multi_target, Some(engine::types::ability::MultiTargetSpec::fixed(1,1)), "one mandatory host, not any number");
      assert!(
          ability_chain_contains_equipment_attach(execute),
          "Cass must preserve Equipment reattach continuation; execute={:?}",
-@@ -2186,16 +2188,18 @@ fn cass_preserves_equipment_reattach_continuation() {
+@@ -2186,16 +2189,18 @@ fn cass_preserves_equipment_reattach_continuation() {
              assert!(
                  tf.properties
                      .contains(&engine::types::ability::FilterProp::AttachedTo {
@@ -191,7 +192,7 @@ index ba79c66..73426f1 100644
      );
  }
  
-@@ -3333,3 +3337,128 @@ fn gift_of_immortality_exiled_from_graveyard_before_its_trigger_resolves_stays_e
+@@ -3333,3 +3338,128 @@ fn gift_of_immortality_exiled_from_graveyard_before_its_trigger_resolves_stays_e
          "the exiled card is a new object; the return does not find it"
      );
  }
@@ -321,7 +322,7 @@ index ba79c66..73426f1 100644
 +    }
 +}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
-index d44924d..40a7db2 100644
+index d44924d..c96b4a0 100644
 --- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
 +++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
 @@ -142,7 +142,7 @@ use crate::types::ability::{
@@ -333,7 +334,7 @@ index d44924d..40a7db2 100644
      BounceSelection, CardPlayMode, CardTypeSetSource, CastFromZoneDriver, CastMechanism,
      CastPermissionConstraint, CastingPermission, ChoiceType, ChooseFromZoneConstraint,
      ChooseOneOfKind, Chooser, ChosenGroupId, CoinFace, CoinFlipCall, CoinFlipFilter,
-@@ -56972,6 +56972,85 @@ fn parse_two_dice_assignment_ir(
+@@ -56972,6 +56972,90 @@ fn parse_two_dice_assignment_ir(
      })
  }
  
@@ -412,6 +413,11 @@ index d44924d..40a7db2 100644
 +    return_auras.sub_ability = Some(Box::new(attach_aura));
 +
 +    let mut clause = parsed_clause(Effect::TargetOnly { target: TargetFilter::Typed(TypedFilter::creature()) });
++    // The opening "any number" quantifies the resolution-time Aura
++    // population, not the later printed "target creature". Own the exact
++    // one-slot count here so the general verb-quantifier fixup cannot
++    // propagate the Aura cardinality onto this host declaration.
++    clause.multi_target = Some(MultiTargetSpec::fixed(1, 1));
 +    clause.sub_ability = Some(Box::new(return_auras));
 +    Some(EffectChainIr::single_clause(text, kind, clause, None, ctx.actor.clone(), ctx.in_trigger))
 +}
@@ -419,7 +425,7 @@ index d44924d..40a7db2 100644
  fn parse_effect_chain_ir_body(
      text: &str,
      kind: AbilityKind,
-@@ -56995,6 +57074,9 @@ fn parse_effect_chain_ir_body(
+@@ -56995,6 +57079,9 @@ fn parse_effect_chain_ir_body(
              && enclosing_damage_context.is_none()
              && ctx.body_scope == BodyScope::WholeAbility
      });
