@@ -6151,7 +6151,6 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::CountersOn { .. }
         | Q::CountersOnObjects { .. }
         | Q::PlayerCounter { .. }
-        | Q::AllPlayerAndPermanentCounters
         | Q::TargetControllerCounter { .. }
         | Q::Power { .. }
         | Q::BasePower { .. }

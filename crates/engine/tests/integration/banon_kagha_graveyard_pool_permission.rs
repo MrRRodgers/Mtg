@@ -692,10 +692,6 @@ fn tato_master_real_four_seat_mill_history_and_activations() {
         .with_mana_cost(ManaCost::generic(0))
         .id();
     let mut r = s.build();
-    // Production populates this subtype taxonomy from its complete database.
-    // The scenario harness starts with an empty registry; supply real types so
-    // RemoveAllSubtypes(Creature) recognizes Beast and Mutant.
-    r.state_mut().all_creature_types = vec!["Beast".into(), "Mutant".into()];
     r.cast(prior_mill).target_player(p3).resolve();
     assert_eq!(r.state().objects[&prior_land].zone, Zone::Graveyard);
     assert_eq!(r.state().objects[&prior_creature].zone, Zone::Graveyard);

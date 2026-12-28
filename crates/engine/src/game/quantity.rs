@@ -2657,7 +2657,6 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -3029,7 +3028,6 @@ fn quantity_ref_uses_object_count(qty: &QuantityRef) -> bool {
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -3376,7 +3374,6 @@ fn quantity_ref_characteristic_reads(qty: &QuantityRef, depth: u32) -> Character
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::Variable { .. }
         // Digital-only Alchemy counter-like value; no layer writes it.
         | QuantityRef::Intensity { .. }
@@ -3682,7 +3679,6 @@ fn entered_object_perturbs_quantity_ref(
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -5996,24 +5992,6 @@ fn resolve_ref_exact(
         // scope resolves to a single player; Opponents/All may span multiple.
         // Per-player u32 is widened to u64 before summing; the i32::try_from
         // saturates on the (only theoretically reachable) overflow.
-        QuantityRef::AllPlayerAndPermanentCounters => {
-            let players = state
-                .players
-                .iter()
-                .filter(|p| !p.is_eliminated && p.is_phased_in())
-                .map(|p| {
-                    p.player_counters.values().copied().fold(
-                        p.energy.saturating_add(p.poison_counters),
-                        u32::saturating_add,
-                    )
-                })
-                .fold(0_u32, u32::saturating_add);
-            crate::game::targeting::zone_object_ids(state, Zone::Battlefield)
-                .iter()
-                .filter_map(|id| state.objects.get(id))
-                .map(|obj| counter_count_from_map(obj.counters(Reader::Ability), None))
-                .fold(u32_to_i32_saturating(players), i32::saturating_add)
-        }
         QuantityRef::PlayerCounter { kind, scope } => {
             let total: u64 = scoped_players(state, scope, ctx, controller)
                 .map(|p| u64::from(p.player_counter(kind)))

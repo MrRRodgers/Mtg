@@ -2405,7 +2405,6 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::TargetObjectManaValue { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
@@ -7575,12 +7574,6 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
             read_object_scope(scope, StateKind::ObjectPt)
         }
         QuantityRef::TargetObjectManaValue { filter: _ } => reads_board_of(StateKind::ObjectPt),
-        QuantityRef::AllPlayerAndPermanentCounters => {
-            let mut profile = reads_zone_membership();
-            profile.merge(reads_board_of(StateKind::ObjectCounters));
-            profile.merge(reads_player_of(StateKind::PlayerLife));
-            profile
-        }
         QuantityRef::PlayerCounter { scope: _, kind: _ } => reads_player_of(StateKind::PlayerLife),
         // CR 122.1f: the target's controller's player-counter total (poison ==
         // "poisoned"). A target-relative player-mutable read — same proxy as the

@@ -72,8 +72,6 @@ enum EntryHostSource {
     /// the source is attached to as this effect resolves, or the last one it
     /// was attached to.
     SourceAttachment,
-    /// A real announced host retained by the whole resolving chain (Cass).
-    DeclaredTargetSlot(usize),
 }
 
 /// The single classification of the [`EntryHostSource`] shapes, read from the
@@ -104,9 +102,6 @@ fn entry_host_source(ability: &ResolvedAbility) -> Option<EntryHostSource> {
     };
     if sub.optional || sub.condition.is_some() {
         return None;
-    }
-    if let TargetFilter::ParentTargetSlot { index } = target {
-        return Some(EntryHostSource::DeclaredTargetSlot(*index));
     }
     if target.contains_source_attachment_host() {
         return Some(EntryHostSource::SourceAttachment);
@@ -194,7 +189,6 @@ pub(crate) fn untargeted_pick_attach_host(
     ability: &ResolvedAbility,
 ) -> Option<AttachTarget> {
     let described_host = state.resolving_continuation_attach_host.is_none()
-        && entry_host_source(ability).is_none()
         && ability.forward_result
         && ability.sub_ability.as_ref().is_some_and(|sub| {
             matches!(
@@ -283,21 +277,6 @@ fn resolve_forward_result_search_attach_host(
         Some(EntryHostSource::SourceAttachment) => {
             TokenHostRequest::from_binding(true, source_attachment_entry_host(state, ability))
         }
-        Some(EntryHostSource::DeclaredTargetSlot(index)) => TokenHostRequest::from_binding(
-            true,
-            crate::game::targeting::resolve_live_parent_slot_from_root(state, ability, index)
-                .and_then(|target| match target {
-                    TargetRef::Object(id)
-                        if state.objects.get(&id).is_some_and(|object| {
-                            object.zone == Zone::Battlefield && object.is_phased_in()
-                        }) =>
-                    {
-                        Some(AttachTarget::Object(id))
-                    }
-                    TargetRef::Player(id) => Some(AttachTarget::Player(id)),
-                    _ => None,
-                }),
-        ),
         None => {
             TokenHostRequest::from_binding(false, legacy_forward_result_attach_host(state, ability))
         }
@@ -1530,10 +1509,6 @@ fn battlefield_pick_gate<'a>(
             face_down_profile.as_ref(),
             crate::game::effects::with_entry_effect(state, ability),
         )
-        .with_strict_named_host(matches!(
-            entry_host_source(ability),
-            Some(EntryHostSource::DeclaredTargetSlot(_))
-        ))
     })
 }
 

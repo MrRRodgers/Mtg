@@ -142,32 +142,32 @@ use crate::types::ability::{
     effect_parent_ref_slot_count, effect_requires_parent_target_object,
     extract_target_filter_from_effect, instruction_object_reach, mass_population_target,
     payer_is_declared_target, AbilityCondition, AbilityCost, AbilityDefinition, AbilityKind,
-    AbilityTag, AggregateFunction, AttachCardinality, AttachSelection, AttachmentReferent,
-    AttackSubject, BounceSelection, CardPlayMode, CardTypeSetSource, CastFromZoneDriver,
-    CastMechanism, CastPermissionConstraint, CastingPermission, ChoiceType,
-    ChooseFromZoneConstraint, ChooseOneOfKind, Chooser, ChosenGroupId, CoinFace, CoinFlipCall,
-    CoinFlipFilter, CoinFlipResult, CoinFlipRun, CombatDamageScope, CombatHistoryScope, Comparator,
-    ConjureCard, ConjureSource, ContinuousEffectOnset, ContinuousModification, ControlWindow,
-    ControllerRef, CopyChooseScope, CopyRetargetPermission, CopyScale, DamageModification,
-    DamageSource, DelayedTriggerCondition, DelayedTriggerLifetime, DelayedTriggerPlayerBinding,
-    DieResultBranch, DigRestOrder, Duration, EachDamageRecipient, Effect, EffectOutcomeSignal,
-    EffectScope, ExtraPhaseRecipient, FilterProp, GameRestriction, GuardReading, GuessSubject,
-    InstructionJoin, IntensityScope, IterationKindBinding, KeeperConstraint, KeeperCounterMark,
-    LibraryPosition, LibraryShuffleMode, LingeringCastBudget, ManaProduction, ManaSpendPermission,
-    ManaTargetRole, MultiTargetSpec, NameStickerSet, NumberDistinctness, ObjectProperty,
-    ObjectScope, ObjectSelectionCardinality, OriginConstraint, PerPlayerScope,
-    PerpetualModification, PlayFromExileProvenance, PlayPermissionInvalidation,
-    PlayerChoiceDistinctness, PlayerFilter, PlayerRelation, PlayerScope, PreventionAmount,
-    PreventionScope, ProhibitedActivity, PropertyAggregate, PtValue, QuantityExpr, QuantityRef,
-    ReciprocalZoneChoiceRole, RepeatForTiming, ReplacementCondition, ReplacementDefinition,
-    ReplacementRecipient, ResolutionCastWindow, RestrictionExpiry, RestrictionPlayerScope,
-    RevealUntilDisposition, RoundingMode, SharedQuality, SharedQualityRelation, SiblingCondition,
-    SkipScope, SpellStackToGraveyardReplacement, SpellbookSelection, StaticCondition,
-    StaticDefinition, StepSkipTarget, SubAbilityLink, TapStateChange, TargetFilter,
-    TargetReadOrigin, TargetSelectionMode, ThisWayCause, TokenAttackDestination,
-    TrackedAnaphorSource, TriggerCondition, TriggerDefinition, TurnGate, TypeFilter, TypedFilter,
-    UnlessPayModifier, UnloweredGuard, UntilCondition, VoteSubject, WheneverEventExpiry,
-    ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneChoiceGatherRole, ZoneOwner,
+    AbilityTag, AggregateFunction, AttachCardinality, AttachSelection, AttackSubject,
+    BounceSelection, CardPlayMode, CardTypeSetSource, CastFromZoneDriver, CastMechanism,
+    CastPermissionConstraint, CastingPermission, ChoiceType, ChooseFromZoneConstraint,
+    ChooseOneOfKind, Chooser, ChosenGroupId, CoinFace, CoinFlipCall, CoinFlipFilter,
+    CoinFlipResult, CoinFlipRun, CombatDamageScope, CombatHistoryScope, Comparator, ConjureCard,
+    ConjureSource, ContinuousEffectOnset, ContinuousModification, ControlWindow, ControllerRef,
+    CopyChooseScope, CopyRetargetPermission, CopyScale, DamageModification, DamageSource,
+    DelayedTriggerCondition, DelayedTriggerLifetime, DelayedTriggerPlayerBinding, DieResultBranch,
+    DigRestOrder, Duration, EachDamageRecipient, Effect, EffectOutcomeSignal, EffectScope,
+    ExtraPhaseRecipient, FilterProp, GameRestriction, GuardReading, GuessSubject, InstructionJoin,
+    IntensityScope, IterationKindBinding, KeeperConstraint, KeeperCounterMark, LibraryPosition,
+    LibraryShuffleMode, LingeringCastBudget, ManaProduction, ManaSpendPermission, ManaTargetRole,
+    MultiTargetSpec, NameStickerSet, NumberDistinctness, ObjectProperty, ObjectScope,
+    ObjectSelectionCardinality, OriginConstraint, PerPlayerScope, PerpetualModification,
+    PlayFromExileProvenance, PlayPermissionInvalidation, PlayerChoiceDistinctness, PlayerFilter,
+    PlayerRelation, PlayerScope, PreventionAmount, PreventionScope, ProhibitedActivity,
+    PropertyAggregate, PtValue, QuantityExpr, QuantityRef, ReciprocalZoneChoiceRole,
+    RepeatForTiming, ReplacementCondition, ReplacementDefinition, ReplacementRecipient,
+    ResolutionCastWindow, RestrictionExpiry, RestrictionPlayerScope, RevealUntilDisposition,
+    RoundingMode, SharedQuality, SharedQualityRelation, SiblingCondition, SkipScope,
+    SpellStackToGraveyardReplacement, SpellbookSelection, StaticCondition, StaticDefinition,
+    StepSkipTarget, SubAbilityLink, TapStateChange, TargetFilter, TargetReadOrigin,
+    TargetSelectionMode, ThisWayCause, TokenAttackDestination, TrackedAnaphorSource,
+    TriggerCondition, TriggerDefinition, TurnGate, TypeFilter, TypedFilter, UnlessPayModifier,
+    UnloweredGuard, UntilCondition, VoteSubject, WheneverEventExpiry, ZoneChoiceCandidateSource,
+    ZoneChoiceChooser, ZoneChoiceGatherRole, ZoneOwner,
 };
 use crate::types::ability::{TurnOrderAnchor, TurnWindow};
 // Imported on its own line rather than folded into the block above: that block
@@ -19208,7 +19208,6 @@ fn quantity_ref_reads_chain_local_result(reference: &QuantityRef) -> bool {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
-        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -29007,7 +29006,6 @@ fn parent_population_amount_is_plain(amount: &QuantityExpr) -> bool {
             | QuantityRef::CountersOn { .. }
             | QuantityRef::CountersOnObjects { .. }
             | QuantityRef::PlayerCounter { .. }
-            | QuantityRef::AllPlayerAndPermanentCounters
             | QuantityRef::TargetControllerCounter { .. }
             | QuantityRef::Power { .. }
             | QuantityRef::BasePower { .. }
@@ -57053,128 +57051,6 @@ fn parse_two_dice_assignment_ir(
     })
 }
 
-/// CR 603.10a + CR 608.2c: the two attachment populations are the ones
-/// recorded on the creature that died; the announced host is one target for
-/// both independent, zero-or-more resolution choices.
-fn parse_death_attachment_transfer_ir(
-    text: &str,
-    kind: AbilityKind,
-    ctx: &ParseContext,
-) -> Option<EffectChainIr> {
-    if !ctx.in_trigger
-        || text.trim().trim_end_matches('.').to_ascii_lowercase()
-            != "return any number of aura cards that were attached to it from your graveyard to the battlefield attached to target creature, then attach any number of equipment that were attached to it to that creature"
-    {
-        return None;
-    }
-    let death_attachments = || FilterProp::AttachedTo {
-        to: AttachmentReferent::Host {
-            filter: Box::new(TargetFilter::TriggeringSource),
-        },
-    };
-    let host = TargetFilter::ParentTargetSlot { index: 0 };
-    let mut equipment = AbilityDefinition::new(
-        kind,
-        Effect::Attach {
-            attachment: TargetFilter::Typed(
-                TypedFilter::new(TypeFilter::Subtype("Equipment".into()))
-                    .properties(vec![death_attachments()]),
-            ),
-            target: host.clone(),
-            selection: AttachSelection::AtResolution {
-                count: AttachCardinality::AnyNumber,
-            },
-        },
-    );
-    equipment.target_choice_timing = TargetChoiceTiming::Resolution;
-    equipment.multi_target = Some(MultiTargetSpec::unlimited(0));
-    equipment.sub_link = SubAbilityLink::SequentialSibling;
-    let mut attach_aura = AbilityDefinition::new(
-        kind,
-        Effect::Attach {
-            attachment: TargetFilter::SelfRef,
-            target: host,
-            selection: AttachSelection::AtResolution {
-                count: AttachCardinality::One,
-            },
-        },
-    );
-    attach_aura.sub_ability = Some(Box::new(equipment));
-    let mut return_auras = AbilityDefinition::new(
-        kind,
-        Effect::ChangeZone {
-            actor: crate::types::ability::LibraryInstructionActor::Controller,
-            origin: Some(Zone::Graveyard),
-            destination: Zone::Battlefield,
-            target: TargetFilter::Typed(
-                TypedFilter::new(TypeFilter::Subtype("Aura".into())).properties(vec![
-                    FilterProp::InZone {
-                        zone: Zone::Graveyard,
-                    },
-                    FilterProp::Owned {
-                        controller: ControllerRef::You,
-                    },
-                    death_attachments(),
-                ]),
-            ),
-            owner_library: false,
-            library_shuffle: Default::default(),
-            enter_transformed: false,
-            enters_under: None,
-            enter_tapped: crate::types::zones::EtbTapState::Unspecified,
-            enters_attacking: false,
-            up_to: true,
-            enter_with_counters: vec![],
-            conditional_enter_with_counters: vec![],
-            face_down_profile: None,
-            enters_modified_if: None,
-        },
-    );
-    return_auras.target_choice_timing = TargetChoiceTiming::Resolution;
-    return_auras.multi_target = Some(MultiTargetSpec::unlimited(0));
-    return_auras.forward_result = true;
-    return_auras.sub_ability = Some(Box::new(attach_aura));
-
-    let mut clause = parsed_clause(Effect::TargetOnly {
-        target: TargetFilter::Typed(TypedFilter::creature()),
-    });
-    // The opening "any number" quantifies the resolution-time Aura
-    // population, not the later printed "target creature". Own the exact
-    // one-slot count here so the general verb-quantifier fixup cannot
-    // propagate the Aura cardinality onto this host declaration.
-    clause.multi_target = Some(MultiTargetSpec::fixed(1, 1));
-    clause.sub_ability = Some(Box::new(return_auras));
-    // The root's source fragment is the *actual printed target phrase*,
-    // not the whole compound. The assembly pass scans its source fragment
-    // for verb cardinality before reading explicit parsed counts; giving
-    // it the whole body would let "return any number" steal the host slot.
-    let target_start = text.to_ascii_lowercase().find("target creature")?;
-    let target_text = &text[target_start..target_start + "target creature".len()];
-    let mut builder = ClauseIrBuilder::new(text);
-    builder
-        .clause(
-            target_text,
-            clause,
-            None,
-            ClauseDisposition::Emit {
-                followup: None,
-                intrinsic: None,
-            },
-        )
-        .push();
-    Some(EffectChainIr {
-        clauses: builder.finish(),
-        kind,
-        continuation_kind: None,
-        player_scope_rewrite: PlayerScopeRewrite::Apply,
-        chain_rounding: None,
-        actor: ctx.actor.clone(),
-        in_trigger: ctx.in_trigger,
-        repeat_until: None,
-        injected_color_choice: InjectedColorChoice::Permitted,
-    })
-}
-
 fn parse_effect_chain_ir_body(
     text: &str,
     kind: AbilityKind,
@@ -57322,9 +57198,6 @@ fn parse_effect_chain_ir_body(
         pay.sub_ability = Some(Box::new(copy));
         root.sub_ability = Some(Box::new(pay));
         return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
-    }
-    if let Some(ir) = parse_death_attachment_transfer_ir(text, kind, ctx) {
-        return ir;
     }
     if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
         return ir;

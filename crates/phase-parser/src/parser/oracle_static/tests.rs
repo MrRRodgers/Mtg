@@ -7381,7 +7381,7 @@ fn static_this_spell_cost_less_for_each_energy_paid_or_lost_this_turn() {
 #[test]
 fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
     for line in [
-        "This spell costs {1} less to cast for each counter among players and permanents you control.",
+        "This spell costs {1} less to cast for each counter among players and permanents.",
         "This spell costs {1} less to cast for each opponent you're attacking.",
     ] {
         let def = parse_static_line(line);
@@ -7408,24 +7408,6 @@ fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
         ),
         "readable count must still parse, got {readable:?}"
     );
-}
-
-#[test]
-fn static_lumbering_megasloth_counts_players_and_permanents() {
-    let def = parse_static_line(
-        "This spell costs {1} less to cast for each counter among players and permanents.",
-    )
-    .expect("counter census cost reduction");
-    assert!(matches!(
-        def.mode,
-        StaticMode::ModifyCost {
-            mode: CostModifyMode::Reduce,
-            amount: ManaCost::Cost { generic: 1, .. },
-            dynamic_count: Some(QuantityRef::AllPlayerAndPermanentCounters),
-            ..
-        }
-    ));
-    assert!(matches!(def.affected, Some(TargetFilter::SelfRef)));
 }
 
 /// CR 601.2f: the type-phrase fallback must consume the WHOLE count clause. A
