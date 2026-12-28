@@ -15,7 +15,7 @@ jobs:
       - name: Apply exact isolated lifecycle source
         run: |
           set -euo pipefail
-          test "$(git hash-object review/audio-lifecycle.patch)" = 2dafdea54f25bbf701af73f39817fc38411785b6
+          test "$(git hash-object review/audio-lifecycle.patch)" = 72386f7d74e14d8bb857317a572daf98cb8b76aa
           git apply --check review/audio-lifecycle.patch
           git apply review/audio-lifecycle.patch
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
