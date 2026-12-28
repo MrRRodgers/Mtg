@@ -21,6 +21,7 @@ import { useUiStore } from "../../stores/uiStore";
 import { mockLocalPosition } from "../../test/factories/engineAdapterFactory";
 import { buildGameState, buildLegalActionsResult, buildManaPaymentWaitingFor } from "../../test/factories/gameStateFactory";
 import { GameProvider } from "../GameProvider";
+import { loadActiveGame, saveActiveGame } from "../../services/gamePersistence";
 
 const io = vi.hoisted(() => ({
   records: new Map<string, unknown>(),
@@ -384,9 +385,39 @@ describe("local GameProvider resume with usable installed state", () => {
     expect(io.records.get(checkpointsKey)).toEqual(checkpoints);
   });
 
+  it.each([false, true])("keeps a solo resume recoverable when the primary DB read fails (persistent=%s)", async (persistent) => {
+    const gameId = "primary-read-failure";
+    const { saved, savedKey, checkpoints, checkpointsKey } = seedSavedGame(gameId);
+    const pointer = { id: gameId, mode: "ai", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
+    const backend = { resumeLocalGame: vi.fn().mockResolvedValue(outcome(6, "valid")) };
+    installBackend(backend);
+    const onNoDeck = vi.fn();
+    let reads = 0;
+    io.get.mockImplementation(async (key: string) => {
+      if (key === savedKey && (++reads === 1 || persistent)) throw new Error("temporarily unavailable");
+      return io.records.get(key);
+    });
+    render(<GameProvider gameId={gameId} mode="ai" onNoDeck={onNoDeck}><div /></GameProvider>);
+    if (persistent) {
+      await waitFor(() => expect(onNoDeck).toHaveBeenCalledOnce());
+      expect(backend.resumeLocalGame).not.toHaveBeenCalled();
+      expect(io.records.get(savedKey)).toEqual(saved);
+    } else {
+      await waitFor(() => expect(io.controllerStart).toHaveBeenCalledOnce());
+      expect(backend.resumeLocalGame).toHaveBeenCalledOnce();
+      expect(onNoDeck).not.toHaveBeenCalled();
+    }
+    expect(loadActiveGame()).toEqual(pointer);
+    expect(io.records.get(checkpointsKey)).toEqual(checkpoints);
+    expect(io.del).not.toHaveBeenCalled();
+  });
+
   it("does not clean up the engine after a synchronous resume post failure", async () => {
     const gameId = "resume-post-failure";
-    seedSavedGame(gameId);
+    const { saved, savedKey, checkpoints, checkpointsKey } = seedSavedGame(gameId);
+    const pointer = { id: gameId, mode: "local", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
     const { adapter, worker, admitted, settled, invocation } = installWorkerBackend();
     const projection = projectForeignGame(adapter);
     const onResumeReset = vi.fn();
@@ -401,7 +432,12 @@ describe("local GameProvider resume with usable installed state", () => {
     expect(admitted).not.toHaveBeenCalled();
     expect(settled).toHaveBeenCalledExactlyOnceWith({ kind: "unposted" });
     await expect(invocation.mock.results[0]?.value).rejects.toThrow("Could not post resume");
-    expect(onResumeReset).toHaveBeenCalledOnce();
+    expect(onResumeReset).not.toHaveBeenCalled();
+    expect(onNoDeck).toHaveBeenCalledWith(expect.stringContaining("Could not post resume"));
+    expect(io.records.get(savedKey)).toEqual(saved);
+    expect(io.records.get(checkpointsKey)).toEqual(checkpoints);
+    expect(loadActiveGame()).toEqual(pointer);
+    expect(io.del).not.toHaveBeenCalled();
     const claim = currentEngineClaim();
     app.unmount();
     expect(currentEngineClaim()).toBe(claim);

@@ -79,7 +79,6 @@ import {
 import { bindSoloDeckMatch } from "../services/deckMatchRecords";
 import { formatSuppliesDeck } from "../data/formatRegistry";
 import { emptySeatDeck, pileSeatDeck, pileSourceFromParam, type PileSource } from "../services/pileSource";
-import { consumeRecentAutoUpdateMarker } from "../pwa/updateMarker";
 import { inspectActiveQuickDraftLifecycle, loadDraftRun } from "../services/quickDraftPersistence";
 import {
   CheckpointHistoryUnavailable,
@@ -90,6 +89,7 @@ import {
   clearOnlineSession,
   loadFullTerminalCleanupStrict,
   loadGameStrict,
+  loadResumableLocalGame,
   loadP2PHostSessionStrict,
   markNativeSoloSessionTerminal,
   type NativeSoloSessionIdentity,
@@ -111,7 +111,6 @@ import {
   clearGame,
   clearActiveGame,
   loadActiveGame,
-  loadGame,
   hasLocalInstallation,
   retireLocalInstallation,
   nextGameSessionGeneration,
@@ -947,7 +946,6 @@ export function GameProvider({
   onCardDataMissing,
   onNoDeck,
   onDraftMatchReturn,
-  onResumeReset,
   children,
 }: GameProviderProps) {
   const { t } = useTranslation(["game", "common", "draft", "multiplayer"]);
@@ -967,7 +965,6 @@ export function GameProvider({
   const onCardDataMissingRef = useRef(onCardDataMissing);
   const onNoDeckRef = useRef(onNoDeck);
   const onDraftMatchReturnRef = useRef(onDraftMatchReturn);
-  const onResumeResetRef = useRef(onResumeReset);
   // `t` is referenced inside the game-setup effect. Keep it in a ref (like the
   // callback props above) so the effect dep array stays free of it — a language
   // switch must not re-run the heavy initGame/resumeGame pipeline.
@@ -979,7 +976,6 @@ export function GameProvider({
   onCardDataMissingRef.current = onCardDataMissing;
   onNoDeckRef.current = onNoDeck;
   onDraftMatchReturnRef.current = onDraftMatchReturn;
-  onResumeResetRef.current = onResumeReset;
   tRef.current = t;
 
   useEffect(() => {
@@ -2094,7 +2090,7 @@ export function GameProvider({
             playerCount,
             matchConfig,
             firstPlayer,
-            soloDraft ? "strict" : "best-effort",
+            soloDraft || (mode === "ai" && formatConfig?.format === "Commander") ? "strict" : "best-effort",
             localSetup,
           );
           if (cancelled || outcome !== "installed") return;
@@ -2144,7 +2140,7 @@ export function GameProvider({
       let draftDeckRaw: string | null = null;
       let savedState;
       try {
-        savedState = verifiedSave ?? (fresh ? null : await (soloDraft ? loadGameStrict(gameId) : loadGame(gameId)));
+        savedState = verifiedSave ?? (fresh ? null : await (soloDraft ? loadGameStrict(gameId) : loadResumableLocalGame(gameId)));
       } catch (error) {
         if (cancelled) return;
         reportLocalSetupError(error);
@@ -2252,54 +2248,22 @@ export function GameProvider({
             onNoDeckRef.current?.(err.message);
             return;
           }
-          console.warn("Failed to resume saved game, starting fresh:", err);
-          const wasAutoUpdate = consumeRecentAutoUpdateMarker();
-          const reason = wasAutoUpdate
-            ? tRef.current("gameProvider.resumeReset.appUpdated")
-            : tRef.current("gameProvider.resumeReset.restoreFailed", {
-                error: err instanceof Error ? err.message : String(err),
-              });
-          onResumeResetRef.current?.(reason);
-          clearGame(gameId);
-          if (!localSelection.parsedDeck && !suppliesDeck && !randomPlayerDeck) {
-            onNoDeckRef.current?.();
-            return;
-          }
-          let deckList: DeckListPayload;
-          try {
-            deckList = preparedDeckList ?? await buildLocalDeckList();
-          } catch (deckErr) {
-            onNoDeckRef.current?.(deckErr instanceof Error ? deckErr.message : String(deckErr));
-            return;
-          }
-          if (cancelled) return;
-          try {
-            const outcome = await initGame(gameId, adapter, deckList, initFormatConfig, playerCount, matchConfig, firstPlayer, "best-effort", localSetup);
-            if (cancelled || outcome !== "installed") return;
-            if (!adapter.cardDbLoaded) {
-              onCardDataMissingRef.current?.();
-            }
-            controller = createGameLoopController({
-              mode: mode === "local" ? "local" : "ai",
-              difficulty,
-              aiSeats: resolveAiSeatBindings(gameId, playerCount, difficulty, launchAiSeats),
-              playerCount,
-            });
-            controller.start();
-            audioManager.setContext("battlefield");
-          } catch (initErr) {
-            console.error("Deck validation failed:", initErr);
-            if (!cancelled) {
-              const isBracketViolation =
-                initErr instanceof AdapterError &&
-                initErr.code === AdapterErrorCode.BRACKET_VIOLATION;
-              onNoDeckRef.current?.(
-                initErr instanceof Error ? initErr.message : String(initErr),
-                isBracketViolation,
-              );
-            }
-          }
+          // Restore failures can be transient (worker restart, storage refusal,
+          // incompatible runtime). Never delete the last durable position or
+          // silently replace it with a new match under the same identity.
+          console.warn("Failed to resume saved game; preserving checkpoint:", err);
+          reportLocalSetupError(err);
         }
+        return;
+      }
+
+      // A reopened Commander URL with an existing active pointer is not a
+      // new launch. A missing snapshot must not silently start a new match.
+      if (!fresh && mode === "ai" && formatConfig?.format === "Commander"
+        && loadActiveGame()?.id === gameId) {
+        onNoDeckRef.current?.(tRef.current("gameProvider.toasts.resumeSaveUnavailable", {
+          defaultValue: "Could not read the saved match. Reopen it from the main menu to retry.",
+        }));
         return;
       }
 
@@ -2341,7 +2305,7 @@ export function GameProvider({
           playerCount,
           matchConfig,
           firstPlayer,
-          "best-effort",
+          mode === "ai" && initFormatConfig?.format === "Commander" ? "strict" : "best-effort",
           localSetup,
         );
         if (cancelled || outcome !== "installed") return;

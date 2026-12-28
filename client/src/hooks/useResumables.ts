@@ -21,6 +21,8 @@ import {
   ACTIVE_GAME_CHANGED_EVENT,
   activeGamePointerToken,
   loadGameStrict,
+  loadResumableLocalGame,
+  GameDiscarded,
   clearActiveGameIfUnchanged,
 } from "../services/gamePersistence";
 import {
@@ -162,7 +164,8 @@ export function useResumables(): Resumables {
           setMatchSummary(null);
         }
       } else {
-        loadGameStrict(saved.id).then((state) => {
+        const solo = saved.mode === "ai" || saved.mode === "local";
+        (solo ? loadResumableLocalGame(saved.id) : loadGameStrict(saved.id)).then((state) => {
           if (!isCurrent()) return;
           if (state) {
             const publicState = persistedGameStateView(state);
@@ -182,11 +185,18 @@ export function useResumables(): Resumables {
             setMatchSummary(null);
             clearActiveGameIfUnchanged(pointerToken);
           }
-        }, () => {
+        }, (error: unknown) => {
           if (!isCurrent()) return;
-          // Failed validation says nothing about whether the record exists.
-          // Keep the pointer and try again when the menu regains focus.
-          setMatch(null);
+          if (error instanceof GameDiscarded) {
+            setMatch(null);
+            setMatchSummary(null);
+            clearActiveGameIfUnchanged(pointerToken);
+            return;
+          }
+          // A refusal to read does not prove that the save is gone. Keep the
+          // solo resume action available so the player can explicitly retry,
+          // even when Safari never fires a new focus event on the menu.
+          setMatch(solo ? saved : null);
           setMatchSummary(null);
           window.addEventListener("focus", validate, { once: true });
         });
