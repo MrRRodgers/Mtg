@@ -197,12 +197,13 @@ index d44924d..4b4f53b 100644
              // CR 608.2c: this alternative belongs to the immediately preceding
 diff --git a/crates/phase-parser/tests/commander_marcus.rs b/crates/phase-parser/tests/commander_marcus.rs
 new file mode 100644
-index 0000000..cd242c3
+index 0000000..a2f0a1c
 --- /dev/null
 +++ b/crates/phase-parser/tests/commander_marcus.rs
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,31 @@
 +use phase_parser::parser::oracle::parse_oracle_text;
-+use phase_parser::types::ability::{AbilityCondition, Comparator, DamageKindFilter, Effect, ObjectScope, QuantityExpr, QuantityRef, TargetFilter, TriggerMode};
++use phase_parser::types::triggers::TriggerMode;
++use phase_parser::types::ability::{AbilityCondition, Comparator, DamageKindFilter, Effect, ObjectScope, QuantityExpr, QuantityRef, TargetFilter};
 +use phase_parser::types::counter::CounterType;
 +
 +#[test]

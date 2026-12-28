@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' ee87e21e304a2371ba81ced3fbe2099599ed7aa01477859f6520aa47204ff93a scripts/commander-marcus-candidate.patch | sha256sum --check
+          printf '%s  %s\n' 2e1bf3f85e59943a090e9fd29bfbbe3f7114e7a98e100857861454e2322ff381 scripts/commander-marcus-candidate.patch | sha256sum --check
           git apply --check scripts/commander-marcus-candidate.patch
           git apply scripts/commander-marcus-candidate.patch
           git add -N crates/phase-parser/tests/commander_marcus.rs crates/engine/tests/integration/commander_marcus.rs
