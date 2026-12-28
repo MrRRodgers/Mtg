@@ -113,9 +113,18 @@ index c619161..4ea6a5b 100644
 +    }
 +}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/imperative.rs b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
-index 76071db..21923b1 100644
+index 76071db..a4ba48d 100644
 --- a/crates/phase-parser/src/parser/oracle_effect/imperative.rs
 +++ b/crates/phase-parser/src/parser/oracle_effect/imperative.rs
+@@ -10,7 +10,7 @@ use nom::combinator::{
+ };
+ use nom::error::ParseError;
+ use nom::multi::{many0, many1, many_till, separated_list0};
+-use nom::sequence::{pair, preceded, terminated};
++use nom::sequence::{delimited, pair, preceded, terminated};
+ use nom::Parser;
+ 
+ use super::counter::{
 @@ -5583,9 +5583,9 @@ pub(super) fn parse_possessive_hand_look(
  /// CR 608.2d + CR 701.20a: "a [type] card from your hand" as a revealed card.
  /// Its controller privately picks one card matching `filter` (`None` is any

@@ -17,7 +17,7 @@ jobs:
       - name: Apply isolated exact patch
         run: |
           set -euo pipefail
-          echo '25d64fa41ee224e335abfd083e768d0fa92f04090b33166f5964b24c222b5d13  commander-vault21-review.patch' | sha256sum -c
+          echo '8778e247db4da31bea0cd0e3cb6a32ac3c343ced5546b2a07b43a90d4aeb8f78  commander-vault21-review.patch' | sha256sum -c
           git apply --check commander-vault21-review.patch
           git apply commander-vault21-review.patch
           cargo fmt --all
