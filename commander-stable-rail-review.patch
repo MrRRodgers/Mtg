@@ -1,6 +1,6 @@
 diff --git a/client/e2e/commander-mobile-stable-rail.spec.ts b/client/e2e/commander-mobile-stable-rail.spec.ts
 new file mode 100644
-index 0000000..a876a6e
+index 0000000..c901feb
 --- /dev/null
 +++ b/client/e2e/commander-mobile-stable-rail.spec.ts
 @@ -0,0 +1,96 @@
@@ -18,11 +18,11 @@ index 0000000..a876a6e
 +      return [r.x, r.y, r.width, r.height];
 +    };
 +    const own = document.querySelector('[data-testid="player-area-0"]')!;
-+    const visible = (selector: string) => [...document.querySelectorAll(selector)].find(el => {
++    const visible = (selector: string) => Array.from(document.querySelectorAll(selector)).find(el => {
 +      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0;
 +    })!;
 +    return {
-+      cards: Object.fromEntries([...own.querySelectorAll("[data-permanent-card]")].filter(el => el.getBoundingClientRect().width > 0)
++      cards: Object.fromEntries(Array.from(own.querySelectorAll("[data-permanent-card]")).filter(el => el.getBoundingClientRect().width > 0)
 +        .map(el => [el.getAttribute("data-permanent-card")!, rect(el)])),
 +      hud: rect(visible('[data-flex-zone="playerHud"]')),
 +      rail: rect(visible("[data-mobile-action-right]")),
