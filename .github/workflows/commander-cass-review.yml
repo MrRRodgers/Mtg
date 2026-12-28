@@ -17,7 +17,7 @@ jobs:
       - name: Apply isolated exact patch
         run: |
           set -euo pipefail
-          echo '6d2b3d77b4d3d83755770a5708a1d8c8faf59dfebd43faeccfbcfff6c85ef143  commander-cass-review.patch' | sha256sum -c
+          echo 'e9d32b1b29fd1e6e192f5348c9d5d1784860fbea52151181e0499112463b64b1  commander-cass-review.patch' | sha256sum -c
           git apply --check commander-cass-review.patch
           git apply commander-cass-review.patch
           cargo fmt --all

@@ -322,7 +322,7 @@ index ba79c66..4e4f328 100644
 +    }
 +}
 diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
-index d44924d..c96b4a0 100644
+index d44924d..d0201fc 100644
 --- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
 +++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
 @@ -142,7 +142,7 @@ use crate::types::ability::{
@@ -334,7 +334,7 @@ index d44924d..c96b4a0 100644
      BounceSelection, CardPlayMode, CardTypeSetSource, CastFromZoneDriver, CastMechanism,
      CastPermissionConstraint, CastingPermission, ChoiceType, ChooseFromZoneConstraint,
      ChooseOneOfKind, Chooser, ChosenGroupId, CoinFace, CoinFlipCall, CoinFlipFilter,
-@@ -56972,6 +56972,90 @@ fn parse_two_dice_assignment_ir(
+@@ -56972,6 +56972,110 @@ fn parse_two_dice_assignment_ir(
      })
  }
  
@@ -419,13 +419,33 @@ index d44924d..c96b4a0 100644
 +    // propagate the Aura cardinality onto this host declaration.
 +    clause.multi_target = Some(MultiTargetSpec::fixed(1, 1));
 +    clause.sub_ability = Some(Box::new(return_auras));
-+    Some(EffectChainIr::single_clause(text, kind, clause, None, ctx.actor.clone(), ctx.in_trigger))
++    // The root's source fragment is the *actual printed target phrase*,
++    // not the whole compound. The assembly pass scans its source fragment
++    // for verb cardinality before reading explicit parsed counts; giving
++    // it the whole body would let "return any number" steal the host slot.
++    let target_start = text.to_ascii_lowercase().find("target creature")?;
++    let target_text = &text[target_start..target_start + "target creature".len()];
++    let mut builder = ClauseIrBuilder::new(text);
++    builder
++        .clause(target_text, clause, None, ClauseDisposition::Emit { followup: None, intrinsic: None })
++        .push();
++    Some(EffectChainIr {
++        clauses: builder.finish(),
++        kind,
++        continuation_kind: None,
++        player_scope_rewrite: PlayerScopeRewrite::Apply,
++        chain_rounding: None,
++        actor: ctx.actor.clone(),
++        in_trigger: ctx.in_trigger,
++        repeat_until: None,
++        injected_color_choice: InjectedColorChoice::Permitted,
++    })
 +}
 +
  fn parse_effect_chain_ir_body(
      text: &str,
      kind: AbilityKind,
-@@ -56995,6 +57079,9 @@ fn parse_effect_chain_ir_body(
+@@ -56995,6 +57099,9 @@ fn parse_effect_chain_ir_body(
              && enclosing_damage_context.is_none()
              && ctx.body_scope == BodyScope::WholeAbility
      });
