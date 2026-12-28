@@ -12,6 +12,7 @@ on:
       - 'scripts/commander-reviewed-rules-smoke.mjs'
       - 'scripts/commander-combat-regression.mjs'
       - 'scripts/commander-steel-hellkite-regression.mjs'
+      - 'scripts/commander-frontier-siege-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -230,6 +231,7 @@ jobs:
           node scripts/commander-reviewed-rules-smoke.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-steel-hellkite-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-frontier-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |

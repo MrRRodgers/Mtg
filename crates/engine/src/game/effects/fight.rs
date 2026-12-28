@@ -91,6 +91,25 @@ pub(crate) fn resolve_fight_fighters(
     if !ability.illegal_local_target_slots.is_empty() {
         return Ok(None);
     }
+    // CR 603.2 + CR 701.14a: "it/that creature fights target creature"
+    // names the object that caused the trigger, NOT the permanent or emblem
+    // that owns the triggered ability. Its other fighter is the declared
+    // target. Resolve the event referent with its occurrence pin (CR 400.7):
+    // if the entrant left and returned, neither creature fights. The trigger
+    // can still resolve after its source left the battlefield (CR 113.7a).
+    // Do this before interpreting root target slots as a dual-target fight.
+    if let Effect::Fight { subject, .. } = &ability.effect {
+        if matches!(subject, TargetFilter::TriggeringSource) {
+            let fighter =
+                crate::game::targeting::affected_event_context_target(state, ability, subject);
+            return Ok(match (fighter, object_targets.first()) {
+                (Some(TargetRef::Object(source)), Some(&target)) => Some((source, target)),
+                // CR 115.6: an optional fight target may be omitted entirely.
+                _ => None,
+            });
+        }
+    }
+
     // CR 701.14a + CR 608.2c: "those creatures fight each other" — a two-fighter
     // chain (Malamet/Longstalk/Duel) whose declared fighters live in the two
     // earliest chain slots. Under most-recent-only chain propagation the Fight
