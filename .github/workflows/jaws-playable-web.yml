@@ -147,7 +147,7 @@ jobs:
           source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
           source="$RUNNER_TEMP/commander-upstream-card-data.json"
           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
-          jq -e '([.patches[].key] | sort) == ["glissa sunseeker","goblin welder","reckless endeavor","transmutation font"]' "$manifest"
+          jq -e --arg scorn "ertai's scorn" '([.patches[].key] | sort) == [$scorn,"glissa sunseeker","goblin welder","mindbreak trap","reckless endeavor","transmutation font"]' "$manifest"
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
           python scripts/commander-card-data-patch_tests.py
