@@ -1,0 +1,72 @@
+name: Verify Silver Shroud Costume rules
+on:
+  push:
+    branches: [commander-silver-shroud-review-v2]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          printf '%s  %s\n' 2cc974a69f28b0a80ff22d9b092ce9f6f516c75e0aea95cd6e1912d84f8be646 scripts/commander-silver-shroud-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-silver-shroud-candidate.patch
+          git apply scripts/commander-silver-shroud-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify actual four-seat equipment and sibling attachment regression
+        run: |
+          cat > crates/engine/tests/commander_silver_shroud_ci.rs <<'RS'
+          #[path = "integration/unexpected_request_delayed_unattach.rs"]
+          mod unexpected_request_delayed_unattach;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_silver_shroud_ci -- silver_shroud_costume --nocapture
+          cargo test --locked -p phase-engine --features test-support --test commander_silver_shroud_ci -- galadhrim_bow_untaps --nocapture
+          rm crates/engine/tests/commander_silver_shroud_ci.rs
+      - name: Export exact source and card fingerprint
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-silver-shroud"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Silver Shroud Costume" --output "$out/generated.json"
+          rm "$out/AtomicCards.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/upstream.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/upstream.json" | sha256sum --check
+          python - "$RUNNER_TEMP/upstream.json" "$out/generated.json" "$out/fingerprint.txt" <<'PY'
+          import importlib.util, json, sys
+          path = "scripts/commander-card-data-patch.py"
+          spec = importlib.util.spec_from_file_location("patch", path)
+          p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+          key = "silver shroud costume"
+          a = json.load(open(sys.argv[1]))[key]; b = json.load(open(sys.argv[2]))[key]
+          result = {"upstream": p.reviewed_identity_rules_hash(a), "generated": p.reviewed_identity_rules_hash(b), "upstream_marker": a.get("metadata", {}).get("confirmed_misparse"), "generated_marker": b.get("metadata", {}).get("confirmed_misparse")}
+          print(result)
+          open(sys.argv[3], "w").write(json.dumps(result, indent=2) + "\n")
+          PY
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json fingerprint.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-silver-shroud-reviewed-export
+          path: ${{ runner.temp }}/commander-silver-shroud/
+          if-no-files-found: error
+          retention-days: 7
