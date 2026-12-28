@@ -1,0 +1,90 @@
+name: Materialize tested Rukarumel entry projection on current Commander Table
+on:
+  push:
+    branches: [commander-table-rukarumel-release-prep]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-rukarumel-tested-source
+          run-id: 52231852054
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/ruk-tested
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: false
+          rustflags: ""
+      - name: Apply tested source only against exact current production
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=8bbcdc17e3ffdf16c009c0dea6cf06ee15ad80c5
+          tested_base=9e37103e2029667141595f2371a73823451046e7
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-rukarumel-release-candidate)" ]]
+          git fetch --depth=1 --no-tags origin "$expected" "$tested_base"
+          git diff --exit-code "$tested_base" "$expected" -- crates scripts/commander-reviewed-rules.json scripts/commander-card-data-patch.py
+          git switch --detach "$expected"
+          patch="$RUNNER_TEMP/ruk-tested/rukarumel-tested.patch"
+          sha256sum "$patch"
+          git apply --check "$patch"
+          git apply --index "$patch"
+          cargo fmt --all -- --check
+          git diff --cached --check
+          git diff --cached --name-only | python -c 'import sys; files=sys.stdin.read().splitlines(); assert files==["crates/engine/src/game/deck_validation.rs","crates/engine/src/game/filter.rs","crates/engine/tests/integration/giada_metallic_mimic.rs"],files'
+      - name: Add exact packaged positive and negative Commander compatibility probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("scripts/commander-reviewed-rules-smoke.mjs")
+          body=p.read_text()
+          anchor="const fixtures = [\n"
+          assert body.count(anchor)==1
+          fixture='''  {
+              commander: ["Rukarumel, Biologist"],
+              main_deck: ["Arcane Adaptation", "Leyline of Transformation", ...Array(97).fill("Island")],
+              sideboard: [],
+            },
+          '''
+          body=body.replace(anchor,anchor+fixture,1)
+          anchor='console.log("Exact new browser engine and reviewed data recognize every targeted card.");'
+          assert body.count(anchor)==1
+          negative='''const unproven = engine.evaluate_deck_compatibility_js({
+            commander: ["Rukarumel, Biologist"],
+            main_deck: ["Arcane Adaptation", "Leyline of Transformation", "Conspiracy", ...Array(96).fill("Island")],
+            sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+          });
+          assert.equal(unproven.selected_format_compatible, true, JSON.stringify(unproven));
+          assert.equal(unproven.coverage.total_unique, 5);
+          assert.equal(unproven.coverage.supported_unique, 4);
+          assert.deepEqual(unproven.coverage.unsupported_cards.map((card) => card.name), ["Conspiracy"]);
+          assert.deepEqual(unproven.coverage.unsupported_cards[0].gaps, ["Replacement:as_enters_projection"]);
+          console.log("Unproven Conspiracy entry replacement remains separately warned.");
+          '''
+          p.write_text(body.replace(anchor,negative+anchor,1))
+          PY
+          git add scripts/commander-reviewed-rules-smoke.mjs
+          git diff --cached --check
+          git diff --cached --stat
+      - name: Preserve actual current client and data; save candidate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=8bbcdc17e3ffdf16c009c0dea6cf06ee15ad80c5
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-rukarumel-release-candidate)" ]]
+          git diff --cached --exit-code -- client scripts/commander-reviewed-rules.json scripts/commander-card-data-patch.py .github/workflows
+          git config user.name "Commander Table"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Project chosen creature type for Rukarumel and compatible typed recipients"
+          [[ "$(git rev-parse HEAD^)" == "$expected" ]]
+          git push origin HEAD:refs/heads/commander-table-rukarumel-release-candidate
