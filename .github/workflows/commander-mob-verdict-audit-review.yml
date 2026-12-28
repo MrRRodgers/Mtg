@@ -1,0 +1,69 @@
+name: Review Mob Verdict real player votes
+on:
+  push:
+    branches: [commander-mob-verdict-audit-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply verified Prisoner baseline and isolated Mob Verdict incremental
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 503b603a6206f33084738fd06e6d41a5e83709316b336f5a3fa16ae2507c046f scripts/commander-prisoner-baseline.patch | sha256sum --check
+          printf '%s  %s\n' 4af707a00416657b63cb0ef89148c880572f31ff69572ef37786b16e3f1b43d4 scripts/commander-mob-verdict-incremental.patch | sha256sum --check
+          git apply --check scripts/commander-prisoner-baseline.patch
+          git apply scripts/commander-prisoner-baseline.patch
+          git add crates
+          git apply --check scripts/commander-mob-verdict-incremental.patch
+          git apply scripts/commander-mob-verdict-incremental.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify full printed card and real multiplayer ballot semantics
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_mob_verdict_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/parser_oracle_vote.rs"]
+          mod parser_oracle_vote;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_mob_verdict_ci -- --nocapture
+          rm crates/engine/tests/commander_mob_verdict_ci.rs
+      - name: Check bots compile with secret legal player ballot selection
+        run: cargo check --locked -p phase-ai
+      - name: Export exact generated card data and formatted incremental patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-mob"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Mob Verdict" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified-incremental.patch"
+          (cd "$out" && sha256sum verified-incremental.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-mob-verdict-audit-reviewed-export
+          path: ${{ runner.temp }}/commander-mob/
+          if-no-files-found: error
+          retention-days: 7
