@@ -2796,6 +2796,34 @@ function CardInfoPanel({
         </div>
       )}
 
+      {!spectating && obj.secret_linked_opponent?.chooser === myId && (
+        <div className="mt-1 text-gray-400">
+          {t("preview.chosen.secretOpponent", {
+            player: getOpponentDisplayName(obj.secret_linked_opponent.opponent),
+            defaultValue: "Secret opponent (only you): {{player}}",
+          })}
+        </div>
+      )}
+
+      {!spectating && obj.additional_secret_linked_opponents?.filter(choice => choice.chooser === myId).map((choice,index) => (
+        <div key={index} className="mt-1 text-gray-400">
+          {t("preview.chosen.secretOpponent", { player: getOpponentDisplayName(choice.opponent) })}
+        </div>
+      ))}
+      {obj.linked_opponent_multiple_choices_unsupported && (
+        <div className="mt-1 text-amber-300">
+          {t("preview.chosen.repeatedSecretUnsupported")}
+        </div>
+      )}
+
+      {obj.revealed_linked_opponent && (
+        <div className="mt-1 text-gray-400">
+          {t("preview.chosen.revealedOpponent", {
+            player: getOpponentDisplayName(obj.revealed_linked_opponent.opponent),
+          })}
+        </div>
+      )}
+
       {chosenAttributes.length > 0 && (
         <div className="mt-1 text-gray-400">
           <div className="font-semibold text-gray-300">{t("preview.chosen.title")}</div>

@@ -8,7 +8,7 @@ use rand_chacha::ChaCha20Rng;
 use std::fs::File;
 
 use engine::ai_support::{
-    ai_decision_state, build_decision_context, build_decision_context_for_semantic_owner,
+    ai_decision_state_for_seat, build_decision_context, build_decision_context_for_semantic_owner,
     certify_fetch_then_cast, certify_pact_plan, controls_exact_fetchland, is_pact_payment_cast,
     is_targeted_exchange_root, retarget_actions, root_may_yield_adverse_exchange,
     targeted_exchange_verdict, validated_candidate_actions_for_semantic_owner, AiDecisionContract,
@@ -375,6 +375,7 @@ pub fn select_from_worker_scores(
     diagnostics: bool,
 ) -> AiDecisionSelection {
     let seat = contract.semantic_owner;
+    let state = &*ai_decision_state_for_seat(state, seat);
     session.note_reversed_casts(state, seat);
     if let Some(action) = take_session_follow_up(state, session, contract) {
         return AiDecisionSelection {
@@ -439,8 +440,8 @@ fn choose_action_with_session_inner(
     durable_pact_routes: bool,
     diagnostics: bool,
 ) -> AiDecisionSelection {
-    let state = &*ai_decision_state(state);
     let ai_player = contract.semantic_owner;
+    let state = &*ai_decision_state_for_seat(state, ai_player);
     session.note_reversed_casts(state, ai_player);
     let direct = |action: Option<GameAction>| AiDecisionSelection {
         receipt: diagnostics
@@ -2152,6 +2153,7 @@ pub fn fallback_action(
     config: &AiConfig,
     contract: &AiDecisionContract,
 ) -> Option<GameAction> {
+    let state = &*ai_decision_state_for_seat(state, contract.semantic_owner);
     let gate = |action: Option<GameAction>| {
         action.filter(|action| contract.contains_action(state, action))
     };
@@ -3537,7 +3539,7 @@ pub fn score_candidates(
     ai_player: PlayerId,
     config: &AiConfig,
 ) -> Vec<(GameAction, f64)> {
-    let state = &*ai_decision_state(state);
+    let state = &*ai_decision_state_for_seat(state, ai_player);
     let session = AiSession::arc_from_game(state);
     let mut scored = score_candidates_with_session(state, ai_player, config, &session);
     remove_certified_pact_roots(state, ai_player, &mut scored);
@@ -3563,7 +3565,7 @@ pub fn score_candidates_for_parallel_worker(
     config: &AiConfig,
     session: Option<&Arc<AiSession>>,
 ) -> Vec<(GameAction, f64)> {
-    let state = &*ai_decision_state(state);
+    let state = &*ai_decision_state_for_seat(state, ai_player);
     // This prompt issues only selections, so Pact preflight would just apply
     // them all ahead of the deadline-bounded scorer.
     if !choice_moves_permanents(state) && has_certified_pact_root(state, ai_player) {

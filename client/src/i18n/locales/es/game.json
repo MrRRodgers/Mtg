@@ -222,6 +222,9 @@
       "title": "Elegido",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Jugador {{id}}",
+      "secretOpponent": "Oponente secreto (solo tú): {{player}}",
+      "revealedOpponent": "Oponente revelado: {{player}}",
+      "repeatedSecretUnsupported": "Elecciones secretas repetidas: esta interacción aún no es compatible; la revelación está desactivada.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Desconocido",
       "kind": {
@@ -2669,6 +2672,7 @@
       "cardName": "Nombra una carta",
       "landType": "Elige un tipo de tierra",
       "opponent": "Elige un oponente",
+      "secretOpponent": "Elige en secreto un oponente",
       "player": "Elige un jugador",
       "twoColors": "Elige dos colores",
       "numberRange": "Elige un número",

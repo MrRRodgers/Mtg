@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "9ba34db89505dc34bdfd3d6023d8b1250f3db41dc6ca55d75e6d5f45dc48effe",
+  "generated_export_sha256": "7b371fa7c5df74e458e2d7836ca9b2d9a6388b1acc94d0f4fb9ae2a19301897d",
   "patches": [
     {
       "key": "angrath's fury",
@@ -19340,6 +19340,210 @@
       "clear_confirmed_misparse": "wrong_object"
     },
     {
+      "key": "stalking leonin",
+      "identity": {
+        "name": "Stalking Leonin",
+        "scryfall_oracle_id": "6ec98a34-5c04-423c-98e5-8cf3047135c1",
+        "oracle_text": "When this creature enters, secretly choose an opponent.\nReveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Cat",
+            "Archer"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "effect_structure",
+              "description": "Effect sentence candidate but line failed effect parser: Reveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once."
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Reveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Choose",
+                "choice_type": "Opponent",
+                "persist": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, secretly choose an opponent.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": null,
+              "destination": "Exile",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Attacking",
+                    "defender": "You",
+                    "scope": "DirectPlayer"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "RevealChosenOpponent"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "Reveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once.",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "OnlyOnce"
+              }
+            ],
+            "condition": {
+              "type": "TargetMatchesFilter",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": {
+                  "ChosenPlayer": {
+                    "index": 0
+                  }
+                },
+                "properties": []
+              },
+              "use_lki": false
+            },
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Choose",
+                "choice_type": "SecretLinkedOpponent",
+                "persist": true
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, secretly choose an opponent.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "strong, the brutish thespian",
       "identity": {
         "name": "Strong, the Brutish Thespian",
@@ -22485,6 +22689,318 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "dropped_qualifier"
+    },
+    {
+      "key": "three dog, galaxy news dj",
+      "identity": {
+        "name": "Three Dog, Galaxy News DJ",
+        "scryfall_oracle_id": "cc504f00-f177-4def-956d-92a2217438bb",
+        "oracle_text": "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Bard"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "YouAttack",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PayCost",
+                "cost": {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 2
+                  }
+                },
+                "payer": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      {
+                        "Subtype": "Aura"
+                      }
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "AttachedTo",
+                        "to": {
+                          "type": "Source"
+                        }
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Unimplemented",
+                    "name": "zone_change_reflexive_unbound_referent",
+                    "description": "When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature"
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever you attack, you may pay {2} and sacrifice an Aura attached to ~. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "YouAttack",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PayCost",
+                "cost": {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 2
+                  }
+                },
+                "payer": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      {
+                        "Subtype": "Aura"
+                      }
+                    ],
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "AttachedTo",
+                        "to": {
+                          "type": "Source"
+                        }
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "CopyTokenOf",
+                    "target": {
+                      "type": "TriggeringSource"
+                    },
+                    "owner": {
+                      "type": "Controller"
+                    },
+                    "attachment_hosts": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "Attacking"
+                        },
+                        {
+                          "type": "Another"
+                        }
+                      ]
+                    },
+                    "enters_attacking": false,
+                    "tapped": false,
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "And",
+                    "conditions": [
+                      {
+                        "type": "WhenYouDo"
+                      },
+                      {
+                        "type": "ZoneChangedThisWay",
+                        "filter": {
+                          "type": "Typed",
+                          "type_filters": [
+                            {
+                              "Subtype": "Aura"
+                            }
+                          ],
+                          "controller": null,
+                          "properties": []
+                        }
+                      }
+                    ]
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever you attack, you may pay {2} and sacrifice an Aura attached to ~. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attack",
+            "line_index": 0,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 0,
+              "start_byte": 0,
+              "end_byte": 234,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ]
+          }
+        ]
+      }
     },
     {
       "key": "tower winder",
@@ -26462,6 +26978,23 @@
         {
           "key": "the master, transcendent",
           "tested_raw_export_sha256": "738a250616990f042f345cc181bd00498ddec60d800e5fdf9cc30cc791777c58"
+        }
+      ]
+    },
+    {
+      "generated_export_sha256": "7b371fa7c5df74e458e2d7836ca9b2d9a6388b1acc94d0f4fb9ae2a19301897d",
+      "keys": [
+        "stalking leonin",
+        "three dog, galaxy news dj"
+      ],
+      "tested_card_exports": [
+        {
+          "key": "three dog, galaxy news dj",
+          "tested_raw_export_sha256": "ae892609604337b9829b50eab63b2aa78df76f214236295692f92a3d02f56bdf"
+        },
+        {
+          "key": "stalking leonin",
+          "tested_raw_export_sha256": "3b54a424f32a3dafbe82ba434cb8b42c87121b6a911681159e747989f50d3254"
         }
       ]
     }

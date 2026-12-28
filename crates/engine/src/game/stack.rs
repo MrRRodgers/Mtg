@@ -12556,6 +12556,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             };
             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));
@@ -14758,6 +14759,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             };
             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));
@@ -15026,6 +15028,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             };
             let mut sub = ResolvedAbility::new(copy_effect, vec![], src, PlayerId(0));

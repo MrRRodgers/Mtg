@@ -12316,6 +12316,32 @@ fn parse_effect_clause_with_damage_context_inner(
             ctx.head_window.settle(Some(window));
         }
     }
+    if text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Exile target creature that's attacking you if it's controlled by the chosen player",
+    ) {
+        let mut clause = parse_effect_clause_with_damage_context_inner(
+            "Exile target creature",
+            ctx,
+            damage_context,
+        );
+        if let Effect::ChangeZone { target, .. } = &mut clause.effect {
+            *target = TargetFilter::Typed(TypedFilter::creature().properties(vec![
+                FilterProp::Attacking {
+                    defender: Some(ControllerRef::You),
+                    scope: crate::types::ability::AttackDefenderMatch::DirectPlayer,
+                },
+            ]));
+            clause.condition = Some(AbilityCondition::TargetMatchesFilter {
+                filter: TargetFilter::Typed(
+                    TypedFilter::creature().controller(ControllerRef::ChosenPlayer { index: 0 }),
+                ),
+                use_lki: false,
+                subject_slot: None,
+                subject: ObjectScope::Target,
+            });
+        }
+        return clause;
+    }
     // CR 612.1: "Change the text of <target> by replacing all instances of ..." owns its
     // own duration, so it must run before the clause shell peels a trailing one.
     {
@@ -12694,6 +12720,7 @@ fn try_parse_for_each_copy_token_source(
         tapped,
         count,
         extra_keywords,
+        attachment_hosts: None,
         additional_modifications,
     }))
 }
@@ -12773,6 +12800,7 @@ fn try_parse_for_each_target_copy_token(
         tapped,
         count,
         extra_keywords,
+        attachment_hosts: _,
         additional_modifications,
     } = effect
     else {
@@ -12788,6 +12816,7 @@ fn try_parse_for_each_target_copy_token(
         tapped,
         count,
         extra_keywords,
+        attachment_hosts: None,
         additional_modifications,
     });
     clause.multi_target = Some(MultiTargetSpec::exact(target_count));
@@ -57325,6 +57354,42 @@ fn parse_effect_chain_ir_body(
     }
     if let Some(ir) = parse_death_attachment_transfer_ir(text, kind, ctx) {
         return ir;
+    }
+    // CR 603.12 + CR 303.4i: the complete paid-sacrifice/copy-Aura
+    // reflexive. The sacrificed event pins the donor, and the independently
+    // described attacking population supplies each non-targeted entry host.
+    if ctx.in_trigger && matches!(text.to_ascii_lowercase().trim().trim_end_matches('.'),
+        "pay {2} and sacrifice an aura attached to ~. when you sacrifice an aura this way, for each other attacking creature you control, create a token that's a copy of that aura attached to that creature"
+        | "you may pay {2} and sacrifice an aura attached to ~. when you sacrifice an aura this way, for each other attacking creature you control, create a token that's a copy of that aura attached to that creature")
+    {
+        let aura = TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Aura".into())));
+        let attached = TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Aura".into()))
+            .controller(ControllerRef::You)
+            .properties(vec![FilterProp::AttachedTo { to: crate::types::ability::AttachmentReferent::Source }]));
+        let mut root = parsed_clause(Effect::PayCost {
+            cost: AbilityCost::Mana { cost: ManaCost::generic(2) },
+            scale: None, payer: TargetFilter::Controller,
+        });
+        let mut sacrifice = AbilityDefinition::new(kind, Effect::Sacrifice {
+            target: attached, count: QuantityExpr::Fixed { value: 1 }.into(), min_count: 0,
+        });
+        let mut copy = AbilityDefinition::new(kind, Effect::CopyTokenOf {
+            target: TargetFilter::TriggeringSource, owner: TargetFilter::Controller,
+            source_filter: None, enters_attacking: false, attack_destination: Default::default(),
+            tapped: false, count: QuantityExpr::Fixed { value: 1 }, extra_keywords: vec![],
+            attachment_hosts: Some(TargetFilter::Typed(TypedFilter::creature()
+                .controller(ControllerRef::You).properties(vec![FilterProp::Attacking { defender: None, scope: Default::default() },FilterProp::Another]))),
+            additional_modifications: vec![],
+        });
+        copy.condition = Some(AbilityCondition::And { conditions: vec![
+            AbilityCondition::WhenYouDo,
+            AbilityCondition::ZoneChangedThisWay { filter: aura, destination: None, arrival_controller: None },
+        ] });
+        copy.sub_link = SubAbilityLink::SequentialSibling;
+        sacrifice.sub_link = SubAbilityLink::ContinuationStep;
+        sacrifice.sub_ability = Some(Box::new(copy));
+        root.sub_ability = Some(Box::new(sacrifice));
+        return EffectChainIr::single_clause(text,kind,root,None,ctx.actor.clone(),ctx.in_trigger);
     }
     if let Some(ir) = parse_sacrifice_and_return_ir(text, kind, ctx) {
         return ir;

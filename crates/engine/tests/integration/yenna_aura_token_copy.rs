@@ -361,6 +361,7 @@ fn cross_controller_copy_scenario(p0_creature: Option<&str>) -> (GameRunner, Obj
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: Vec::new(),
         })
         .id();
@@ -677,6 +678,7 @@ fn aura_creature_copy_is_created_then_swept() {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: vec![ContinuousModification::AddType {
                 core_type: CoreType::Creature,
             }],
@@ -821,6 +823,7 @@ fn two_copies_each_choose_their_own_host() {
             tapped: false,
             count: QuantityExpr::Fixed { value: 2 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: Vec::new(),
         })
         .id();
@@ -1031,6 +1034,7 @@ fn fylgja_copy_scenario_with(
             tapped: false,
             count: QuantityExpr::Fixed { value: count },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications,
         })
         .id();
@@ -1339,6 +1343,7 @@ fn recolored_fylgja_scenario(
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: vec![recolored_blue()],
         })
         .id();
@@ -1479,6 +1484,7 @@ fn chosen_player_host_resume_survives_the_color_exception() {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: vec![recolored_blue()],
         })
         .id();

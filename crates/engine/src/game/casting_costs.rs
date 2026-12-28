@@ -724,6 +724,7 @@ impl ResolutionCostProjection<'_> {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::Exile { .. }
@@ -843,6 +844,7 @@ fn resolution_target_payment_is_shareable(cost: &AbilityCost) -> bool {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::PayLife { .. }
         | AbilityCost::Discard { .. }
@@ -929,6 +931,7 @@ fn resolution_target_payment_can_read_order(cost: &AbilityCost) -> bool {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::PayLife { .. }
@@ -4496,6 +4499,7 @@ fn fixed_declaration_cost(cost: &AbilityCost) -> Option<&ManaCost> {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -5772,6 +5776,7 @@ fn replicate_declaration_is_offerable(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(..)
         | AbilityCost::PayLife { .. }
@@ -5821,6 +5826,7 @@ fn remaining_required_cast_energy(
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(..)
             | AbilityCost::PayLife { .. }
@@ -14563,6 +14569,7 @@ fn graveyard_exile_leg(cost: &AbilityCost) -> Option<GraveyardExileLeg> {
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -14608,6 +14615,7 @@ fn for_each_joint_cost_leg<'a>(cost: &'a AbilityCost, visit: &mut impl FnMut(&'a
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -14681,6 +14689,7 @@ fn validate_x_mana_interactive_residual(
             AbilityCost::Sacrifice(_)
             | AbilityCost::Mana { .. }
             | AbilityCost::ManaDynamic { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
@@ -15195,6 +15204,7 @@ pub(super) fn bind_announced_x_activation_legs(cost: &AbilityCost, chosen_x: u32
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -15414,6 +15424,7 @@ pub(crate) fn concretize_spell_mana_value_cost(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice { .. }
         | AbilityCost::Discard { .. }
@@ -15515,6 +15526,9 @@ pub(super) fn push_ability_entry(
     // CR 602.2 + CR 601.2c: the record captured before payment is required to
     // place the ability (see `record_activated_ability_placed`).
     let record = super::casting::take_activation_record(&mut resolved, player)?;
+    if let Some(opponent) = resolved.context.revealed_linked_opponent {
+        resolved.set_chosen_players_recursive(&[opponent]);
+    }
     let entry_id = ObjectId(state.next_object_id);
     state.next_object_id += 1;
 
@@ -20302,6 +20316,7 @@ pub(super) fn bounded_blight_cost_max(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -20353,6 +20368,7 @@ pub(super) fn bounded_blight_x_can_be_paid(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -30367,6 +30383,7 @@ pub fn ability_cost_has_x(cost: &crate::types::ability::AbilityCost) -> bool {
         | AbilityCost::Reveal { .. }
         | AbilityCost::Behold { .. }
         | AbilityCost::GetPlayerCounters { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. } => false,
     }
 }
@@ -30420,6 +30437,7 @@ pub(super) fn ability_cost_includes_x(
         AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::ExileMaterials { .. }
         | AbilityCost::CollectEvidence { .. }

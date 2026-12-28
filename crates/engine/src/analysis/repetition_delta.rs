@@ -4442,6 +4442,7 @@ impl AdvanceOperands for PendingForwardedZoneResult {
 impl AdvanceOperands for SpellContext {
     fn operands(&mut self, f: &mut impl FnMut(Operand<'_>)) {
         let Self {
+            revealed_linked_opponent: _,
             granted_activation_mana_spending,
             branch_instruction_card_type: _,
             revealed_cards_by_player,
@@ -6658,6 +6659,10 @@ impl AdvanceOperands for GameEvent {
             | Self::DayNightChanged {
                 new_state: _,
                 previous: _,
+            }
+            | Self::ChosenOpponentRevealed {
+                player: _,
+                opponent: _,
             }
             | Self::ChosenNumbersRevealed { numbers: _ }
             | Self::PlayerEliminated { player_id: _ }

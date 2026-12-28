@@ -5061,6 +5061,7 @@ pub(crate) fn rewrite_those_tokens_from_antecedent(cur: &mut Effect, antecedent:
             tapped: *tapped,
             count: count.clone(),
             extra_keywords: extra_keywords.clone(),
+            attachment_hosts: None,
             additional_modifications: additional_modifications.clone(),
         }),
         Effect::Token {
@@ -16919,6 +16920,7 @@ fn apply_where_x_to_ability_cost(
         | AbilityCost::NinjutsuFamily { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -22660,6 +22662,7 @@ mod token_anaphor_rewrite_tests {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: Vec::new(),
         };
         let mut cur = Effect::unimplemented("create", "create two of those tokens");

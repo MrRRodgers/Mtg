@@ -4184,6 +4184,7 @@ fn legacy_choice_type(choice_type: &crate::types::ability::ChoiceType) -> bool {
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -6438,6 +6439,7 @@ fn rw_effect(
             tapped: _,
             count,
             extra_keywords: _,
+            attachment_hosts: _,
             additional_modifications: _,
         } => {
             let mut p = RwProfile::empty();
@@ -7444,6 +7446,7 @@ fn rw_choice_type(choice_type: &crate::types::ability::ChoiceType) -> RwProfile 
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -9480,6 +9483,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -9538,6 +9542,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 

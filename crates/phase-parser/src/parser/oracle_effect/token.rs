@@ -174,6 +174,7 @@ pub fn try_parse_token(_lower: &str, text: &str, ctx: &mut ParseContext) -> Opti
             tapped,
             count,
             extra_keywords,
+            attachment_hosts: None,
             additional_modifications,
         });
     }

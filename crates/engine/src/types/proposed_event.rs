@@ -546,6 +546,9 @@ pub struct CopyTokenSpec {
     /// `None` where no donor is in scope; consumers fall back to the token id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub donor: Option<ObjectIncarnationRef>,
+    /// CR 303.4i: the named host of this token, exact across choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_host: Option<ObjectIncarnationRef>,
     /// CR 707.8a: both faces when the copy source is a double-faced permanent or
     /// card; `None` for a single-faced source and for every producer that is not
     /// an effect creating a token copy (each states why at its literal).
@@ -3152,6 +3155,7 @@ mod tests {
             sacrifice_at: None,
             source_id: ObjectId(1),
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         }

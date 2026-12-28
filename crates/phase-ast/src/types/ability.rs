@@ -1553,6 +1553,10 @@ pub enum ChoiceType {
         restriction: Option<Box<PlayerFilter>>,
         distinctness: PlayerChoiceDistinctness,
     },
+    /// CR 607.2d: privately choose an opponent for a later linked activation.
+    /// The engine retains the answer on the exact source incarnation without
+    /// emitting an ordinary public named-choice result.
+    SecretLinkedOpponent,
     /// "Choose a player" — selects any player in the game. `distinctness`
     /// (CR 608.2c) governs whether this pick must exclude players already
     /// chosen by an earlier `Opponent`/`Player` choice in the same
@@ -2032,6 +2036,9 @@ impl Serialize for ChoiceType {
             // variant "Player" so existing card-data JSON stays byte-stable;
             // only emit the struct form when `distinctness` is non-default
             // (Gluntch, the Bestower's ordinal-cued picks).
+            Self::SecretLinkedOpponent => {
+                serializer.serialize_unit_variant("ChoiceType", 23, "SecretLinkedOpponent")
+            }
             Self::Player { distinctness } => {
                 if *distinctness == PlayerChoiceDistinctness::Independent {
                     serializer.serialize_unit_variant("ChoiceType", 10, "Player")
@@ -2166,6 +2173,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
                 "CardName" => Ok(Self::card_name()),
                 "LandType" => Ok(Self::LandType),
                 "Opponent" => Ok(Self::opponent()),
+                "SecretLinkedOpponent" => Ok(Self::SecretLinkedOpponent),
                 "Player" => Ok(Self::player()),
                 "TwoColors" => Ok(Self::TwoColors),
                 "Word" => Ok(Self::Word),
@@ -2181,6 +2189,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
                         "CardName",
                         "LandType",
                         "Opponent",
+                        "SecretLinkedOpponent",
                         "Player",
                         "TwoColors",
                         "Word",
@@ -3542,6 +3551,9 @@ impl ChoiceValue {
                     .then_some(Self::CardPredicate(predicate))
             }
             ChoiceType::LandType => Some(Self::LandType(value.to_string())),
+            // A secret linked opponent is deliberately NOT a public
+            // ChoiceValue::Player; its dedicated handler validates and stores it.
+            ChoiceType::SecretLinkedOpponent => None,
             ChoiceType::Opponent { .. } | ChoiceType::Player { .. } => value
                 .parse::<u8>()
                 .ok()
@@ -22124,6 +22136,8 @@ pub enum AbilityCost {
         #[serde(default = "default_say_repetitions")]
         repetitions: u32,
     },
+    /// CR 607.2d: reveal this incarnation’s unrevealed linked opponent as an activation cost.
+    RevealChosenOpponent,
     Sacrifice(SacrificeCost),
     /// CR 119.4: Pay life as an activation or additional cost. `amount` is a
     /// `QuantityExpr` so dynamic references (e.g.
@@ -22416,6 +22430,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool 
 
     match cost {
         // Un-card: "you may say \"...\". If you do" is a direct optional payment.
+        AbilityCost::RevealChosenOpponent => false,
         AbilityCost::SayPhrase { .. } => true,
         AbilityCost::Mana { cost } => !cost.has_x(),
         AbilityCost::Discard {
@@ -22485,6 +22500,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool 
 pub fn supported_at_resolution(cost: &AbilityCost) -> bool {
     use crate::types::ability::{BeholdCostAction, CardSelectionMode, DiscardSelfScope};
     match cost {
+        AbilityCost::RevealChosenOpponent => false,
         AbilityCost::Mana { .. }
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::PayLife { .. }
@@ -22652,6 +22668,7 @@ macro_rules! define_ability_cost_quantity_walk {
             AbilityCost::Mana { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -22703,6 +22720,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -22898,6 +22916,7 @@ impl AbilityCost {
             // CR 701.26a/b: tap/untap are status changes, not zone changes.
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::TapCreatures { .. }
             | AbilityCost::Exert
@@ -22967,6 +22986,7 @@ impl AbilityCost {
             // cannot settle it — it must still simulate.
             | AbilityCost::ExileWithAggregate { .. }
             | AbilityCost::TapCreatures { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::RemoveCounter { .. }
             | AbilityCost::PayEnergy { .. }
@@ -23089,6 +23109,7 @@ impl AbilityCost {
             // `CostNotPayableNow` tells the player.
             AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Mana { .. }
             | AbilityCost::ManaDynamic { .. }
@@ -23140,6 +23161,7 @@ impl AbilityCost {
             // the per-counter expansion only raises the repetition count and the
             // ordinary unless-payment prompt pays it for an opted-in player.
             | AbilityCost::SayPhrase { .. } => true,
+            AbilityCost::RevealChosenOpponent => false,
             // CR 702.24a: Thought Lash-style "exile the top card of your
             // library" is payable as a deterministic top-library cost. Other
             // exile costs still need interactive object selection and stay
@@ -23357,7 +23379,7 @@ impl AbilityCost {
             AbilityCost::Tap => vec![CostCategory::TapsSelf],
             AbilityCost::Untap => vec![CostCategory::UntapsSelf],
             // Un-card: saying a phrase pays no resource, so it has no cost category.
-            AbilityCost::SayPhrase { .. } => Vec::new(),
+            AbilityCost::SayPhrase { .. } | AbilityCost::RevealChosenOpponent => Vec::new(),
             AbilityCost::Loyalty { .. } => vec![CostCategory::PaysLoyalty],
             AbilityCost::Sacrifice(_) => {
                 vec![CostCategory::SacrificesPermanent]
@@ -23458,6 +23480,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -23540,6 +23563,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -23598,6 +23622,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::PayLife { .. }
@@ -27217,6 +27242,10 @@ pub enum Effect {
         /// are chosen by the effect at resolution, not by target declaration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_filter: Option<TargetFilter>,
+        /// CR 303.4i + CR 608.2c: one token copy entering attached to each
+        /// member of a described host population (not targets or donor set).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attachment_hosts: Option<TargetFilter>,
         /// CR 508.4: Token enters the battlefield attacking (not declared as attacker).
         #[serde(default)]
         enters_attacking: bool,
@@ -30360,11 +30389,12 @@ pub fn effect_bound_filter_matches(effect: &Effect, pred: fn(&TargetFilter) -> b
         }
     }
     if let Effect::CopyTokenOf {
-        source_filter: Some(filter),
+        source_filter,
+        attachment_hosts,
         ..
     } = effect
     {
-        if pred(filter) {
+        if source_filter.as_ref().is_some_and(pred) || attachment_hosts.as_ref().is_some_and(pred) {
             return true;
         }
     }
@@ -51514,6 +51544,7 @@ mod tests {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         }
     }

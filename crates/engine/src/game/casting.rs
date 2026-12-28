@@ -34988,6 +34988,7 @@ fn substitute_defined_activation_x(
         | AbilityCost::ManaDynamic { printed: None, .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -45893,6 +45894,7 @@ fn ability_cost_has_positive_mana_leg(cost: &AbilityCost) -> bool {
         AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }

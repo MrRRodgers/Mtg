@@ -739,6 +739,7 @@ fn object_cost_node(cost: &AbilityCost) -> ObjectCostNode<'_> {
         },
         AbilityCost::Mana { .. }
         | AbilityCost::ManaDynamic { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
@@ -1987,6 +1988,17 @@ impl AbilityCostLegPayability for AbilityCost {
             // not the 601.2b choice-of-object gate.
             AbilityCost::Mana { .. } => true,
             // Un-card: saying a phrase requires that the player has opted in.
+            AbilityCost::RevealChosenOpponent => {
+                payment == ObjectLegPayment::GuidedActivation
+                    && matches!(role, CostSourceRole::AbilitySource)
+                    && super::costs::unrevealed_linked_opponent(
+                        state,
+                        source,
+                        player,
+                        ability_index,
+                    )
+                    .is_some()
+            }
             AbilityCost::SayPhrase { .. } => state.un_actions.is_enabled(player),
             // CR 118.3: Tap/Untap availability is enforced at payment time
             // (the object must be in the correct state). This gate only concerns

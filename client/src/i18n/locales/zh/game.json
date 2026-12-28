@@ -2282,6 +2282,7 @@
       "numberRange": "选择一个数字",
       "oddOrEven": "选择奇数或偶数",
       "opponent": "选择对手",
+      "secretOpponent": "秘密选择一名对手",
       "player": "选择牌手",
       "twoColors": "选择两种颜色"
     }
@@ -2789,6 +2790,9 @@
         "twoColors": "两种颜色"
       },
       "playerValue": "牌手{{id}}",
+      "secretOpponent": "秘密选择的对手（仅你可见）：{{player}}",
+      "revealedOpponent": "已公开的对手：{{player}}",
+      "repeatedSecretUnsupported": "重复秘密选择：暂不支持此互动，已禁用公开。",
       "title": "已选择",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "未知"

@@ -873,6 +873,7 @@ fn parse_ward_cost_single(lower: &str) -> Option<WardCost> {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::PayLife { .. }

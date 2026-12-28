@@ -1845,7 +1845,7 @@ fn reflexive_survives_save_and_restore_at_the_producers_discard_choice() {
 /// CR 603.12 + CR 603.3d (fail closed): printed class members the reflexive
 /// stack object cannot carry — Hans Eriksson (its event is put onto the
 /// battlefield by a branch of the reveal, and "it fights" was left as the
-/// parent's target), Three Dog ("a copy of that Aura" has no copy source), and
+/// parent's target), and
 /// Saruman of Many Colors (its Mill producer is not on the `publishes_event`
 /// allowlist).
 #[test]
@@ -1870,9 +1870,6 @@ fn reflexive_with_an_object_the_stack_cannot_carry_fails_closed() {
             }
         )
     }
-    fn sacrifices(e: &Effect) -> bool {
-        matches!(e, Effect::Sacrifice { .. })
-    }
     fn mills(e: &Effect) -> bool {
         matches!(e, Effect::Mill { .. })
     }
@@ -1883,18 +1880,12 @@ fn reflexive_with_an_object_the_stack_cannot_carry_fails_closed() {
         &'static str,
         fn(&Effect) -> bool,
     );
-    let cases: [Case; 3] = [
+    let cases: [Case; 2] = [
         (
             "Hans Eriksson",
             "zone_change_reflexive_event_source",
             "Whenever Hans Eriksson attacks, reveal the top card of your library. If it's a creature card, put it onto the battlefield tapped and attacking defending player or a planeswalker they control. Otherwise, put that card into your hand. When you put a creature card onto the battlefield this way, it fights Hans Eriksson.",
             enters_battlefield,
-        ),
-        (
-            "Three Dog, Galaxy News DJ",
-            "zone_change_reflexive_unbound_referent",
-            "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.",
-            sacrifices,
         ),
         (
             "Saruman of Many Colors",

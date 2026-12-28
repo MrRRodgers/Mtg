@@ -230,6 +230,7 @@ fn target_filter_mut_is_target_filters_twin() {
         tapped: false,
         count: fixed_one(),
         extra_keywords: Vec::new(),
+        attachment_hosts: None,
         additional_modifications: Vec::new(),
     };
     let token = |attach_to: Option<TargetFilter>| Effect::Token {

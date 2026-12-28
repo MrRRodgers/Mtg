@@ -4153,6 +4153,7 @@ pub(super) fn graveyard_change_of_cost_node(node: &AbilityCost) -> GraveyardChan
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::PayLife { .. }

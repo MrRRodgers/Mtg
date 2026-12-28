@@ -6228,6 +6228,7 @@ fn bind_printed_x_cost(cost: &mut AbilityCost, quantity: &QuantityExpr) -> bool 
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -10591,6 +10592,7 @@ fn find_mandatory_cost<'a, T>(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -10763,7 +10765,11 @@ fn parse_activated_ability_ir(
     // (Priority-6b path) or absent.
     let cost_text = strip_activated_cost_label(cost_text).unwrap_or(cost_text);
     let normalized_cost_text = normalize_self_refs_for_static(cost_text, card_name);
-    let cost = parse_activation_cost(&normalized_cost_text);
+    let cost = if is_linked_opponent_exile_activation(&normalized_cost_text, &effect_text) {
+        AbilityCost::RevealChosenOpponent
+    } else {
+        parse_activation_cost(&normalized_cost_text)
+    };
 
     // CR 608.2k: expose this ability's exile-cost source zone so the effect
     // parser can disambiguate "the exiled card" as a cost-paid-object
@@ -12714,6 +12720,7 @@ fn demote_lifetimes_in_cost(cost: &mut AbilityCost) {
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(..)
@@ -14367,6 +14374,9 @@ pub(super) fn find_activated_colon(line: &str) -> Option<usize> {
     let colon_pos = find_top_level_colon(line)?;
     let prefix = &line[..colon_pos];
 
+    if is_linked_opponent_exile_activation(prefix, &line[colon_pos + 1..]) {
+        return Some(colon_pos);
+    }
     if cost_prefix_is_activated(prefix) {
         return Some(colon_pos);
     }
@@ -14384,6 +14394,22 @@ pub(super) fn find_activated_colon(line: &str) -> Option<usize> {
     }
 
     None
+}
+
+/// CR 607.2d: admit the exact linked reveal + conditional attacking-you exile
+/// grammar only as a complete activation. Other as-enters linked cards have
+/// different printed readers and are intentionally not widened until their
+/// entry-replacement and response effects are implemented end to end.
+fn is_linked_opponent_exile_activation(cost: &str, body: &str) -> bool {
+    if !cost
+        .trim()
+        .eq_ignore_ascii_case("reveal the player you chose")
+    {
+        return false;
+    }
+    let body = body.trim().trim_end_matches('.');
+    body.eq_ignore_ascii_case("exile target creature that's attacking you if it's controlled by the chosen player")
+        || body.eq_ignore_ascii_case("exile target creature that's attacking you if it's controlled by the chosen player. activate only once")
 }
 
 /// Whether the text preceding a top-level colon reads as an activation cost.

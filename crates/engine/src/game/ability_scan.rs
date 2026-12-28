@@ -1651,6 +1651,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             source_filter,
             count,
             extra_keywords,
+            attachment_hosts,
             additional_modifications,
             enters_attacking: _,
             attack_destination,
@@ -1672,6 +1673,14 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
                         mode,
                     ));
                 }
+                if let Some(filter) = attachment_hosts {
+                    acc = acc.or(scan_target_filter(
+                        filter,
+                        FilterReadContext::LiveBoardCensus,
+                        mode,
+                    ));
+                }
+
                 acc = acc.or(scan_quantity_expr(count, mode));
                 for kw in extra_keywords {
                     acc = acc.or(scan_keyword(kw, mode));
@@ -3521,6 +3530,7 @@ fn scan_choice_type(choice: &ChoiceType, mode: ScanMode) -> Axes<'_> {
         | ChoiceType::CardPredicate { options: _ }
         | ChoiceType::CardPredicateGuess { options: _ }
         | ChoiceType::Player { distinctness: _ }
+        | ChoiceType::SecretLinkedOpponent
         | ChoiceType::TwoColors
         | ChoiceType::Word
         | ChoiceType::Artist
@@ -8545,6 +8555,7 @@ pub(crate) fn quantity_ref_references_projected_resource(qty: &QuantityRef) -> b
 fn scan_ability_cost(cost: &AbilityCost, mode: ScanMode) -> Axes<'_> {
     use crate::types::ability::{SacrificeCost, SacrificeRequirement, TapCreaturesRequirement};
     match cost {
+        AbilityCost::RevealChosenOpponent => Axes::CONSERVATIVE,
         AbilityCost::ManaDynamic {
             quantity,
             printed: _,
@@ -14246,6 +14257,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -14308,6 +14320,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -18342,6 +18355,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         }
     }

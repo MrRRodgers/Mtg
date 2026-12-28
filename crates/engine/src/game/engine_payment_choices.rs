@@ -1725,6 +1725,7 @@ pub(super) fn handle_unless_payment(
             return Ok(action_result(events, waiting_for));
         }
         match cost {
+            AbilityCost::RevealChosenOpponent => payment_failed = true,
             // CR 118.12: Pay the static mana component of the unless cost
             // through the single payment authority (cost-payment unification,
             // Phase 3). Resolution scope auto-taps via `pay_effect_mana_cost`
@@ -4392,6 +4393,7 @@ pub(crate) fn fixed_unless_blight_count(cost: &AbilityCost) -> Option<u32> {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -4704,6 +4706,7 @@ pub(crate) fn prepare_unless_selection_payment(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::PayLife { .. }
         | AbilityCost::Exile { .. }

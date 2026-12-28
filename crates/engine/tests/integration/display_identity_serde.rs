@@ -161,6 +161,8 @@ fn printed_card_copy_token_spec() -> CopyTokenSpec {
         source_id: ObjectId(1),
         controller: PlayerId(0),
         // Synthetic spec: no donor in scope (serde shape fixture only).
+        required_host: None,
+        required_host: None,
         donor: None,
         // Single-faced synthetic values: no other face to carry.
         double_faced: None,

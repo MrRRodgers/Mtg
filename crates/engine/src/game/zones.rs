@@ -355,6 +355,13 @@ fn zone_exit_bookkeeping(
         state.exile_links.retain(|link| link.exiled_id != object_id);
     }
     if from == Zone::Battlefield {
+        // CR 400.7: a secret choice has no existence outside its original battlefield incarnation.
+        if let Some(object) = state.objects.get_mut(&object_id) {
+            object.secret_linked_opponent = None;
+            object.additional_secret_linked_opponents.clear();
+            object.linked_opponent_multiple_choices_unsupported = false;
+            object.revealed_linked_opponent = None;
+        }
         // CR 730.2d + CR 400.7: restore the surviving card's token identity
         // before the object is reset.
         super::merge::restore_pre_merge_tokenness_for_leave(state, object_id);

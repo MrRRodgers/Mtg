@@ -51,6 +51,7 @@ pub fn resolve(
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         let copy_ability =

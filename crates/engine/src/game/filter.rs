@@ -18497,6 +18497,7 @@ mod tests {
                 source_id: copied,
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor.
+                required_host: None,
                 donor: None,
             }));
         }
@@ -32444,6 +32445,7 @@ mod tests {
                 source_id: ObjectId(0),
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor; empty mods are stamp-proof.
+                required_host: None,
                 donor: None,
                 // Single-faced fixture values: no other face to carry.
                 double_faced: None,
@@ -34835,6 +34837,7 @@ mod entry_projection_tests {
                             sacrifice_at: None,
                             source_id: card,
                             controller: P0,
+                            required_host: None,
                             donor: None,
                             double_faced: None,
                         }));

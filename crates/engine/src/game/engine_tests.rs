@@ -12835,6 +12835,7 @@ fn mint_copy(
             sacrifice_at: None,
             source_id: ObjectId(0),
             controller: owner,
+            required_host: None,
             donor: None,
             double_faced: None,
         }),

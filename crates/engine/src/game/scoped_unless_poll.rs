@@ -94,6 +94,7 @@ fn payment_is_deferred_selection(cost: &AbilityCost) -> bool {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::PayLife { .. }
         | AbilityCost::Exile { .. }

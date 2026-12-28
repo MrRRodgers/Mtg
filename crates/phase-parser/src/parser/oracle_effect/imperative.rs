@@ -5458,6 +5458,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
             tapped,
             count,
             extra_keywords,
+            attachment_hosts: None,
             additional_modifications,
         },
         SearchCreationImperativeAst::Token { token } => Effect::Token {
@@ -7017,9 +7018,15 @@ pub(super) fn parse_choose_ast(
     );
     // CR 201.4: `text` is the un-lowercased clause. It is what lets the closed
     // card-name domain (Garth One-Eye's six names) come out in printed case.
-    if let Some(choice_type) =
-        super::try_parse_named_choice_with_text(lower, Some(text), has_number_choice)
-    {
+    // This linked-choice runtime handles the triggered entrant. The distinct
+    // as-enters replacement family is not admitted by this recognizer.
+    let named_choice =
+        if ctx.in_trigger && lower.trim().trim_end_matches('.') == "secretly choose an opponent" {
+            Some(ChoiceType::SecretLinkedOpponent)
+        } else {
+            super::try_parse_named_choice_with_text(lower, Some(text), has_number_choice)
+        };
+    if let Some(choice_type) = named_choice {
         // CR 608.2d (override) + CR 701.9b (analogous): "choose a player at
         // random" (Strax) — the game selects the referent, not the controller.
         let selection = if nom_primitives::scan_contains(lower, "at random") {
@@ -9483,7 +9490,8 @@ pub(super) fn lower_choose_ast(ast: ChooseImperativeAst) -> Effect {
             // number within that resolution (CR 608.2c; The Toymaker's Trap).
             persist: matches!(
                 choice_type,
-                ChoiceType::CardName { .. }
+                ChoiceType::SecretLinkedOpponent
+                    | ChoiceType::CardName { .. }
                     | ChoiceType::CreatureType { .. }
                     | ChoiceType::CardType { .. }
                     | ChoiceType::Labeled { .. }
