@@ -1,0 +1,55 @@
+name: Review Lily Bowen counter reset
+on:
+  push:
+    branches: [commander-lily-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply exact candidate and check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'dbec678492ed68fe69b43bb1d3eb053a93717ff1716ae6e0dc2d01549b5bb727  scripts/commander-lily-candidate.patch' | sha256sum -c
+          git apply --check scripts/commander-lily-candidate.patch
+          git apply scripts/commander-lily-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify printed complete Lily Bowen actual four seat gameplay
+        shell: bash
+        run: |
+          cat > crates/engine/tests/commander_lily_ci.rs <<'RS'
+          #[path = "integration/issue_735_lily_bowen_power_double.rs"]
+          mod issue_735_lily_bowen_power_double;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_lily_ci -- --nocapture
+          rm crates/engine/tests/commander_lily_ci.rs
+      - name: Export exact printed card and formatted patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-lily"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Lily Bowen, Raging Grandma" --output "$out/generated.json"
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-lily-reviewed-export
+          path: |
+            ${{ runner.temp }}/commander-lily/generated.json
+            ${{ runner.temp }}/commander-lily/verified.patch
+            ${{ runner.temp }}/commander-lily/SHA256SUMS
