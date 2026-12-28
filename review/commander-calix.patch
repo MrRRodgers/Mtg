@@ -1,0 +1,619 @@
+--- a/client/src/adapter/types.ts
++++ b/client/src/adapter/types.ts
+@@ -5772,6 +5772,7 @@
+   | "CraftMaterial"
+   | "CastCost"
+   | { UntilSourceLeaves: { return_zone: Zone } }
++  | { UntilTargetLeaves: { return_zone: Zone; anchor: { object_id: ObjectId; incarnation: number } } }
+   | { UntilOpponentBecomesMonarch: { return_zone: Zone; controller: PlayerId } }
+   | { ParadigmSource: { player: PlayerId } };
+ 
+--- a/crates/engine/src/game/ability_rw.rs
++++ b/crates/engine/src/game/ability_rw.rs
+@@ -2335,6 +2335,7 @@
+         | Duration::WhileHostOnBattlefield
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::Permanent
+         | Duration::UntilNextTurnOf { .. }
+         | Duration::UntilEndOfNextTurnOf { .. }
+@@ -5278,6 +5279,7 @@
+         | Duration::WhileHostOnBattlefield
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         // CR 611.2a: the event payload is a `TriggerDefinition`, which this
+         // module has no read/write walker for (delayed-trigger conditions are
+         // not walked either).
+--- a/crates/engine/src/game/ability_scan.rs
++++ b/crates/engine/src/game/ability_scan.rs
+@@ -6707,7 +6707,7 @@
+         // CR 611.2b + CR 702.26f: presence-bound sibling, likewise payload-free.
+         Duration::WhileHostOnBattlefield => Axes::NONE,
+         Duration::UntilSourceExilesAnotherCard => Axes::NONE,
+-        Duration::UntilOpponentBecomesMonarch => Axes::NONE,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => Axes::NONE,
+         // CR 611.2a: the event is a trigger description, scanned as the
+         // `WhenNextEvent` delayed-trigger payload is.
+         Duration::UntilEvent { event } => {
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -1645,6 +1645,7 @@
+         Duration::WhileHostOnBattlefield => "while it remains on the battlefield".to_string(),
+         Duration::WhileControllingHost => "while its controller controls the source".to_string(),
+         Duration::UntilSourceExilesAnotherCard => "until source exiles another card".to_string(),
++        Duration::UntilTargetLeavesPlay { .. } => "until the declared target leaves the battlefield".to_string(),
+         Duration::UntilOpponentBecomesMonarch => {
+             "until an opponent becomes the monarch".to_string()
+         }
+--- a/crates/engine/src/game/effects/change_zone.rs
++++ b/crates/engine/src/game/effects/change_zone.rs
+@@ -1943,6 +1943,33 @@
+             ));
+         }
+     }
++    // CR 610.3a and CR 608.2b: the second declared target must be
++    // legal at resolution and still the same battlefield incarnation.
++    // Pin it on this delivery's duration, not the ability source.
++    let mut bound_ability;
++    let ability = if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { slot, anchor: None }) = &ability.duration {
++        let anchor = crate::game::targeting::declared_slot_referent(state, ability, *slot)
++            .filter(|referent| state.objects.get(&referent.id).is_some_and(|obj|
++                obj.zone == Zone::Battlefield && obj.incarnation == referent.pin.incarnation))
++            .map(|referent| referent.pin);
++        let Some(anchor) = anchor else {
++            state.last_effect_count = Some(0);
++            events.push(GameEvent::EffectResolved {
++                kind: EffectKind::from(&ability.effect),
++                source_id: ability.source_id,
++                subject: None,
++            });
++            return Ok(completed_result(0));
++        };
++        bound_ability = ability.clone();
++        bound_ability.duration = Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
++            slot: *slot,
++            anchor: Some(anchor),
++        });
++        &bound_ability
++    } else {
++        ability
++    };
+     let events_before = events.len();
+     let (
+         origin,
+@@ -3522,6 +3549,14 @@
+     events: &mut Vec<GameEvent>,
+ ) -> crate::game::zone_pipeline::ZoneMoveTerminalResult {
+     let obj_id = member.object_id;
++    if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { anchor, .. }) = &ctx.duration {
++        if !anchor.is_some_and(|anchor| state.objects.get(&anchor.object_id).is_some_and(|obj|
++            obj.zone == Zone::Battlefield && obj.incarnation == anchor.incarnation)) {
++            return crate::game::zone_pipeline::ZoneMoveTerminalResult::Completed(
++                crate::types::game_state::ZoneMoveCompletion::Remained,
++            );
++        }
++    }
+     // CR 400.7 + CR 111.7 + CR 114.5 + CR 603.7c: a member that left the game,
+     // is an emblem, or is no longer in the expected origin zone stays where it
+     // is (see `zone_move_member_cannot_move`).
+--- a/crates/engine/src/game/effects/force_attack.rs
++++ b/crates/engine/src/game/effects/force_attack.rs
+@@ -229,6 +229,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. }
+         | Duration::Permanent => duration,
+     }
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -12411,6 +12411,7 @@
+         | Duration::ForAsLongAs { condition: _ }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. } => false,
+     }
+ }
+@@ -14184,6 +14185,7 @@
+         | Duration::UntilNextStepOf { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::Permanent => false,
+     }
+ }
+--- a/crates/engine/src/game/engine.rs
++++ b/crates/engine/src/game/engine.rs
+@@ -25908,17 +25908,21 @@
+             GameEvent::ZoneChanged {
+                 object_id,
+                 from: Some(Zone::Battlefield),
++                record,
+                 ..
+             } => {
+                 // Find exile links where this object was the source and the exile
+                 // effect specified an automatic return when that source leaves.
+                 for link in &state.exile_links {
+-                    if link.source_id == *object_id
+-                        && matches!(
+-                            &link.kind,
+-                            crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
+-                        )
+-                    {
++                    let anchor_left = match &link.kind {
++                        crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. } =>
++                            link.source_id == *object_id,
++                        crate::types::game_state::ExileLinkKind::UntilTargetLeaves { anchor, .. } =>
++                            record.trigger_source_context().is_some_and(|source|
++                                source.identity.reference == *anchor),
++                        _ => false,
++                    };
++                    if anchor_left {
+                         to_return.push(link.clone());
+                     }
+                 }
+@@ -25971,6 +25975,7 @@
+         }
+         let return_zone = match &link.kind {
+             crate::types::game_state::ExileLinkKind::UntilSourceLeaves { return_zone }
++            | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { return_zone, .. }
+             | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch {
+                 return_zone,
+                 ..
+--- a/crates/engine/src/game/exile_links.rs
++++ b/crates/engine/src/game/exile_links.rs
+@@ -265,6 +265,8 @@
+                 // spell and the permanent it became, the live object while the
+                 // link exists.
+                 ExileLinkKind::TrackedBySource | ExileLinkKind::CastCost => reader == live,
++                // CR 610.3: a separate return anchor is not a CR 607 pile.
++                ExileLinkKind::UntilTargetLeaves { .. } => false,
+                 // CR 400.7d + CR 400.7j: the object these links were made for may
+                 // be a later incarnation of the one that made them.
+                 ExileLinkKind::UntilSourceLeaves { .. }
+@@ -466,6 +468,11 @@
+     source_id: ObjectId,
+     kind: ExileLinkKind,
+ ) {
++    if matches!(kind, ExileLinkKind::UntilTargetLeaves { .. }) {
++        // No linked-exile pile, per-turn source counter, or emblem mirror.
++        state.exile_links.push(ExileLink { exiled_id, source_id, kind, supplier: None });
++        return;
++    }
+     let creator = linked_exile_incarnation(state, source_id);
+     push_with_kind_as(state, exiled_id, source_id, creator, kind);
+ }
+@@ -508,6 +515,7 @@
+         | (
+             ExileLinkKind::HideawayLookable { .. }
+             | ExileLinkKind::UntilOpponentBecomesMonarch { .. }
++            | ExileLinkKind::UntilTargetLeaves { .. }
+             | ExileLinkKind::ParadigmSource { .. }
+             | ExileLinkKind::Cipher
+             | ExileLinkKind::Haunt
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -805,7 +805,7 @@
+         Duration::UntilSourceExilesAnotherCard => false,
+         // CR 610.3: ended by the monarch zone-change duration in
+         // `zone_pipeline`, not by a turn boundary.
+-        Duration::UntilOpponentBecomesMonarch => false,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
+         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
+         // `casting_costs`, not by a turn boundary.
+         Duration::UntilEvent { .. } => false,
+@@ -871,7 +871,7 @@
+         // (`zone_pipeline::ExileLinkKind::UntilOpponentBecomesMonarch`), not for
+         // casting permissions — no pass revokes a permission when an opponent
+         // becomes the monarch.
+-        Duration::UntilOpponentBecomesMonarch => false,
++        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
+         // CR 611.2a + CR 601.2i: the spell-cast expiry in `casting_costs` ends
+         // transient continuous effects only — no pass revokes a casting
+         // permission when a spell becomes cast.
+@@ -1294,6 +1294,7 @@
+                 | Duration::ForAsLongAs { .. }
+                 | Duration::UntilSourceExilesAnotherCard
+                 | Duration::UntilOpponentBecomesMonarch
++                | Duration::UntilTargetLeavesPlay { .. }
+                 | Duration::UntilEvent { .. }
+                 | Duration::Permanent => continue,
+             };
+@@ -10864,6 +10865,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
+         // `casting_costs`, not by a host lapse.
+         | Duration::UntilEvent { .. }
+--- a/crates/engine/src/game/zone_pipeline.rs
++++ b/crates/engine/src/game/zone_pipeline.rs
+@@ -9647,6 +9647,9 @@
+                 Some(d) if d.ends_when_host_leaves_play() => {
+                     Some(ExileLinkKind::UntilSourceLeaves { return_zone: from })
+                 }
++                Some(Duration::UntilTargetLeavesPlay { anchor: Some(anchor), .. }) => {
++                    Some(ExileLinkKind::UntilTargetLeaves { return_zone: from, anchor: *anchor })
++                }
+                 Some(Duration::UntilOpponentBecomesMonarch) => {
+                     exile_controller.map(|controller| ExileLinkKind::UntilOpponentBecomesMonarch {
+                         return_zone: from,
+--- a/crates/engine/src/game/zones.rs
++++ b/crates/engine/src/game/zones.rs
+@@ -418,6 +418,7 @@
+                     link.kind,
+                     crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
+                         | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch { .. }
++                        | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { .. }
+                         | crate::types::game_state::ExileLinkKind::Haunt
+                         | crate::types::game_state::ExileLinkKind::CraftMaterial
+                         | crate::types::game_state::ExileLinkKind::HideawayLookable { .. }
+--- a/crates/engine/src/types/game_state.rs
++++ b/crates/engine/src/types/game_state.rs
+@@ -5278,6 +5278,9 @@
+ pub enum ExileLinkKind {
+     /// CR 610.3: Return the exiled object when the source leaves the battlefield.
+     UntilSourceLeaves { return_zone: Zone },
++    /// CR 610.3: the exact separately targeted permanent is the return anchor.
++    /// This is not a CR 607 "exiled with" pile belonging to either permanent.
++    UntilTargetLeaves { return_zone: Zone, anchor: ObjectIncarnationRef },
+     /// CR 610.3: Return the exiled object immediately after an opponent of
+     /// `controller` becomes the monarch.
+     UntilOpponentBecomesMonarch {
+--- /dev/null
++++ b/crates/engine/tests/integration/commander_calix.rs
+@@ -0,0 +1,192 @@
++//! Calix's genuine loyalty abilities, exercised through four-seat legal actions.
++use engine::ai_support::legal_actions;
++use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
++use engine::types::ability::{AbilityCost, DigRestOrder, Duration, Effect, TargetRef};
++use engine::types::actions::GameAction;
++use engine::types::game_state::{CastPaymentMode, ExileLinkKind, WaitingFor};
++use engine::types::events::GameEvent;
++use engine::types::format::FormatConfig;
++use engine::types::identifiers::ObjectId;
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++const CALIX: &str = "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[−7]: Return all enchantment cards from your graveyard to the battlefield.";
++const P2: PlayerId = PlayerId(2);
++const P3: PlayerId = PlayerId(3);
++
++fn scenario(seed: u64) -> GameScenario {
++    let mut s = GameScenario::new_with_format(FormatConfig::commander(),4,seed);
++    s.at_phase(Phase::PreCombatMain);
++    for p in [P1, P2, P3] {
++        s.with_library_top(p, &["Filler", "Filler"]);
++    }
++    s
++}
++fn calix(s: &mut GameScenario, loyalty: u32) -> ObjectId {
++    s.add_planeswalker_from_oracle(P0, "Calix, Destiny's Hand", "Calix", loyalty, CALIX).id()
++}
++fn activate(r: &mut GameRunner, id: ObjectId, index: usize) {
++    let action = GameAction::ActivateAbility { source_id: id, ability_index: index, payment_mode: CastPaymentMode::Auto };
++    assert!(legal_actions(r.state()).iter().any(|a| matches!(a, GameAction::ActivateAbility { source_id, ability_index, .. } if *source_id == id && *ability_index == index)));
++    r.act(action).unwrap();
++}
++fn choose(r: &mut GameRunner, id: ObjectId) {
++    r.act(GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) }).unwrap();
++}
++fn pass_to(r: &mut GameRunner, p: PlayerId) {
++    for _ in 0..4 {
++        if matches!(r.state().waiting_for, WaitingFor::Priority { player } if player == p) { return; }
++        r.act(GameAction::PassPriority).unwrap();
++    }
++    panic!("priority didn't reach {:?}", p);
++}
++
++#[test]
++fn calix_parser_lowers_all_three_exact_loyalty_abilities() {
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        CALIX, "Calix, Destiny's Hand", &[], &["Legendary".into(), "Planeswalker".into()], &["Calix".into()]);
++    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
++    assert_eq!(parsed.abilities.len(), 3);
++    assert!(matches!(parsed.abilities[0].cost, Some(AbilityCost::Loyalty { amount: 1 })));
++    assert!(matches!(&*parsed.abilities[0].effect, Effect::Dig { keep_count: Some(1), up_to: true, destination: Some(Zone::Hand), rest_destination: Some(Zone::Library), rest_order: DigRestOrder::Random, reveal: true, .. }));
++    assert!(matches!(parsed.abilities[1].cost, Some(AbilityCost::Loyalty { amount: -3 })));
++    assert!(matches!(parsed.abilities[1].duration, Some(Duration::UntilTargetLeavesPlay { slot: 1, anchor: None })));
++    assert!(matches!(&*parsed.abilities[1].sub_ability.as_ref().unwrap().effect, Effect::TargetOnly { .. }));
++    assert!(matches!(&*parsed.abilities[2].effect, Effect::ChangeZoneAll { origin: Some(Zone::Graveyard), destination: Zone::Battlefield, .. }));
++}
++
++#[test]
++fn calix_plus_one_private_look_optional_reveal_and_random_bottom() {
++    let mut orders = std::collections::BTreeSet::new();
++    for seed in 1..=12 {
++        let mut s = scenario(seed);
++        let walker = calix(&mut s, 4);
++        let deep1=s.add_card_to_library_top(P0,"Deep one");
++        let deep2=s.add_card_to_library_top(P0,"Deep two");
++        let no1=s.add_creature_to_library_top(P0,"Nonenchantment one",2,2).id();
++        let no2=s.add_creature_to_library_top(P0,"Nonenchantment two",2,2).id();
++        let yes1=s.add_creature_to_library_top(P0,"Enchantment one",2,2).as_enchantment().id();
++        let yes2=s.add_creature_to_library_top(P0,"Enchantment two",2,2).as_enchantment().id();
++        let mut r=s.build();
++        activate(&mut r,walker,0);
++        r.advance_until_stack_empty();
++        let WaitingFor::DigChoice { cards, selectable_cards, keep_count, up_to, .. } = &r.state().waiting_for else {
++            panic!("expected private DigChoice, got {:?}",r.state().waiting_for)
++        };
++        assert_eq!(*keep_count,1);
++        assert!(*up_to);
++        assert_eq!(cards.len(),4);
++        assert!(cards.contains(&no1)&&cards.contains(&no2)&&cards.contains(&yes1)&&cards.contains(&yes2));
++        assert!(selectable_cards.contains(&yes1)&&selectable_cards.contains(&yes2));
++        assert!(!selectable_cards.contains(&no1)&&!selectable_cards.contains(&no2));
++        let keep=seed%2==1;
++        let result=r.act(GameAction::SelectCards { cards: if keep {vec![yes1]} else {vec![]} }).unwrap();
++        let revealed:Vec<_>=result.events.iter().filter_map(|e| match e {
++            GameEvent::CardsRevealed { card_ids, .. }=>Some(card_ids.clone()), _=>None
++        }).flatten().collect();
++        assert_eq!(revealed,if keep {vec![yes1]} else {vec![]});
++        let library: Vec<_>=r.state().players[0].library.iter().copied().collect();
++        assert_eq!(&library[..2], &[deep2,deep1], "do not shuffle untouched deeper cards");
++        let mut expected=vec![no1,no2,yes2];
++        if !keep {expected.push(yes1);}
++        let mut rest=library[2..].to_vec();
++        rest.sort(); expected.sort();
++        assert_eq!(rest,expected);
++        if keep {
++            assert_eq!(r.state().objects[&yes1].zone, Zone::Hand);
++            orders.insert(library[2..].to_vec());
++        }
++    }
++    assert!(orders.len()>1, "fixed order is not random order");
++}
++
++struct Board { r:GameRunner, walker:ObjectId, victim:ObjectId, anchor:ObjectId, other_anchor:ObjectId, other_victim:ObjectId, own_creature:ObjectId, destroy_walker:ObjectId, destroy_anchor:ObjectId, destroy_other:ObjectId, blink_anchor:ObjectId }
++fn board() -> Board {
++    let mut s=scenario(42);
++    s.with_library_top(P0,&["Filler","Filler"]);
++    let walker=calix(&mut s,4);
++    let victim=s.add_creature(P2,"Victim",3,3).id();
++    let other_victim=s.add_enchantment_from_oracle(P3,"Other Victim","").id();
++    let anchor=s.add_enchantment_from_oracle(P0,"Anchor","").id();
++    let other_anchor=s.add_enchantment_from_oracle(P0,"Other anchor","").id();
++    let own_creature=s.add_creature(P0,"Own creature",2,2).id();
++    let destroy_walker=s.add_spell_to_hand_from_oracle(P1,"Destroy Walker",true,"Destroy target planeswalker.").id();
++    let destroy_anchor=s.add_spell_to_hand_from_oracle(P1,"Destroy Anchor",true,"Destroy target enchantment.").id();
++    let destroy_other=s.add_spell_to_hand_from_oracle(P1,"Destroy Other",true,"Destroy target enchantment.").id();
++    let blink_anchor=s.add_spell_to_hand_from_oracle(P1,"Blink Anchor",true,"Exile target enchantment, then return it to the battlefield under its owner's control.").id();
++    Board {r:s.build(),walker,victim,anchor,other_anchor,other_victim,own_creature,destroy_walker,destroy_anchor,destroy_other,blink_anchor}
++}
++fn announce(b:&mut Board) {
++    activate(&mut b.r,b.walker,1);
++    let WaitingFor::TargetSelection{target_slots,..}=&b.r.state().waiting_for else {panic!("missing target prompt")};
++    assert_eq!(target_slots.len(),2);
++    let victims=&target_slots[0].legal_targets;
++    let anchors=&target_slots[1].legal_targets;
++    assert!(victims.contains(&TargetRef::Object(b.victim))&&victims.contains(&TargetRef::Object(b.other_victim)));
++    assert!(!victims.contains(&TargetRef::Object(b.own_creature))&&!victims.contains(&TargetRef::Object(b.anchor)));
++    assert!(anchors.contains(&TargetRef::Object(b.anchor))&&anchors.contains(&TargetRef::Object(b.other_anchor)));
++    assert!(!anchors.contains(&TargetRef::Object(b.other_victim))&&!anchors.contains(&TargetRef::Object(b.own_creature)));
++    choose(&mut b.r,b.victim);
++    choose(&mut b.r,b.anchor);
++}
++#[test]
++fn calix_minus_three_exact_anchor_and_independent_calix() {
++    let mut b=board(); announce(&mut b); b.r.advance_until_stack_empty();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    assert_eq!(b.r.state().objects[&b.anchor].zone,Zone::Battlefield);
++    assert!(b.r.state().exile_links.iter().any(|l| l.source_id==b.walker&&l.exiled_id==b.victim&&matches!(l.kind,ExileLinkKind::UntilTargetLeaves { anchor, .. } if anchor.object_id==b.anchor)));
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_other).target_object(b.other_anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_walker).target_object(b.walker).resolve();
++    assert_eq!(b.r.state().objects[&b.walker].zone,Zone::Graveyard);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_anchor).target_object(b.anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++    assert_eq!(b.r.state().objects[&b.victim].controller,P2);
++    assert!(b.r.state().stack.is_empty());
++    assert!(!b.r.state().exile_links.iter().any(|l|l.exiled_id==b.victim));
++}
++#[test]
++fn calix_does_not_exile_on_illegal_or_reentered_anchor() {
++    for blink in [false,true] {
++        let mut b=board(); announce(&mut b);
++        pass_to(&mut b.r,P1);
++        let spell=if blink {b.blink_anchor} else {b.destroy_anchor};
++        b.r.cast(spell).target_object(b.anchor).resolve();
++        b.r.advance_until_stack_empty();
++        assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++        assert!(!b.r.state().exile_links.iter().any(|l|l.exiled_id==b.victim));
++    }
++}
++#[test]
++fn calix_minus_seven_returns_only_own_enchantments() {
++    let mut s=scenario(1);
++    s.with_library_top(P0,&["Filler","Filler"]);
++    let walker=calix(&mut s,8);
++    let yes=s.add_creature_to_graveyard(P0,"Enchantment creature",2,2).as_enchantment().id();
++    let no=s.add_creature_to_graveyard(P0,"Creature",2,2).id();
++    let other=s.add_creature_to_graveyard(P2,"Their enchantment",2,2).as_enchantment().id();
++    let mut r=s.build();
++    activate(&mut r,walker,2);r.advance_until_stack_empty();
++    assert_eq!(r.state().objects[&yes].zone,Zone::Battlefield);
++    assert_eq!(r.state().objects[&no].zone,Zone::Graveyard);
++    assert_eq!(r.state().objects[&other].zone,Zone::Graveyard);
++}
++
++#[test]
++fn calix_can_leave_before_the_ability_resolves_but_anchor_must_stay() {
++    let mut b=board();announce(&mut b);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.destroy_walker).target_object(b.walker).resolve();
++    b.r.advance_until_stack_empty();
++    assert_eq!(b.r.state().objects[&b.walker].zone,Zone::Graveyard);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Exile);
++    pass_to(&mut b.r,P1);
++    b.r.cast(b.blink_anchor).target_object(b.anchor).resolve();
++    assert_eq!(b.r.state().objects[&b.anchor].zone,Zone::Battlefield);
++    assert_eq!(b.r.state().objects[&b.victim].zone,Zone::Battlefield);
++}
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -394,6 +394,7 @@
+ mod command_the_dreadhorde_production;
+ mod command_the_stage;
+ mod commander_cait;
++mod commander_calix;
+ mod commander_draft_deck_legality;
+ mod commander_draft_filler;
+ mod commander_feather;
+--- a/crates/phase-ast/data/confirmed-misparses.toml
++++ b/crates/phase-ast/data/confirmed-misparses.toml
+@@ -227,7 +227,6 @@
+   { key = "cackling observer", class = "wrong_zone", clauses = ["When Cackling Observer enters, target opponent reveals each nonland card in their hand.", "You choose one of those cards and exile it."] },
+   { key = "caldera breaker", class = "wrong_player", clauses = ["When Caldera Breaker dies, put all cards exiled with it onto the battlefield under their owner's control."] },
+   { key = "calim, djinn emperor", class = "cost_wrong", clauses = ["Calim's Breath — {1}{U}, Discard Calim: Tap up to one target nonland permanent.", "Then you may exile two other cards named Calim, Djinn Emperor from your graveyard.", "When you discard Calim, conjure a card named Calim, Djinn Emperor into your library seventh from the top."] },
+-  { key = "calix, destiny's hand", class = "wrong_duration", clauses = ["Put the rest on the bottom of your library in a random order.", "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield."] },
+   { key = "call to the kindred", class = "wrong_count", clauses = ["If you do, you may put a creature card that shares a creature type with enchanted creature from among them onto the battlefield,", "then you put the rest of those cards on the bottom of your library in any order."] },
+   { key = "callous giant", class = "dropped_qualifier", clauses = ["If a source would deal 3 or less damage to this creature, prevent that damage."] },
+   { key = "calming licid", class = "missing_effect", clauses = ["{W}, {T}: This creature loses this ability and becomes an Aura enchantment with enchant creature."] },
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -4990,6 +4990,15 @@
+     /// CR 610.3: The exiled object returns to its previous zone immediately
+     /// after an opponent of the source's controller becomes the monarch.
+     UntilOpponentBecomesMonarch,
++    /// CR 610.3 + CR 608.2b + CR 400.7: an exile is bounded by another
++    /// explicitly declared target leaving the battlefield, not the ability's
++    /// printed source. The resolver pins the legal target's incarnation before
++    /// delivering the zone change; a missing or illegal target never exiles.
++    UntilTargetLeavesPlay {
++        slot: usize,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        anchor: Option<ObjectIncarnationRef>,
++    },
+     /// CR 611.2a + CR 601.2i: the effect lasts until the stated event occurs
+     /// ("until a player casts a creature spell"); for a spell-cast event, that
+     /// is the moment the spell becomes cast. The payload describes the event
+@@ -5024,6 +5033,7 @@
+             | Self::UntilNextStepOf { .. }
+             | Self::ForAsLongAs { .. }
+             | Self::UntilSourceExilesAnotherCard
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => None,
+         }
+@@ -5060,6 +5070,7 @@
+             | Self::ForAsLongAs { .. }
+             | Self::UntilSourceExilesAnotherCard
+             | Self::UntilOpponentBecomesMonarch
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => false,
+         }
+@@ -5086,6 +5097,7 @@
+             | Self::UntilNextStepOf { .. }
+             | Self::UntilSourceExilesAnotherCard
+             | Self::UntilOpponentBecomesMonarch
++            | Self::UntilTargetLeavesPlay { .. }
+             | Self::UntilEvent { .. }
+             | Self::Permanent => false,
+         }
+@@ -50379,6 +50391,7 @@
+         Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+         | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. })
+         | Some(Duration::Permanent) => ReplacementDurationExpiry::Unsupported,
+         // CR 611.2a: the event deadline is ended by the spell-cast expiry in
+         // `casting_costs`, which ends transient continuous effects only; no
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -6804,6 +6804,7 @@
+         | Duration::ForAsLongAs { .. }
+         | Duration::UntilSourceExilesAnotherCard
+         | Duration::UntilOpponentBecomesMonarch
++        | Duration::UntilTargetLeavesPlay { .. }
+         | Duration::UntilEvent { .. }
+         | Duration::Permanent => None,
+     }
+@@ -46723,7 +46724,56 @@
+     Some(clause)
+ }
+ 
++/// CR 115.1c + CR 610.3: Calix-class targeting has two separate announced
++/// roles. The exile runs on the first target only; the second target names
++/// the lifetime and never moves. Keep this exact grammar narrow so an
++/// unmodeled "until" suffix cannot silently become an ordinary exile.
++fn try_parse_exile_until_target_enchantment_leaves(
++    tp: TextPair<'_>,
++    ctx: &mut ParseContext,
++) -> Option<ParsedEffectClause> {
++    let suffix = " until target enchantment you control leaves the battlefield";
++    let body_lower = tp.lower.strip_suffix(suffix)?;
++    if body_lower != "exile target creature or enchantment you don't control" {
++        return None;
++    }
++    let body = tp.slice(0, body_lower.len()).trim_end();
++    let ast = parse_imperative_family_ast(body.original, body.lower, ctx)?;
++    let mut clause = lower_imperative_family_ast(ast);
++    if clause.sub_ability.is_some() {
++        return None;
++    }
++    let Effect::ChangeZone { origin, target, destination: Zone::Exile, .. } = &mut clause.effect else {
++        return None;
++    };
++    // "You don't control" means not controlled by the activator, including
++    // teammates in team formats. Do not collapse it to an opponent filter.
++    *origin = Some(Zone::Battlefield);
++    *target = TargetFilter::And { filters: vec![
++        TargetFilter::Or { filters: vec![
++            TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature)),
++            TargetFilter::Typed(TypedFilter::new(TypeFilter::Enchantment)),
++        ] },
++        TargetFilter::Not { filter: Box::new(TargetFilter::Typed(
++            TypedFilter::new(TypeFilter::Permanent).controller(ControllerRef::You),
++        )) },
++    ] };
++    clause.duration = Some(Duration::UntilTargetLeavesPlay { slot: 1, anchor: None });
++    let (target, rest) = parse_target("target enchantment you control");
++    if !rest.trim().is_empty() || matches!(target, TargetFilter::None | TargetFilter::Any) {
++        return None;
++    }
++    clause.sub_ability = Some(Box::new(AbilityDefinition::new(
++        AbilityKind::Spell,
++        Effect::TargetOnly { target },
++    )));
++    Some(clause)
++}
++
+ fn parse_imperative_effect_inner(tp: TextPair, ctx: &mut ParseContext) -> ParsedEffectClause {
++    if let Some(clause) = try_parse_exile_until_target_enchantment_leaves(tp, ctx) {
++        return clause;
++    }
+     if let Some(clause) = try_parse_exile_until_opponent_becomes_monarch_clause(tp, ctx) {
+         return clause;
+     }
+--- a/crates/phase-parser/src/parser/oracle_replacement.rs
++++ b/crates/phase-parser/src/parser/oracle_replacement.rs
+@@ -9881,6 +9881,7 @@
+         | Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+         | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. })
+         | Some(Duration::Permanent) => {}
+         // CR 611.2a + CR 601.2i: no replacement expiry ends at a spell-cast
+         // event, so the definition is declined rather than left unbounded.
+@@ -16457,7 +16458,8 @@
+         | Some(Duration::WhileHostOnBattlefield)
+         | Some(Duration::ForAsLongAs { .. })
+         | Some(Duration::UntilSourceExilesAnotherCard)
+-        | Some(Duration::UntilOpponentBecomesMonarch) => StatedClauseExpiry::Durable,
++        | Some(Duration::UntilOpponentBecomesMonarch)
++        | Some(Duration::UntilTargetLeavesPlay { .. }) => StatedClauseExpiry::Durable,
+         // CR 611.2a + CR 601.2i: no replacement expiry ends at a spell-cast
+         // event, so the clause is unsupported rather than durable.
+         Some(Duration::UntilEvent { .. }) => StatedClauseExpiry::Unsupported,
