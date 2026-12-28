@@ -66,6 +66,12 @@ jobs:
           git diff --cached --name-only | awk '
             /^crates\// || /^client\/src\/adapter\/types\.ts$/ || /^client\/src\/game\/__tests__\/commanderPod\.integration\.test\.ts$/ || /^\.github\/workflows\/jaws-playable-web\.yml$/ || /^scripts\/commander-(card-data-patch\.py|card-data-patch_tests\.py|combat-regression\.mjs|reviewed-rules-smoke\.mjs|reviewed-rules\.json)$/ {next}
             {print "Unexpected changed file: " $0; bad=1} END {exit bad}'
+          # The Actions job token is scoped to repository contents and cannot
+          # modify workflow files. Preserve the existing production workflow
+          # in this source-only commit. The repository connector handles the
+          # separately reviewed workflow change through its own permission.
+          git restore --source="$production" --staged --worktree .github/workflows/jaws-playable-web.yml
+          git diff --cached --quiet "$production" -- .github/workflows
           git config user.name 'Commander Table CI'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Implement and verify four Commander card-rule repairs with reviewed Oracle data'
