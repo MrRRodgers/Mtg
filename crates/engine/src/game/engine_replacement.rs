@@ -413,6 +413,7 @@ pub(crate) fn replacement_condition_reads_battlefield(condition: &ReplacementCon
         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
         | ReplacementCondition::EventSourceControlledBy { .. }
         | ReplacementCondition::EffectCausedDiscard
+        | ReplacementCondition::LifeLossFromRadiation
         | ReplacementCondition::EffectCausedPlacement
         | ReplacementCondition::PlacementByTaggedAbility { .. }
         | ReplacementCondition::OnlyExtraTurn
@@ -7845,6 +7846,7 @@ pub(crate) fn is_entry_event_of(event: &GameEvent, source_id: ObjectId) -> bool 
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }
@@ -8020,6 +8022,7 @@ fn parked_event_holds(parked: &GameEvent, event: &GameEvent) -> bool {
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }
@@ -8471,6 +8474,7 @@ fn parked_entry_is_of_incarnation(event: &GameEvent, entrant: ObjectIncarnationR
             | GameEvent::Clash { .. }
             | GameEvent::VoteCast { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::DebugActionUsed { .. }
@@ -8969,6 +8973,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
             | GameEvent::Clash { .. }
             | GameEvent::VoteCast { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::DebugActionUsed { .. }
@@ -9138,6 +9143,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }

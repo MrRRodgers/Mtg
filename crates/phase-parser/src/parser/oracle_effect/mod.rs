@@ -26071,6 +26071,45 @@ fn lower_imperative_clause(
     // splitter.
     ctx.pending_damage_multi_target = None;
 
+    // CR 115.1 + CR 608.2f: the "you and any target" conjunction names
+    // two damage portions from a single source, not two targets and not a
+    // union of all legal objects. The targeted portion owns the sole slot;
+    // the independent controller portion remains a continuation of the
+    // same damage instruction (even when the chosen target is the controller).
+    if ctx.in_trigger
+        && ctx.subject.as_ref() == Some(&TargetFilter::SelfRef)
+        && matches!(
+            text.to_ascii_lowercase().trim().trim_end_matches('.'),
+            "deal damage equal to its power to you and any target"
+                | "deals damage equal to its power to you and any target"
+        )
+    {
+        let amount = QuantityExpr::Ref {
+            qty: QuantityRef::Power {
+                scope: ObjectScope::Source,
+                target_slot: Default::default(),
+            },
+        };
+        let mut result = parsed_clause(Effect::DealDamage {
+            amount: amount.clone(),
+            target: TargetFilter::Any,
+            damage_source: None,
+            excess: None,
+        });
+        let mut controller_hit = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::DealDamage {
+                amount,
+                target: TargetFilter::Controller,
+                damage_source: None,
+                excess: None,
+            },
+        );
+        controller_hit.sub_link = SubAbilityLink::ContinuationStep;
+        result.sub_ability = Some(Box::new(controller_hit));
+        return result;
+    }
+
     if let Some(effect) = try_parse_drawn_this_turn_choice(text) {
         return parsed_clause(effect);
     }
@@ -30660,6 +30699,10 @@ fn parse_static_compound_second_subject(lower: &str) -> OracleResult<'_, TargetF
             TargetFilter::TriggeringPlayer,
             tag("the attacking player each "),
         ),
+        value(
+            TargetFilter::TriggeringSourceController,
+            tag("the controller of those creatures each "),
+        ),
         value(TargetFilter::Player, tag("target player each ")),
         value(TargetFilter::ParentTarget, tag("that creature each ")),
         // CR 508.5: the defending player of the source's attack (Cait, Cage
@@ -30963,6 +31006,12 @@ fn try_parse_compound_subject_each(
         second: second_filter,
         declares_target,
     } = parse_compound_subject_prefix(lower.as_str())?;
+
+    if second_filter == TargetFilter::TriggeringSourceController
+        && !ctx.damage_source_controller_group
+    {
+        return None;
+    }
 
     // CR 109.5 + CR 608.2c: "you and <player> each <body>" names a coordinated
     // player set when the mapper names the second conjunct. Computed from the
@@ -31307,7 +31356,34 @@ fn bind_coordinated_player_set(
     if let Effect::Unimplemented { name, .. } = &*body.effect {
         return parsed_clause(Effect::unimplemented(name.clone(), clause_text));
     }
-    if !seat_order_is_unobservable(&body) {
+    // CR 121.2 + CR 101.4: complete both draws before either player
+    // chooses a discard. Stamp a separate coordinated instruction.
+    let simple_draw_then_discard = ctx.in_trigger
+        && matches!(member, PlayerFilter::DefendingPlayer)
+        && matches!(
+            &*body.effect,
+            Effect::Draw {
+                count: QuantityExpr::Fixed { value: 1 },
+                ..
+            }
+        )
+        && body.condition.is_none()
+        && !body.optional
+        && body.cost.is_none()
+        && body.sub_ability.as_deref().is_some_and(|discard| {
+            matches!(&*discard.effect, Effect::Discard {
+                count: QuantityExpr::Fixed { value: 1 }, selection,
+                filter: None, unless_filter: None, ..
+            } if selection.is_chosen())
+                && discard.sub_ability.is_none()
+                && discard.else_ability.is_none()
+                && discard.condition.is_none()
+                && discard.cost.is_none()
+                && !discard.optional
+        });
+    if simple_draw_then_discard {
+        body.sub_ability.as_deref_mut().unwrap().sub_link = SubAbilityLink::SequentialSibling;
+    } else if !seat_order_is_unobservable(&body) {
         return parsed_clause(Effect::unimplemented(
             subject::UNBOUND_SUBJECT_GAP,
             clause_text,
@@ -39347,6 +39423,9 @@ fn coordinated_player_member(second: &TargetFilter, ctx: &ParseContext) -> Optio
             }
         }
         TargetFilter::TriggeringPlayer => Some(PlayerFilter::TriggeringPlayer),
+        TargetFilter::TriggeringSourceController if ctx.damage_source_controller_group => {
+            Some(PlayerFilter::TriggeringSourceController)
+        }
         TargetFilter::DefendingPlayer {
             reading: AttackRelationReading::Current,
         } => Some(PlayerFilter::DefendingPlayer),
@@ -58145,6 +58224,40 @@ fn parse_effect_chain_ir_body(
         // so the two sides cannot disagree about which antecedents are bindable.
         let otherwise_rest = nom_on_lower(normalized_text, &lower_check, |i| {
             crate::parser::oracle_nom::condition::parse_otherwise_branch_connector(i)
+        })
+        .or_else(|| {
+            // CR 608.2c: the negative pro-verb "if it doesn't" repeats the
+            // immediately preceding demonstrative counter predicate on the
+            // event permanent. A true else evaluates the predicate just
+            // once; do not treat it as a second unconditional instruction.
+            let owner = builder.clauses().last()?;
+            if !matches!(
+                owner.condition.as_ref(),
+                Some(AbilityCondition::QuantityCheck {
+                    lhs: QuantityExpr::Ref {
+                        qty: QuantityRef::CountersOn {
+                            scope: ObjectScope::EventSource,
+                            ..
+                        }
+                    },
+                    comparator: Comparator::GE,
+                    rhs: QuantityExpr::Fixed { value: 1 },
+                })
+            ) || !matches!(&owner.parsed.effect, Effect::Draw { .. })
+            {
+                return None;
+            }
+            nom_on_lower(normalized_text, &lower_check, |i| {
+                value(
+                    (),
+                    (
+                        tag::<_, _, OracleError<'_>>("if it "),
+                        super::oracle_nom::condition::parse_doesnt,
+                        tag(", "),
+                    ),
+                )
+                .parse(i)
+            })
         });
         if let Some((_, else_text)) = otherwise_rest {
             // CR 608.2c: this alternative belongs to the immediately preceding
@@ -61309,6 +61422,7 @@ fn parse_effect_chain_ir_body(
             // player" on Ghyrson) bind to the triggering event instead of being
             // reparsed as ordinary target phrases.
             in_trigger: ctx.in_trigger,
+            damage_source_controller_group: ctx.damage_source_controller_group,
             // CR 603.7 + CR 608.2k: a delayed-trigger body's chunks are still that
             // delayed body, so its spell-anaphor binding travels with them. The
             // raw field is copied (not the effective one): `in_trigger` travels

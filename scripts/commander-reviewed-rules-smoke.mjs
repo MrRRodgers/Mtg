@@ -150,4 +150,28 @@ assert.equal(preconBatch.selected_format_compatible, true, JSON.stringify(precon
 assert.equal(preconBatch.coverage.total_unique, preconBatchCards.length + 2);
 assert.deepEqual(preconBatch.coverage.unsupported_cards, [], JSON.stringify(preconBatch.coverage));
 console.log("Verified precon support:", preconBatchCards.join(", "));
+const secondPreconCards = [
+  "Animal Friend",
+  "Bloatfly Swarm",
+  "Cait, Cage Brawler",
+  "Ian the Reckless",
+  "Jason Bright, Glowing Prophet",
+  "Lily Bowen, Raging Grandma",
+  "Marcus, Mutant Mayor",
+  "Nelly Borca, Impulsive Accuser",
+  "Nightkin Ambusher",
+  "Prisoner's Dilemma",
+  "Silver Shroud Costume",
+  "Strong, the Brutish Thespian",
+  "Vault 12: The Necropolis",
+  "Winding Constrictor"
+];
+const secondPreconDeck = engine.evaluate_deck_compatibility_js({
+  commander: ["Rukarumel, Biologist"], main_deck: [...secondPreconCards, ...Array(99 - secondPreconCards.length).fill("Island")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(secondPreconDeck.selected_format_compatible, true, JSON.stringify(secondPreconDeck));
+assert.equal(secondPreconDeck.coverage.total_unique, secondPreconCards.length + 2);
+assert.deepEqual(secondPreconDeck.coverage.unsupported_cards, [], JSON.stringify(secondPreconDeck.coverage));
+console.log("Verified second precon support:", secondPreconCards.join(", "));
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

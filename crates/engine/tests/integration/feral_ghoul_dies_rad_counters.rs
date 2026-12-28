@@ -295,3 +295,99 @@ fn nuclear_fallout_parser_signed_quantity_and_untargeted_creature_population() {
     );
     assert_eq!(root.duration, Some(Duration::UntilEndOfTurn));
 }
+
+const STRONG_ORACLE: &str = "Ward {2}\nEnrage — Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.";
+
+/// CR 728.1: Strong changes only the loss from the actual inherent radiation
+/// trigger for its controller; milling and rad removal still happen.
+#[test]
+fn strong_radiation_replacement_actual_four_seat_turn() {
+    use engine::types::phase::Phase;
+    use engine::types::player::{PlayerCounterKind, PlayerId};
+    use engine::types::zones::Zone;
+    for controller in [P0, P1] {
+        let mut s = GameScenario::new_n_player(4, 42);
+        s.at_phase(Phase::Upkeep);
+        s.with_life(P0, 40);
+        s.with_life(P1, 40);
+        s.with_life(PlayerId(2), 40);
+        s.with_life(PlayerId(3), 40);
+        s.add_creature_from_oracle(
+            controller,
+            "Strong, the Brutish Thespian",
+            7,
+            7,
+            STRONG_ORACLE,
+        )
+        .with_subtypes(vec!["Mutant", "Berserker"])
+        .from_oracle_text_with_keywords(&["Ward"], STRONG_ORACLE);
+        let a = s.add_spell_to_library_top(P0, "Nonland A", true).id();
+        let land = s.add_land_to_library_top(P0, "Forest").id();
+        let b = s.add_spell_to_library_top(P0, "Nonland B", false).id();
+        let draw = s.add_land_to_library_top(P0, "Draw Forest").id();
+        let mut r = s.build();
+        r.state_mut().players[0].add_player_counters(&PlayerCounterKind::Rad, 3);
+        r.advance_to_phase(Phase::PreCombatMain);
+        assert_eq!(r.state().phase, Phase::PreCombatMain);
+        r.advance_until_stack_empty();
+        assert_eq!(r.state().objects[&draw].zone, Zone::Hand);
+        for id in [a, land, b] {
+            assert_eq!(r.state().objects[&id].zone, Zone::Graveyard);
+        }
+        assert_eq!(
+            r.state().players[0].player_counter(&PlayerCounterKind::Rad),
+            1
+        );
+        let after = if controller == P0 { 42 } else { 38 };
+        assert_eq!(r.state().players[0].life, after);
+        // Ordinary life loss remains loss even if Strong is still present.
+        engine::game::effects::life::apply_life_loss(r.state_mut(), P0, 4, &mut vec![]).unwrap();
+        assert_eq!(r.state().players[0].life, after - 4);
+        for p in 1..4 {
+            assert_eq!(r.state().players[p].life, 40);
+        }
+    }
+}
+
+/// The unchanged printed enrage still grants the actual player rad counters
+/// and creature counters, and the Ward {2} keyword remains on the card.
+#[test]
+fn strong_enrage_and_ward_survive_radiation_replacement() {
+    use engine::game::object_reads::Reader;
+    use engine::types::counter::CounterType;
+    use engine::types::keywords::{Keyword, WardCost};
+    use engine::types::mana::ManaCost;
+    use engine::types::phase::Phase;
+    use engine::types::player::PlayerCounterKind;
+    let mut s = GameScenario::new_n_player(4, 42);
+    s.at_phase(Phase::PreCombatMain);
+    let strong = s
+        .add_creature_from_oracle(P0, "Strong, the Brutish Thespian", 7, 7, STRONG_ORACLE)
+        .with_subtypes(vec!["Mutant", "Berserker"])
+        .from_oracle_text_with_keywords(&["Ward"], STRONG_ORACLE)
+        .id();
+    let hit = s
+        .add_spell_to_hand_from_oracle(
+            P0,
+            "Shock",
+            true,
+            "Shock deals 2 damage to target creature or player.",
+        )
+        .with_mana_cost(ManaCost::generic(0))
+        .id();
+    let mut r = s.build();
+    assert!(r.state().objects[&strong]
+        .has_keyword(&Keyword::Ward(WardCost::Mana(ManaCost::generic(2)))));
+    r.cast(hit).target_object(strong).resolve();
+    assert_eq!(
+        r.state().objects[&strong]
+            .counters(Reader::Outside)
+            .get(&CounterType::Plus1Plus1)
+            .copied(),
+        Some(3)
+    );
+    assert_eq!(
+        r.state().players[0].player_counter(&PlayerCounterKind::Rad),
+        3
+    );
+}

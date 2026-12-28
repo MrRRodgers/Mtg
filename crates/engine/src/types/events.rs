@@ -2993,6 +2993,12 @@ pub enum GameEvent {
         source_id: ObjectId,
         tallies: Vec<(String, u32)>,
     },
+    /// CR 608.2d: Secret non-vote choices are revealed together. Unlike
+    /// VoteResolved this is presentation only and never triggers voting abilities.
+    SecretChoicesRevealed {
+        source_id: ObjectId,
+        choices: Vec<(PlayerId, String)>,
+    },
     /// Effective characteristic readings, not a replacement for rules observations.
     PowerToughnessChanged {
         object_id: ObjectId,
@@ -3206,6 +3212,7 @@ impl GameEvent {
             | Self::Clash { .. }
             | Self::VoteCast { .. }
             | Self::VoteResolved { .. }
+            | Self::SecretChoicesRevealed { .. }
             | Self::PowerToughnessChanged { .. }
             | Self::CascadeMissed { .. }
             | Self::DebugActionUsed { .. }

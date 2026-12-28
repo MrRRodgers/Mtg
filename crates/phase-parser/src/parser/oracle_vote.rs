@@ -65,6 +65,9 @@ pub(crate) fn parse_vote_block_ir(
     kind: AbilityKind,
     ctx: &ParseContext,
 ) -> Option<VoteIr> {
+    if let Some(vote) = parse_secret_unanimity_damage_block(text, kind) {
+        return Some(vote.with_source(text).with_context(ctx));
+    }
     // Case-insensitive nom tags (`tag_no_case`) match directly against the
     // original-case input, so the entire vote-detection pipeline operates on
     // `text` without an upfront `to_lowercase()` allocation. On the failure
@@ -367,6 +370,83 @@ pub(crate) fn parse_vote_block_ir(
                 .with_context(ctx),
         ),
     }
+}
+
+/// A secret, non-vote simultaneous choice with a payoff for each of the two
+/// unanimous outcomes and a mixed-outcome payoff to one choice's participants.
+/// The ballot ledger counts the two alternatives without triggering voting
+/// abilities (CR 701.38c); DamageAll keeps each recipient set simultaneous.
+fn parse_secret_unanimity_damage_block(input: &str, kind: AbilityKind) -> Option<VoteIr> {
+    use crate::types::ability::{AbilityCondition, Comparator};
+
+    // All printed clauses must match; partial recognition would lose the
+    // unanimous or mixed alternative. The card's self-reference is normalized.
+    let (_, _) = nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
+        "each opponent secretly chooses silence or snitch, then the choices are revealed. if each opponent chose silence, ~ deals 4 damage to each of them. if each opponent chose snitch, ~ deals 8 damage to each of them. otherwise, ~ deals 12 damage to each opponent who chose silence.",
+    )).parse(input.trim()).ok()?;
+    let vote_count = |choice_index| QuantityExpr::Ref {
+        qty: QuantityRef::VoteCount { choice_index },
+    };
+    // For a nonnegative ballot count, max(0, 1 - count) is the indicator
+    // that nobody made that choice. Referencing a ballot count also ensures
+    // the resolver runs the batch exactly once rather than once per ballot.
+    let absent = |index| QuantityExpr::Max {
+        exprs: vec![
+            QuantityExpr::Fixed { value: 0 },
+            QuantityExpr::Offset {
+                inner: Box::new(QuantityExpr::Multiply {
+                    factor: -1,
+                    inner: Box::new(vote_count(index)),
+                }),
+                offset: 1,
+            },
+        ],
+    };
+    let damage = |choice_index, amount| {
+        AbilityDefinition::new(
+            kind,
+            Effect::DamageAll {
+                amount,
+                target: TargetFilter::None,
+                player_filter: Some(PlayerFilter::VotedFor { choice_index }),
+                damage_source: None,
+            },
+        )
+    };
+    let silence = damage(
+        0,
+        QuantityExpr::Offset {
+            inner: Box::new(QuantityExpr::Multiply {
+                factor: -8,
+                inner: Box::new(absent(1)),
+            }),
+            offset: 12,
+        },
+    );
+    let mut snitch = damage(
+        1,
+        QuantityExpr::Multiply {
+            factor: 8,
+            inner: Box::new(absent(0)),
+        },
+    );
+    snitch.condition = Some(AbilityCondition::QuantityCheck {
+        lhs: vote_count(0),
+        comparator: Comparator::EQ,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    });
+    Some(VoteIr::new(
+        Effect::Vote {
+            choices: vec!["silence".into(), "snitch".into()],
+            per_choice_effect: vec![Box::new(silence), Box::new(snitch)],
+            starting_with: ControllerRef::You,
+            voter_scope: VoterScope::EachOpponent,
+            tally_mode: VoteTally::PerVote,
+            subject: VoteSubject::Named,
+            visibility: VoteVisibility::Secret,
+        },
+        None,
+    ))
 }
 
 /// CR 701.38 + CR 608.2c: a pair of aggregate tally instructions, with a

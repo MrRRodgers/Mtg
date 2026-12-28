@@ -2353,7 +2353,8 @@ fn condition_uses_recipient_context(condition: &StaticCondition) -> bool {
         // CR 508.5: the defending player is resolved from the RECIPIENT (the attacking
         // creature this static applies to), not the source, so this condition is
         // recipient-relative regardless of what its filter reads.
-        StaticCondition::DefendingPlayerControls { .. } => true,
+        StaticCondition::DefendingPlayerControls { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter => true,
         // CR 508.5: the identity anchor resolves from the recipient attacker
         // exactly like `DefendingPlayerControls`' — recipient-relative
         // regardless of the subject scope.
@@ -2486,6 +2487,7 @@ fn static_condition_uses_object_population(condition: &StaticCondition) -> bool 
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: poison counters are player state, never a layer-writable
         // object characteristic or a board population.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -2603,7 +2605,7 @@ fn static_condition_characteristic_reads_at(
         // CR 508.5: the identity anchor reads the attack target's controller
         // (planeswalker/battle targets), like `DefendingPlayerControls`' —
         // CONTROLLER, not EMPTY.
-        StaticCondition::IsDefendingPlayer { .. } => CharacteristicKinds::CONTROLLER,
+        StaticCondition::IsDefendingPlayer { .. } | StaticCondition::DefendingPlayerHasRadCounter => CharacteristicKinds::CONTROLLER,
         // CR 903.3 + CR 613.1b: commander designation is fixed at deck
         // construction; only the control scope is layer-writable.
         StaticCondition::ControlsCommander { .. }
@@ -2808,6 +2810,7 @@ fn entered_object_perturbs_static_condition(
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: poison counters are player state, never a layer-writable
         // object characteristic or a board population.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -3430,6 +3433,22 @@ fn evaluate_condition_inner(
         //
         // No anchor bindable => no defending player => false. A `Not` wrapper inverting
         // this is the printed "unless" and is correct.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            let attacking = context.recipient.unwrap_or(source_id);
+            let defending = match context.declared_attack {
+                Some(target) => crate::game::combat::defending_player_for_target(state, target),
+                None => crate::game::combat::defending_player_for_attacker(state, attacking),
+            };
+            defending.is_some_and(|defending| {
+                state
+                    .players
+                    .iter()
+                    .find(|p| p.id == defending)
+                    .is_some_and(|p| {
+                        p.player_counter(&crate::types::player::PlayerCounterKind::Rad) > 0
+                    })
+            })
+        }
         StaticCondition::DefendingPlayerControls { filter } => {
             let attacking = context.recipient.unwrap_or(source_id);
             let defending = match context.declared_attack {
@@ -6096,7 +6115,8 @@ fn static_condition_reads_player_state(
             .iter()
             .any(|condition| static_condition_reads_player_state(condition, dimension)),
         // CR 122.1f: "poisoned" reads a player's poison counters.
-        StaticCondition::PlayerIsPoisoned { .. }
+        StaticCondition::DefendingPlayerHasRadCounter
+        | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. } => {
             dimension == LayerInvalidationDimension::PlayerCounters
         }
@@ -6279,6 +6299,7 @@ fn static_condition_reads_monarch(condition: &StaticCondition) -> bool {
         | StaticCondition::SpellCastWithVariantThisTurn { .. }
         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::Unrecognized { .. }

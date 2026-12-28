@@ -5183,6 +5183,9 @@ pub(super) enum CounterConditionalContext {
     /// for every trigger whose head does not prove a zone change.
     TriggerBody {
         zone_change: TriggerZoneChangeProvenance,
+        // A singular demonstrative whose event-established referent is the
+        // permanent that caused this trigger, not a new target.
+        event_permanent: bool,
     },
 }
 
@@ -5191,6 +5194,16 @@ impl CounterConditionalContext {
     /// demonstrative ("that creature has …") subject set.
     pub(super) fn in_trigger(&self) -> bool {
         matches!(self, Self::TriggerBody { .. })
+    }
+
+    fn names_event_permanent(&self) -> bool {
+        matches!(
+            self,
+            Self::TriggerBody {
+                event_permanent: true,
+                ..
+            }
+        )
     }
 
     /// The enclosing trigger head's proven `(origin, destination)` pair, or
@@ -5209,6 +5222,11 @@ impl CounterConditionalContext {
         if ctx.in_trigger {
             Self::TriggerBody {
                 zone_change: ctx.trigger_zone_change.clone(),
+                event_permanent: ctx.chain_declared_object_target.is_none()
+                    && matches!(
+                        ctx.demonstrative_object_ref.as_deref(),
+                        Some(crate::parser::oracle_ir::context::DemonstrativeObjectPin::EventPermanent)
+                    ),
             }
         } else {
             Self::OutsideTrigger
@@ -5227,6 +5245,7 @@ impl CounterConditionalContext {
     pub(super) fn in_trigger_zone_change(origin: Zone, destination: Zone) -> Self {
         Self::TriggerBody {
             zone_change: TriggerZoneChangeProvenance::established(origin, destination),
+            event_permanent: false,
         }
     }
 }
@@ -5469,7 +5488,12 @@ pub(super) fn strip_counter_conditional(
     // radius is empty in practice; a regression would surface as a THIRD card's
     // `card-data.json` entry changing (see the card-data diff-scope check).
     let mut subjects: Vec<(&str, ObjectScope)> = vec![(" if it has ", ObjectScope::Source)];
-    if !in_trigger {
+    if ctx.names_event_permanent() {
+        // CR 608.2k: the printed demonstrative names the event object, which
+        // in a damage-to-player trigger is the actual dealing creature.
+        subjects.push((" if that creature has ", ObjectScope::EventSource));
+        subjects.push((" if that permanent has ", ObjectScope::EventSource));
+    } else if !in_trigger {
         subjects.push((" if that creature has ", ObjectScope::Target));
         subjects.push((" if that permanent has ", ObjectScope::Target));
         subjects.push((" if that card has ", ObjectScope::Target));
@@ -6141,6 +6165,62 @@ pub(super) fn strip_routed_suffix_conditional(
     };
 
     let condition_text = lower[if_pos + " if ".len()..].trim_end_matches('.').trim();
+    // CR 202.3 + CR 701.9c + CR 608.2c: read the exact completed
+    // coordinated discard, requiring a known controller-owned discard.
+    if ctx.in_trigger
+        && condition_text == "you discarded the card with the greatest mana value among those cards or tied for greatest"
+    {
+        use crate::types::ability::{
+            AggregateFunction, CardTypeSetSource, PlayerFilter, PropertyAggregate,
+            ThisWayCause, TrackedAnaphorSource,
+        };
+        let coordinated = PlayerFilter::AnyOf {
+            filters: vec![PlayerFilter::Controller, PlayerFilter::DefendingPlayer],
+        };
+        let proven_discard = preceding.last().is_some_and(|prior| {
+            matches!(&prior.parsed.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 },
+                target: TargetFilter::ScopedPlayer, .. })
+                && prior.player_scope.as_ref() == Some(&coordinated)
+                && prior.parsed.sub_ability.as_deref().is_some_and(|discard| {
+                    matches!(&*discard.effect, Effect::Discard {
+                        count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::ScopedPlayer,
+                        selection, filter: None, unless_filter: None, ..
+                    } if selection.is_chosen())
+                        && discard.player_scope.as_ref() == Some(&coordinated)
+                        && discard.sub_ability.is_none()
+                })
+        });
+        if proven_discard {
+            let own = TargetFilter::Typed(TypedFilter::card().properties(vec![
+                FilterProp::Owned { controller: ControllerRef::You },
+            ]));
+            let max_of = |filter| QuantityExpr::Ref {
+                qty: QuantityRef::PropertyAggregate(PropertyAggregate::new(
+                    AggregateFunction::Max, ObjectProperty::ManaValue,
+                    CardTypeSetSource::TrackedSet {
+                        set: TrackedAnaphorSource::ChainSet,
+                        caused_by: Some(ThisWayCause::Discarded), filter,
+                    },
+                ).expect("discard receipt supports mana value")),
+            };
+            return (
+                general(AbilityCondition::And { conditions: vec![
+                    AbilityCondition::QuantityCheck {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+                            filter: Box::new(own.clone()),
+                            caused_by: Some(ThisWayCause::Discarded), destination: None,
+                        }},
+                        comparator: Comparator::GE,
+                        rhs: QuantityExpr::Fixed { value: 1 },
+                    },
+                    AbilityCondition::QuantityCheck {
+                        lhs: max_of(Some(own)), comparator: Comparator::GE, rhs: max_of(None),
+                    },
+                ]}),
+                text[..if_pos].trim().to_owned(),
+            );
+        }
+    }
     if reveal_performance_condition(condition_text) {
         if !super::optional_reveal_of_peek(preceding) {
             return (None, text.to_owned());
@@ -9083,6 +9163,7 @@ pub(crate) fn static_condition_to_ability_condition(
         // (`AbilityCondition`) equivalent — lowering returns `None`.
         | StaticCondition::RecipientAttackingOwnerTarget { .. }
         | StaticCondition::SourceInZone { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::DefendingPlayerControls { .. }
         | StaticCondition::SourceIsBlocked
         | StaticCondition::SourceIsEquipped
@@ -9234,6 +9315,7 @@ fn source_zone_ability_condition(sc: &StaticCondition) -> Option<AbilityConditio
         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
         | StaticCondition::PlayerAttackedPlayer { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::Unrecognized { .. }

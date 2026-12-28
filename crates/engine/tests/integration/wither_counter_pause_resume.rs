@@ -2235,3 +2235,97 @@ fn torment_forecast_is_unknown_when_first_strike_counter_placement_pauses() {
         );
     }
 }
+
+/// CR 122.1b + 614.1a: both real Constrictor clauses operate independently;
+/// each of the four named nonenergy player counter kinds receives +1 for the
+/// receiving controller, regardless of actor, and zero remains zero.
+#[test]
+fn winding_constrictor_player_counter_replacement_full_four_seat() {
+    use engine::game::effects::counters::add_counter_with_replacement;
+    use engine::game::effects::player_counter::add_player_counter_with_replacement;
+    use engine::types::player::PlayerCounterKind;
+    use engine::types::proposed_event::CounterCause;
+    let mut scenario = GameScenario::new_n_player(4, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let snake = scenario
+        .add_creature_from_oracle(P0, "Winding Constrictor", 2, 3, WINDING_CONSTRICTOR_ORACLE)
+        .id();
+    let artifact = scenario.add_artifact_from_oracle(P0, "Artifact", "").id();
+    let enchantment = scenario
+        .add_enchantment_from_oracle(P0, "Enchantment", "")
+        .id();
+    let opposing = scenario
+        .add_creature(PlayerId(2), "Opposing creature", 2, 2)
+        .id();
+    let energy = scenario
+        .add_spell_to_hand_from_oracle(P0, "Energy gain", false, "You get {E}{E}.")
+        .with_mana_cost(engine::types::mana::ManaCost::generic(0))
+        .id();
+    let mut runner = scenario.build();
+    let mut events = vec![];
+    for kind in [
+        PlayerCounterKind::Rad,
+        PlayerCounterKind::Poison,
+        PlayerCounterKind::Experience,
+        PlayerCounterKind::Ticket,
+    ] {
+        for (actor, recipient, quantity) in [
+            (PlayerId(1), P0, 2),
+            (P0, PlayerId(1), 2),
+            (P0, PlayerId(2), 1),
+            (PlayerId(3), P0, 0),
+            (PlayerId(3), PlayerId(3), 0),
+        ] {
+            add_player_counter_with_replacement(
+                runner.state_mut(),
+                actor,
+                recipient,
+                kind,
+                quantity,
+                CounterCause::ResolvingEffect,
+                &mut events,
+            );
+        }
+        assert_eq!(
+            runner.state().players[0].player_counter(&kind),
+            3,
+            "{kind:?}"
+        );
+        assert_eq!(
+            runner.state().players[1].player_counter(&kind),
+            2,
+            "{kind:?}"
+        );
+        assert_eq!(
+            runner.state().players[2].player_counter(&kind),
+            1,
+            "{kind:?}"
+        );
+        assert_eq!(
+            runner.state().players[3].player_counter(&kind),
+            0,
+            "{kind:?}"
+        );
+    }
+    for (object, expected) in [(snake, 3), (artifact, 3), (enchantment, 2), (opposing, 2)] {
+        assert!(add_counter_with_replacement(
+            runner.state_mut(),
+            PlayerId(1),
+            object,
+            CounterType::Plus1Plus1,
+            2,
+            CounterCause::ResolvingEffect,
+            &mut events
+        ));
+        assert_eq!(
+            runner.state().objects[&object]
+                .counters(Reader::Outside)
+                .get(&CounterType::Plus1Plus1)
+                .copied(),
+            Some(expected)
+        );
+    }
+    runner.cast(energy).resolve();
+    assert_eq!(runner.state().players[0].energy, 3);
+    assert_eq!(runner.state().players[1].energy, 0);
+}

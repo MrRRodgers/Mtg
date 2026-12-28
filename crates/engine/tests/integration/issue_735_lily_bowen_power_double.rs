@@ -45,7 +45,8 @@ fn p1p1(runner: &GameRunner, id: ObjectId) -> u32 {
 /// parked at P0's upkeep so a `PhaseChanged { Upkeep }` event fires her
 /// beginning-of-upkeep trigger.
 fn setup(counters: u32) -> (GameRunner, ObjectId) {
-    let mut scenario = GameScenario::new();
+    let mut scenario =
+        GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
     scenario.at_phase(Phase::Upkeep);
     let lily = scenario
         .add_creature_from_oracle(P0, "Lily Bowen, Raging Grandma", 0, 0, LILY_ORACLE)
@@ -103,9 +104,53 @@ fn lily_power_above_16_does_not_double() {
 
     fire_upkeep(&mut runner);
 
-    assert_ne!(
-        p1p1(&runner, lily),
-        34,
-        "with Lily's power > 16 the doubling must NOT fire (count must not double to 34)"
+    assert_eq!(p1p1(&runner, lily), 1, "leave exactly one +1/+1 counter");
+    assert_eq!(
+        runner.state().players[P0.0 as usize].life,
+        56,
+        "gain life for the 16 removed counters, not announced or remaining counters"
     );
+    for player in &runner.state().players[1..] {
+        assert_eq!(player.life, 40);
+    }
+}
+
+#[test]
+fn lily_power_at_sixteen_still_doubles_and_does_not_gain_life() {
+    let (mut runner, lily) = setup(16);
+    fire_upkeep(&mut runner);
+    assert_eq!(p1p1(&runner, lily), 32);
+    assert_eq!(runner.state().players[P0.0 as usize].life, 40);
+}
+
+#[test]
+fn lily_power_twenty_leaves_one_and_counts_nineteen_removed() {
+    let (mut runner, lily) = setup(20);
+    fire_upkeep(&mut runner);
+    assert_eq!(p1p1(&runner, lily), 1);
+    assert_eq!(runner.state().players[P0.0 as usize].life, 59);
+}
+
+#[test]
+fn lily_actual_cast_enters_with_two_counters_in_four_seat_game() {
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
+    use engine::types::zones::Zone;
+    let mut scenario =
+        GameScenario::new_with_format(engine::types::format::FormatConfig::commander(), 4, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let lily = scenario
+        .add_creature_to_hand_from_oracle(P0, "Lily Bowen, Raging Grandma", 0, 0, LILY_ORACLE)
+        .with_mana_cost(ManaCost::Cost {
+            shards: vec![ManaCostShard::Green],
+            generic: 3,
+        })
+        .id();
+    let mut mana = vec![ManaUnit::new(ManaType::Colorless, ObjectId(999), false, vec![]); 3];
+    mana.push(ManaUnit::new(ManaType::Green, ObjectId(999), false, vec![]));
+    scenario.with_mana_pool(P0, mana);
+    let mut runner = scenario.build();
+    runner.cast(lily).resolve();
+    assert_eq!(runner.state().objects[&lily].zone, Zone::Battlefield);
+    assert_eq!(p1p1(&runner, lily), 2);
 }

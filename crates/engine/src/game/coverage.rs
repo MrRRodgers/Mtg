@@ -5332,6 +5332,12 @@ fn trigger_details(trig: &TriggerDefinition) -> Vec<(String, String)> {
         crate::types::ability::DamageReceivedGrouping::PerRecipient => {
             d.push(("damage received grouping".into(), "per recipient".into()));
         }
+        crate::types::ability::DamageReceivedGrouping::PerSourceController => {
+            d.push((
+                "damage received grouping".into(),
+                "per source controller".into(),
+            ));
+        }
         crate::types::ability::DamageReceivedGrouping::WholeBatch => {
             d.push(("damage received grouping".into(), "whole batch".into()));
         }
@@ -6029,6 +6035,7 @@ fn fmt_static_condition(cond: &StaticCondition) -> String {
             player: PlayerScope::Controller,
         } => "is monarch".into(),
         SC::IsMonarch { .. } => "that player is monarch".into(),
+        SC::DefendingPlayerHasRadCounter => "defending player has a rad counter".into(),
         SC::PlayerIsPoisoned { player } => fmt_player_is_poisoned(player),
         // CR 508.5 + CR 109.5: mirrors the monarch pair above.
         SC::IsDefendingPlayer {
@@ -13674,6 +13681,7 @@ fn static_condition_feature(cond: &StaticCondition) -> (&'static str, FeatureSup
                     aggregate: AggregateFunction::Max,
                 },
         } => ("PlayerIsPoisoned", Handled),
+        StaticCondition::DefendingPlayerHasRadCounter => ("DefendingPlayerHasRadCounter", Handled),
         StaticCondition::PlayerIsPoisoned { .. } => ("PlayerIsPoisonedUnboundScope", Unhandled),
         // CR 508.5: same scope rule as the monarch — the layers subject
         // resolver (`designation_player`) only binds these two; the anchor

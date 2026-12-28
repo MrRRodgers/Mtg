@@ -275,3 +275,190 @@ fn stampede_all_wild_when_library_has_too_few_creatures() {
     assert_eq!(runner.state().objects[&land].zone, Zone::Library);
     assert_eq!(runner.state().objects[&free].zone, Zone::Hand);
 }
+
+const PRISONERS_DILEMMA_FULL: &str = "Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, Prisoner's Dilemma deals 4 damage to each of them. If each opponent chose snitch, Prisoner's Dilemma deals 8 damage to each of them. Otherwise, Prisoner's Dilemma deals 12 damage to each opponent who chose silence.\nFlashback {5}{R}{R}";
+
+#[test]
+fn prisoners_dilemma_full_card_has_typed_secret_nonvote() {
+    use engine::types::ability::{Effect, VoteVisibility, VoterScope};
+    let parsed = engine::parser::oracle::parse_oracle_text(
+        PRISONERS_DILEMMA_FULL,
+        "Prisoner's Dilemma",
+        &[],
+        &["Sorcery".to_string()],
+        &[],
+    );
+    assert!(
+        parsed.parse_warnings.is_empty(),
+        "{:?}",
+        parsed.parse_warnings
+    );
+    let Effect::Vote {
+        choices,
+        visibility,
+        voter_scope,
+        per_choice_effect,
+        ..
+    } = parsed
+        .abilities
+        .first()
+        .expect("actual spell")
+        .effect
+        .as_ref()
+    else {
+        panic!("{:?}", parsed.abilities);
+    };
+    assert_eq!(choices, &vec!["silence".to_string(), "snitch".to_string()]);
+    assert_eq!(*visibility, VoteVisibility::Secret);
+    assert_eq!(*voter_scope, VoterScope::EachOpponent);
+    assert!(per_choice_effect
+        .iter()
+        .all(|a| matches!(a.effect.as_ref(), Effect::DamageAll { .. })));
+}
+
+fn dilemma_game(votes: &[&str], expected: &[i32], flashback: bool) {
+    use engine::game::scenario::{GameRunner, GameScenario, P0};
+    use engine::game::visibility::filter_state_for_viewer;
+    use engine::types::actions::GameAction;
+    use engine::types::events::GameEvent;
+    use engine::types::game_state::CastingVariant;
+    use engine::types::game_state::{PersistedGameState, PersistedRestoreFinalization, WaitingFor};
+    use engine::types::identifiers::ObjectId;
+    use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
+    use engine::types::phase::Phase;
+    use engine::types::player::PlayerId;
+    use engine::types::zones::Zone;
+    let mut scenario = GameScenario::new_n_player((votes.len() + 1) as u8, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let spell = if flashback {
+        let mut b = scenario.add_spell_to_graveyard(P0, "Prisoner's Dilemma", false);
+        b.from_oracle_text(PRISONERS_DILEMMA_FULL);
+        b.with_mana_cost(ManaCost::Cost {
+            generic: 3,
+            shards: vec![ManaCostShard::Red, ManaCostShard::Red],
+        })
+        .id()
+    } else {
+        scenario
+            .add_spell_to_hand_from_oracle(P0, "Prisoner's Dilemma", false, PRISONERS_DILEMMA_FULL)
+            .with_mana_cost(ManaCost::Cost {
+                generic: 3,
+                shards: vec![ManaCostShard::Red, ManaCostShard::Red],
+            })
+            .id()
+    };
+    let mut runner = scenario.build();
+    for _ in 0..2 {
+        runner
+            .state_mut()
+            .add_mana_to_pool(P0, ManaUnit::new(ManaType::Red, ObjectId(0), false, vec![]));
+    }
+    for _ in 0..if flashback { 5 } else { 3 } {
+        runner.state_mut().add_mana_to_pool(
+            P0,
+            ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]),
+        );
+    }
+    let before: Vec<_> = (0..=votes.len())
+        .map(|p| runner.life(PlayerId(p as u8)))
+        .collect();
+    let cast = runner.cast(spell);
+    if flashback {
+        cast.casting_variant(CastingVariant::Flashback).resolve();
+    } else {
+        cast.resolve();
+    }
+    for (index, vote) in votes.iter().enumerate() {
+        assert!(
+            matches!(&runner.state().waiting_for, WaitingFor::VoteChoice { player, options, .. }
+            if player.0 as usize == index+1 && options == &vec!["silence".to_string(),"snitch".to_string()]),
+            "{:?}",
+            runner.state().waiting_for
+        );
+        for viewer in 0..=votes.len() {
+            let view = filter_state_for_viewer(runner.state(), PlayerId(viewer as u8));
+            assert!(
+                matches!(&view.waiting_for, WaitingFor::VoteChoice { tallies, ballots, .. }
+                if tallies.iter().all(|v| *v==0) && ballots.is_empty()),
+                "prior choice leaked"
+            );
+            assert_eq!(
+                runner.life(PlayerId(viewer as u8)),
+                before[viewer],
+                "damage before simultaneous reveal"
+            );
+        }
+        if index == 1 {
+            let json = serde_json::to_string(&PersistedGameState::capture(runner.state().clone()))
+                .unwrap();
+            let restored = serde_json::from_str::<PersistedGameState>(&json)
+                .unwrap()
+                .prepare_for_restore(PersistedRestoreFinalization::DeferUntilRehydrated)
+                .unwrap()
+                .finalize_after_rehydration(|_| Ok(()))
+                .unwrap();
+            runner = GameRunner::from_state(restored);
+        }
+        let result = runner
+            .act(GameAction::ChooseOption {
+                choice: (*vote).into(),
+            })
+            .expect("legal ballot");
+        assert!(
+            !result.events.iter().any(|e| matches!(
+                e,
+                GameEvent::VoteCast { .. } | GameEvent::VoteResolved { .. }
+            )),
+            "not an actual vote"
+        );
+        let revelations: Vec<_> = result
+            .events
+            .iter()
+            .filter_map(|e| {
+                if let GameEvent::SecretChoicesRevealed { choices, .. } = e {
+                    Some(choices)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if index + 1 == votes.len() {
+            let expected_choices: Vec<_> = votes
+                .iter()
+                .enumerate()
+                .map(|(i, v)| (PlayerId((i + 1) as u8), (*v).into()))
+                .collect();
+            assert_eq!(
+                revelations,
+                vec![&expected_choices],
+                "reveal every choice simultaneously"
+            );
+        } else {
+            assert!(revelations.is_empty(), "earlier secret choices exposed");
+        }
+    }
+    for (index, damage) in expected.iter().enumerate() {
+        assert_eq!(
+            before[index] - runner.life(PlayerId(index as u8)),
+            *damage,
+            "seat {index}"
+        );
+    }
+    assert_eq!(
+        runner.state().objects[&spell].zone,
+        if flashback {
+            Zone::Exile
+        } else {
+            Zone::Graveyard
+        }
+    );
+}
+#[test]
+fn prisoners_dilemma_unanimity_mixed_and_flashback_real_actions() {
+    dilemma_game(&["silence", "silence", "silence"], &[0, 4, 4, 4], false);
+    dilemma_game(&["snitch", "snitch", "snitch"], &[0, 8, 8, 8], false);
+    dilemma_game(&["silence", "snitch", "silence"], &[0, 12, 0, 12], false);
+    dilemma_game(&["snitch", "silence", "snitch"], &[0, 0, 12, 0], true);
+    dilemma_game(&["silence"], &[0, 4], false);
+    dilemma_game(&["snitch"], &[0, 8], true);
+}

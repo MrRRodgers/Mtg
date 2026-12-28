@@ -756,7 +756,8 @@ fn importance(event: &GameEvent) -> LogImportance {
         | GameEvent::PhysicalContestStarted { .. }
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
-        | GameEvent::VoteResolved { .. } => LogImportance::Detail,
+        | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. } => LogImportance::Detail,
     }
 }
 
@@ -817,7 +818,8 @@ fn tone(event: &GameEvent) -> LogTone {
         | GameEvent::PhysicalContestStarted { .. }
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
-        | GameEvent::VoteResolved { .. } => LogTone::Informational,
+        | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. } => LogTone::Informational,
         // CR 701.17a + CR 701.17c: never narrated, because the paired `ZoneChanged`
         // already names the milled card and this event exists for mill triggers.
         GameEvent::Milled { .. }
@@ -1534,6 +1536,7 @@ fn categorize(event: &GameEvent) -> LogCategory {
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::XValueChosen { .. } => LogCategory::Special,
         GameEvent::CombatTaxPaid { .. } | GameEvent::CombatTaxDeclined { .. } => {
             LogCategory::Combat
@@ -2974,6 +2977,18 @@ fn format_segments_inner(
 
         GameEvent::VoteCast { voter, choice, .. } => {
             vec![player_seg(state, *voter), text(" voted "), text(choice)]
+        }
+        GameEvent::SecretChoicesRevealed { choices, .. } => {
+            let mut segs = vec![text("Secret choices revealed: ")];
+            for (i, (player, label)) in choices.iter().enumerate() {
+                if i > 0 {
+                    segs.push(text(", "));
+                }
+                segs.push(player_seg(state, *player));
+                segs.push(text(": "));
+                segs.push(text(label));
+            }
+            segs
         }
         GameEvent::VoteResolved { tallies, .. } => {
             let mut segs = vec![text("Vote resolved: ")];

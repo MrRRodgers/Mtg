@@ -75,6 +75,7 @@ impl<'a> ZoneConditionNode<'a> {
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::PlayerAttackedPlayer { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }

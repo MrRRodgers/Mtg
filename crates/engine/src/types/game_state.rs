@@ -28066,6 +28066,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -56800,6 +56801,7 @@ impl GameState {
                 | GameEvent::VoteCast { .. }
                 | GameEvent::CardNamed { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -57192,6 +57194,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -57382,6 +57385,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }

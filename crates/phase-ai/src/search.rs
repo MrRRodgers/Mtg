@@ -501,6 +501,30 @@ fn choose_action_with_session_inner(
             .map(|candidate| candidate.action.clone())
             .collect()
     };
+    // A Prisoner's Dilemma choice must not inspect earlier secret choices.
+    // Snitch is strictly dominant for the choosing player regardless of the
+    // other ballots: it deals no damage to that player in a mixed tally and
+    // eight instead of twelve when every other player snitches. Against all
+    // silence it likewise deals zero instead of four.
+    if let WaitingFor::VoteChoice {
+        options,
+        visibility,
+        voter_scope,
+        ..
+    } = &state.waiting_for
+    {
+        if *visibility == engine::types::ability::VoteVisibility::Secret
+            && *voter_scope == engine::types::ability::VoterScope::EachOpponent
+            && options.len() == 2
+            && options[0] == "silence"
+            && options[1] == "snitch"
+        {
+            let action = GameAction::ChooseOption {
+                choice: "snitch".into(),
+            };
+            return direct(in_contract(&action).then_some(action));
+        }
+    }
     // CR 103.5: For simultaneous mulligan states, the AI controller's only
     // job is to act on behalf of `ai_player`. If `ai_player` is not in the
     // pending set, there is nothing to choose — return None so the WASM

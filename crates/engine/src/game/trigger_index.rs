@@ -785,7 +785,7 @@ pub(crate) fn keys_from_event(event: &GameEvent, state: &GameState) -> Keys {
         GameEvent::VoteCast { .. } | GameEvent::VoteResolved { .. } => {
             push(TriggerEventKey::Voted);
         }
-        GameEvent::PowerToughnessChanged { .. } => {}
+        GameEvent::SecretChoicesRevealed { .. } | GameEvent::PowerToughnessChanged { .. } => {}
         GameEvent::CascadeMissed { .. }
         | GameEvent::CardNamed { .. }
         | GameEvent::CardPredicateGuessMade { .. }

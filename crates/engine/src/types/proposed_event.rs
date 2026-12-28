@@ -736,6 +736,21 @@ impl From<Option<PlayerId>> for EntryOwnershipActor {
     }
 }
 
+/// CR 728.1: provenance of life loss; only the inherent rad-counter
+/// instruction stamps Radiation, never damage or other loss events.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifeLossOrigin {
+    #[default]
+    Ordinary,
+    Radiation,
+}
+
+impl LifeLossOrigin {
+    pub fn is_ordinary(&self) -> bool {
+        matches!(self, Self::Ordinary)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ProposedEvent {
     ZoneChange {
@@ -1053,6 +1068,8 @@ pub enum ProposedEvent {
     },
     LifeLoss {
         player_id: PlayerId,
+        #[serde(default, skip_serializing_if = "LifeLossOrigin::is_ordinary")]
+        origin: LifeLossOrigin,
         amount: u32,
         #[serde(serialize_with = "crate::types::deterministic_serde::hash_set")]
         applied: HashSet<AppliedReplacementKey>,

@@ -9212,7 +9212,28 @@ pub(crate) fn attachment_object_count(types: Vec<TypeFilter>, prop: FilterProp) 
 fn parse_for_each_attached_to_source(input: &str) -> OracleResult<'_, QuantityRef> {
     let (rest, types) = parse_attachment_type_list(input)?;
     let (rest, prop) = parse_attachment_referent_prop(rest)?;
-    Ok((rest, attachment_object_count(types, prop)))
+    // CR 201.5a: inside a granted ability, "attached to this creature"
+    // names the host, while "other than [granting card name]" excludes
+    // only the particular granting object's incarnation. The quote masker
+    // emits a dedicated granter symbol; do not collapse it to host SelfRef
+    // or compare printed names (another copy of the Aura does count).
+    let (rest, excluded) = opt(preceded(
+        tag(" other than "),
+        super::target::parse_granting_object_ref,
+    ))
+    .parse(rest)?;
+    let mut count = attachment_object_count(types, prop);
+    if let Some(reference) = excluded {
+        if let QuantityRef::ObjectCount {
+            filter: TargetFilter::Typed(ref mut filter),
+        } = count
+        {
+            filter.properties.push(FilterProp::DistinctFrom {
+                reference: Box::new(reference),
+            });
+        }
+    }
+    Ok((rest, count))
 }
 
 fn parse_for_each_attacking_controller_type(input: &str) -> OracleResult<'_, QuantityRef> {
@@ -9714,7 +9735,11 @@ fn parse_player_counter_ref_tail(input: &str) -> OracleResult<'_, QuantityRef> {
 /// composed inside `parse_quantity_ref` so static and imperative parsing
 /// share a single grammar authority.
 pub fn parse_the_number_of_player_counters(input: &str) -> OracleResult<'_, QuantityRef> {
-    preceded(tag("the number of "), parse_player_counter_ref_tail).parse(input)
+    preceded(
+        alt((tag("the total number of "), tag("the number of "))),
+        parse_player_counter_ref_tail,
+    )
+    .parse(input)
 }
 
 /// CR 122.1: Typed alt over named player-counter kinds. Each arm emits the
@@ -9742,6 +9767,16 @@ fn parse_player_counter_possessor(input: &str) -> OracleResult<'_, CountScope> {
         value(CountScope::Opponents, tag("each opponent has")),
         value(CountScope::Opponents, tag("your opponents have")),
         value(CountScope::All, tag("each player has")),
+        // CR 122.1: named player counters among all players, as printed on
+        // Vault 12. Require the whole possessor; "among players and
+        // permanents" is a different census and must not be truncated.
+        value(
+            CountScope::All,
+            terminated(
+                tag("among players"),
+                peek(alt((eof, tag("."), tag(","), tag(";")))),
+            ),
+        ),
     ))
     .parse(input)
 }
@@ -16990,6 +17025,24 @@ mod tests {
             );
             assert_eq!(rest, "", "{phrase}");
         }
+    }
+
+    #[test]
+    fn total_rad_counters_among_players_is_named_player_count() {
+        let (rest, quantity) =
+            parse_quantity_ref("the total number of rad counters among players").unwrap();
+        assert_eq!(rest, "");
+        assert_eq!(
+            quantity,
+            QuantityRef::PlayerCounter {
+                kind: PlayerCounterKind::Rad,
+                scope: CountScope::All,
+            }
+        );
+        assert!(parse_the_number_of_player_counters(
+            "the total number of rad counters among players and permanents"
+        )
+        .is_err());
     }
 
     /// CR 122.1: the public entry point accepts the full "the number of …"

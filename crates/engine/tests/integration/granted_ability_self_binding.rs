@@ -7249,3 +7249,160 @@ mod toggo_rock {
         assert!(matches_target_filter(state, rock, filter, &context));
     }
 }
+
+#[test]
+fn animal_friend_real_four_seat_attack_counts_only_other_host_attachments() {
+    use engine::game::combat::AttackTarget;
+    use engine::game::effects::attach::attach_to;
+    use engine::game::object_reads::Reader;
+    use engine::types::actions::GameAction;
+    use engine::types::format::FormatConfig;
+    use engine::types::game_state::WaitingFor;
+    use engine::types::player::PlayerId;
+    for count in [0, 3] {
+        let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        let host = scenario.add_creature(P0, "Dogmeat test host", 3, 3).id();
+        let other = scenario.add_creature(P1, "Other host", 2, 2).id();
+        let source = scenario
+            .add_enchantment_from_oracle(P0, "Animal Friend", ANIMAL_FRIEND)
+            .with_subtypes(vec!["Aura"])
+            .from_oracle_text(ANIMAL_FRIEND)
+            .id();
+        let other_aura = scenario
+            .add_enchantment_from_oracle(P1, "Aura on other creature", "Enchant creature")
+            .with_subtypes(vec!["Aura"])
+            .from_oracle_text("Enchant creature")
+            .id();
+        let unattached = scenario
+            .add_artifact_from_oracle(P0, "Unattached Equipment", "Equip {1}")
+            .with_subtypes(vec!["Equipment"])
+            .from_oracle_text("Equip {1}")
+            .id();
+        let other_equipment = scenario
+            .add_artifact_from_oracle(P1, "Equipment on other creature", "Equip {1}")
+            .with_subtypes(vec!["Equipment"])
+            .from_oracle_text("Equip {1}")
+            .id();
+        let mut extras = Vec::new();
+        if count > 0 {
+            extras.push(
+                scenario
+                    .add_enchantment_from_oracle(P0, "Own Aura", "Enchant creature")
+                    .with_subtypes(vec!["Aura"])
+                    .from_oracle_text("Enchant creature")
+                    .id(),
+            );
+            extras.push(
+                scenario
+                    .add_artifact_from_oracle(P0, "Own Equipment", "Equip {1}")
+                    .with_subtypes(vec!["Equipment"])
+                    .from_oracle_text("Equip {1}")
+                    .id(),
+            );
+            extras.push(
+                scenario
+                    .add_enchantment_from_oracle(
+                        PlayerId(3),
+                        "Opponent Aura on our host",
+                        "Enchant creature",
+                    )
+                    .with_subtypes(vec!["Aura"])
+                    .from_oracle_text("Enchant creature")
+                    .id(),
+            );
+        }
+        let mut runner = scenario.build();
+        for (attachment, recipient) in [
+            (source, host),
+            (other_aura, other),
+            (other_equipment, other),
+        ] {
+            attach_to(runner.state_mut(), attachment, recipient);
+            assert_eq!(
+                runner.state().objects[&attachment].attached_to,
+                Some(AttachTarget::Object(recipient))
+            );
+        }
+        for attachment in &extras {
+            attach_to(runner.state_mut(), *attachment, host);
+            assert_eq!(
+                runner.state().objects[attachment].attached_to,
+                Some(AttachTarget::Object(host))
+            );
+        }
+        runner.state_mut().layers_dirty.mark_full();
+        evaluate_layers(runner.state_mut());
+        assert!(runner.state().objects[&unattached].attached_to.is_none());
+        runner.advance_to_combat();
+        for _ in 0..16 {
+            if matches!(
+                runner.state().waiting_for,
+                WaitingFor::DeclareAttackers { .. }
+            ) {
+                break;
+            }
+            runner
+                .act(GameAction::PassPriority)
+                .expect("advance to declaring attackers");
+        }
+        runner
+            .declare_attackers(&[(host, AttackTarget::Player(P1))])
+            .expect("actual attack");
+        runner.advance_until_stack_empty();
+        let squirrels: Vec<_> = runner
+            .state()
+            .objects
+            .values()
+            .filter(|o| o.zone == Zone::Battlefield && o.is_token && o.name == "Squirrel")
+            .collect();
+        assert_eq!(
+            squirrels.len(),
+            1,
+            "only the granted attack creates one Squirrel"
+        );
+        let token = squirrels[0];
+        assert_eq!(token.controller, P0);
+        assert_eq!(token.counters(Reader::Outside).get(&CounterType::Plus1Plus1).copied().unwrap_or(0), count,
+            "exclude the exact granter, count all attached Aura/Equipment on the host regardless of controller");
+        assert_eq!(token.power(Reader::Outside), Some(1 + count as i32));
+        assert_eq!(token.toughness(Reader::Outside), Some(1 + count as i32));
+    }
+}
+
+#[test]
+fn animal_friend_parser_binds_host_and_exact_granter() {
+    let parsed = parse_oracle_text(
+        ANIMAL_FRIEND,
+        "Animal Friend",
+        &[],
+        &["Enchantment".to_string()],
+        &["Aura".to_string()],
+    );
+    let execute = parsed
+        .statics
+        .iter()
+        .flat_map(|s| s.modifications.iter())
+        .find_map(|m| match m {
+            ContinuousModification::GrantTrigger { trigger } => trigger.execute.as_deref(),
+            _ => None,
+        })
+        .expect("printed attack trigger");
+    let tail = execute
+        .sub_ability
+        .as_deref()
+        .expect("token counter clause");
+    let serialized = serde_json::to_string(tail).expect("serializable");
+    assert!(!serialized.contains("Unimplemented"), "{serialized}");
+    assert!(
+        serialized.contains("PutCounter") && serialized.contains("LastCreated"),
+        "counter goes onto produced Squirrel: {serialized}"
+    );
+    assert!(
+        serialized.contains("DistinctFrom")
+            && serialized.contains("GrantingObject")
+            && serialized.contains("AttachedTo")
+            && serialized.contains("Source"),
+        "host count excluding exact granter: {serialized}"
+    );
+}

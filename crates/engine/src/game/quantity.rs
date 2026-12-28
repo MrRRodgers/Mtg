@@ -2878,6 +2878,7 @@ pub(crate) fn static_condition_uses_unspent_mana(condition: &StaticCondition) ->
         | StaticCondition::IsDefendingPlayer { .. }
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: the poison predicate reads poison counters, never mana.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -6525,6 +6526,35 @@ fn resolve_ref_exact(
         // requires. `ManaValue` doesn't need LKI: the printed mana cost is
         // stable across zones.
         QuantityRef::PropertyAggregate(aggregate) => {
+            // CR 701.9c: an unrevealed card discarded into a hidden zone
+            // has no defined mana value. Read the settled instruction receipt.
+            if let CardTypeSetSource::TrackedSet {
+                set: TrackedAnaphorSource::ChainSet,
+                caused_by: Some(crate::types::ability::ThisWayCause::Discarded),
+                filter,
+            } = aggregate.source()
+            {
+                if aggregate.property() == ObjectProperty::ManaValue {
+                    if let Some(receipt) = state.settled_discards_this_way.as_deref() {
+                        let values = receipt
+                            .discards
+                            .iter()
+                            .filter_map(|discard| discard.public_departure.as_deref())
+                            .filter(|record| {
+                                filter.as_ref().is_none_or(|filter| {
+                                crate::game::filter::matches_target_filter_on_zone_change_record(
+                                    state, record, filter, &filter_ctx,
+                                )
+                            })
+                            })
+                            .map(|record| u32_to_i32_saturating(record.mana_value));
+                        return match aggregate.function() {
+                            AggregateFunction::Sum => sum_exact_i64(values),
+                            function => i64::from(reduce_property_values(values, function)),
+                        };
+                    }
+                }
+            }
             let journal_controller = ability
                 .and_then(|ability| ability.original_controller)
                 .unwrap_or(controller);
@@ -9692,6 +9722,26 @@ fn read_counters_on_scope<T>(
                     .map(|lki| read(lki.counters.read(Reader::Ability))),
                 BattlefieldDepartureCounterContext::Malformed => None,
                 BattlefieldDepartureCounterContext::NotBattlefieldDeparture => {
+                    // Damage-to-player triggers identify the incarnation that
+                    // dealt the damage. A blink does not substitute the new
+                    // creature's counters for the original one's last known map.
+                    if let Some(GameEvent::DamageDealt {
+                        source_id,
+                        source_incarnation: Some(incarnation),
+                        ..
+                    }) = event.as_ref()
+                    {
+                        if let Some(live) = state.objects.get(source_id).filter(|object| {
+                            object.zone == Zone::Battlefield && object.incarnation == *incarnation
+                        }) {
+                            return Some(read(live.counters(Reader::Ability)));
+                        }
+                        return state
+                            .lki_by_incarnation
+                            .get(source_id)
+                            .and_then(|history| history.get(incarnation))
+                            .map(|lki| read(lki.counters.read(Reader::Ability)));
+                    }
                     let object_id = event
                         .as_ref()
                         .and_then(crate::game::targeting::extract_source_from_event)?;

@@ -1464,3 +1464,124 @@ fn build_synchronized_eviction_board(subtypes: &[&str; 2]) -> (GameRunner, Objec
     seed_creature_types_from_board(&mut runner);
     (runner, eviction)
 }
+
+/// Printed Fallout card. CR 508.5 and 728: only the defending player's rad
+/// counters establish whether its blocker restrictions apply.
+const NIGHTKIN_AMBUSHER: &str = "Ward {2}\nWhen this creature enters, target player gets four rad counters.\nThis creature can't be blocked as long as defending player has a rad counter.";
+
+#[test]
+fn commander_nightkin_ambusher_defender_rad_counters_gate_blocking() {
+    use engine::types::keywords::KeywordKind;
+    use engine::types::player::PlayerCounterKind;
+    let p2 = PlayerId(2);
+    for (defending_rad, other_rad, expected_blockable) in
+        [(0, 0, true), (0, 4, true), (4, 0, false)]
+    {
+        let mut scenario = GameScenario::new_n_player(4, 42);
+        scenario.at_phase(Phase::PreCombatMain);
+        let ambusher = scenario
+            .add_creature_from_oracle(P0, "Nightkin Ambusher", 4, 4, NIGHTKIN_AMBUSHER)
+            .id();
+        let ally = scenario.add_creature(P0, "Grizzly Bears", 2, 2).id();
+        let blocker = scenario.add_creature(P1, "Runeclaw Bear", 2, 2).id();
+        let mut runner = scenario.build();
+        runner
+            .state_mut()
+            .players
+            .iter_mut()
+            .find(|p| p.id == P1)
+            .unwrap()
+            .add_player_counters(&PlayerCounterKind::Rad, defending_rad);
+        runner
+            .state_mut()
+            .players
+            .iter_mut()
+            .find(|p| p.id == p2)
+            .unwrap()
+            .add_player_counters(&PlayerCounterKind::Rad, other_rad);
+        let obj = &runner.state().objects[&ambusher];
+        assert!(engine::game::keywords::has_keyword_kind(
+            obj,
+            KeywordKind::Ward
+        ));
+        assert!(
+            obj.static_definitions.iter_unchecked().any(|d| matches!(
+                d.mode,
+                StaticMode::CantBeBlocked
+            ) && matches!(
+                d.condition.as_ref(),
+                Some(StaticCondition::DefendingPlayerHasRadCounter)
+            )),
+            "missing typed rad gate"
+        );
+        advance_to_declare_attackers(&mut runner);
+        declare_attackers_and_reach_blockers(
+            &mut runner,
+            &[
+                (ambusher, AttackTarget::Player(P1)),
+                (ally, AttackTarget::Player(P1)),
+            ],
+        );
+        let legal = legal_attackers_for(&runner, blocker);
+        assert!(
+            legal.contains(&ally),
+            "reach guard: unrestricted attacker must be blockable"
+        );
+        assert_eq!(
+            legal.contains(&ambusher),
+            expected_blockable,
+            "defender rads={defending_rad}, other={other_rad}, legal={legal:?}"
+        );
+        assert_eq!(
+            runner.declare_blockers(&[(blocker, ambusher)]).is_ok(),
+            expected_blockable
+        );
+    }
+}
+
+#[test]
+fn commander_nightkin_ambusher_etb_radiates_exact_target() {
+    use engine::game::triggers::process_triggers;
+    use engine::game::zone_pipeline::{move_object_for_test, ZoneMoveRequest};
+    use engine::types::ability::TargetRef;
+    use engine::types::actions::GameAction;
+    use engine::types::player::PlayerCounterKind;
+    let p2 = PlayerId(2);
+    let mut scenario = GameScenario::new_n_player(4, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let ambusher = scenario
+        .add_creature_to_hand_from_oracle(P0, "Nightkin Ambusher", 4, 4, NIGHTKIN_AMBUSHER)
+        .id();
+    let mut runner = scenario.build();
+    let mut events = Vec::new();
+    assert!(!move_object_for_test(
+        runner.state_mut(),
+        ZoneMoveRequest::effect(ambusher, Zone::Battlefield, ambusher),
+        &mut events
+    ));
+    process_triggers(runner.state_mut(), &events);
+    runner.advance_until_stack_empty();
+    assert!(
+        matches!(
+            runner.state().waiting_for,
+            WaitingFor::TriggerTargetSelection { .. } | WaitingFor::TargetSelection { .. }
+        ),
+        "ETB needs exact player target, got {:?}",
+        runner.state().waiting_for
+    );
+    runner
+        .act(GameAction::ChooseTarget {
+            target: Some(TargetRef::Player(p2)),
+        })
+        .expect("choose player for rads");
+    runner.advance_until_stack_empty();
+    assert!(runner.state().stack.is_empty());
+    for p in &runner.state().players {
+        assert_eq!(
+            p.player_counter(&PlayerCounterKind::Rad),
+            if p.id == p2 { 4 } else { 0 },
+            "wrong player {:?}",
+            p.id
+        );
+    }
+}

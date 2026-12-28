@@ -130,6 +130,16 @@ VERIFIED_PERCEPTION_STALE_MARKER = {
 }
 
 
+# Silver Shroud Costume: four-seat seed 199 public package confirms exact
+# flash/own-creature attachment, shroud expiry, equip transfer and unblockability.
+VERIFIED_SILVER_SHROUD_STALE_MARKER = {
+    "key": "silver shroud costume",
+    "confirmed_misparse": "wrong_object",
+    "identity_rules_sha256": "5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8",
+    "regression": "scripts/commander-silver-shroud-regression.mjs",
+}
+
+
 def reviewed_identity_rules_hash(record):
     keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
     encoded = json.dumps(fields(record, keys), ensure_ascii=False,
@@ -145,6 +155,7 @@ def apply_verified_stale_marker(base, manifest, seen):
         [VERIFIED_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER],
     ):
         raise ValueError("Unreviewed stale-marker correction; refusing")
     if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":

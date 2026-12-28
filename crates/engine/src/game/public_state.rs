@@ -633,6 +633,7 @@ pub fn mark_public_state_from_events(state: &mut GameState, events: &[GameEvent]
             | GameEvent::VoteCast { .. }
             | GameEvent::CardNamed { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::CardPredicateGuessMade { .. }

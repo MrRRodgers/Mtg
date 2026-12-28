@@ -14337,6 +14337,7 @@ pub(crate) fn static_condition_reads_filter_population(
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: a player-counter predicate carries no filter or counted
         // population, like the monarch arm above.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -14941,6 +14942,7 @@ fn replacement_condition_reads_filter_population(
         | ReplacementCondition::SourceTappedState { .. }
         | ReplacementCondition::EventSourceControlledBy { .. }
         | ReplacementCondition::EffectCausedDiscard
+        | ReplacementCondition::LifeLossFromRadiation
         | ReplacementCondition::EffectCausedPlacement
         | ReplacementCondition::PlacementByTaggedAbility { .. }
         | ReplacementCondition::OnlyExtraTurn
@@ -27407,6 +27409,7 @@ fn collect_settled_discards(
             | GameEvent::Clash { .. }
             | GameEvent::VoteCast { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::DebugActionUsed { .. }
@@ -34182,7 +34185,34 @@ fn resolve_chain_body(
                     .as_ref()
                     .is_some_and(condition_references_scoped_player)
         });
-        if (after_scope.is_none() || scoped_template.optional || after_scope_is_own_scoped_tail)
+        // A cross-player receipt comparison runs once after the
+        // simultaneous discard, never between the two private choices.
+        let after_scope_reads_discard_comparison = after_scope.as_deref().is_some_and(|tail| {
+            tail.player_scope.is_none()
+                && matches!(&tail.condition, Some(AbilityCondition::And { conditions })
+                    if conditions.len() == 2
+                    && conditions.iter().any(|condition| matches!(condition,
+                        AbilityCondition::QuantityCheck {
+                            lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+                                caused_by: Some(crate::types::ability::ThisWayCause::Discarded), destination: None, ..
+                            }}, .. }
+                    ))
+                    && conditions.iter().any(|condition| matches!(condition,
+                        AbilityCondition::QuantityCheck {
+                            lhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(left) },
+                            rhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(right) }, ..
+                        } if [left, right].iter().all(|aggregate|
+                            aggregate.property() == ObjectProperty::ManaValue
+                            && matches!(aggregate.source(), CardTypeSetSource::TrackedSet {
+                                caused_by: Some(crate::types::ability::ThisWayCause::Discarded), ..
+                            }))
+                    ))
+                )
+        });
+        if (after_scope.is_none()
+            || scoped_template.optional
+            || after_scope_is_own_scoped_tail
+            || after_scope_reads_discard_comparison)
             && scoped_discard::should_collect_player_scope_choices(&scoped_template)
         {
             progress = scoped_discard::start_player_scope_choices(

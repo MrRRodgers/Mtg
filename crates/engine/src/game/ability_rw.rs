@@ -2298,6 +2298,7 @@ fn legacy_static_condition(x: &StaticCondition) -> bool {
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: no `legacy_player_scope` classifier exists — same
         // reasoning as the monarch arm above.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -8227,6 +8228,11 @@ fn rw_static_condition(x: &StaticCondition) -> RwProfile {
         // CR 122.1f: the poison predicate reads the scoped player's poison
         // total (the sibling-mutable `PlayerLife` row), exactly like the
         // `TriggerCondition::IsPoisoned` sibling — never a designation.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            let mut p = reads_player_of(StateKind::PlayerLife);
+            p.merge(rw_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE));
+            p
+        }
         StaticCondition::PlayerIsPoisoned { player } => {
             let mut p = reads_player_of(StateKind::PlayerLife);
             p.merge(rw_player_scope(player));

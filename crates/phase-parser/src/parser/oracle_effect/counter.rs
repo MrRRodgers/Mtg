@@ -1170,6 +1170,44 @@ pub(super) fn try_parse_remove_counter(lower: &str, ctx: &mut ParseContext) -> O
         });
     }
 
+    // CR 122.1, 107.1b: leave one counter of the printed kind on the
+    // source (Lily Bowen). Bind the count to the same source the removal
+    // targets. This is not the negative "remove all" sentinel, even when
+    // there are initially zero counters. Decline other recipients until
+    // their quantity scope can be proven rather than guessing a source.
+    if let Some(tail) = after_remove.strip_prefix("all but one ") {
+        let (remaining, kind) = nom_primitives::parse_counter_type_typed(tail).ok()?;
+        let ((), target_text) =
+            nom_on_lower(remaining.trim_start(), remaining.trim_start(), |i| {
+                value((), tag("counter from ")).parse(i)
+            })?;
+        let target_text = target_text.trim_end_matches('.').trim();
+        if !matches!(target_text, "it" | "~") {
+            return None;
+        }
+        let (target, remainder) = resolve_counter_target_with_remainder(target_text, ctx);
+        if target != TargetFilter::SelfRef || !remainder.is_empty() {
+            return None;
+        }
+        return Some(Effect::RemoveCounter {
+            counter_type: Some(kind.clone()),
+            count: QuantityExpr::ClampMin {
+                inner: Box::new(QuantityExpr::Offset {
+                    inner: Box::new(QuantityExpr::Ref {
+                        qty: QuantityRef::CountersOn {
+                            scope: ObjectScope::Source,
+                            counter_type: Some(kind),
+                        },
+                    }),
+                    offset: -1,
+                }),
+                minimum: 0,
+            },
+            target,
+            scope: CounterRemovalScope::Single,
+        });
+    }
+
     // CR 122.1: "remove all" uses sentinel count -1, resolved to actual count at runtime.
     // Also handle "up to N" prefix (player may remove fewer).
     // CR 615.5 + CR 615.12: Parse the demonstrative as an event reference.

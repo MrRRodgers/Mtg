@@ -348,6 +348,7 @@ fn static_condition_to_restriction_condition(
         // variant exists for this player-scoped poison check. The trigger-side
         // bridge handles it via `TriggerCondition::IsPoisoned`, but the
         // restriction surface (cast/activation gates) has no equivalent.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. } => None,
         // CR 122.1: source-counter activation gate — "Activate only if it has no time
         // counters on it" (Temple of Cyclical Time) and the counter-threshold restriction

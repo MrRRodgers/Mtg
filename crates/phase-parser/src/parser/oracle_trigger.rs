@@ -2480,6 +2480,8 @@ pub(crate) fn parse_trigger_line_with_index_ir(
             &if_condition,
         ),
         in_trigger: true,
+        damage_source_controller_group: partial_def.damage_received_grouping
+            == DamageReceivedGrouping::PerSourceController,
         // CR 603.10a + CR 608.2h: retain the phrase proof used by existing
         // body readers. Bare return comparands require agreement across all
         // limbs of the parsed head.
@@ -9008,6 +9010,7 @@ pub fn static_condition_to_trigger_condition(sc: &StaticCondition) -> Option<Tri
         // CR 509.1b: recipient-scoped block-evasion gate; no intervening-if
         // (`TriggerCondition`) equivalent — lowering returns `None`.
         | StaticCondition::RecipientAttackingOwnerTarget { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::DefendingPlayerControls { .. }
         | StaticCondition::SourceAttackingAlone
         | StaticCondition::SourceIsAttacking
@@ -10694,6 +10697,33 @@ fn extract_if_condition_with_card_name(
         return IfExtraction::hoisted(strip_condition_clause(text, pos, clause_len), condition);
     }
 
+    // CR 603.4 + CR 700.9: an immediate self-bound modification predicate
+    // gates both trigger creation and resolution. Do not hoist later riders
+    // or a pronoun that names a different creature.
+    if source_is_self {
+        let gate = terminated(
+            (
+                tag::<_, _, OracleError<'_>>("if it"),
+                alt((tag("'s "), tag("’s "), tag(" is "))),
+                tag("modified"),
+            ),
+            peek(alt((tag(","), eof))),
+        )
+        .parse(lower.trim_start());
+        if let Ok((rest, _)) = gate {
+            let pos = leading_if_start;
+            let clause_len = lower.len() - pos - rest.len();
+            return IfExtraction::hoisted(
+                strip_condition_clause(text, pos, clause_len),
+                TriggerCondition::SourceMatchesFilter {
+                    filter: TargetFilter::Typed(
+                        TypedFilter::creature().properties(vec![FilterProp::Modified]),
+                    ),
+                },
+            );
+        }
+    }
+
     // CR 603.4 + CR 701.60a/d: "if it's not suspected" — source-designation
     // intervening-if (Rubblebelt Braggart). Source-referential ("it" = the
     // attacking source), so it is handled here rather than through the generic
@@ -11646,6 +11676,34 @@ fn parse_zone_change_object_filter_condition<'a>(
         head_enters_battlefield,
     ) {
         return Ok((rest, condition));
+    }
+    // CR 208.4b, 603.4, 603.10a: Jason Bright's past-tense comparison
+    // reads both powers of the SAME departed object from the death record,
+    // not the source or the card now in the graveyard. Restrict the exact
+    // printed comparison to a proven battlefield-to-graveyard trigger.
+    if trigger_zone_change == Some((Zone::Battlefield, Zone::Graveyard)) {
+        if let Ok((rest, _)) =
+            tag::<_, _, OracleError<'_>>("if its power was different from its base power")
+                .parse(input)
+        {
+            return Ok((
+                rest,
+                TriggerCondition::QuantityComparison {
+                    lhs: QuantityExpr::Ref {
+                        qty: QuantityRef::Power {
+                            scope: ObjectScope::EventSource,
+                            target_slot: crate::types::ability::PowerTargetSlot::Derived,
+                        },
+                    },
+                    comparator: Comparator::NE,
+                    rhs: QuantityExpr::Ref {
+                        qty: QuantityRef::BasePower {
+                            scope: ObjectScope::EventSource,
+                        },
+                    },
+                },
+            ));
+        }
     }
     // CR 603.10a: dying-object P/T-vs-fixed ("if its toughness was less than 1",
     // Massacre Girl). Shares the "if its <stat> " prefix with the possessive arm
@@ -23363,7 +23421,17 @@ fn try_parse_one_or_more_combat_damage_to_player(
     def.damage_kind = head.damage_kind;
     def.valid_source = Some(head.source);
     def.valid_target = Some(recipient);
-    def.damage_received_grouping = grouping;
+    // A singular opponent owns the plural source population: group by that
+    // opponent, not by damaged player, when the recipient is collective.
+    def.damage_received_grouping = if grouping == DamageReceivedGrouping::WholeBatch
+        && (lower.starts_with("whenever one or more creatures an opponent controls deal ")
+            || lower.starts_with("when one or more creatures an opponent controls deal "))
+        && def.damage_kind == DamageKindFilter::CombatOnly
+    {
+        DamageReceivedGrouping::PerSourceController
+    } else {
+        grouping
+    };
     def.batched = true;
     Some((TriggerMode::DamageDoneOnceByController, def))
 }

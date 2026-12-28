@@ -7268,6 +7268,7 @@ fn lose_life_applier(
             player_id,
             amount,
             applied,
+            origin,
             damage_source,
         } = event
         else {
@@ -7287,6 +7288,7 @@ fn lose_life_applier(
             player_id,
             amount: new_amount,
             applied,
+            origin,
             damage_source,
         });
     }
@@ -7300,6 +7302,7 @@ fn lose_life_applier(
                 player_id,
                 amount,
                 applied,
+                origin,
                 damage_source,
             },
             Effect::LoseLife {
@@ -7313,6 +7316,7 @@ fn lose_life_applier(
                     player_id: *player_id,
                     amount: new_amount,
                     applied: applied.clone(),
+                    origin: *origin,
                     damage_source: *damage_source,
                 });
             }
@@ -13469,6 +13473,13 @@ fn evaluate_replacement_condition_on(
         // spell/ability effect itself, or another replacement/prevention
         // effect's modification. Cost payments and turn-based actions stamp
         // `Other` and fail closed here.
+        ReplacementCondition::LifeLossFromRadiation => matches!(
+            event,
+            ProposedEvent::LifeLoss {
+                origin: crate::types::proposed_event::LifeLossOrigin::Radiation,
+                ..
+            }
+        ),
         ReplacementCondition::EffectCausedPlacement => {
             let cause = match event {
                 ProposedEvent::AddCounter { placement, .. } => match placement {
@@ -29226,6 +29237,7 @@ mod tests {
                     player_id: PlayerId(0),
                     amount: 1,
                     applied: HashSet::new(),
+                    origin: Default::default(),
                     damage_source: Default::default(),
                 },
                 vec![
@@ -31309,6 +31321,7 @@ mod tests {
             player_id: PlayerId(1),
             amount,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         }
     }
@@ -42822,6 +42835,7 @@ mod tests {
             player_id: PlayerId(1),
             amount: 3,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         };
         let mut events = Vec::new();
@@ -42890,6 +42904,7 @@ mod tests {
                         player_id: *recipient,
                         amount: 3,
                         applied: HashSet::new(),
+                        origin: Default::default(),
                         damage_source: Default::default(),
                     },
                     &mut events,
@@ -42926,6 +42941,7 @@ mod tests {
                 player_id: PlayerId(1),
                 amount: 3,
                 applied: HashSet::new(),
+                origin: Default::default(),
                 damage_source: Default::default(),
             },
             &mut events,
@@ -42957,6 +42973,7 @@ mod tests {
                 player_id: PlayerId(1),
                 amount: 3,
                 applied: HashSet::new(),
+                origin: Default::default(),
                 damage_source: Default::default(),
             },
             &mut events,
@@ -43001,6 +43018,7 @@ mod tests {
             player_id: PlayerId(1),
             amount: 3,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         };
         let mut events = Vec::new();
