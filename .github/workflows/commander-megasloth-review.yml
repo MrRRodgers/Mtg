@@ -1,0 +1,61 @@
+name: Verify Lumbering Megasloth mixed counter census
+on:
+  push:
+    branches: [commander-megasloth-counter-review-v2]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        run: |
+          printf '%s  %s\n' 56bfb29cebd2336180440e242c921b3492136305a66d27f752c98ef6ca99eb95 scripts/commander-megasloth-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-megasloth-candidate.patch
+          git apply scripts/commander-megasloth-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify typed cost reduction and fail-closed count parsing
+        run: |
+          cargo test --locked -p phase-parser --lib static_lumbering_megasloth_counts_players_and_permanents -- --nocapture
+          cargo test --locked -p phase-parser --lib static_cost_reduction_with_unreadable_for_each_count_fails_closed -- --nocapture
+      - name: Verify actual four-seat Megasloth cast
+        run: |
+          cat > crates/engine/tests/commander_megasloth_ci.rs <<'RS'
+          #[path = "integration/cavern_hoard_dragon_cost_reduction.rs"]
+          mod cavern_hoard_dragon_cost_reduction;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_megasloth_ci -- --nocapture
+          rm crates/engine/tests/commander_megasloth_ci.rs
+      - name: Export actual verified card data
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-megasloth"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Lumbering Megasloth" --output "$out/generated.json"
+          rm "$out/AtomicCards.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-megasloth-reviewed-export
+          path: ${{ runner.temp }}/commander-megasloth/
+          if-no-files-found: error
+          retention-days: 7
