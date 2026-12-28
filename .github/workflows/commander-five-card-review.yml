@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 089490d64065c4bf8f1d44bd2adffce72cb9e0a4b6ac2560751cd026df02f4cb scripts/commander-five-card-candidate.patch | sha256sum --check
+          printf '%s  %s\n' b8c6d3db658d962c229a98b0dd0fd40f764d0caf4dda6d4ed27d0c4a1cdce1fa scripts/commander-five-card-candidate.patch | sha256sum --check
           git apply --check scripts/commander-five-card-candidate.patch
           git apply scripts/commander-five-card-candidate.patch
           cargo fmt --all

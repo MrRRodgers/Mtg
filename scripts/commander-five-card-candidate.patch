@@ -1204,12 +1204,12 @@ index 57df380..d7c547b 100644
 +#[test]
 +fn selvalas_stampede_parses_to_two_ordered_batch_outcomes() {
 +    use engine::types::ability::{Effect, VoteTally};
-+    let parsed = parse_effect_chain(
-+        "Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
-+        AbilityKind::Spell,
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        STAMPEDE, "Selvala's Stampede",
++        &[], &["Sorcery".to_string()], &[],
 +    );
-+    let Effect::Vote { choices, per_choice_effect, tally_mode, .. } = parsed.effect.as_ref()
-+        else { panic!("not a vote: {:?}", parsed.effect); };
++    let Effect::Vote { choices, per_choice_effect, tally_mode, .. } = parsed.abilities.first().expect("actual Oracle spell ability").effect.as_ref()
++        else { panic!("not a full-card vote: {:?}", parsed.abilities); };
 +    assert_eq!(choices, &vec!["wild".to_string(), "free".to_string()]);
 +    assert_eq!(*tally_mode, VoteTally::OrderedAggregates);
 +    assert!(matches!(per_choice_effect[0].effect.as_ref(),
