@@ -94,6 +94,48 @@ def candidate_manifest(base, generated, keys, base_sha, generated_sha):
     }
 
 
+# Steel Hellkite's printed controller/CMV combat-damage restriction was
+# already present in the pinned rules. The actual live browser regression
+# proved that exact behavior in a legal four-seat match (seed 593, 768
+# submitted engine actions). This is deliberately NOT a generic marker
+# removal feature. Any other stale marker requires its own reviewed rule
+# fingerprint and a genuine behavior regression.
+VERIFIED_STALE_MARKER = {
+    "key": "steel hellkite",
+    "confirmed_misparse": "dropped_qualifier",
+    "identity_rules_sha256": "251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16",
+    "regression": "scripts/commander-steel-hellkite-regression.mjs",
+}
+
+
+def reviewed_identity_rules_hash(record):
+    keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
+    encoded = json.dumps(fields(record, keys), ensure_ascii=False,
+                         sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def apply_verified_stale_marker(base, manifest, seen):
+    stale = manifest.get("verified_stale_markers", [])
+    if stale == []:
+        return
+    if stale != [VERIFIED_STALE_MARKER]:
+        raise ValueError("Unreviewed stale-marker correction; refusing")
+    if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":
+        raise ValueError("Stale-marker correction requires the exact pinned card data")
+    key = VERIFIED_STALE_MARKER["key"]
+    if key in seen:
+        raise ValueError("Stale-marker correction overlaps actual rule repair")
+    original = base[key]
+    if reviewed_identity_rules_hash(original) != VERIFIED_STALE_MARKER["identity_rules_sha256"]:
+        raise ValueError("Steel Hellkite identity/rules differ from actual verified combat")
+    metadata = original.get("metadata", {})
+    if metadata.get("confirmed_misparse") != VERIFIED_STALE_MARKER["confirmed_misparse"]:
+        raise ValueError("Steel Hellkite expected stale marker differs")
+    base[key] = {**original, "metadata": {k: v for k, v in metadata.items()
+                                        if k != "confirmed_misparse"}}
+
+
 def apply_manifest(base, manifest):
     if manifest.get("schema") != 1:
         raise ValueError("Unsupported patch manifest schema")
@@ -132,6 +174,7 @@ def apply_manifest(base, manifest):
         if clear is not None:
             updated["metadata"] = {k: v for k, v in metadata.items() if k != "confirmed_misparse"}
         base[key] = updated
+    apply_verified_stale_marker(base, manifest, seen)
     return base
 
 
@@ -155,6 +198,8 @@ def main():
         Path(args.output).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         return
     manifest, _ = read(args.manifest)
+    if manifest.get('verified_stale_markers') and base_sha != manifest.get('review_base_sha256'):
+        raise ValueError('Stale-marker correction requires exact pinned source bytes')
     data = apply_manifest(base, manifest)
     directory = Path(args.out_dir)
     directory.mkdir(parents=True, exist_ok=True)

@@ -50,6 +50,7 @@ fn spell_record(name: &str) -> SpellCastRecord {
         from_zone: Zone::Hand,
         cast_variant: engine::types::game_state::CastingVariant::Normal,
         was_kicked: false,
+        paid_with_treasure_mana: false,
         spell_object_id: None,
         from_outside_game: false,
         prepared_copy_source: None,

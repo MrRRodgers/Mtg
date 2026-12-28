@@ -1377,6 +1377,29 @@ pub(crate) fn compute_options(
                     || !prior_choices.contains(id)
             })
             .filter(|id| {
+                if *distinctness != PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat {
+                    return true;
+                }
+                let source = trigger_source
+                    .map(|ctx| ctx.identity.reference)
+                    .or_else(|| {
+                        source_incarnation
+                            .or_else(|| state.objects.get(&source_id).map(|o| o.incarnation))
+                            .map(|incarnation| {
+                                crate::types::identifiers::ObjectIncarnationRef::of(
+                                    source_id,
+                                    incarnation,
+                                )
+                            })
+                    });
+                !state
+                    .last_combat_direct_attacks
+                    .iter()
+                    .any(|(player, attacker, defender)| {
+                        *player == choosing_player && Some(*attacker) == source && *defender == **id
+                    })
+            })
+            .filter(|id| {
                 restriction.as_ref().is_none_or(|filter| {
                     super::matches_player_scope(state, **id, filter, choosing_player, source_id)
                 })
@@ -2254,6 +2277,55 @@ mod tests {
             }
             other => panic!("Expected NamedChoice, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn last_combat_random_opponent_excludes_exact_previous_direct_attack() {
+        let mut state = GameState::new_two_player(42);
+        let source = crate::types::identifiers::ObjectIncarnationRef::of(ObjectId(100), 7);
+        let choice = ChoiceType::Opponent {
+            restriction: None,
+            distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat,
+        };
+        let options = |state: &GameState, incarnation| {
+            compute_options(
+                state,
+                &choice,
+                PlayerId(0),
+                source.object_id,
+                None,
+                Some(incarnation),
+                &[],
+            )
+        };
+        assert_eq!(options(&state, 7), vec!["1".to_string()]);
+        state.combat = Some(crate::game::combat::CombatState {
+            direct_attacks_this_combat: vec![(source, PlayerId(1))],
+            ..Default::default()
+        });
+        state.active_player = PlayerId(0);
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert!(options(&state, 7).is_empty());
+        assert_eq!(
+            options(&state, 8),
+            vec!["1".to_string()],
+            "a new incarnation has no old memory"
+        );
+        state.active_player = PlayerId(1);
+        state.combat = Some(Default::default());
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert!(
+            options(&state, 7).is_empty(),
+            "other player's combat does not overwrite your history"
+        );
+        state.active_player = PlayerId(0);
+        state.combat = Some(Default::default());
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert_eq!(
+            options(&state, 7),
+            vec!["1".to_string()],
+            "a later no-attack combat clears prior exclusions"
+        );
     }
 
     #[test]

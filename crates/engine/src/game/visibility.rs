@@ -7584,6 +7584,7 @@ fn redact_spell_cast_record(record: &mut crate::types::game_state::SpellCastReco
         from_outside_game: _,
         cast_variant: _,
         was_kicked: _,
+        paid_with_treasure_mana: _,
         spell_object_id,
         // An id-only link kept as-is; stable-id tracking is out of scope.
         prepared_copy_source: _,

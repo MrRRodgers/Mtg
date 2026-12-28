@@ -429,6 +429,10 @@ pub struct CombatState {
         serialize_with = "crate::types::deterministic_serde::hash_map_of_hash_set"
     )]
     pub creature_attacked_defenders_this_combat: HashMap<ObjectId, HashSet<PlayerId>>,
+    /// CR 508.6: declarations directly against a player, retaining exact
+    /// attacker incarnation even if the attacker subsequently leaves combat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub direct_attacks_this_combat: Vec<(ObjectIncarnationRef, PlayerId)>,
     /// CR 400.7 + CR 508.1: exact current-combat attack ledger for source
     /// intervening-if conditions. The raw-id defender map remains a display
     /// history; this identity ledger must not match a re-entered object.
@@ -500,6 +504,7 @@ impl PartialEq for CombatState {
             pre_payment_board: _,
             attacked_defenders_this_combat,
             creature_attacked_defenders_this_combat,
+            direct_attacks_this_combat,
             attacking_incarnations_this_combat,
             creature_blocked_attackers_this_combat,
             removed_attackers_this_combat,
@@ -523,6 +528,7 @@ impl PartialEq for CombatState {
             && attacked_defenders_this_combat == &other.attacked_defenders_this_combat
             && creature_attacked_defenders_this_combat
                 == &other.creature_attacked_defenders_this_combat
+            && direct_attacks_this_combat == &other.direct_attacks_this_combat
             && attacking_incarnations_this_combat == &other.attacking_incarnations_this_combat
             && creature_blocked_attackers_this_combat
                 == &other.creature_blocked_attackers_this_combat
@@ -560,6 +566,7 @@ impl std::fmt::Debug for CombatState {
             pre_payment_board: _,
             attacked_defenders_this_combat,
             creature_attacked_defenders_this_combat,
+            direct_attacks_this_combat,
             attacking_incarnations_this_combat,
             creature_blocked_attackers_this_combat,
             removed_attackers_this_combat,
@@ -592,6 +599,7 @@ impl std::fmt::Debug for CombatState {
                 "creature_attacked_defenders_this_combat",
                 creature_attacked_defenders_this_combat,
             )
+            .field("direct_attacks_this_combat", direct_attacks_this_combat)
             .field(
                 "attacking_incarnations_this_combat",
                 attacking_incarnations_this_combat,
@@ -707,6 +715,7 @@ impl CombatState {
             pre_payment_board: _,
             attacked_defenders_this_combat: _,
             creature_attacked_defenders_this_combat,
+            direct_attacks_this_combat,
             attacking_incarnations_this_combat,
             creature_blocked_attackers_this_combat,
             removed_attackers_this_combat,
@@ -746,6 +755,9 @@ impl CombatState {
             rename(&mut pair.1);
         }
         rekey(creature_attacked_defenders_this_combat, from, to);
+        for (pin, _) in direct_attacks_this_combat {
+            rename(&mut pin.object_id);
+        }
         remap(attacking_incarnations_this_combat, |pin| {
             rename(&mut pin.object_id)
         });
@@ -11372,7 +11384,18 @@ pub(super) fn commit_attack_declaration(
         .iter()
         .filter_map(|id| state.objects.get(id).map(ObjectIncarnationRef::from_object))
         .collect();
+    let direct_attacks_this_combat = attacks
+        .iter()
+        .filter_map(|(id, target)| match target {
+            AttackTarget::Player(defender) => state
+                .objects
+                .get(id)
+                .map(|obj| (ObjectIncarnationRef::from_object(obj), *defender)),
+            _ => None,
+        })
+        .collect();
     let combat = state.combat.get_or_insert_with(CombatState::default);
+    combat.direct_attacks_this_combat = direct_attacks_this_combat;
     // R3-F1: a new attack declaration starts a new combat — drop any
     // block-declaration backup from an earlier sequence.
     state.block_declaration_backup = None;

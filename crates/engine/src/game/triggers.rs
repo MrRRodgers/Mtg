@@ -20514,6 +20514,7 @@ fn latched_property_kind(
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -23244,6 +23245,7 @@ fn filter_prop_binding_diverges(prop: &FilterProp, reader: BindingReader) -> boo
         | FilterProp::WasPlayed
         | FilterProp::CastFromZone { .. }
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::WasDealtDamageThisTurn
         | FilterProp::DealtDamageThisTurn { .. }
         | FilterProp::EnteredThisTurn
@@ -35931,6 +35933,7 @@ pub mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -35949,6 +35952,7 @@ pub mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -46385,6 +46389,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -46403,6 +46408,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53466,6 +53472,7 @@ pub mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -53493,6 +53500,7 @@ pub mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -53521,6 +53529,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53539,6 +53548,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53570,6 +53580,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53588,6 +53599,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53617,6 +53629,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53635,6 +53648,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53653,6 +53667,7 @@ pub mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -53682,6 +53697,7 @@ pub mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,

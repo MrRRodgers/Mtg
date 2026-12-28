@@ -79101,6 +79101,61 @@ mod tests {
     /// must not block the IfYouDo condition. The flag should be cleared when accepting
     /// an optional effect.
     #[test]
+    fn territorial_hellkite_parsed_trigger_taps_only_if_no_opponent_can_be_chosen() {
+        use crate::types::identifiers::ObjectIncarnationRef;
+        let parsed = crate::parser::parse_oracle_text(
+            "At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that opponent this combat if able. If you can't choose an opponent this way, tap this creature.",
+            "Territorial Hellkite", &[], &["Creature".to_string()], &[],
+        );
+        let trigger = parsed.triggers[0]
+            .execute
+            .as_deref()
+            .expect("combat trigger must have a body");
+        for failed in [false, true] {
+            let mut state = GameState::new_two_player(42);
+            let source = create_object(
+                &mut state,
+                CardId(1),
+                PlayerId(0),
+                "Territorial Hellkite".to_string(),
+                Zone::Battlefield,
+            );
+            state.active_player = PlayerId(0);
+            state.phase = crate::types::phase::Phase::BeginCombat;
+            if failed {
+                let incarnation = state.objects[&source].incarnation;
+                state.last_combat_direct_attacks.push((
+                    PlayerId(0),
+                    ObjectIncarnationRef::of(source, incarnation),
+                    PlayerId(1),
+                ));
+            }
+            let ability =
+                crate::game::ability_utils::build_resolved_from_def(trigger, source, PlayerId(0));
+            let mut events = Vec::new();
+            resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
+            assert_eq!(
+                state.objects[&source].tapped, failed,
+                "failed choice alone causes tap"
+            );
+            let has_required_attack =
+                state.transient_continuous_effects.iter().any(|ce| {
+                    ce.modifications.iter().any(|m| matches!(m,
+                    crate::types::ability::ContinuousModification::AddStaticMode {
+                        mode: crate::types::statics::StaticMode::MustAttackDefender {
+                            defender: crate::types::statics::RequiredDefender::Fixed { player }
+                        }
+                    } if *player == PlayerId(1)
+                ))
+                });
+            assert_eq!(
+                has_required_attack, !failed,
+                "only a successful choice installs attack obligation"
+            );
+        }
+    }
+
+    #[test]
     fn optional_discard_if_you_do_not_blocked_by_stale_flag() {
         let mut state = GameState::new_two_player(42);
 

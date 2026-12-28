@@ -406,6 +406,7 @@ fn filter_prop_uses_object_population(prop: &FilterProp) -> bool {
         | FilterProp::Transformed
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasXInActivationCost
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
@@ -1061,6 +1062,7 @@ fn filter_prop_characteristic_reads_at(
         | FilterProp::Foretold
         | FilterProp::HasAdventure
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::InZone { .. }
         | FilterProp::AttachedTo { to: AttachmentReferent::Source }
         | FilterProp::AttachedTo { to: AttachmentReferent::Recipient }
@@ -1354,6 +1356,7 @@ fn entered_object_perturbs_filter_prop(
         | FilterProp::Transformed
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasXInActivationCost
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
@@ -3518,6 +3521,7 @@ fn filter_prop_contains_input(
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -4339,6 +4343,7 @@ fn declared_group_controller(prop: &mut FilterProp) -> Option<&mut ControllerRef
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -5003,6 +5008,7 @@ fn absent_search_property_truth(prop: &FilterProp) -> Option<bool> {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -8080,6 +8086,7 @@ fn record_property_threshold_reads_candidate(prop: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -11468,6 +11475,7 @@ pub(super) fn filter_reads_pt(filter: &TargetFilter) -> bool {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -11914,6 +11922,7 @@ fn spell_record_matches_property(record: &SpellCastRecord, prop: &FilterProp) ->
         // the stack; this is distinct from casting the Adventure face.
         FilterProp::HasAdventure => record.has_adventure,
         FilterProp::WasKicked => record.was_kicked,
+        FilterProp::PaidWithTreasureMana => record.paid_with_treasure_mana,
         // CR 708.4: A face-down spell is a real spell on the stack, not a
         // battlefield-only state — a morph/megamorph/disguise card cast face down
         // IS a face-down 2/2 creature spell (CR 702.37c / CR 702.168b). The record
@@ -13754,6 +13763,9 @@ fn matches_filter_prop(
         // bound before evaluation); an unbound read names no activation.
         FilterProp::HasXInActivationCost => false,
         FilterProp::WasKicked => crate::game::casting::spell_was_kicked(state, object_id),
+        FilterProp::PaidWithTreasureMana => {
+            crate::game::restrictions::spell_was_paid_with_treasure_mana(obj)
+        }
         // CR 605.1: both mana-ability categories — an activated one (CR 605.1a,
         // via the single activated classifier) or a triggered one (CR 605.1b,
         // via the static definition classifier over the live trigger list).
@@ -15368,6 +15380,7 @@ fn zone_change_record_matches_property(
         // or never was a spell). Fail closed — the snapshot carries no such info.
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         // CR 602.1a: a fact of an activation, not of an object. An activation
         // trigger's matcher binds it from its `AbilityActivated` event before
         // the departed-source branch (`bind_activation_cost_x`), so this record
@@ -21114,6 +21127,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -21233,6 +21247,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -21418,6 +21433,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -30307,6 +30323,7 @@ mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -30975,6 +30992,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -32722,6 +32740,7 @@ mod characteristic_read_classification_tests {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }

@@ -153,6 +153,19 @@ pub(crate) fn parse_vote_block_ir(
     ) {
         return Some(def.with_source(text).with_context(ctx));
     }
+
+    // A reveal-until tally has a second sentence disposing of the revealed
+    // pile, followed by an independent optional zone-placement tally.
+    if let Some(def) = parse_ordered_reveal_and_hand_vote(
+        i,
+        &choices,
+        kind,
+        starting_with.clone(),
+        voter_scope,
+        visibility,
+    ) {
+        return Some(def.with_source(text).with_context(ctx));
+    }
     // Phase 3: per-choice clauses. Three shapes covered, dispatched by scope:
     //   * "For each <choice> vote, <effect>."                     (Tivit / classic)
     //   * "For each player who chose <choice>, <effect>."          (Master of Ceremonies)
@@ -354,6 +367,148 @@ pub(crate) fn parse_vote_block_ir(
                 .with_context(ctx),
         ),
     }
+}
+
+/// CR 701.38 + CR 608.2c: a pair of aggregate tally instructions, with a
+/// reveal-and-shuffle followed by an optional non-targeted hand placement.
+/// Bind the count to the named ballots, not the individual voters.
+fn parse_ordered_reveal_and_hand_vote(
+    input: &str,
+    choices: &[String],
+    kind: AbilityKind,
+    starting_with: ControllerRef,
+    voter_scope: VoterScope,
+    visibility: VoteVisibility,
+) -> Option<VoteIr> {
+    use crate::types::ability::{
+        CardSelectionMode, DigRestOrder, LibraryInstructionActor, RevealUntilDisposition,
+        TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneOwner,
+    };
+    use crate::types::identifiers::TrackedSetId;
+    // Match the entire grammatical shape, with arbitrary vote labels. The
+    // ordered aggregate runtime preserves the two instructions' printed order.
+    if choices.len() != 2 {
+        return None;
+    }
+    let (first, rest) = read_sentence(input);
+    let (head, first_idx, tail) = scan_preceded(first, |i| parse_for_each_vote_suffix(i, choices))?;
+    if !tail.trim().is_empty()
+        || first_idx != 0
+        || !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
+            "reveal cards from the top of your library until you reveal a creature card",
+        ))
+        .parse(head.trim())
+        .is_ok()
+    {
+        return None;
+    }
+    let (second, rest) = read_sentence(rest);
+    if !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
+        "put those creature cards onto the battlefield, then shuffle the rest into your library",
+    ))
+    .parse(second)
+    .is_ok()
+    {
+        return None;
+    }
+    let (third, rest) = read_sentence(rest);
+    let (head, second_idx, tail) =
+        scan_preceded(third, |i| parse_for_each_vote_suffix(i, choices))?;
+    if second_idx != 1
+        || !tail.trim().is_empty()
+        || !rest.trim().is_empty()
+        || !nom::combinator::all_consuming(tag_no_case::<_, _, OracleError<'_>>(
+            "you may put a permanent card from your hand onto the battlefield",
+        ))
+        .parse(head.trim())
+        .is_ok()
+    {
+        return None;
+    }
+
+    let mut reveal = AbilityDefinition::new(
+        kind,
+        Effect::RevealUntil {
+            player: TargetFilter::Controller,
+            filter: TargetFilter::Typed(TypedFilter::creature()),
+            count: QuantityExpr::Ref {
+                qty: QuantityRef::VoteCount {
+                    choice_index: first_idx as u32,
+                },
+            },
+            matched_disposition: RevealUntilDisposition::KeepEach,
+            kept_destination: Zone::Battlefield,
+            rest_destination: Zone::Library,
+            rest_order: DigRestOrder::Preserve,
+            enter_tapped: EtbTapState::Unspecified,
+            enters_attacking: false,
+            kept_optional_to: None,
+            enters_under: None,
+            kept_destination_if: None,
+        },
+    );
+    // CR 701.24d: shuffle even when the set of misses is empty, including
+    // when no ballots chose the reveal instruction.
+    let mut shuffle = AbilityDefinition::new(
+        kind,
+        Effect::Shuffle {
+            target: TargetFilter::Controller,
+        },
+    );
+    shuffle.sub_link = SubAbilityLink::SequentialSibling;
+    reveal.sub_ability = Some(Box::new(shuffle));
+
+    let mut choose = AbilityDefinition::new(
+        kind,
+        Effect::ChooseFromZone {
+            count: 1,
+            zone: Zone::Hand,
+            additional_zones: Vec::new(),
+            zone_owner: ZoneOwner::Controller,
+            filter: Some(TargetFilter::Typed(TypedFilter::permanent())),
+            chooser: ZoneChoiceChooser::Controller,
+            candidate_source: ZoneChoiceCandidateSource::Direct,
+            reciprocal_role: None,
+            gather_role: None,
+            up_to: true,
+            selection: CardSelectionMode::Chosen,
+            constraint: None,
+        },
+    );
+    choose.sub_ability = Some(Box::new(AbilityDefinition::new(
+        kind,
+        Effect::ChangeZoneAll {
+            actor: LibraryInstructionActor::Controller,
+            origin: Some(Zone::Hand),
+            destination: Zone::Battlefield,
+            target: TargetFilter::TrackedSet {
+                id: TrackedSetId(0),
+            },
+            enters_under: None,
+            enter_tapped: EtbTapState::Unspecified,
+            enters_attacking: false,
+            enter_with_counters: Vec::new(),
+            conditional_enter_with_counters: Vec::new(),
+            face_down_profile: None,
+            library_position: None,
+            library_shuffle: Default::default(),
+            random_order: false,
+            host_restriction: None,
+        },
+    )));
+
+    Some(VoteIr::new(
+        Effect::Vote {
+            choices: choices.to_vec(),
+            per_choice_effect: vec![Box::new(reveal), Box::new(choose)],
+            starting_with,
+            voter_scope,
+            tally_mode: VoteTally::OrderedAggregates,
+            subject: VoteSubject::Named,
+            visibility,
+        },
+        None,
+    ))
 }
 
 /// Compatibility entry point for non-trigger callers that still consume a

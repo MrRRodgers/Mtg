@@ -18,6 +18,16 @@ await engine.default({ module_or_path: await WebAssembly.compile(wasm) });
 assert(engine.load_card_database(await readFile(dataPath)) > 36_000, "real database required");
 const fixtures = [
   {
+    commander: ["Krenko, Mob Boss"],
+    main_deck: ["Rain of Riches", "Territorial Hellkite", "Steel Hellkite", ...Array(96).fill("Mountain")],
+    sideboard: [],
+  },
+  {
+    commander: ["Grothama, All-Devouring"],
+    main_deck: ["Selvala's Stampede", ...Array(98).fill("Forest")],
+    sideboard: [],
+  },
+  {
     commander: ["Talrand, Sky Summoner"],
     main_deck: ["Mindbreak Trap", "Ertai's Scorn", ...Array(97).fill("Island")],
     sideboard: [],

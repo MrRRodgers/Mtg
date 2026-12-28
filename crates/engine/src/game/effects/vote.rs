@@ -381,6 +381,58 @@ pub(crate) fn resolve_tally_step(
         }
         // CR 701.38d: per-ballot fan-out (existing loop below) — multiple
         // votes resolve together; per-ballot dispatch is card-defined.
+        // CR 608.2c: resolve these aggregate outcomes as ONE chain, preserving
+        // synchronous movement and parking/resuming child choices without
+        // beginning a later instruction early.
+        VoteTally::OrderedAggregates => {
+            state.last_vote_ballots = ballots.clone();
+            let mut ordered: Option<AbilityDefinition> = None;
+            for (template, votes) in per_choice_effect.iter().zip(tallies).rev() {
+                let mut def = template.as_ref().clone();
+                if let Effect::ChooseFromZone { count, .. } = def.effect.as_mut() {
+                    if *votes == 0 {
+                        continue;
+                    }
+                    *count = count.saturating_mul(*votes);
+                } else if !def
+                    .effect
+                    .count_expr()
+                    .is_some_and(QuantityExpr::contains_vote_count)
+                {
+                    return Err(EffectError::InvalidParam(
+                        "ordered aggregate vote without count operand".into(),
+                    ));
+                }
+                // Do not skip a count-bearing reveal on a zero tally: a
+                // following shuffle is unconditional (CR 701.24d).
+                let mut terminal = &mut def;
+                while let Some(ref mut child) = terminal.sub_ability {
+                    terminal = child;
+                }
+                if let Some(mut next) = ordered.take() {
+                    next.sub_link = crate::types::ability::SubAbilityLink::SequentialSibling;
+                    terminal.sub_ability = Some(Box::new(next));
+                }
+                ordered = Some(def);
+            }
+            let progress = if let Some(def) = ordered {
+                let chain = build_resolved_from_def_with_chain_root(
+                    &def,
+                    source_id,
+                    controller,
+                    chain_root_targets.to_vec(),
+                );
+                resolve_ability_chain_step(state, &chain, events, 1)?
+            } else {
+                ResolutionProgress::Complete
+            };
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::Vote,
+                source_id,
+                subject: None,
+            });
+            return Ok(progress);
+        }
         VoteTally::PerVote => {}
     }
 

@@ -2581,6 +2581,9 @@ pub struct SpellCastRecord {
     /// cast-time for per-turn spell-history filters ("first kicked spell each turn").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_kicked: bool,
+    /// CR 601.2h: Whether at least one mana actually paid came from a Treasure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paid_with_treasure_mana: bool,
     /// CR 400.7: Storage id of the spell object this record was created for. The
     /// engine keeps ObjectId STABLE across zone changes — `zones::move_to_zone`
     /// never reallocates ids; instead `reset_for_battlefield_entry` bumps the
@@ -2646,6 +2649,7 @@ impl Default for SpellCastRecord {
             from_outside_game: false,
             cast_variant: CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             prepared_copy_source: None,
             linked_exile: Vec::new(),
@@ -41011,6 +41015,10 @@ declare_game_state! {
     #[serde(default, skip_serializing_if = "omit_client_unread")]
     #[serde(serialize_with = "crate::types::deterministic_serde::hash_map_of_hash_set")]
     pub creature_attacked_defenders_this_turn: HashMap<ObjectId, HashSet<PlayerId>>,
+    /// CR 508.6 + CR 400.7: each active player's most recent completed combat's
+    /// directly attacked opponents, pinned to the declared attacker incarnation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_combat_direct_attacks: Vec<(PlayerId, ObjectIncarnationRef, PlayerId)>,
     /// CR 509.1g + CR 400.7 + CR 500.8: The turn-scoped counterpart to
     /// `CombatState::creature_blocked_attackers_this_combat`, accumulated across
     /// every combat phase of the turn — effects can add phases to a turn
@@ -53725,6 +53733,7 @@ impl GameState {
             attacked_players_directly_this_turn: HashMap::new(),
             attacked_defenders_last_turn: Box::default(),
             creature_attacked_defenders_this_turn: HashMap::new(),
+            last_combat_direct_attacks: Vec::new(),
             creature_blocked_attackers_this_turn: HashSet::new(),
             steps_started_this_turn: StepTally::default(),
             creatures_attacked_this_turn: HashSet::new(),
@@ -58653,6 +58662,7 @@ impl GameState {
             attacked_defenders_this_turn: _,
             attacked_defenders_last_turn: _,
             creature_attacked_defenders_this_turn: _,
+            last_combat_direct_attacks: _,
             steps_started_this_turn: _,
             creatures_attacked_this_turn: _,
             creatures_blocked_this_turn: _,
@@ -58885,6 +58895,7 @@ impl GameState {
                 pre_payment_board: _,
                 attacked_defenders_this_combat: _,
                 creature_attacked_defenders_this_combat: _,
+                direct_attacks_this_combat: _,
                 removed_attackers_this_combat: _,
                 damage_assignments: _,
                 first_strike_done: _,
@@ -60165,6 +60176,7 @@ fn _gamestate_partition_is_total(s: &GameState) {
         attacked_players_directly_this_turn: _,
         attacked_defenders_last_turn: _,
         creature_attacked_defenders_this_turn: _,
+        last_combat_direct_attacks: _,
         creature_blocked_attackers_this_turn: _,
         steps_started_this_turn: _,
         creatures_attacked_this_turn: _,
@@ -60932,6 +60944,7 @@ impl PartialEq for GameState {
             && self.attacked_defenders_last_turn == other.attacked_defenders_last_turn
             && self.creature_attacked_defenders_this_turn
                 == other.creature_attacked_defenders_this_turn
+            && self.last_combat_direct_attacks == other.last_combat_direct_attacks
             && self.creature_blocked_attackers_this_turn
                 == other.creature_blocked_attackers_this_turn
             && self.steps_started_this_turn == other.steps_started_this_turn
@@ -88759,6 +88772,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             from_zone: Zone::Graveyard,
             cast_variant: CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             prepared_copy_source: None,
             from_outside_game: false,

@@ -765,12 +765,22 @@ pub fn end_turn_to_cleanup(state: &mut GameState, events: &mut Vec<GameEvent>) {
 /// invalidating layers (CR 611.3a) only for a combat that differs from the
 /// untouched default BeginCombat installs.
 pub(crate) fn remove_all_from_combat(state: &mut GameState) {
-    if state
-        .combat
-        .take()
-        .is_some_and(|combat| combat != combat::CombatState::default())
-    {
-        state.layers_dirty.mark_full();
+    if let Some(combat) = state.combat.take() {
+        let team = combat::active_attacking_team(state);
+        state
+            .last_combat_direct_attacks
+            .retain(|(player, _, _)| !team.contains(player));
+        for player in team {
+            state.last_combat_direct_attacks.extend(
+                combat
+                    .direct_attacks_this_combat
+                    .iter()
+                    .map(|(attacker, defender)| (player, *attacker, *defender)),
+            );
+        }
+        if combat != combat::CombatState::default() {
+            state.layers_dirty.mark_full();
+        }
     }
 }
 

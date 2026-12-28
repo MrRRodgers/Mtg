@@ -1388,6 +1388,17 @@ fn effect_has_internal_optionality(effect: &Effect) -> bool {
         // by the effect's own `up_to` parameter without a def-level `optional`
         // flag (the same internal-optionality shape as `Dig { up_to: true }`).
         Effect::ChooseFromZone { up_to: true, .. } => true,
+        // CR 701.38a + CR 608.2d: an ordered aggregate vote can carry a
+        // resolution-time optional selection in a per-choice definition.
+        // Recurse only into the tested aggregate form, and require actual
+        // typed optionality (e.g. ChooseFromZone { up_to: true }); the
+        // presence of a vote alone is never evidence of a decline path.
+        Effect::Vote {
+            per_choice_effect,
+            tally_mode: VoteTally::OrderedAggregates,
+            ..
+        } => per_choice_effect.iter().any(|branch| def_tree_has_optional(branch)),
+
         // CR 608.2g + CR 601.2: `FreeCastFromZones` casts spells during
         // resolution through the interactive selection loop, which stops early
         // when the controller declines — every cast is optional, so the "you

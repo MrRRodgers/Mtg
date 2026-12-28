@@ -22915,7 +22915,10 @@ pub(super) fn try_parse_attack_if_able(
             // is the single place that classifies which kind a filter denotes.
             alt((
                 value(TargetFilter::Controller, tag("you")),
-                value(that_player_defender, tag("that player")),
+                value(
+                    that_player_defender,
+                    alt((tag("that player"), tag("that opponent"))),
+                ),
                 // CR 108.3 + CR 508.1d: "its owner" names the owner of each
                 // affected object, resolved per member at install — "Each of
                 // them attacks its owner" (My Crushing Masterstroke), "Each
@@ -32667,6 +32670,68 @@ mod tests {
         assert!(
             saw_force_attack,
             "the damage trigger must carry a ForceAttack"
+        );
+    }
+
+    #[test]
+    fn territorial_hellkite_keeps_random_exclusion_attack_and_failure_tap() {
+        use crate::types::ability::{
+            AbilityCondition, ChoiceType, PlayerChoiceDistinctness, TapStateChange,
+            TargetSelectionMode,
+        };
+        let parsed = crate::parser::oracle::parse_oracle_text(
+            "At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that opponent this combat if able. If you can't choose an opponent this way, tap this creature.",
+            "Territorial Hellkite", &[], &["Creature".to_string()], &[],
+        );
+        assert_eq!(parsed.triggers.len(), 1);
+        let head = parsed.triggers[0].execute.as_deref().unwrap();
+        assert!(
+            matches!(
+                head.effect.as_ref(),
+                Effect::Choose {
+                    choice_type: ChoiceType::Opponent {
+                        distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat,
+                        ..
+                    },
+                    selection: TargetSelectionMode::Random,
+                    ..
+                }
+            ),
+            "{:?}",
+            head.effect
+        );
+        let attack = head.sub_ability.as_deref().unwrap();
+        match attack.effect.as_ref() {
+            Effect::ForceAttack {
+                target,
+                required_defender,
+                duration,
+                ..
+            } => {
+                assert_eq!(*target, TargetFilter::SelfRef);
+                assert_eq!(required_defender.chosen_player_index(), Some(0));
+                assert_eq!(*duration, Duration::UntilEndOfCombat);
+            }
+            other => panic!("force attack required, got {other:?}"),
+        }
+        let tap = attack.sub_ability.as_deref().unwrap();
+        assert!(
+            matches!(
+                tap.effect.as_ref(),
+                Effect::SetTapState {
+                    target: TargetFilter::SelfRef,
+                    state: TapStateChange::Tap,
+                    ..
+                }
+            ),
+            "{:?}",
+            tap.effect
+        );
+        assert_eq!(
+            tap.condition,
+            Some(AbilityCondition::Not {
+                condition: Box::new(AbilityCondition::current_scope_succeeded())
+            })
         );
     }
 

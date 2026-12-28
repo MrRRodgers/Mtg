@@ -31109,11 +31109,7 @@ fn static_tardis_bay_post_timing_mv_qualifier_declined_to_existing() {
 }
 
 #[test]
-fn static_rain_of_riches_treasure_qualifier_declined_to_existing() {
-    // CR 601.2f: Rain of Riches — "that mana from a Treasure was spent to cast" is
-    // unrepresentable and sits in the post-timing discarded region. The trailing-
-    // residue guard declines the gated form (no Treasure-blind gate); the existing
-    // gateless static is preserved (unchanged-broken, not regressed).
+fn static_rain_of_riches_treasure_qualifier_is_preserved() {
     let def = parse_static_line(
         "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade.",
     )
@@ -31121,12 +31117,32 @@ fn static_rain_of_riches_treasure_qualifier_declined_to_existing() {
     assert_eq!(
         def.mode,
         StaticMode::CastWithKeyword {
-            keyword: Keyword::Cascade,
+            keyword: Keyword::Cascade
         }
     );
-    assert_eq!(
-        def.condition, None,
-        "unrepresentable Treasure qualifier must fall through to the gateless static"
+    let Some(TargetFilter::Typed(affected)) = def.affected else {
+        panic!("expected a Treasure-mana spell filter");
+    };
+    assert!(affected
+        .properties
+        .contains(&FilterProp::PaidWithTreasureMana));
+    let Some(StaticCondition::QuantityComparison {
+        lhs:
+            QuantityExpr::Ref {
+                qty:
+                    QuantityRef::SpellsCast {
+                        filter: Some(filter),
+                        ..
+                    },
+            },
+        comparator: Comparator::EQ,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }) = def.condition
+    else {
+        panic!("expected first qualifying cast history gate");
+    };
+    assert!(
+        matches!(filter, TargetFilter::Typed(tf) if tf.properties.contains(&FilterProp::PaidWithTreasureMana))
     );
 }
 

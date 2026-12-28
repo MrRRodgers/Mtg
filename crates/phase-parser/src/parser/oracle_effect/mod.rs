@@ -13663,6 +13663,25 @@ fn try_parse_choose_player_to_verb(
         .parse(after_then)
         .ok()?;
 
+    // CR 508.6: Territorial Hellkite's random choice domain excludes
+    // opponents directly attacked by this source during your last combat.
+    let after_player = if let ChoiceType::Opponent { distinctness, .. } = &mut choice_type {
+        if matches!(
+            after_player.trim().trim_end_matches('.'),
+            "at random that this creature didn't attack during your last combat"
+                | "at random that ~ didn't attack during your last combat"
+                | "at random that this creature did not attack during your last combat"
+                | "at random that ~ did not attack during your last combat"
+        ) {
+            *distinctness = PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat;
+            " at random"
+        } else {
+            after_player
+        }
+    } else {
+        after_player
+    };
+
     // CR 102.3 + CR 608.2d: "choose an opponent with the most life [among your
     // opponents]" narrows the pick to the highest-life opponent(s). Attach the
     // restriction to the `Opponent` choice so it stays a single pick (CR 608.2d

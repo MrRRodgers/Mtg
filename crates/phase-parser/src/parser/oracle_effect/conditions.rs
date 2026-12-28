@@ -10249,6 +10249,17 @@ fn try_unrouted_nom_condition_tail(text: &str, ctx: &mut ParseContext) -> Option
         });
     }
 
+    // A failed named choice has no zone-change event; use the resolution
+    // mandatory-impossible signal, not the generic zone-change condition.
+    if matches!(
+        lower.trim().trim_end_matches('.'),
+        "you can't choose an opponent this way" | "you cannot choose an opponent this way"
+    ) {
+        return Some(AbilityCondition::Not {
+            condition: Box::new(AbilityCondition::current_scope_succeeded()),
+        });
+    }
+
     // CR 608.2c: "if you can't, [effect]" — the preceding mandatory instruction
     // could not be performed (no object changed zone this way). This is
     // prior-instruction-referential (it reports whether the preceding chained

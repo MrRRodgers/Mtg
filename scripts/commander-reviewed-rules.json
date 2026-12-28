@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "c0161e41b98d68ba23a0bc02fb3f0f24dad8982a0909654837a5ece5853defa8",
+  "generated_export_sha256": "ac648d4c0422468f701778a2021751c00d8836191057ecb81b5e01fb4e9426d0",
   "patches": [
     {
       "key": "ertai's scorn",
@@ -555,6 +555,300 @@
       }
     },
     {
+      "key": "grothama, all-devouring",
+      "identity": {
+        "name": "Grothama, All-Devouring",
+        "scryfall_oracle_id": "34fd52c1-3d81-4005-b826-eeefbd7fd874",
+        "oracle_text": "Other creatures have \"Whenever this creature attacks, you may have it fight Grothama, All-Devouring.\"\nWhen Grothama leaves the battlefield, each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Wurm"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 10
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "LeavesBattlefield",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_verb_arguments",
+                "description": "draw cards equal to the amount of damage dealt to ~ this turn by sources they controlled"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              }
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield",
+              "Graveyard",
+              "Exile"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ leaves the battlefield, each player draws cards equal to the amount of damage dealt to ~ this turn by sources they controlled.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantTrigger",
+                "trigger": {
+                  "mode": "Attacks",
+                  "execute": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Fight",
+                      "target": {
+                        "type": "GrantingObject"
+                      },
+                      "subject": {
+                        "type": "SelfRef"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": true,
+                    "forward_result": false
+                  },
+                  "valid_card": {
+                    "type": "SelfRef"
+                  },
+                  "origin": null,
+                  "destination": null,
+                  "trigger_zones": [
+                    "Battlefield"
+                  ],
+                  "phase": null,
+                  "optional": true,
+                  "damage_kind": "Any",
+                  "secondary": false,
+                  "valid_target": null,
+                  "valid_source": null,
+                  "description": "Whenever ~ attacks, you may have it fight Grothama, All-Devouring.",
+                  "constraint": null,
+                  "condition": null,
+                  "batched": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other creatures have \"Whenever ~ attacks, you may have it fight Grothama, All-Devouring.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "LeavesBattlefield",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "DamageDealtThisTurn",
+                    "source": {
+                      "type": "Typed",
+                      "type_filters": [],
+                      "controller": "ScopedPlayer",
+                      "properties": []
+                    },
+                    "target": {
+                      "type": "SelfRef"
+                    }
+                  }
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "player_scope": {
+                "type": "All"
+              }
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield",
+              "Graveyard",
+              "Exile"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ leaves the battlefield, each player draws cards equal to the amount of damage dealt to ~ this turn by sources they controlled.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantTrigger",
+                "trigger": {
+                  "mode": "Attacks",
+                  "execute": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Fight",
+                      "target": {
+                        "type": "GrantingObject"
+                      },
+                      "subject": {
+                        "type": "SelfRef"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": true,
+                    "forward_result": false
+                  },
+                  "valid_card": {
+                    "type": "SelfRef"
+                  },
+                  "origin": null,
+                  "destination": null,
+                  "trigger_zones": [
+                    "Battlefield"
+                  ],
+                  "phase": null,
+                  "optional": true,
+                  "damage_kind": "Any",
+                  "secondary": false,
+                  "valid_target": null,
+                  "valid_source": null,
+                  "description": "Whenever ~ attacks, you may have it fight Grothama, All-Devouring.",
+                  "constraint": null,
+                  "condition": null,
+                  "batched": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other creatures have \"Whenever ~ attacks, you may have it fight Grothama, All-Devouring.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "mindbreak trap",
       "identity": {
         "name": "Mindbreak Trap",
@@ -726,6 +1020,249 @@
         ]
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "rain of riches",
+      "identity": {
+        "name": "Rain of Riches",
+        "scryfall_oracle_id": "ef1e2d3d-e977-4729-9430-eba6242e5dfe",
+        "oracle_text": "When this enchantment enters, create two Treasure tokens.\nThe first spell you cast each turn that mana from a Treasure was spent to cast has cascade. (When you cast the spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Treasure",
+                "power": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "types": [
+                  "Artifact",
+                  "Treasure"
+                ],
+                "colors": [],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, create two Treasure tokens.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": {
+              "CastWithKeyword": {
+                "keyword": "Cascade"
+              }
+            },
+            "affected": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "You",
+              "properties": []
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Battlefield"
+            ],
+            "characteristic_defining": false,
+            "description": "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Treasure",
+                "power": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "types": [
+                  "Artifact",
+                  "Treasure"
+                ],
+                "colors": [],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, create two Treasure tokens.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": {
+              "CastWithKeyword": {
+                "keyword": "Cascade"
+              }
+            },
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Card"
+              ],
+              "controller": "You",
+              "properties": [
+                {
+                  "type": "PaidWithTreasureMana"
+                }
+              ]
+            },
+            "modifications": [],
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "SpellsCast",
+                  "scope": "Controller",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Card"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "PaidWithTreasureMana"
+                      }
+                    ]
+                  }
+                }
+              },
+              "comparator": "EQ",
+              "rhs": {
+                "type": "Fixed",
+                "value": 0
+              }
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Battlefield"
+            ],
+            "characteristic_defining": false,
+            "description": "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
     },
     {
       "key": "reckless endeavor",
@@ -1004,6 +1541,560 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "selvala's stampede",
+      "identity": {
+        "name": "Selvala's Stampede",
+        "scryfall_oracle_id": "9d2aea05-f55c-4355-950f-bfdc4e985e80",
+        "oracle_text": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "unrecognized_clause_head",
+              "description": "vote for wild or free"
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "RevealUntil",
+                "player": {
+                  "type": "Controller"
+                },
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "kept_destination": "Battlefield",
+                "rest_destination": "Library"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Shuffle",
+                  "target": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": "Hand",
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Permanent"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "InZone",
+                          "zone": "Hand"
+                        }
+                      ]
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": true,
+                  "target_choice_timing": "Resolution",
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "player_scope": {
+              "type": "All"
+            },
+            "starting_with": "You"
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Vote",
+              "choices": [
+                "wild",
+                "free"
+              ],
+              "per_choice_effect": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "RevealUntil",
+                    "player": {
+                      "type": "Controller"
+                    },
+                    "filter": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": null,
+                      "properties": []
+                    },
+                    "count": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "VoteCount",
+                        "choice_index": 0
+                      }
+                    },
+                    "kept_destination": "Battlefield",
+                    "rest_destination": "Library"
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Shuffle",
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "sub_link": "SequentialSibling"
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChooseFromZone",
+                    "count": 1,
+                    "zone": "Hand",
+                    "zone_owner": "Controller",
+                    "filter": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Permanent"
+                      ],
+                      "controller": null,
+                      "properties": []
+                    },
+                    "chooser": "Controller",
+                    "candidate_source": "Direct",
+                    "up_to": true
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "ChangeZoneAll",
+                      "origin": "Hand",
+                      "destination": "Battlefield",
+                      "target": {
+                        "type": "TrackedSet",
+                        "id": 0
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ],
+              "starting_with": "You",
+              "voter_scope": {
+                "type": "AllPlayers"
+              },
+              "tally_mode": {
+                "type": "OrderedAggregates"
+              },
+              "subject": {
+                "type": "Named"
+              },
+              "visibility": {
+                "type": "Open"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "territorial hellkite",
+      "identity": {
+        "name": "Territorial Hellkite",
+        "scryfall_oracle_id": "1c772df4-bd88-4f7e-853c-5dd06f4cf70e",
+        "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that player this combat if able. If you can't choose an opponent this way, tap this creature.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Dragon"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 6
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying",
+          "Haste"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Choose",
+                "choice_type": "Opponent",
+                "persist": false,
+                "selection": {
+                  "type": "Random"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ForceAttack",
+                  "target": {
+                    "type": "SelfRef"
+                  },
+                  "required_defender": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  },
+                  "duration": "UntilEndOfCombat",
+                  "scope": {
+                    "type": "Single"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "SetTapState",
+                    "target": {
+                      "type": "SelfRef"
+                    },
+                    "scope": {
+                      "type": "Single"
+                    },
+                    "state": {
+                      "type": "Tap"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "Not",
+                    "condition": {
+                      "type": "ZoneChangedThisWay",
+                      "filter": {
+                        "type": "Any"
+                      }
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "BeginCombat",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of combat on your turn, choose an opponent at random that ~ didn't attack during your last combat. ~ attacks that player this combat if able. If you can't choose an opponent this way, tap ~.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Choose",
+                "choice_type": {
+                  "Opponent": {
+                    "restriction": null,
+                    "distinctness": "NotAttackedBySourceDuringLastCombat"
+                  }
+                },
+                "persist": false,
+                "selection": {
+                  "type": "Random"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ForceAttack",
+                  "target": {
+                    "type": "SelfRef"
+                  },
+                  "required_defender": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  },
+                  "duration": "UntilEndOfCombat",
+                  "scope": {
+                    "type": "Single"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "SetTapState",
+                    "target": {
+                      "type": "SelfRef"
+                    },
+                    "scope": {
+                      "type": "Single"
+                    },
+                    "state": {
+                      "type": "Tap"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "Not",
+                    "condition": {
+                      "type": "EffectOutcome",
+                      "signal": "CurrentScopeSucceeded"
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "BeginCombat",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of combat on your turn, choose an opponent at random that ~ didn't attack during your last combat. ~ attacks that player this combat if able. If you can't choose an opponent this way, tap ~.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
     },
     {
       "key": "transmutation font",
@@ -1540,6 +2631,26 @@
         "ertai's scorn",
         "mindbreak trap"
       ]
+    },
+    {
+      "generated_export_sha256": "ac648d4c0422468f701778a2021751c00d8836191057ecb81b5e01fb4e9426d0",
+      "keys": [
+        "grothama, all-devouring",
+        "rain of riches",
+        "selvala's stampede",
+        "territorial hellkite"
+      ],
+      "verified_stale_marker_keys": [
+        "steel hellkite"
+      ]
+    }
+  ],
+  "verified_stale_markers": [
+    {
+      "key": "steel hellkite",
+      "confirmed_misparse": "dropped_qualifier",
+      "identity_rules_sha256": "251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16",
+      "regression": "scripts/commander-steel-hellkite-regression.mjs"
     }
   ]
 }
