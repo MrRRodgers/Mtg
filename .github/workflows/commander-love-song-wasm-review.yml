@@ -1,0 +1,69 @@
+name: Verify Love Song isolated browser WASM with pinned Commander database
+on:
+  push:
+    branches: [commander-love-song-wasm-review]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+          components: rustfmt
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Reproduce exact v3 source and pinned public card data
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/love-song-wasm"
+          mkdir -p "$out" "$RUNNER_TEMP/commander-db"
+          printf '%s  %s\n' 3d89240d9dc4a794b5f78625b30fc8c3e716d8797473c3f50f9da7460f2b47ed scripts/commander-love-song-candidate.patch | sha256sum --check
+          printf '%s  %s\n' 18165f92840f18079078afa47a8c0d5ee1ef40d4e59477462fa9db1e5726fcc7 scripts/commander-love-song-regression.mjs | sha256sum --check
+          git apply --check scripts/commander-love-song-candidate.patch
+          git apply scripts/commander-love-song-candidate.patch
+          cargo fmt --all
+          cargo fmt --all --check
+          git add -N crates/engine/tests/integration/love_song_read_ahead.rs
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          sha256sum "$out/verified.patch"
+          source="$RUNNER_TEMP/upstream.json"
+          manifest=scripts/commander-reviewed-rules.json
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$source" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest "$manifest" --out-dir "$RUNNER_TEMP/commander-db")
+          db="$RUNNER_TEMP/commander-db/$filename"
+          printf '%s  %s\n' 8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f "$db" | sha256sum --check
+          echo "REVIEW_DB=$db" >> "$GITHUB_ENV"
+          cp scripts/commander-love-song-regression.mjs "$out/regression.mjs"
+      - name: Build real browser engine and bindings with production profile
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Exercise strict four-seat packaged Love Song regression
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/love-song-wasm"
+          cp client/src/wasm/engine_wasm.js "$out/engine.mjs"
+          cp client/src/wasm/engine_wasm_bg.wasm "$out/engine.wasm"
+          node "$out/regression.mjs" "$out/engine.mjs" "$out/engine.wasm" "$REVIEW_DB" | tee "$out/proof.log"
+          (cd "$out" && sha256sum verified.patch regression.mjs engine.mjs engine.wasm proof.log > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-love-song-strict-wasm-proof
+          path: ${{ runner.temp }}/love-song-wasm/
+          if-no-files-found: error
+          retention-days: 7
