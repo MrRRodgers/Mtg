@@ -1,0 +1,113 @@
+name: Materialize verified Commander threshold rules and format Rust
+on:
+  push:
+    branches: [commander-table-threshold-release-prep]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-threshold-tested-candidate
+          run-id: 52221067022
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/threshold-tested
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache: false
+          rustflags: ""
+      - name: Apply tested source against the exact current live tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/tested-threshold.patch"
+          cp scripts/commander-opponent-threshold-candidate.patch "$patch"
+          printf '%s  %s\n' 8160df65bab2d7eeb42167de09c836c7e6fd71ea0ca129d99667fbe39f3c1ff2 "$patch" | sha256sum --check
+          expected=c160a6a18bd380c5a8c0096f786b81b18a6240af
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-threshold-release-candidate)" ]]
+          git fetch --depth=1 --no-tags origin "$expected"
+          git switch --detach "$expected"
+          git apply --check "$patch"
+          git apply --index "$patch"
+          test -f client/src/services/deckMatchRecords.ts
+          test -f client/e2e/commander-mobile-reopen.spec.ts
+      - name: Reproduce and combine only the six reviewed card changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/threshold-tested"
+          source="$RUNNER_TEMP/commander-upstream.json"
+          hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' "$hash" "$source" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          prior=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP/previous")
+          [[ "$prior" == card-data-fd9e0dcab01f6c65.json ]]
+          python scripts/commander-card-data-patch.py candidate --base "$source" --generated "$out/generated.json" --key 'mindbreak trap' --key "ertai's scorn" --output "$out/reproduced.json"
+          cmp "$out/reproduced.json" "$out/manifest.json"
+          export MANIFEST_NEW="$out/reproduced.json"
+          python - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path("scripts/commander-reviewed-rules.json")
+          old = json.loads(p.read_text())
+          new = json.loads(pathlib.Path(os.environ["MANIFEST_NEW"]).read_text())
+          assert old["schema"] == new["schema"] == 1
+          assert old["review_base_sha256"] == new["review_base_sha256"]
+          expected_old = ["glissa sunseeker", "goblin welder", "reckless endeavor", "transmutation font"]
+          expected_new = ["ertai's scorn", "mindbreak trap"]
+          assert sorted(e["key"] for e in old["patches"]) == expected_old
+          assert sorted(e["key"] for e in new["patches"]) == expected_new
+          provenance = [
+              {"generated_export_sha256": old["generated_export_sha256"], "keys": expected_old},
+              {"generated_export_sha256": new["generated_export_sha256"], "keys": expected_new}
+          ]
+          old["reviewed_exports"] = provenance
+          old["generated_export_sha256"] = new["generated_export_sha256"]
+          old["patches"] = sorted(old["patches"] + new["patches"], key=lambda e: e["key"])
+          p.write_text(json.dumps(old, indent=2, ensure_ascii=False) + "\n")
+          s = pathlib.Path("scripts/commander-reviewed-rules-smoke.mjs")
+          body = s.read_text()
+          anchor = 'const fixtures = [\n'
+          assert body.count(anchor) == 1
+          deck = '''  {
+              commander: ["Talrand, Sky Summoner"],
+              main_deck: ["Mindbreak Trap", "Ertai's Scorn", ...Array(97).fill("Island")],
+              sideboard: [],
+            },
+          '''
+          s.write_text(body.replace(anchor, anchor + deck, 1))
+          PY
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP/combined")
+          [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ && "$filename" != "$prior" ]]
+          sha256sum "$RUNNER_TEMP/combined/$filename"
+          echo "Exact candidate data: $filename"
+          git add scripts/commander-reviewed-rules.json scripts/commander-reviewed-rules-smoke.mjs
+      - name: Fix formatting check without disabling it
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          cargo fmt --all -- --check
+          git add -u crates
+          git diff --cached --check
+          git diff --cached --stat
+          git diff --cached --name-only | python -c 'import sys; files = sys.stdin.read().splitlines(); assert files and all(f.startswith("crates/") or f.startswith("scripts/commander-") for f in files), files'
+      - name: Save real source-only isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=c160a6a18bd380c5a8c0096f786b81b18a6240af
+          [[ "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" == "$expected" ]]
+          [[ -z "$(git ls-remote origin refs/heads/commander-table-threshold-release-candidate)" ]]
+          git config user.name "Commander Table"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Fix multiplayer spell thresholds and format reviewed rules"
+          [[ "$(git rev-parse HEAD^)" == "$expected" ]]
+          git show --stat --oneline HEAD
+          git push origin HEAD:refs/heads/commander-table-threshold-release-candidate
