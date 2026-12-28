@@ -23,11 +23,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object review/commander-wayta.patch)" = b87aadd2e4fc24962f24b64a0c15f7e7be8cb342
+          test "$(git hash-object review/commander-wayta.patch)" = 06c846d01436cf2d79d702bb5ce8db02fcabf710
           git apply --check review/commander-wayta.patch
           git apply review/commander-wayta.patch
-          rustfmt --edition 2021 crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs
-          rustfmt --edition 2021 --check crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs
+          rustfmt --edition 2021 crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs crates/engine/src/game/casting.rs crates/engine/src/game/casting_tests.rs
+          rustfmt --edition 2021 --check crates/phase-parser/src/parser/oracle_cost.rs crates/engine/tests/integration/conditional_cost_reduction_3223.rs crates/engine/tests/integration/commander_wayta.rs crates/engine/src/game/casting.rs crates/engine/src/game/casting_tests.rs
           mkdir -p "$RUNNER_TEMP/wayta"
           git add -N crates/engine/tests/integration/commander_wayta.rs
           git diff -- crates > "$RUNNER_TEMP/wayta/candidate.patch"
@@ -42,6 +42,8 @@ jobs:
           RS
       - name: Verify original conditional cost repairs, exact new typed condition and actual four-seat activation price/fight/triggers
         run: cargo test --locked -p phase-engine --features test-support --test commander_wayta_ci -- --nocapture
+      - name: Count only live distinct announced target pins (foreign, duplicate, absent, stale)
+        run: cargo test --locked -p phase-engine --features test-support --lib committed_activation_target_population_counts_only_current_distinct_announced_objects -- --nocapture
       - name: Fresh single-card Oracle export
         shell: bash
         run: |
@@ -64,5 +66,74 @@ jobs:
           path: |
             ${{ runner.temp }}/wayta/generated.json
             ${{ runner.temp }}/wayta/candidate.patch
+          if-no-files-found: error
+          retention-days: 7
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ''
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Compile actual browser engine on exact isolated reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object review/commander-wayta.patch)" = 06c846d01436cf2d79d702bb5ce8db02fcabf710
+          git apply review/commander-wayta.patch
+          rustfmt --edition 2021 crates/phase-parser/src/parser/oracle_cost.rs crates/engine/src/game/casting.rs
+          ./scripts/build-wasm.sh wasm-e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-wayta-browser-wasm
+          path: client/src/wasm/engine_wasm*
+          if-no-files-found: error
+          retention-days: 7
+  package:
+    needs: [targeted, wasm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-wayta-reviewed-export
+          path: review-export
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-wayta-browser-wasm
+          path: review-wasm
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Test exact generated rules in actual browser engine with legal four-seat actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 https://mrrrodgers.github.io/Mtg/card-data-8189d605aecd4e0e.json -o base.json
+          echo '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f  base.json' | sha256sum -c -
+          python scripts/commander-card-data-patch.py candidate --base base.json --generated review-export/generated.json --key 'wayta, trainer prodigy' --output wayta-manifest.json
+          filename=$(python scripts/commander-card-data-patch.py apply --base base.json --manifest wayta-manifest.json --out-dir review-data)
+          cp review-wasm/engine_wasm.js review-wasm/engine_wasm.mjs
+          sha256sum review-wasm/engine_wasm_bg.wasm review-wasm/engine_wasm.mjs "review-data/$filename" review/commander-wayta-regression.mjs
+          node review/commander-wayta-regression.mjs review-wasm/engine_wasm.mjs review-wasm/engine_wasm_bg.wasm "review-data/$filename"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-wayta-packaged-regression
+          path: |
+            review/commander-wayta-regression.mjs
+            wayta-manifest.json
           if-no-files-found: error
           retention-days: 7
