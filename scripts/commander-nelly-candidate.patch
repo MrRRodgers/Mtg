@@ -1,0 +1,317 @@
+diff --git a/crates/engine/src/game/coverage.rs b/crates/engine/src/game/coverage.rs
+index 35ac5ec..21e7c79 100644
+--- a/crates/engine/src/game/coverage.rs
++++ b/crates/engine/src/game/coverage.rs
+@@ -5332,6 +5332,9 @@ fn trigger_details(trig: &TriggerDefinition) -> Vec<(String, String)> {
+         crate::types::ability::DamageReceivedGrouping::PerRecipient => {
+             d.push(("damage received grouping".into(), "per recipient".into()));
+         }
++        crate::types::ability::DamageReceivedGrouping::PerSourceController => {
++            d.push(("damage received grouping".into(), "per source controller".into()));
++        }
+         crate::types::ability::DamageReceivedGrouping::WholeBatch => {
+             d.push(("damage received grouping".into(), "whole batch".into()));
+         }
+diff --git a/crates/engine/src/game/targeting.rs b/crates/engine/src/game/targeting.rs
+index c6d7070..f2b849a 100644
+--- a/crates/engine/src/game/targeting.rs
++++ b/crates/engine/src/game/targeting.rs
+@@ -3359,7 +3359,26 @@ fn resolve_source_attached_to(
+ /// - Every other event names an object, read through
+ ///   `last_known_permanent_controller` (live on the battlefield, else as it
+ ///   last existed there).
++pub(crate) fn combat_damage_source_controller(
++    state: &GameState, id: ObjectId, pin: Option<&ObjectIncarnationRef>,
++) -> Option<PlayerId> {
++    if let Some(pin) = pin {
++        crate::game::ability_utils::incarnation_controller(state, id, pin.incarnation)
++    } else {
++        crate::game::ability_utils::last_known_permanent_controller(state, id)
++    }
++}
++
+ pub(crate) fn event_referent_controller(state: &GameState, event: &GameEvent) -> Option<PlayerId> {
++    // Controller-grouped combat damage carries only matching sources controlled
++    // by one opponent. Do not invent a player for a heterogeneous group.
++    if let GameEvent::CombatDamageDealtToPlayer { source_amounts, source_incarnations, .. } = event {
++        let mut controllers = source_amounts.iter().map(|(id, _)| {
++            combat_damage_source_controller(state, *id, source_incarnations.iter().find(|pin| pin.object_id == *id))
++        });
++        let first = controllers.next().flatten()?;
++        return controllers.all(|controller| controller == Some(first)).then_some(first);
++    }
+     use crate::types::events::Targeter;
+     if let GameEvent::BecomesTarget {
+         source_id,
+diff --git a/crates/engine/src/game/triggers.rs b/crates/engine/src/game/triggers.rs
+index 5e2462e..9767eb5 100644
+--- a/crates/engine/src/game/triggers.rs
++++ b/crates/engine/src/game/triggers.rs
+@@ -2437,7 +2437,7 @@ fn counter_occurrence_scope(trig_def: &TriggerDefinition) -> CounterOccurrenceSc
+ pub(super) fn groups_simultaneous_occurrences(trig_def: &TriggerDefinition) -> bool {
+     if trig_def.mode == TriggerMode::DamageReceived {
+         return match trig_def.damage_received_grouping {
+-            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::PerRecipient => false,
++            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::PerRecipient | DamageReceivedGrouping::PerSourceController => false,
+             DamageReceivedGrouping::WholeBatch => true,
+         };
+     }
+@@ -2458,7 +2458,7 @@ fn damage_fires_per_player_recipient(trig_def: &TriggerDefinition) -> bool {
+     }
+     match trig_def.damage_received_grouping {
+         DamageReceivedGrouping::PerRecipient => true,
+-        DamageReceivedGrouping::WholeBatch => false,
++        DamageReceivedGrouping::WholeBatch | DamageReceivedGrouping::PerSourceController => false,
+         DamageReceivedGrouping::PerEvent => trig_def.valid_target == Some(TargetFilter::Player),
+     }
+ }
+@@ -2528,7 +2528,7 @@ fn damage_received_fires_per_recipient(trig_def: &TriggerDefinition) -> bool {
+     trig_def.mode == TriggerMode::DamageReceived
+         && match trig_def.damage_received_grouping {
+             DamageReceivedGrouping::PerRecipient => true,
+-            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::WholeBatch => false,
++            DamageReceivedGrouping::PerEvent | DamageReceivedGrouping::WholeBatch | DamageReceivedGrouping::PerSourceController => false,
+         }
+         && match trig_def.damage_amount.map(|threshold| threshold.scope) {
+             None | Some(DamageAmountScope::WholeEvent) => true,
+@@ -3232,6 +3232,45 @@ fn trigger_firing_groups(
+             FiringGroup::with_damage_total(state, members, total)
+         })
+         .collect()
++    } else if trig_def.mode == TriggerMode::DamageDoneOnceByController
++        && trig_def.damage_received_grouping == DamageReceivedGrouping::PerSourceController
++    {
++        let members = matching_batched_trigger_events(
++            state, event_batch, trig_def, source_context, controller, matcher,
++            active_suppress_triggers, conditions, ability,
++        );
++        let mut groups: Vec<(PlayerId, Vec<(usize, GameEvent)>)> = Vec::new();
++        for (index, event) in members {
++            let GameEvent::CombatDamageDealtToPlayer {
++                player_id, source_amounts, source_incarnations, ..
++            } = event else { continue };
++            let mut sources: Vec<(PlayerId, Vec<(ObjectId, u32)>)> = Vec::new();
++            for (id, amount) in source_amounts {
++                let pin = source_incarnations.iter().find(|pin| pin.object_id == id);
++                let Some(owner) = super::targeting::combat_damage_source_controller(state, id, pin) else { continue };
++                if let Some((_, group)) = sources.iter_mut().find(|(p, _)| *p == owner) {
++                    group.push((id, amount));
++                } else {
++                    sources.push((owner, vec![(id, amount)]));
++                }
++            }
++            for (owner, source_amounts) in sources {
++                let source_incarnations = source_incarnations.iter().filter(|pin|
++                    source_amounts.iter().any(|(id, _)| *id == pin.object_id)).copied().collect();
++                let event = GameEvent::CombatDamageDealtToPlayer {
++                    player_id,
++                    total_damage: source_amounts.iter().map(|(_, amount)| amount).sum(),
++                    source_amounts,
++                    source_incarnations,
++                };
++                if let Some((_, group)) = groups.iter_mut().find(|(p, _)| *p == owner) {
++                    group.push((index, event));
++                } else {
++                    groups.push((owner, vec![(index, event)]));
++                }
++            }
++        }
++        indexed_groups(groups.into_iter().map(|(_, members)| members).collect())
+     } else if damage_fires_per_player_recipient(trig_def) {
+         indexed_groups(matching_damage_events_by_player_recipient(
+             state,
+diff --git a/crates/engine/tests/integration/coordinated_player_subjects.rs b/crates/engine/tests/integration/coordinated_player_subjects.rs
+index f476320..2587c28 100644
+--- a/crates/engine/tests/integration/coordinated_player_subjects.rs
++++ b/crates/engine/tests/integration/coordinated_player_subjects.rs
+@@ -1003,3 +1003,54 @@ fn event_attackers_reads_the_trigger_events_attacked_players() {
+         "the count reads the event without a combat in progress"
+     );
+ }
++
++
++/// The opponent's creatures form one group even when they damage several players.
++#[test]
++fn nelly_borca_draws_with_the_dealing_controller_once_per_combat_damage_step() {
++    const NELLY: &str = "Vigilance\nWhenever Nelly Borca attacks, suspect target creature. Then goad all suspected creatures.\nWhenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.";
++    let p3 = PlayerId(3);
++    for (active, defenders, double_strike, expected) in [
++        (P1, [P2, P2, p3], false, [1, 1, 0, 0]),
++        (P1, [P2, p3, P0], false, [1, 1, 0, 0]),
++        (P1, [P0, P0, P0], false, [0, 0, 0, 0]),
++        (P0, [P1, P2, p3], false, [0, 0, 0, 0]),
++        (P1, [P2, P2, p3], true, [2, 2, 0, 0]),
++    ] {
++        let mut scenario = game(4);
++        scenario.add_creature_from_oracle(P0, "Nelly Borca, Impulsive Accuser", 2, 4, NELLY);
++        let a = if double_strike {
++            scenario.add_creature_from_oracle(active, "Striker", 2, 2, "Double strike").id()
++        } else {
++            scenario.add_creature(active, "Attacker A", 2, 2).id()
++        };
++        let b = scenario.add_creature(active, "Attacker B", 2, 2).id();
++        let c = scenario.add_creature(active, "Attacker C", 2, 2).id();
++        let mut runner = scenario.build();
++        runner.state_mut().active_player = active;
++        runner.advance_to_combat();
++        let hands = zone_counts(&runner, 4, Zone::Hand);
++        runner.declare_attackers(&[
++            (a, AttackTarget::Player(defenders[0])),
++            (b, AttackTarget::Player(defenders[1])),
++            (c, AttackTarget::Player(defenders[2])),
++        ]).expect("legal four-player attack");
++        for _ in 0..100 {
++            if runner.state().phase == Phase::EndCombat || runner.state().phase == Phase::PostCombatMain {
++                break;
++            }
++            match &runner.state().waiting_for {
++                WaitingFor::DeclareBlockers { .. } => { runner.declare_blockers(&[]).expect("no blocks"); }
++                WaitingFor::Priority { .. } => { runner.act(GameAction::PassPriority).expect("pass priority"); }
++                WaitingFor::OrderTriggers { triggers, .. } => {
++                    runner.act(GameAction::OrderTriggers { order: (0..triggers.len()).collect() }).expect("order triggers");
++                }
++                prompt => panic!("unexpected combat prompt: {prompt:?}"),
++            }
++        }
++        assert!(matches!(runner.state().phase, Phase::EndCombat | Phase::PostCombatMain),
++            "combat must finish");
++        assert_eq!(deltas(&zone_counts(&runner, 4, Zone::Hand), &hands), expected);
++        assert!(defenders.iter().any(|seat| runner.life(*seat) < 20), "combat damage happened");
++    }
++}
+diff --git a/crates/phase-ast/src/types/ability.rs b/crates/phase-ast/src/types/ability.rs
+index 9632ec3..36150ee 100644
+--- a/crates/phase-ast/src/types/ability.rs
++++ b/crates/phase-ast/src/types/ability.rs
+@@ -47099,6 +47099,8 @@ pub enum DamageReceivedGrouping {
+     /// player") fires once for each damaged player.
+     #[serde(alias = "PerPlayerRecipient")]
+     PerRecipient,
++    /// One simultaneous occurrence per controller of the matching damage sources.
++    PerSourceController,
+ }
+ 
+ impl DamageReceivedGrouping {
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index d44924d..8996de9 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -30660,6 +30660,7 @@ fn parse_static_compound_second_subject(lower: &str) -> OracleResult<'_, TargetF
+             TargetFilter::TriggeringPlayer,
+             tag("the attacking player each "),
+         ),
++        value(TargetFilter::TriggeringSourceController, tag("the controller of those creatures each ")),
+         value(TargetFilter::Player, tag("target player each ")),
+         value(TargetFilter::ParentTarget, tag("that creature each ")),
+         // CR 508.5: the defending player of the source's attack (Cait, Cage
+@@ -30964,6 +30965,10 @@ fn try_parse_compound_subject_each(
+         declares_target,
+     } = parse_compound_subject_prefix(lower.as_str())?;
+ 
++    if second_filter == TargetFilter::TriggeringSourceController && !ctx.damage_source_controller_group {
++        return None;
++    }
++
+     // CR 109.5 + CR 608.2c: "you and <player> each <body>" names a coordinated
+     // player set when the mapper names the second conjunct. Computed from the
+     // conjunct as parsed, before the #6381 shadowing below (fallback only).
+@@ -39347,6 +39352,7 @@ fn coordinated_player_member(second: &TargetFilter, ctx: &ParseContext) -> Optio
+             }
+         }
+         TargetFilter::TriggeringPlayer => Some(PlayerFilter::TriggeringPlayer),
++        TargetFilter::TriggeringSourceController if ctx.damage_source_controller_group => Some(PlayerFilter::TriggeringSourceController),
+         TargetFilter::DefendingPlayer {
+             reading: AttackRelationReading::Current,
+         } => Some(PlayerFilter::DefendingPlayer),
+@@ -61309,6 +61315,7 @@ fn parse_effect_chain_ir_body(
+             // player" on Ghyrson) bind to the triggering event instead of being
+             // reparsed as ordinary target phrases.
+             in_trigger: ctx.in_trigger,
++            damage_source_controller_group: ctx.damage_source_controller_group,
+             // CR 603.7 + CR 608.2k: a delayed-trigger body's chunks are still that
+             // delayed body, so its spell-anaphor binding travels with them. The
+             // raw field is copied (not the effective one): `in_trigger` travels
+diff --git a/crates/phase-parser/src/parser/oracle_ir/context.rs b/crates/phase-parser/src/parser/oracle_ir/context.rs
+index 401842b..54a0347 100644
+--- a/crates/phase-parser/src/parser/oracle_ir/context.rs
++++ b/crates/phase-parser/src/parser/oracle_ir/context.rs
+@@ -890,6 +890,8 @@ pub struct ParseContext {
+     /// A declared "target creature" subject inside a trigger body fails closed
+     /// to `Unimplemented` (Ria Ivor's shield is not yet supported).
+     pub in_trigger: bool,
++    /// This trigger groups combat damage by the matching creatures’ controller.
++    pub damage_source_controller_group: bool,
+     /// CR 119.9 + CR 608.2c: the player whose gain the enclosing condition names.
+     pub life_gain_player: Option<PlayerScope>,
+     /// What a bare "that spell" anaphor in this effect body names when the body
+@@ -1917,6 +1919,7 @@ impl ParseContext {
+             // enclosing condition, so that condition's object classification
+             // does not describe it.
+             trigger_condition_objects: TriggerConditionObjects::Unestablished,
++            damage_source_controller_group: false,
+             relative_opponent_scope: None,
+             departure_subject_noun: None,
+             demonstrative_object_ref: self
+@@ -1945,6 +1948,7 @@ impl ParseContext {
+         self.instructed_entry_controller = None;
+         self.life_gain_player = None;
+         self.trigger_condition_objects = TriggerConditionObjects::Unestablished;
++        self.damage_source_controller_group = false;
+         self.relative_opponent_scope = None;
+         self.departure_subject_noun = None;
+         if matches!(
+diff --git a/crates/phase-parser/src/parser/oracle_trigger.rs b/crates/phase-parser/src/parser/oracle_trigger.rs
+index 67b5070..b4118e2 100644
+--- a/crates/phase-parser/src/parser/oracle_trigger.rs
++++ b/crates/phase-parser/src/parser/oracle_trigger.rs
+@@ -2480,6 +2480,7 @@ pub(crate) fn parse_trigger_line_with_index_ir(
+             &if_condition,
+         ),
+         in_trigger: true,
++        damage_source_controller_group: partial_def.damage_received_grouping == DamageReceivedGrouping::PerSourceController,
+         // CR 603.10a + CR 608.2h: retain the phrase proof used by existing
+         // body readers. Bare return comparands require agreement across all
+         // limbs of the parsed head.
+@@ -23363,7 +23364,17 @@ fn try_parse_one_or_more_combat_damage_to_player(
+     def.damage_kind = head.damage_kind;
+     def.valid_source = Some(head.source);
+     def.valid_target = Some(recipient);
+-    def.damage_received_grouping = grouping;
++    // A singular opponent owns the plural source population: group by that
++    // opponent, not by damaged player, when the recipient is collective.
++    def.damage_received_grouping = if grouping == DamageReceivedGrouping::WholeBatch
++        && (lower.starts_with("whenever one or more creatures an opponent controls deal ")
++            || lower.starts_with("when one or more creatures an opponent controls deal "))
++        && def.damage_kind == DamageKindFilter::CombatOnly
++    {
++        DamageReceivedGrouping::PerSourceController
++    } else {
++        grouping
++    };
+     def.batched = true;
+     Some((TriggerMode::DamageDoneOnceByController, def))
+ }
+diff --git a/crates/phase-parser/tests/commander_nelly.rs b/crates/phase-parser/tests/commander_nelly.rs
+new file mode 100644
+index 0000000..711664e
+--- /dev/null
++++ b/crates/phase-parser/tests/commander_nelly.rs
+@@ -0,0 +1,18 @@
++use phase_parser::parser::oracle::parse_oracle_text;
++use phase_parser::types::ability::{ControllerRef, DamageKindFilter, DamageReceivedGrouping, Effect, PlayerFilter, TargetFilter, TriggerMode, TypedFilter};
++
++#[test]
++fn nelly_borca_binds_damage_dealing_controller_not_recipient() {
++    let parsed = parse_oracle_text(
++        "Vigilance\nWhenever Nelly Borca attacks, suspect target creature. Then goad all suspected creatures.\nWhenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.",
++        "Nelly Borca, Impulsive Accuser", &[], &["Creature".into()], &["Human".into(), "Detective".into()],
++    );
++    let trigger = &parsed.triggers[1];
++    assert_eq!(trigger.mode, TriggerMode::DamageDoneOnceByController);
++    assert_eq!(trigger.damage_received_grouping, DamageReceivedGrouping::PerSourceController);
++    assert_eq!(trigger.damage_kind, DamageKindFilter::CombatOnly);
++    assert_eq!(trigger.valid_source, Some(TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::Opponent))));
++    let effect = trigger.execute.as_deref().expect("draw effect");
++    assert!(matches!(&*effect.effect, Effect::Draw { target: TargetFilter::ScopedPlayer, .. }), "{effect:?}");
++    assert_eq!(effect.player_scope, Some(PlayerFilter::AnyOf { filters: vec![PlayerFilter::Controller, PlayerFilter::TriggeringSourceController] }));
++}

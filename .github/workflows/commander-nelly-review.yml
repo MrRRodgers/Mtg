@@ -1,0 +1,66 @@
+name: Review Commander Nelly controller-grouped draws
+on:
+  push:
+    branches: [commander-nelly-review]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+          components: rustfmt
+      - name: Apply isolated exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 3e6e1e4b106d677646ffb9e6f8f5831ffcdd27de587d1aa07efae2c3ec62dc9c scripts/commander-nelly-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-nelly-candidate.patch
+          git apply scripts/commander-nelly-candidate.patch
+          git add -N crates/phase-parser/tests/commander_nelly.rs
+          cargo fmt --all
+          cargo fmt --all --check
+      - name: Verify typed trigger and effect
+        run: cargo test --locked -p phase-parser --test commander_nelly -- --nocapture
+      - name: Verify multiplayer combat alongside coordinated-player regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_nelly_ci.rs <<'RS'
+          #[path = "integration/support.rs"]
+          mod support;
+          #[path = "integration/coordinated_player_subjects.rs"]
+          mod coordinated_player_subjects;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_nelly_ci -- --nocapture
+          rm crates/engine/tests/commander_nelly_ci.rs
+      - name: Export reviewed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-nelly"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Nelly Borca, Impulsive Accuser" --output "$out/generated.json"
+          git diff --check
+          git diff -- crates > "$out/verified.patch"
+          (cd "$out" && sha256sum verified.patch generated.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-nelly-reviewed-export
+          path: ${{ runner.temp }}/commander-nelly/
+          if-no-files-found: error
+          retention-days: 7
