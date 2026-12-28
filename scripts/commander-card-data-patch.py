@@ -34,8 +34,19 @@ def read(path):
 
 
 def fields(record, keys):
-    # Missing fields are not silently equated to explicit nulls.
-    return {key: record[key] for key in keys}
+    # CardData.parse_warnings has serde(default, skip_serializing_if = "Vec::is_empty").
+    # An absent warning array represents an empty array, not an absent parse.
+    # Identity fields and every other rule field still require exact presence.
+    result = {}
+    for key in keys:
+        if key == "parse_warnings":
+            value = record.get(key, [])
+            if not isinstance(value, list):
+                raise ValueError("Invalid parse_warnings: expected diagnostic array")
+            result[key] = value
+        else:
+            result[key] = record[key]
+    return result
 
 
 def candidate_manifest(base, generated, keys, base_sha, generated_sha):

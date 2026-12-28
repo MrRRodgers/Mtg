@@ -62,6 +62,26 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Only diagnostics changed"):
             patcher.candidate_manifest(self.base, fake, ["fixture artifact"], "a", "b")
 
+    def test_canonical_empty_warning_field_omission(self):
+        # Production CardData omits warning arrays when empty.
+        del self.base["fixture artifact"]["parse_warnings"]
+        del self.gen["fixture artifact"]["parse_warnings"]
+        manifest = patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+        result = patcher.apply_manifest(self.base, manifest)
+        self.assertEqual(result["fixture artifact"]["parse_warnings"], [])
+        self.assertEqual(result["fixture artifact"]["abilities"], self.gen["fixture artifact"]["abilities"])
+
+    def test_cleared_generated_warnings_are_omitted(self):
+        del self.gen["fixture artifact"]["parse_warnings"]
+        manifest = patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+        self.assertEqual(manifest["patches"][0]["after"]["parse_warnings"], [])
+        self.assertEqual(patcher.apply_manifest(self.base, manifest)["fixture artifact"]["parse_warnings"], [])
+
+    def test_null_warnings_are_not_a_canonical_empty_array(self):
+        self.gen["fixture artifact"]["parse_warnings"] = None
+        with self.assertRaisesRegex(ValueError, "Invalid parse_warnings"):
+            patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
+
     def test_identity_change_cannot_be_candidate(self):
         self.gen["fixture artifact"]["scryfall_oracle_id"] = "fake"
         with self.assertRaisesRegex(ValueError, "Oracle identity changed"):
