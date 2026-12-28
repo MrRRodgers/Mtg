@@ -89,7 +89,7 @@
 +            Effect::CopyTokenOf { attachment_hosts: Some(_), .. }
 +        )));
 +        let exact = oracle.to_ascii_lowercase();
-+        let probe = |text: &str, parsed: &ParsedAbilities| {
++        let probe = |text: &str, parsed: &super::ParsedAbilities| {
 +            let evidence = UnitEvidence::of(parsed);
 +            let mut diagnostics = Vec::new();
 +            super::detect_dynamic_qty(
