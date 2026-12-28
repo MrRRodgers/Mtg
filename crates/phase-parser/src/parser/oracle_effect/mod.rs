@@ -55631,6 +55631,80 @@ fn is_plural_hand_delivery(source: &str, effect: &Effect) -> bool {
     })
 }
 
+// CR 608.2c + CR 701.23a: a self multi-zone tutor can have an
+// intrinsic (origin-free) delivery to hand. Its explicit singular put-step
+// is the same action, not another move of the tracked found card. Require
+// the exact unadorned printed put phrase and the already-proven adjacent
+// search/reveal ownership, so a later or independently guarded move stays.
+fn singular_multizone_hand_delivery(
+    source: &str,
+    effect: &Effect,
+    clauses: &[ClauseIr],
+    ctx: &ParseContext,
+) -> bool {
+    if !matches!(
+        effect,
+        Effect::ChangeZone {
+            actor: crate::types::ability::LibraryInstructionActor::Controller,
+            origin: None,
+            destination: Zone::Hand,
+            target: TargetFilter::ParentTarget | TargetFilter::TrackedSet { .. },
+            ..
+        }
+    ) {
+        return false;
+    }
+    let lower = source.trim_end_matches('.').trim_end().to_ascii_lowercase();
+    if !all_consuming(sequence::parse_put_into_your_hand_prefix)
+        .parse(lower.as_str())
+        .is_ok_and(|(_, referent)| {
+            matches!(
+                referent,
+                SearchResultReferent::It | SearchResultReferent::ThatCard
+            )
+        })
+    {
+        return false;
+    }
+    let Some(owners) = adjacent_search_result_owners(clauses, ctx, None) else {
+        return false;
+    };
+    let [owner] = owners.as_slice() else {
+        return false;
+    };
+    let Some(search) = clauses.iter().rev().find(|clause| clause.id == *owner) else {
+        return false;
+    };
+    if search.unless_pay.is_some()
+        || search.parsed.unless_pay.is_some()
+        || search.parsed.duration.is_some()
+        || search.parsed.distribute.is_some()
+    {
+        return false;
+    }
+    matches!(&search.parsed.effect, Effect::SearchLibrary {
+        source_zones,
+        count: QuantityExpr::Fixed { value: 1 },
+        reveal: true,
+        target_player: None | Some(TargetFilter::Controller),
+        zone_selection: crate::types::ability::SearchZoneSelection::AnySubset,
+        split: None,
+        ..
+    } if source_zones.len() > 1)
+        && matches!(&search.disposition, ClauseDisposition::Emit {
+        intrinsic: Some(ContinuationAst::SearchDestination {
+            destination: Zone::Hand,
+            enter_tapped: false,
+            enters_under: EntersUnderSpec::Default,
+            reveal: true,
+            attach_host: None,
+            actor: crate::types::ability::LibraryInstructionActor::Controller,
+            entry_counters,
+        }),
+        followup: None,
+    } if entry_counters.is_empty())
+}
+
 // CR 608.2c + CR 701.23a: only the locally defined scalar search and its
 // adjacent plural reveal can own this Hand delivery.
 fn plural_hand_search_owner(
@@ -63907,7 +63981,15 @@ fn parse_effect_chain_ir_body(
                         .any(|c| effect_installs_continuous_effect(&effective_effect_of(c)))
                         .then_some(ContinuationAst::EndEffectCost { cost })
                 });
-            let plural_hand_delivery = is_plural_hand_delivery(normalized_text, &clause.effect)
+            let search_hand_delivery = (is_plural_hand_delivery(normalized_text, &clause.effect)
+                && plural_hand_search_owner(builder.clauses(), &search_local_where_x, ctx)
+                    .is_some()
+                || singular_multizone_hand_delivery(
+                    normalized_text,
+                    &clause.effect,
+                    builder.clauses(),
+                    ctx,
+                ))
                 && condition.is_none()
                 && clause.condition.is_none()
                 && clause.unlowered_guard.is_none()
@@ -63925,10 +64007,8 @@ fn parse_effect_chain_ir_body(
                 && clause.sub_ability.is_none()
                 && clause.duration.is_none()
                 && chunk.leading_duration.is_none()
-                && !is_distributed_chunk
-                && plural_hand_search_owner(builder.clauses(), &search_local_where_x, ctx)
-                    .is_some();
-            if search_reveal_owners.is_some() || plural_hand_delivery {
+                && !is_distributed_chunk;
+            if search_reveal_owners.is_some() || search_hand_delivery {
                 followup_continuation = Some(ContinuationAst::SearchResultClauseHandled);
             }
             // CR 701.20a + CR 608.2c: the clause names a reveal remainder, but

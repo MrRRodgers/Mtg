@@ -15,6 +15,7 @@ on:
       - 'scripts/commander-frontier-siege-regression.mjs'
       - 'scripts/commander-neoform-regression.mjs'
       - 'scripts/commander-zone-election-regression.mjs'
+      - 'scripts/commander-tower-winder-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -158,7 +159,7 @@ jobs:
           source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
           source="$RUNNER_TEMP/commander-upstream-card-data.json"
           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
-          jq -e --arg scorn "ertai's scorn" --arg stampede "selvala's stampede" '([.patches[].key] | sort) == ["captain jean-luc picard",$scorn,"glissa sunseeker","goblin welder","grothama, all-devouring","mindbreak trap","neoform","rain of riches","reckless endeavor",$stampede,"territorial hellkite","transmutation font","vision quest"]' "$manifest"
+          jq -e --argjson approved '["angrath'"'"'s fury","ashiok'"'"'s forerunner","basri'"'"'s aegis","boonweaver giant","captain jean-luc picard","chandra'"'"'s firemaw","delivery moogle","domri'"'"'s nodorog","dovin'"'"'s dismissal","elspeth'"'"'s devotee","ertai'"'"'s scorn","ethereal elk","fang-druid summoner","finale of devastation","garruk'"'"'s warsteed","gate to the afterlife","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","jace'"'"'s ruse","last light of durin'"'"'s day","liliana'"'"'s scorn","mindbreak trap","neoform","niambi, faithful healer","oko'"'"'s hospitality","rain of riches","ral'"'"'s dispersal","raven clan war-axe","reckless endeavor","rhythmic water vortex","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","selvala'"'"'s stampede","sorin'"'"'s guide","sun-blessed mount","tale of momo","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","tower winder","transmutation font","visage of bolas","vision quest","vraska'"'"'s scorn","vraska'"'"'s stoneglare","yanling'"'"'s harbinger"]' '([.patches[].key] | sort) == $approved' "$manifest"
           jq -e '.verified_stale_markers == [{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"}]' "$manifest"
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
@@ -236,6 +237,7 @@ jobs:
           node scripts/commander-frontier-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-neoform-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-zone-election-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-tower-winder-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |
