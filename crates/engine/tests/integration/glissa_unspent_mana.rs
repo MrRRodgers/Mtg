@@ -56,7 +56,7 @@ fn check_glissa(pool: &[ManaType], add_after_announcement: bool, expected: Zone)
     ));
     runner
         .act(GameAction::ChooseTarget {
-            target: TargetRef::Object(stone),
+            target: Some(TargetRef::Object(stone)),
         })
         .expect("the mana-value comparison must not restrict target choice");
     assert_eq!(
