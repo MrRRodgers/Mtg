@@ -1,0 +1,65 @@
+name: Test per-opponent Commander spell thresholds
+on:
+  push:
+    branches: [commander-table-opponent-threshold]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '32'
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-targeted-rules
+          rustflags: ""
+      - name: Apply exact isolated candidate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' c5b557ca6e45cde3432a066dfba0c5416acad6e3a43b3546112fb5f81256ac73 scripts/commander-opponent-threshold-candidate.patch | sha256sum --check
+          git apply --check scripts/commander-opponent-threshold-candidate.patch
+          git apply scripts/commander-opponent-threshold-candidate.patch
+      - name: Test the full parsed card and preserve strict overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_opponent_spell_threshold -- --nocapture
+          python scripts/commander-card-data-patch_tests.py
+      - name: Test actual four-seat alternative cost legality
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp crates/engine/tests/integration/commander_opponent_spell_threshold.rs crates/engine/tests/commander_threshold_ci.rs
+          cargo test --locked -p phase-engine --features test-support --test commander_threshold_ci -- --nocapture
+          rm crates/engine/tests/commander_threshold_ci.rs
+      - name: Export actual tested Oracle rules and verify prior repairs remain byte-identical
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/commander-threshold"
+          mkdir -p "$out"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$out/upstream.json" | sha256sum --check
+          previous=$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out/prior")
+          test "$previous" = card-data-fd9e0dcab01f6c65.json
+          ulimit -s 65536
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Mindbreak Trap|Ertai's Scorn" --output "$out/generated.json"
+          python scripts/commander-card-data-patch.py candidate --base "$out/upstream.json" --generated "$out/generated.json" --key 'mindbreak trap' --key "ertai's scorn" --output "$out/manifest.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-threshold-tested-candidate
+          path: |
+            ${{ runner.temp }}/commander-threshold/generated.json
+            ${{ runner.temp }}/commander-threshold/manifest.json
+          if-no-files-found: error
+          retention-days: 7
