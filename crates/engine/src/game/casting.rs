@@ -44302,6 +44302,7 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
         | QuantityRef::PreventionDamageAmount { basis: _ }
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
         | QuantityRef::Devotion { .. }

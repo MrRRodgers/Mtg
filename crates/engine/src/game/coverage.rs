@@ -2500,6 +2500,9 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
                 Some(c) => format!("# of {kind_s} ({}) attached at ltb", fmt_controller(c)),
             }
         }
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            "counters among all players and permanents".into()
+        }
         QuantityRef::PlayerCounter { kind, scope } => {
             let scope_s = match scope {
                 CountScope::Controller | CountScope::Owner => "you have",
@@ -12786,6 +12789,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -13502,6 +13506,7 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         }
         QuantityRef::CommanderManaValue { .. } => ("CommanderManaValue", Handled),
         QuantityRef::AttachmentsOnLeavingObject { .. } => ("AttachmentsOnLeavingObject", Handled),
+        QuantityRef::AllPlayerAndPermanentCounters => ("AllPlayerAndPermanentCounters", Handled),
         QuantityRef::PlayerCounter { .. } => ("PlayerCounter", Handled),
         QuantityRef::TargetControllerCounter { .. } => ("TargetControllerCounter", Handled),
         QuantityRef::PartySize { .. } => ("PartySize", Handled),

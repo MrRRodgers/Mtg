@@ -5153,6 +5153,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
         // Direct graveyard card count (CR 404). `player` scope is irrelevant to
         // the zone identity — any player's graveyard is still the graveyard.
         QuantityRef::GraveyardSize { .. } => zone == Zone::Graveyard,
+        QuantityRef::AllPlayerAndPermanentCounters => zone == Zone::Battlefield,
         // Turtle Team-Up: the deployed-Boss census reads the command-zone
         // pile — a membership change there (deploy/clear) perturbs it.
         QuantityRef::DeployedBossCount => zone == Zone::Command,
@@ -5571,6 +5572,7 @@ fn quantity_ref_reads_player_state(
         } => dimension == LayerInvalidationDimension::LifeTotal,
         // CR 122.1 + CR 107.14: player counters, energy included, are player state.
         QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::EnergyPaidOrLostThisTurn => {
             dimension == LayerInvalidationDimension::PlayerCounters

@@ -40825,6 +40825,28 @@ fn effect_chain_depends_on_missing_forward_result(
     if matches!(effect, Effect::GenericEffect { .. }) {
         return generic_effect_depends_on_missing_forward_result(effect, missing);
     }
+    // CR 608.2c: an independent historical Equipment choice names the
+    // trigger's death event and the root's declared host, not the prior
+    // Aura return result. When that return chose zero cards, the explicit
+    // host slot is still mandatory and live. Do not prune this instruction
+    // with the empty forward-result SelfRef Attach that preceded it.
+    if matches!(missing, MissingParentReferent::ForwardResult)
+        && matches!(
+            effect,
+            Effect::Attach {
+                attachment: TargetFilter::Typed(filter),
+                target: TargetFilter::ParentTargetSlot { .. },
+                selection: crate::types::ability::AttachSelection::AtResolution { .. },
+            } if filter.properties.iter().any(|property| matches!(
+                property,
+                FilterProp::AttachedTo {
+                    to: crate::types::ability::AttachmentReferent::Host { filter },
+                } if matches!(filter.as_ref(), TargetFilter::TriggeringSource)
+            ))
+        )
+    {
+        return false;
+    }
     let direct = match missing {
         MissingParentReferent::ForwardResult | MissingParentReferent::HostObjectAndMetadata => {
             effect_refs_parent_target(effect)

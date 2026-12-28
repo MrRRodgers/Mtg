@@ -183,4 +183,13 @@ assert.equal(thirdPreconDeck.selected_format_compatible, true, JSON.stringify(th
 assert.equal(thirdPreconDeck.coverage.total_unique, thirdPreconCards.length + 2);
 assert.deepEqual(thirdPreconDeck.coverage.unsupported_cards, [], JSON.stringify(thirdPreconDeck.coverage));
 console.log("Verified third precon support:", thirdPreconCards.join(", "));
+const fourthPreconCards = ["Cass, Hand of Vengeance", "Lumbering Megasloth", "Tato Farmer", "The Master, Transcendent"];
+const fourthPreconDeck = engine.evaluate_deck_compatibility_js({
+  commander: ["Rukarumel, Biologist"], main_deck: [...fourthPreconCards, ...Array(99 - fourthPreconCards.length).fill("Island")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(fourthPreconDeck.selected_format_compatible, true, JSON.stringify(fourthPreconDeck));
+assert.equal(fourthPreconDeck.coverage.total_unique, fourthPreconCards.length + 2);
+assert.deepEqual(fourthPreconDeck.coverage.unsupported_cards, [], JSON.stringify(fourthPreconDeck.coverage));
+console.log("Verified fourth precon support:", fourthPreconCards.join(", "));
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

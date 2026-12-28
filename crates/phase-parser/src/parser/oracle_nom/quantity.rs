@@ -7265,6 +7265,15 @@ fn parse_for_each_clause_ref_with_they_controller<'a>(
     // group size belongs to the for-each expression grammar, so ref-only
     // consumers decline it.
     let (input, ()) = not(parse_for_each_group_size).parse(input)?;
+    // This mixed census is not an object count; accept only the complete
+    // unqualified printed clause so additional qualifiers cannot be swallowed.
+    if matches!(
+        input.trim().trim_end_matches('.'),
+        "counter among players and permanents" | "counter among permanents and players"
+    ) {
+        return Ok(("", QuantityRef::AllPlayerAndPermanentCounters));
+    }
+
     alt((
         // CR 123.6d + CR 123.6e: first, so no earlier arm can stop `alt` with a
         // stranded remainder; its "unique vowel"/"<letter>'s" + sticker-set

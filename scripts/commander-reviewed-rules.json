@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "e02281efd9d876fb44b29e1eba8d0b8e9d91e0010040c0aeae22aae73181d435",
+  "generated_export_sha256": "9ba34db89505dc34bdfd3d6023d8b1250f3db41dc6ca55d75e6d5f45dc48effe",
   "patches": [
     {
       "key": "angrath's fury",
@@ -2666,6 +2666,448 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "missing_effect"
+    },
+    {
+      "key": "cass, hand of vengeance",
+      "identity": {
+        "name": "Cass, Hand of Vengeance",
+        "scryfall_oracle_id": "f9b6b1db-37c6-43d4-b762-6c9770da5964",
+        "oracle_text": "Vigilance\nWhenever Cass or another creature you control dies, if it was enchanted or equipped, return any number of Aura cards that were attached to it from your graveyard to the battlefield attached to target creature, then attach any number of Equipment that were attached to it to that creature.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Ranger"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Aura"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    },
+                    {
+                      "type": "Owned",
+                      "controller": "You"
+                    }
+                  ]
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Attach",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "selection": {
+                    "at_resolution": {}
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Attach",
+                    "attachment": {
+                      "type": "Typed",
+                      "type_filters": [
+                        {
+                          "Subtype": "Equipment"
+                        }
+                      ],
+                      "controller": null,
+                      "properties": [
+                        {
+                          "type": "AttachedTo",
+                          "to": {
+                            "type": "Source"
+                          }
+                        }
+                      ]
+                    },
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "selection": {
+                      "at_resolution": {
+                        "count": "any_number"
+                      }
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "multi_target": {
+                    "min": 0,
+                    "max": null
+                  },
+                  "target_choice_timing": "Resolution",
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": null
+              },
+              "forward_result": true
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "SelfRef"
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": [
+                    {
+                      "type": "Another"
+                    }
+                  ]
+                }
+              ]
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ or another creature you control dies, if it was enchanted or equipped, return any number of Aura cards that were attached to it from your graveyard to the battlefield attached to target creature, then attach any number of Equipment that were attached to it to that creature.",
+            "constraint": null,
+            "condition": {
+              "type": "ZoneChangeObjectMatchesFilter",
+              "origin": "Battlefield",
+              "destination": "Graveyard",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "HasAnyAttachmentOf",
+                    "kinds": [
+                      "Aura",
+                      "Equipment"
+                    ]
+                  }
+                ]
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "TargetOnly",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "declares_chosen_group": 0,
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": "Graveyard",
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      {
+                        "Subtype": "Aura"
+                      }
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      },
+                      {
+                        "type": "Owned",
+                        "controller": "You"
+                      },
+                      {
+                        "type": "AttachedTo",
+                        "to": {
+                          "type": "Host",
+                          "filter": {
+                            "type": "TriggeringSource"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": false,
+                  "enters_attacking": false,
+                  "up_to": true
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Attach",
+                    "target": {
+                      "type": "ParentTargetSlot",
+                      "index": 0
+                    },
+                    "selection": {
+                      "at_resolution": {}
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Attach",
+                      "attachment": {
+                        "type": "Typed",
+                        "type_filters": [
+                          {
+                            "Subtype": "Equipment"
+                          }
+                        ],
+                        "controller": null,
+                        "properties": [
+                          {
+                            "type": "AttachedTo",
+                            "to": {
+                              "type": "Host",
+                              "filter": {
+                                "type": "TriggeringSource"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "target": {
+                        "type": "ParentTargetSlot",
+                        "index": 0
+                      },
+                      "selection": {
+                        "at_resolution": {
+                          "count": "any_number"
+                        }
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "multi_target": {
+                      "min": 0,
+                      "max": null
+                    },
+                    "target_choice_timing": "Resolution",
+                    "forward_result": false,
+                    "sub_link": "SequentialSibling"
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "multi_target": {
+                  "min": 0,
+                  "max": null
+                },
+                "target_choice_timing": "Resolution",
+                "forward_result": true
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 1,
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Or",
+              "filters": [
+                {
+                  "type": "SelfRef"
+                },
+                {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "You",
+                  "properties": [
+                    {
+                      "type": "Another"
+                    }
+                  ]
+                }
+              ]
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ or another creature you control dies, if it was enchanted or equipped, return any number of Aura cards that were attached to it from your graveyard to the battlefield attached to target creature, then attach any number of Equipment that were attached to it to that creature.",
+            "constraint": null,
+            "condition": {
+              "type": "ZoneChangeObjectMatchesFilter",
+              "origin": "Battlefield",
+              "destination": "Graveyard",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "HasAnyAttachmentOf",
+                    "kinds": [
+                      "Aura",
+                      "Equipment"
+                    ]
+                  }
+                ]
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
     },
     {
       "key": "chandra's firemaw",
@@ -11397,6 +11839,186 @@
       }
     },
     {
+      "key": "lumbering megasloth",
+      "identity": {
+        "name": "Lumbering Megasloth",
+        "scryfall_oracle_id": "6492c381-0fa1-4d43-bf72-d8956d8a34b6",
+        "oracle_text": "This spell costs {1} less to cast for each counter among players and permanents.\nTrample\nThis creature enters tapped.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 10
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Sloth",
+            "Mutant"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Trample"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Unimplemented",
+              "name": "static_structure",
+              "description": "Static pattern matched but line failed static parser: This spell costs {1} less to cast for each counter among players and permanents."
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "This spell costs {1} less to cast for each counter among players and permanents.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "SetTapState",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "scope": {
+                  "type": "Single"
+                },
+                "state": {
+                  "type": "Tap"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters tapped.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "ModifyCost": {
+                "mode": "Reduce",
+                "amount": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 1
+                },
+                "spell_filter": null,
+                "dynamic_count": {
+                  "type": "AllPlayerAndPermanentCounters"
+                }
+              }
+            },
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Hand",
+              "Stack",
+              "Command",
+              "Graveyard",
+              "Exile",
+              "Library"
+            ],
+            "characteristic_defining": false,
+            "description": "This spell costs {1} less to cast for each counter among players and permanents."
+          }
+        ],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "SetTapState",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "scope": {
+                  "type": "Single"
+                },
+                "state": {
+                  "type": "Tap"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters tapped.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
+    },
+    {
       "key": "marcus, mutant mayor",
       "identity": {
         "name": "Marcus, Mutant Mayor",
@@ -19993,6 +20615,237 @@
       "clear_confirmed_misparse": "extra_effect"
     },
     {
+      "key": "tato farmer",
+      "identity": {
+        "name": "Tato Farmer",
+        "scryfall_oracle_id": "71b5a3b4-31bb-44d8-a80c-36efff2a621e",
+        "oracle_text": "Landfall — Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Zombie",
+            "Mutant",
+            "Peasant"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Land"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": true,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                "Land"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a land you control enters, you may get two rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Land"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  },
+                  {
+                    "type": "MilledThisTurn"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": true,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                "Land"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a land you control enters, you may get two rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
+    },
+    {
       "key": "teferi's wavecaster",
       "identity": {
         "name": "Teferi's Wavecaster",
@@ -21278,6 +22131,360 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "extra_effect"
+    },
+    {
+      "key": "the master, transcendent",
+      "identity": {
+        "name": "The Master, Transcendent",
+        "scryfall_oracle_id": "40262ae5-1472-4777-b759-d1752c0b0148",
+        "oracle_text": "When The Master enters, target player gets two rad counters.\n{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3. (It loses its other colors and creature types.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Green",
+            "Blue"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Artifact",
+            "Creature"
+          ],
+          "subtypes": [
+            "Mutant"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "modifications": [
+                      {
+                        "type": "SetPower",
+                        "value": 3
+                      },
+                      {
+                        "type": "SetToughness",
+                        "value": 3
+                      },
+                      {
+                        "type": "SetColor",
+                        "colors": [
+                          "Green"
+                        ]
+                      },
+                      {
+                        "type": "AddType",
+                        "core_type": "Creature"
+                      },
+                      {
+                        "type": "RemoveAllSubtypes",
+                        "set": "Creature"
+                      },
+                      {
+                        "type": "AddSubtype",
+                        "subtype": "Mutant"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "become a green Mutant with base power and toughness 3/3"
+                  }
+                ],
+                "duration": "Permanent",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "Permanent",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling",
+              "entry_onset": "WithEntry"
+            },
+            "duration": null,
+            "description": "{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": true
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Player"
+                }
+              },
+              "declares_chosen_group": 2147483648,
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "When ~ enters, target player gets two rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  },
+                  {
+                    "type": "MilledThisTurn"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "modifications": [
+                      {
+                        "type": "SetPower",
+                        "value": 3
+                      },
+                      {
+                        "type": "SetToughness",
+                        "value": 3
+                      },
+                      {
+                        "type": "SetColor",
+                        "colors": [
+                          "Green"
+                        ]
+                      },
+                      {
+                        "type": "AddType",
+                        "core_type": "Creature"
+                      },
+                      {
+                        "type": "RemoveAllSubtypes",
+                        "set": "Creature"
+                      },
+                      {
+                        "type": "AddSubtype",
+                        "subtype": "Mutant"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "become a green Mutant with base power and toughness 3/3"
+                  }
+                ],
+                "duration": "Permanent",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "Permanent",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling",
+              "entry_onset": "WithEntry"
+            },
+            "duration": null,
+            "description": "{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": true
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GivePlayerCounter",
+                "counter_kind": "Rad",
+                "count": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "Player"
+                }
+              },
+              "declares_chosen_group": 2147483648,
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "When ~ enters, target player gets two rad counters.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
     },
     {
       "key": "tower winder",
@@ -25228,6 +26435,33 @@
         {
           "key": "vault 21: house gambit",
           "tested_raw_export_sha256": "c270c3cee8b5a4acd999d1f60b6b0d9e819daa99a97d9618dcb5f4f3b7a48daa"
+        }
+      ]
+    },
+    {
+      "generated_export_sha256": "9ba34db89505dc34bdfd3d6023d8b1250f3db41dc6ca55d75e6d5f45dc48effe",
+      "keys": [
+        "cass, hand of vengeance",
+        "lumbering megasloth",
+        "tato farmer",
+        "the master, transcendent"
+      ],
+      "tested_card_exports": [
+        {
+          "key": "cass, hand of vengeance",
+          "tested_raw_export_sha256": "3067cac219830334a8a297bae8758844383325f1a36bbb3222aea50bbb74b3ce"
+        },
+        {
+          "key": "lumbering megasloth",
+          "tested_raw_export_sha256": "89d2ef96e734181c4feab2bb7006e2414ccf2c89fc9162e005749b2283cf7722"
+        },
+        {
+          "key": "tato farmer",
+          "tested_raw_export_sha256": "738a250616990f042f345cc181bd00498ddec60d800e5fdf9cc30cc791777c58"
+        },
+        {
+          "key": "the master, transcendent",
+          "tested_raw_export_sha256": "738a250616990f042f345cc181bd00498ddec60d800e5fdf9cc30cc791777c58"
         }
       ]
     }
