@@ -1,0 +1,63 @@
+name: Commander Android background audio lifecycle review
+on:
+  push:
+    branches: [commander-audio-lifecycle-review]
+    paths: ['.github/workflows/commander-audio-lifecycle-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply exact isolated lifecycle source
+        run: |
+          set -euo pipefail
+          test "$(git hash-object review/audio-lifecycle.patch)" = 2dafdea54f25bbf701af73f39817fc38411785b6
+          git apply --check review/audio-lifecycle.patch
+          git apply review/audio-lifecycle.patch
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 52400004648
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Focused audio lifecycle and safe native device regressions
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/audio/__tests__/AudioManager.test.ts src/audio/__tests__/AudioManagerDisabled.test.ts src/startup/__tests__/preloadAssets.test.ts src/animation/__tests__/hiddenDocumentMotion.test.tsx src/game/__tests__/promptAnswerSound.test.ts src/components/chrome/__tests__/VolumeControl.test.tsx
+      - name: Build actual /Mtg/ packaged game
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-8189d605aecd4e0e.json
+        run: pnpm build
+      - name: Real packaged Chromium Pixel 7 browser regression (external music blocked)
+        working-directory: client
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config playwright.commander-audio.config.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: commander-audio-lifecycle-reviewed-source
+          path: |
+            review/audio-lifecycle.patch
+            client/test-results/
+          if-no-files-found: error
+          retention-days: 7
