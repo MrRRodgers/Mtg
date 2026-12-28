@@ -1,0 +1,252 @@
+diff --git a/crates/engine/tests/integration/battle_for_bretagard.rs b/crates/engine/tests/integration/battle_for_bretagard.rs
+new file mode 100644
+index 0000000..3ab7f90
+--- /dev/null
++++ b/crates/engine/tests/integration/battle_for_bretagard.rs
+@@ -0,0 +1,134 @@
++use engine::ai_support::validated_candidate_actions_for_semantic_owner;
++use engine::game::engine::apply;
++use engine::game::object_reads::Reader;
++use engine::game::scenario::{GameRunner, GameScenario, P0, P1};
++use engine::types::ability::{Effect, TargetFilter};
++use engine::types::actions::GameAction;
++use engine::types::counter::CounterType;
++use engine::types::format::FormatConfig;
++use engine::types::game_state::{CastPaymentMode, WaitingFor};
++use engine::types::identifiers::ObjectId;
++use engine::types::mana::{ManaCost, ManaCostShard, ManaType, ManaUnit};
++use engine::types::phase::Phase;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++const NAME: &str = "Battle for Bretagard";
++const ORACLE: &str = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 1/1 white Human Warrior creature token.\nII — Create a 1/1 green Elf Warrior creature token.\nIII — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.";
++
++#[test]
++fn bretagard_full_oracle() {
++    let parsed = engine::parser::oracle::parse_oracle_text(
++        ORACLE, NAME, &[], &["Enchantment".to_string()], &["Saga".to_string()],
++    );
++    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
++    assert_eq!(parsed.triggers.len(), 3);
++    let chapter = parsed.triggers.iter().filter_map(|t| t.execute.as_deref()).find(|a| matches!(a.effect.as_ref(),
++        Effect::ChooseFromZone { count: u32::MAX, zone: Zone::Battlefield, up_to: true, .. }
++    )).expect("third chapter is a real resolution choice");
++    assert!(matches!(chapter.sub_ability.as_ref().unwrap().effect.as_ref(),
++        Effect::CopyTokenOf { target: TargetFilter::ParentTarget, .. }
++    ));
++}
++
++fn token_ids(r: &GameRunner, name: &str) -> Vec<ObjectId> {
++    r.state().battlefield.iter().copied().filter(|id| {
++        let o = &r.state().objects[id];
++        o.controller == P0 && o.is_token && o.name == name
++    }).collect()
++}
++
++fn pass(r: &mut GameRunner) {
++    match r.state().waiting_for {
++        WaitingFor::Priority { .. } => { r.act(GameAction::PassPriority).unwrap(); }
++        WaitingFor::DeclareAttackers { .. } => { r.declare_attackers(&[]).unwrap(); }
++        WaitingFor::DeclareBlockers { .. } => { r.declare_blockers(&[]).unwrap(); }
++        ref other => panic!("unexpected prompt {other:?}"),
++    }
++}
++
++fn until(r: &mut GameRunner, ready: impl Fn(&GameRunner) -> bool) {
++    for _ in 0..1000 {
++        if ready(r) { return; }
++        pass(r);
++    }
++    panic!("did not reach expected boundary: {:?}", r.state().waiting_for);
++}
++
++fn game(n: usize) {
++    let mut s = GameScenario::new_with_format(FormatConfig::commander(), 4, 42);
++    s.at_phase(Phase::PreCombatMain);
++    let saga = s.add_enchantment_to_hand_from_oracle(P0, NAME, "")
++        .with_subtypes(vec!["Saga"])
++        .with_mana_cost(ManaCost::Cost { generic: 1, shards: vec![ManaCostShard::Green, ManaCostShard::White] })
++        .from_oracle_text(ORACLE).id();
++    for p in 0..4 {
++        for _ in 0..6 { s.add_land_to_library_top(PlayerId(p), "Library land"); }
++    }
++    let dual = s.add_creature(P0, "Golem", 2, 3).as_artifact_creature().with_subtypes(vec!["Golem"]).from_oracle_text("Flying").id();
++    let artifact = s.add_creature(P0, "Treasure", 0, 0).as_artifact().from_oracle_text("{T}, Sacrifice this artifact: Add one mana of any color.").id();
++    let duplicate = s.add_creature(P0, "Golem", 4, 4).id();
++    let nontoken = s.add_creature(P0, "Not a token", 2, 2).id();
++    let foe = s.add_creature(P1, "Opponent token", 2, 2).id();
++    let enchantment = s.add_creature(P0, "Enchantment token", 0, 0).as_enchantment().id();
++    let mut r = s.build();
++    for id in [dual, artifact, duplicate, foe, enchantment] {
++        r.state_mut().objects.get_mut(&id).unwrap().is_token = true;
++    }
++    for color in [ManaType::Green, ManaType::White, ManaType::Green] {
++        r.state_mut().add_mana_to_pool(P0, ManaUnit::new(color, ObjectId(0), false, vec![]));
++    }
++    r.cast(saga).payment_mode(CastPaymentMode::Auto).commit();
++    until(&mut r, |r| !token_ids(r, "Human Warrior").is_empty());
++    assert_eq!(token_ids(&r, "Human Warrior").len(), 1);
++    assert!(token_ids(&r, "Elf Warrior").is_empty());
++    until(&mut r, |r| !token_ids(r, "Elf Warrior").is_empty());
++    assert_eq!(token_ids(&r, "Elf Warrior").len(), 1);
++    until(&mut r, |r| matches!(r.state().waiting_for, WaitingFor::ChooseFromZoneChoice { .. }));
++    let human = token_ids(&r, "Human Warrior")[0];
++    let elf = token_ids(&r, "Elf Warrior")[0];
++    let WaitingFor::ChooseFromZoneChoice { player, cards, up_to, .. } = r.state().waiting_for.clone() else { unreachable!() };
++    assert_eq!(player, P0);
++    assert!(up_to);
++    for id in [human, elf, dual, artifact, duplicate] { assert!(cards.contains(&id), "{id:?} missing from {cards:?}"); }
++    assert_eq!(cards.len(), 5);
++    for id in [nontoken, foe, enchantment] { assert!(!cards.contains(&id)); }
++    for cards in [vec![dual, duplicate], vec![dual, dual], vec![foe], vec![nontoken], vec![enchantment]] {
++        assert!(apply(&mut r.state().clone(), P0, GameAction::SelectCards { cards }).is_err());
++    }
++    let legal = validated_candidate_actions_for_semantic_owner(r.state(), P0);
++    let sets: Vec<_> = legal.iter().filter_map(|a| match &a.action { GameAction::SelectCards { cards } => Some(cards), _ => None }).collect();
++    assert!(sets.iter().any(|s| s.is_empty()));
++    assert!(sets.iter().any(|s| s.len() == 1));
++    assert!(sets.iter().any(|s| s.len() >= 2));
++    assert!(sets.iter().all(|s| !(s.contains(&dual) && s.contains(&duplicate))));
++    // CR 707.2: tapping and a counter are not copiable values.
++    let obj = r.state_mut().objects.get_mut(&dual).unwrap();
++    obj.tapped = true;
++    obj.counters_mut(Reader::Outside).insert(CounterType::Plus1Plus1, 1);
++    let selected = match n { 0 => vec![], 1 => vec![dual], 4 => vec![dual, artifact, human, elf], _ => unreachable!() };
++    let original_ids = r.state().battlefield.clone();
++    r.act(GameAction::SelectCards { cards: selected.clone() }).unwrap();
++    until(&mut r, |r| r.state().objects[&saga].zone == Zone::Graveyard);
++    let copies: Vec<_> = r.state().battlefield.iter().filter(|id| !original_ids.contains(id)).map(|id| &r.state().objects[id]).collect();
++    assert_eq!(copies.len(), n);
++    for copy in copies {
++        assert!(copy.is_token);
++        assert_eq!(copy.owner, P0);
++        assert_eq!(copy.controller, P0);
++        let orig = selected.iter().find_map(|id| {
++            let o = &r.state().objects[id];
++            (o.name == copy.name).then_some(o)
++        }).expect("only selected objects copied");
++        assert_eq!(copy.card_types, orig.card_types);
++        assert_eq!(copy.copiable_base_power(Reader::Outside), orig.copiable_base_power(Reader::Outside));
++        assert_eq!(copy.copiable_base_toughness(Reader::Outside), orig.copiable_base_toughness(Reader::Outside));
++        assert!(!copy.tapped);
++        assert!(copy.counters(Reader::Outside).is_empty());
++    }
++}
++
++#[test]
++fn bretagard_four_player_zero_one_and_multiple() {
++    for n in [0, 1, 4] { game(n); }
++}
+diff --git a/crates/engine/tests/integration/shard_2.rs b/crates/engine/tests/integration/shard_2.rs
+index 5e4f486..87ad266 100644
+--- a/crates/engine/tests/integration/shard_2.rs
++++ b/crates/engine/tests/integration/shard_2.rs
+@@ -179,6 +179,7 @@ mod baron_helmut_zemo_boast;
+ mod bartz_and_boko_each_source_damage;
+ mod base_pt_dynamic_set_std_base_pt;
+ mod batroc_the_leaper_multikicker_counters;
++mod battle_for_bretagard;
+ mod battle_of_wits;
+ mod battlefield_arrival_controller;
+ mod battlefield_departure_mana_value;
+diff --git a/crates/phase-parser/src/parser/oracle_effect/mod.rs b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+index 7005fb1..f9173dd 100644
+--- a/crates/phase-parser/src/parser/oracle_effect/mod.rs
++++ b/crates/phase-parser/src/parser/oracle_effect/mod.rs
+@@ -57227,6 +57227,42 @@ fn parse_effect_chain_ir_body(
+             && enclosing_damage_context.is_none()
+             && ctx.body_scope == BodyScope::WholeAbility
+     });
++    // CR 608.2d + CR 201.2b + CR 707.2: choose an unbounded subset of
++    // controlled artifact and/or creature tokens, with pairwise distinct
++    // names, then copy only that chosen set. This is a non-targeting
++    // resolution-time choice and declining all is legal. Consume the complete
++    // printed shape so the qualifier cannot be lost.
++    if nom::combinator::all_consuming(nom::bytes::complete::tag_no_case::<_, _, OracleError<'_>>(
++        "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
++    )).parse(text.trim().trim_end_matches('.')).is_ok() {
++        let controlled_token = |ty| TargetFilter::Typed(TypedFilter::new(ty)
++            .controller(ControllerRef::You).properties(vec![FilterProp::Token]));
++        let filter = TargetFilter::Or { filters: vec![
++            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
++        ] };
++        let mut root = parsed_clause(Effect::ChooseFromZone {
++            count: u32::MAX, zone: Zone::Battlefield, additional_zones: vec![],
++            zone_owner: ZoneOwner::Controller, filter: Some(filter),
++            chooser: ZoneChoiceChooser::Controller,
++            candidate_source: crate::types::ability::ZoneChoiceCandidateSource::Direct,
++            reciprocal_role: None, gather_role: None, up_to: true,
++            selection: crate::types::ability::CardSelectionMode::Chosen,
++            constraint: Some(crate::types::ability::ChooseFromZoneConstraint::SharesQualities {
++                qualities: vec![SharedQuality::Name],
++                relation: SharedQualityRelation::DoesNotShare,
++            }),
++        });
++        let mut copy = AbilityDefinition::new(kind, Effect::CopyTokenOf {
++            target: TargetFilter::ParentTarget, owner: TargetFilter::Controller,
++            source_filter: None, attachment_hosts: None, enters_attacking: false,
++            attack_destination: Default::default(), tapped: false,
++            count: QuantityExpr::Fixed { value: 1 }, extra_keywords: vec![],
++            additional_modifications: vec![],
++        });
++        copy.sub_link = SubAbilityLink::SequentialSibling;
++        root.sub_ability = Some(Box::new(copy));
++        return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
++    }
+     // CR 603.7b + CR 508.5: this is a stated-duration multi-fire watcher,
+     // despite the printed event clause following rather than preceding the
+     // rad-counter instruction. Consume the whole exact body before the comma
+diff --git a/crates/phase-parser/src/parser/swallow_check.rs b/crates/phase-parser/src/parser/swallow_check.rs
+index 7af1d1b..c0ff3d3 100644
+--- a/crates/phase-parser/src/parser/swallow_check.rs
++++ b/crates/phase-parser/src/parser/swallow_check.rs
+@@ -3995,6 +3995,48 @@ fn detect_dynamic_qty(
+     if per_attacking_aura_host_copies_cover_marker(cleaned, &markers, scoped) {
+         return;
+     }
++    // CR 608.2d + CR 707.2: the selected-object set itself carries the
++    // quantity here. CopyTokenOf's ParentTarget resolver creates one copy per
++    // chosen object (including none), not one copy of a single source. Require
++    // the complete printed pair, the distinct-name selection and the exact
++    // typed copy; a second unrepresented quantity must still warn.
++    if markers == ["for each "]
++        && cleaned.matches("for each ").count() == 1
++        && cleaned.trim().trim_end_matches('.').ends_with(
++            "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
++        )
++    {
++        use crate::types::ability::{
++            ChooseFromZoneConstraint, ControllerRef, SharedQuality, SharedQualityRelation,
++            TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneOwner,
++        };
++        let controlled_token = |ty| TargetFilter::Typed(
++            TypedFilter::new(ty).controller(ControllerRef::You)
++                .properties(vec![FilterProp::Token])
++        );
++        let expected = TargetFilter::Or { filters: vec![
++            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
++        ] };
++        let complete_pairs = unit_roots(scoped).filter(|root| {
++            matches!(root.effect.as_ref(), Effect::ChooseFromZone {
++                count: u32::MAX, zone: Zone::Battlefield, additional_zones,
++                zone_owner: ZoneOwner::Controller, chooser: ZoneChoiceChooser::Controller,
++                candidate_source: ZoneChoiceCandidateSource::Direct, up_to: true,
++                filter: Some(filter),
++                constraint: Some(ChooseFromZoneConstraint::SharesQualities { qualities, relation: SharedQualityRelation::DoesNotShare }),
++                ..
++            } if additional_zones.is_empty() && *filter == expected && qualities == &[SharedQuality::Name])
++                && root.sub_ability.as_deref().is_some_and(|copy| matches!(
++                    copy.effect.as_ref(), Effect::CopyTokenOf {
++                        target: TargetFilter::ParentTarget, owner: TargetFilter::Controller,
++                        count: QuantityExpr::Fixed { value: 1 }, source_filter: None, ..
++                    }
++                ) && copy.sub_ability.is_none())
++        }).count();
++        if complete_pairs == 1 {
++            return;
++        }
++    }
+     // CR 705.2: "For each flip you won, …" (Crazed Firecat, Mirror March, Goblin
+     // Traprunner) is deliberately NOT exempted. `FlipCoins` runs its count-one
+     // `win_effect` once per won flip, so the reward is not one batched addition
