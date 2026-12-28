@@ -1,0 +1,154 @@
+name: Verify and materialize final precon batch
+on:
+  push:
+    branches: [commander-precon-batch-five-review]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: 32
+      RUST_MIN_STACK: 67108864
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          components: rustfmt
+          cache: false
+      - name: Apply combined reviewed repairs without touching production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=c8217f41085c37c8043f5f5b0035f96bcaf780e9
+          git show HEAD:commander-precon-batch-five.patch.gz.b64 > "$RUNNER_TEMP/patch.b64"
+          echo '8eb7c9fb00710a6d417368525117cb4d99d7af614548590d13cdb6d3aefe3250  '"$RUNNER_TEMP/patch.b64" | sha256sum -c
+          base64 --decode "$RUNNER_TEMP/patch.b64" | gzip -d > "$RUNNER_TEMP/patch"
+          echo 'a389154cbfed47f30b27c34821de02a44bf9257c013944f41a06817fea7dd834  '"$RUNNER_TEMP/patch" | sha256sum -c
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git checkout --detach "$parent"
+          git apply --check "$RUNNER_TEMP/patch"
+          git apply "$RUNNER_TEMP/patch"
+          git add crates scripts client
+          test "$(git diff --cached --name-only | wc -l)" = 96
+          git diff --cached --check
+          test "$(git write-tree)" = 06ceddad5da87e09b0676f04ba98ce8003f07826
+          git diff --cached --name-only > "$RUNNER_TEMP/approved-paths"
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --name-only | while IFS= read -r file; do grep -Fxq "$file" "$RUNNER_TEMP/approved-paths"; done
+          mkdir -p "$RUNNER_TEMP/precon-batch-five"
+          git diff -- crates > "$RUNNER_TEMP/precon-batch-five/format-only.patch"
+          git add crates scripts client
+          test "$(git diff --cached --name-only | wc -l)" = 96
+          git diff --cached --check
+          echo "Post-format reviewed source tree $(git write-tree)"
+      - name: Verify actual typed parser and adjacent negatives
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_three_dog -- --nocapture
+      - name: Verify combined actual printed multiplayer card gameplay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_precon_batch_five_ci.rs <<'RS'
+          #![recursion_limit = "512"]
+          #[path = "integration/commander_three_dog.rs"]
+          mod commander_three_dog;
+          #[path = "integration/commander_stalking_leonin.rs"]
+          mod commander_stalking_leonin;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_precon_batch_five_ci -- --nocapture
+          rm crates/engine/tests/commander_precon_batch_five_ci.rs
+          cargo test --locked -p phase-ai --test stalking_leonin_private -- --nocapture
+      - name: Check AI support with combined rules
+        run: cargo check --locked -p phase-ai
+      - name: Verify exact merged exports and pinned card data
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/precon-batch-five"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "Three Dog, Galaxy News DJ|Stalking Leonin" --output "$out/generated.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          echo '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8  '"$out/upstream.json" | sha256sum -c
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out")
+          test "$filename" = card-data-9662fce9ff80af89.json
+          echo '9662fce9ff80af8915b9e707029fd0b13c0b8068cbc60fb2a879dc1ebd451028  '"$out/$filename" | sha256sum -c
+          OUT="$out" python - <<'PY'
+          import importlib.util,json,os
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('patcher','scripts/commander-card-data-patch.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          out=Path(os.environ['OUT']);generated=json.loads((out/'generated.json').read_text())
+          actual=json.loads((out/'card-data-9662fce9ff80af89.json').read_text())
+          keys={'three dog, galaxy news dj','stalking leonin'}
+          assert set(generated)==keys
+          for k in sorted(keys):
+              assert p.fields(generated[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS)==p.fields(actual[k],p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS),k
+              assert not generated[k].get('metadata',{}).get('confirmed_misparse'),k
+              print('Exact combined export verified:',k)
+          PY
+          (cd "$out" && sha256sum generated.json format-only.patch > SHA256SUMS)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Verify actual secret choice UI and combined client types
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run type-check
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import assert from "node:assert/strict";
+          import {execFileSync} from "node:child_process";
+          const keys = (o,p='') => Object.entries(o).flatMap(([k,v]) => typeof v === 'object' && v !== null && !Array.isArray(v) ? keys(v,p+k+'.'):[p+k]).sort();
+          const load = (l) => JSON.parse(fs.readFileSync('src/i18n/locales/'+l+'/game.json','utf8'));
+          const base = (l) => JSON.parse(execFileSync('git',['show','HEAD:client/src/i18n/locales/'+l+'/game.json']).toString());
+          const diff = (a,b) => a.filter(k=>!b.includes(k));
+          for (const l of ['en','de','es','fr','it','ja','pl','pt','zh']) {
+            const d=load(l);
+            assert.ok(d.preview.chosen.secretOpponent.includes('{{player}}'));
+            assert.ok(d.preview.chosen.revealedOpponent.includes('{{player}}'));
+            assert.ok(d.preview.chosen.repeatedSecretUnsupported);
+            assert.ok(d.namedChoice.title.secretOpponent);
+            assert.deepEqual(diff(keys(load('en')),keys(d)), diff(keys(base('en')),keys(base(l))));
+            assert.deepEqual(diff(keys(d),keys(load('en'))), diff(keys(base(l)),keys(base('en'))));
+          }
+          JS
+          pnpm exec vitest run --coverage.enabled=false src/components/card/__tests__/CardPreview.test.tsx src/components/modal/__tests__/NamedChoiceModal.test.tsx
+      - name: Materialize verified source-only tree, not production
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=c8217f41085c37c8043f5f5b0035f96bcaf780e9
+          test "$(git ls-remote origin refs/heads/jaws-commander-practice | cut -f1)" = "$parent"
+          git diff --exit-code
+          tree=$(git write-tree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$parent" -m 'Materialize verified final two-card precon repair batch')
+          git push origin "$commit:refs/heads/commander-precon-batch-five-materialized"
+          echo "Verified candidate $commit tree $tree"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-precon-batch-five-review
+          path: |
+            ${{ runner.temp }}/precon-batch-five/generated.json
+            ${{ runner.temp }}/precon-batch-five/format-only.patch
+            ${{ runner.temp }}/precon-batch-five/SHA256SUMS
