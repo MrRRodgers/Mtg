@@ -253,6 +253,7 @@ jobs:
             src/services/__tests__/gamePersistenceCleanup.test.ts \
             src/components/card/__tests__/CardPreview.test.tsx \
             src/components/modal/__tests__/NamedChoiceModal.test.tsx \
+            src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
             src/components/modal/__tests__/ChooseFromZoneModal.test.tsx \
             src/network/__tests__/protocol.test.ts \
             src/audio/__tests__/AudioManager.test.ts \

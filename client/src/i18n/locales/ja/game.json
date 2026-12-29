@@ -2764,6 +2764,7 @@
     "replacementChoices": "置換効果の選択（{{count, number}}）"
   },
   "choiceModal": {
+    "viewFullCard": "カード全体を表示",
     "holdForFullCard": "長押しでカード全体を表示"
   },
   "entryPayment": {

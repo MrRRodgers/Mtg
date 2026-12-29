@@ -150,6 +150,12 @@ async function assertClearBoard(page: Page, wide: boolean) {
     return {x:r.x,y:r.y,w:r.width,h:r.height,scrollW:el.scrollWidth,scrollH:el.scrollHeight,style:null};
   }));
   expect(cards.length).toBe(wide ? 7 : 1);
+  if (board.w > board.h && (await page.viewportSize())!.width > (await page.viewportSize())!.height) {
+    const fanLeft = Math.min(...cards.map(card => card.x));
+    const fanRight = Math.max(...cards.map(card => card.x + card.w));
+    expect(Math.abs((fanLeft + fanRight) / 2 - (board.x + board.w / 2)), "landscape hand centred on the board").toBeLessThanOrEqual(3);
+  }
+
   for (const card of cards) {
     for (const [name, box] of [["HUD", hud], ["HUD side controls", b.hudSide!], ["piles", pile], ["right dock", rail], ["left dock", left]] as const) {
       if (box.w && box.h) expect(overlap(card,box), `hand card overlaps ${name}`).toBe(false);
@@ -240,4 +246,148 @@ test.describe("390px portrait hand badge reach", () => {
       await expectReach44(page.getByRole("button", {name:/^View full hand/}).filter({visible:true}));
     });
   }
+});
+
+// Ryan's screenshot: sparse turn-six board, seven hand cards, two lands,
+// graveyard present. Test actual visual centring, not just a centre-aligned
+// flex container, including a short landscape phone and changing widgets.
+for (const viewport of [{ width: 839, height: 387 }, { width: 568, height: 320 }]) {
+  test.describe(`centred landscape hand at ${viewport.width}px`, () => {
+    test.use({ viewport });
+    test("hand is centred and widgets are above the right-side actions", async ({ page }) => {
+      const state = sceneState("board", 4);
+      const objects = state.objects as Record<number, { zone: string; card_types: {core_types: string[]} }>;
+      const players = state.players as { hand: number[]; graveyard: number[] }[];
+      state.battlefield = (state.battlefield as number[]).filter(id =>
+        (objects[id].card_types.core_types.includes("Land") && id !== 102) || id === 114 || id === 124 || id === 134);
+      // Keep the seven-card opening hand and give the graveyard its own pile.
+      objects[970] = { ...objects[900], zone: "Graveyard" };
+      Object.assign(objects[970], { id: 970, card_id: 970 });
+      players[0].graveyard.push(970);
+      state.priority_yields = [{ player: 0, target: { AllCopies: { card_id: 1, trigger_description: null } } }];
+      state.may_trigger_auto_choices = [{ selector: { type:"ExactInstance", data:{ player:0, source_id:105, origin:{type:"Printed",trigger_index:0}}}, choice:{type:"Accept"}}];
+      state.day_night = "Day";
+      await page.route("**/audio/**", route => route.abort());
+      await openSave(page, JSON.stringify(state), "auto");
+      await expect(page.getByRole("button", {name:/Current phase:/}).filter({visible:true})).toBeVisible();
+      await page.waitForTimeout(1000);
+      const geo = await page.evaluate(() => {
+        const box = (el: Element) => { const r=el.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}; };
+        const one = (sel: string) => box(document.querySelector(sel)!);
+        const cards=Array.from(document.querySelectorAll("[data-hand-card]")).map(box);
+        const enemy=Array.from(document.querySelectorAll('[data-debug-label="Opp Creatures"] [data-permanent-card]')).map(box);
+        return {cards, enemy, board:one("[data-game-board-column]"), rail:one("[data-stable-phone-rail]"), status:one("[data-stable-phone-status]"), actions:one('[data-testid="action-column"]'), footer:one("[data-phone-footer]"), hud:one('[data-flex-zone="playerHud"]'), undo:one("[data-player-hud-side-controls]"), piles:one('[data-flex-zone="playerPiles"]')};
+      });
+      expect(geo.cards).toHaveLength(7);
+      console.log("sparse landscape geometry",JSON.stringify(geo));
+      expect(geo.enemy.length).toBeGreaterThan(0);
+      expect(geo.enemy[0].bottom-geo.enemy[0].top,"readable enemy creature").toBeGreaterThanOrEqual(viewport.width >= 800 ? 55 : 36);
+      const left = Math.min(...geo.cards.map(c=>c.left));
+      const right = Math.max(...geo.cards.map(c=>c.right));
+      expect(Math.abs((left+right)/2-(geo.board.left+geo.board.right)/2)).toBeLessThanOrEqual(3);
+      expect(geo.status.bottom).toBeLessThanOrEqual(geo.actions.top+1);
+      expect(geo.status.left).toBeGreaterThanOrEqual(right-1);
+      expect(geo.rail.left).toBeGreaterThanOrEqual(right-1);
+      expect(geo.rail.top).toBeGreaterThanOrEqual(geo.footer.top-1);
+      expect(left).toBeGreaterThanOrEqual(geo.piles.right-1);
+      for (const selector of ['[data-testid="bar-mode-chip"]','[data-testid="bar-manual"]']) {
+        const control=page.locator('[data-stable-phone-status]').locator(selector);
+        await expectReach44(control);
+      }
+      await expectReach44(page.getByRole("button",{name:/^View full hand/}).filter({visible:true}));
+      await page.screenshot({path:`test-results/centred-landscape-${viewport.width}.png`});
+      await page.getByRole("button", {name:/Current phase:/}).filter({visible:true}).tap();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.getByRole("dialog").getByRole("button", {name:"Close",exact:true}).tap();
+      await page.getByRole("button",{name:/^View full hand/}).filter({visible:true}).tap();
+      await expect(page.getByRole("button",{name:"Close",exact:true})).toBeVisible();
+    });
+  });
+}
+
+// The subsequent screenshot showed a clipped local Dinosaur Egg and an
+// unnecessary "Creatures · 2" pile. Both sides have room for distinct cards.
+test.describe("sparse boards on both sides", () => {
+  test.use({ viewport: { width: 839, height: 387 } });
+  for (const enemyCount of [2,4]) test(`five lands, ${enemyCount === 2 ? "one local creature" : "no local creatures"} and ${enemyCount} distinct enemy creatures with one enchantment remain visible`, async ({ page }) => {
+    const state=sceneState("board",4);
+    const objects=state.objects as Record<number, Record<string,unknown>>;
+    const baseIds=[100,101,102,110,111,112,114,115,120,121,122,124,125,130,131,132,134,135];
+    if (enemyCount === 2) baseIds.push(104);
+    else baseIds.push(116,117,126,127,136,137);
+    const battlefield=(state.battlefield as number[]).filter(id => baseIds.includes(id));
+    const enchantmentType={supertypes:[],core_types:["Enchantment"],subtypes:[]};
+    objects[202]={...objects[103],id:202,card_id:202,name:"Rhythm of the Wild",base_name:"Rhythm of the Wild",card_types:enchantmentType,base_card_types:enchantmentType};
+    battlefield.push(202);
+    if (enemyCount === 4) {
+      // The later board has five opponent land groups and an artifact, too.
+      // The focused enemy must retain its wide creature lane even then.
+      for (const [id, source, name] of [[203,110,"Swamp"],[204,111,"Castle Locthwain"],[205,113,"Arcane Signet"]] as const) {
+        objects[id]={...objects[source],id,card_id:id,name,base_name:name};
+        battlefield.push(id);
+      }
+    }
+    for (const [id,source,name] of [[200,100,"Fortified Village"],[201,101,"Restless Ridgeline"]] as const) {
+      objects[id]={...objects[source],id,card_id:id,name,base_name:name,tapped:true};
+      battlefield.push(id);
+    }
+    // Commander docks and opponent pile/hand consume their normal real estate.
+    const players=state.players as {hand:number[]; library:number[]; graveyard:number[]}[];
+    for (const player of [1,2,3]) {
+      const id=920+player;
+      objects[id]={...objects[900],id,card_id:id,owner:player,controller:player};
+      players[player].hand.push(id);
+      const lib=960+player;
+      objects[lib]={...objects[950],id:lib,card_id:lib,owner:player,controller:player};
+      players[player].library.push(lib);
+    }
+    const leaders=[{id:980,source:105,owner:0},{id:981,source:116,owner:1},{id:982,source:126,owner:2},{id:983,source:136,owner:3}];
+    for(const {id,source,owner} of leaders) objects[id]={...objects[source],id,card_id:id,owner,controller:owner,zone:"Command",is_commander:true};
+    state.command_zone=leaders.map(leader=>leader.id);
+    state.battlefield=battlefield;
+    state.phase="EndCombat";
+    state.active_player=1;
+    state.priority_player=1;
+    state.waiting_for={type:"Priority",data:{player:1}};
+    await page.route("**/audio/**",route=>route.abort());
+    await openSave(page,JSON.stringify(state),"auto",{collapseLands:"off",commandZoneDisplay:"inline"});
+    await page.getByRole("button", {name:/^View Llanowar Elves.s board$/}).first().tap();
+    await page.waitForTimeout(1200);
+    const own=page.locator('[data-testid="player-area-0"]');
+    const enemy=page.locator('[data-focused-opponent] [data-debug-label="Opp Creatures"]');
+    await expect(enemy.locator("[data-permanent-card]")).toHaveCount(enemyCount);
+    await expect(enemy.locator("[data-creature-pile-launcher]")).toHaveCount(0);
+    if (enemyCount === 4) await expect(page.locator('[data-focused-opponent] [data-permanent-card="205"]')).toBeVisible();
+    const local=own.locator('[data-debug-label="Creatures"] [data-permanent-card]');
+    await expect(local).toHaveCount(enemyCount === 2 ? 1 : 0);
+    const ownLands=own.locator('[data-debug-label="Lands"] [data-permanent-card]');
+    await expect(ownLands).toHaveCount(5);
+    const layout=await page.evaluate(()=>{
+      const rect=(el:Element)=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
+      const panel=(query:string)=>rect(document.querySelector(query)!);
+      return {
+        local:document.querySelector('[data-testid="player-area-0"] [data-permanent-card="104"]') ? panel('[data-testid="player-area-0"] [data-permanent-card="104"]') : null,
+        localLane:panel('[data-testid="player-area-0"] [data-debug-label="Creatures"]'),
+        support:panel('[data-testid="player-area-0"] [data-permanent-card="202"]'),
+        enemyLane:panel('[data-focused-opponent] [data-debug-label="Opp Creatures"]'),
+        enemy:Array.from(document.querySelectorAll('[data-focused-opponent] [data-debug-label="Opp Creatures"] [data-permanent-card]')).map(rect)
+      };
+    });
+    console.log("two opposing creatures and local creature",JSON.stringify(layout));
+    expect(layout.support.left).toBeGreaterThanOrEqual(839 * 0.64);
+    const pairs=layout.enemy.map(card=>[card,layout.enemyLane] as const);
+    if (layout.local) pairs.push([layout.local,layout.localLane]);
+    for(const [card,lane] of pairs) {
+      expect(card.bottom-card.top).toBeGreaterThanOrEqual(40);
+      expect(card.top).toBeGreaterThanOrEqual(lane.top-2);
+      expect(card.bottom).toBeLessThanOrEqual(lane.bottom+2);
+    }
+    for(const card of [...await local.all(),...await enemy.locator("[data-permanent-card]").all(),...await ownLands.all()]) {
+      await card.scrollIntoViewIfNeeded();
+      expect(await card.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+    }
+    await expect(page.locator('[data-command-dock="player"] [data-command-card]')).toBeVisible();
+    await expect(page.locator('[data-command-dock="opponent"] [data-command-card]')).toBeVisible();
+    await page.screenshot({path:`test-results/landscape-${enemyCount}-enemy-creatures.png`});
+  });
 });

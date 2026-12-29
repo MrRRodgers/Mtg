@@ -43,6 +43,8 @@ interface GameBoardProps {
   effectiveMultiplayerBoardLayout: MultiplayerBoardLayout;
   oppHud?: React.ReactNode;
   playerHud?: React.ReactNode;
+  /** The page reserves a dedicated footer for phone controls. */
+  phoneDock?: boolean;
   /** The seat whose command dock the page draws under that opponent's piles. */
   commandUnderPilesFor?: PlayerId | null;
   /** That dock's measured size: what the seat strip and the seat's own area keep clear for it. */
@@ -66,6 +68,7 @@ export const GameBoard = memo(function GameBoard({
   effectiveMultiplayerBoardLayout,
   oppHud,
   playerHud,
+  phoneDock = false,
   commandUnderPilesFor = null,
   commandReserve = NO_RESERVE,
   commandInRail = false,
@@ -394,6 +397,7 @@ export const GameBoard = memo(function GameBoard({
                 battlefieldView={focusedBattlefieldView ?? undefined}
                 playerId={focusedId}
                 mode="focused"
+                phoneDock={phoneDock}
                 commandReserve={commandUnderPilesFor === focusedId ? commandReserve : null}
               />
             ) : (
@@ -410,6 +414,7 @@ export const GameBoard = memo(function GameBoard({
           battlefieldView={playerBattlefieldView}
           playerId={myId}
           mode="full"
+          phoneDock={phoneDock}
           fitSeat={splitBoardActive}
           creatureOverride={sortedPlayerCreatures}
           hud={playerHud}

@@ -2423,6 +2423,7 @@
     }
   },
   "choiceModal": {
+    "viewFullCard": "查看完整牌面",
     "holdForFullCard": "长按查看整张牌"
   },
   "entryPayment": {

@@ -2767,6 +2767,7 @@
     "replacementChoices": "Replacement choices ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "View full card",
     "holdForFullCard": "Hold to see the full card"
   },
   "entryPayment": {

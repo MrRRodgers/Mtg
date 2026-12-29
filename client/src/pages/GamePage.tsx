@@ -2284,6 +2284,7 @@ function GamePageContent({
                 effectiveMultiplayerBoardLayout={effectiveMultiplayerBoardLayout}
                 oppHud={oppHud}
                 playerHud={slimBar || phoneDock ? undefined : playerHud}
+                phoneDock={phoneDock}
                 commandUnderPilesFor={opponentDockPlayerId}
                 commandReserve={commandReserve}
                 commandInRail={slimBar && !isSpectatorMode}

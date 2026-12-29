@@ -2723,6 +2723,7 @@
     "replacementChoices": "Decisiones de reemplazo ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "Ver carta completa",
     "holdForFullCard": "Mantén pulsado para ver la carta completa"
   },
   "entryPayment": {

@@ -58,6 +58,8 @@ interface BattlefieldRowProps {
   /** Creatures: fit whole painted footprints to the lane, else show one front
    *  card beside the counted pile (`overflow`). */
   fitted?: boolean;
+  /** Reserve margin for the painted cards in an inline landscape opponent lane. */
+  compactOpponentLane?: boolean;
   /** What a fitted row shows instead of a counted pile when no size fits. */
   scrollFallback?: ReactNode;
   overflow?: ReactNode;
@@ -126,6 +128,7 @@ export function BattlefieldRow({
   reserveBlock = true,
   opponentCards = false,
   fitted = false,
+  compactOpponentLane = false,
   scrollFallback,
   overflow,
 }: BattlefieldRowProps) {
@@ -615,7 +618,7 @@ export function BattlefieldRow({
     </div>
   ) : null;
   if (rowType === "creatures" && fitted && !fixedSize) {
-    return <FittedCreatures entries={renderedGroups} splitOverview={splitOverview} opponent={opponentCards}
+    return <FittedCreatures entries={renderedGroups} splitOverview={splitOverview} opponent={opponentCards} compactOpponentLane={compactOpponentLane}
       className={className} overflow={overflow} regroup={regroup} onExpand={toggleGroup} heldTapIds={heldIds} combatParticipants={combatParticipants}
       solvePlain={solveCreatureRow} scrollFallback={scrollFallback} lineSpillPerHeight={lineSpillPerHeight} tallestCardScale={tallestCardScale}
       frontEntry={renderedGroups.find(entry => entry.group.ids.some(id => combatParticipants.has(id))) ?? renderedGroups[0]} />;
@@ -833,11 +836,12 @@ function useGroupOutsets(probe: React.RefObject<HTMLSpanElement | null>, entries
   return ink;
 }
 
-function FittedCreatures({ entries, frontEntry, splitOverview, opponent, className, overflow, regroup, onExpand, heldTapIds, combatParticipants, solvePlain, scrollFallback, lineSpillPerHeight, tallestCardScale }: {
+function FittedCreatures({ entries, frontEntry, splitOverview, opponent, compactOpponentLane, className, overflow, regroup, onExpand, heldTapIds, combatParticipants, solvePlain, scrollFallback, lineSpillPerHeight, tallestCardScale }: {
   entries: RowEntry[];
   frontEntry: RowEntry;
   splitOverview: boolean;
   opponent: boolean;
+  compactOpponentLane: boolean;
   className?: string;
   overflow: ReactNode;
   regroup: ReactNode;
@@ -847,7 +851,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
   combatParticipants: ReadonlySet<number>;
   lineSpillPerHeight: number;
   tallestCardScale: number;
-  solvePlain(width: number, height: number, besideRail: boolean): { height: number; scrolls: boolean; exact: boolean; tapRoom: boolean; railTargets: boolean; columnGap?: number };
+  solvePlain(width: number, height: number, besideRail: boolean): { height: number; wraps: boolean; scrolls: boolean; exact: boolean; tapRoom: boolean; railTargets: boolean; columnGap?: number };
 }) {
   const displayMode = usePreferencesStore(s => s.battlefieldCardDisplay);
   const cardSize = usePreferencesStore(s => s.cardSize);
@@ -873,7 +877,8 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
       // compensating for a seat's zoom would grow its cards and keep it zoomed forever.
       let zoom = 1;
       for (let node: Element | null = cell; node; node = node.parentElement) zoom *= Number(getComputedStyle(node).zoom) || 1;
-      const width = (cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight)) * zoom;
+      const width = Math.max(0, (cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight)) * zoom
+        - (compactOpponentLane ? 20 : 0));
       const scale = screenScale();
       // Above 1080p, the split lane's existing inter-row gap is extra room the
       // ordinary row's observer spends before shrinking a width-bound creature
@@ -897,7 +902,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
     observer.observe(cell);
     const stop = observeViewportSize(measure);
     return () => { observer.disconnect(); stop(); };
-  }, [hasRegroup, splitOverview]);
+  }, [hasRegroup, splitOverview, compactOpponentLane]);
   // The launcher's own zoom cancels the seat and row zoom (`KEEP_TAP_SIZE`), so its painted width is the
   // full-size width the lane arithmetic subtracts. Measure it after every render that mounts it: a
   // translated label or a narrower pane can change its natural width while the lane stays the same.
@@ -1023,7 +1028,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
       ...(ordinary.scrolls ? { maxHeight: height, overflowY: "auto" } : {}),
     };
     return <TapRoomContext.Provider value={ordinary.tapRoom}>{ruler}<div ref={rowRef} data-rail-targets={ordinary.railTargets ? "" : undefined} data-expanded-groups={expandedCount} data-regroup={regroupMark} data-battlefield-row="creatures" data-opponent-cards={opponent ? "" : undefined}
-      className={`relative flex w-full min-w-0 flex-wrap ${ordinary.scrolls ? "content-start" : "content-end"} items-end justify-center gap-x-2 gap-y-3 ${className ?? ""}`} style={size}>
+      className={`relative flex w-full min-w-0 ${compactOpponentLane && !ordinary.wraps && !ordinary.scrolls ? "flex-nowrap [justify-content:safe_center]" : "flex-wrap justify-center"} ${ordinary.scrolls ? "content-start" : "content-end"} items-end gap-x-2 gap-y-3 ${className ?? ""}`} style={size}>
       {regroup}
       {withTurnedNeighbours(entries.map(entry => <div key={entry.group.ids[0]} data-row-unit={entry.group.ids[0]} className={`flex items-end ${entry.renderMode === "expanded" ? "min-w-0 max-w-full" : "shrink-0"}`}>{display(entry)}</div>))}
     </div></TapRoomContext.Provider>;

@@ -4156,40 +4156,168 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   }
 }
 
-@media (orientation: landscape) and (min-width: 620px) {
+/* Landscape: one compact right-hand control stack and an equally reserved
+   left edge give the hand the actual screen centre, not the midpoint of the
+   unequal space between the piles and the old wide dock. The reservations
+   do not change with phase, priority, day/night, or summary visibility. */
+@media (orientation: landscape) {
   [data-phone-dock] {
-    --phone-rail-width: clamp(350px, 52.3vw, 438px);
-    --phone-action-width: clamp(148px, 20vw, 168px);
-    --phone-status-width: calc(var(--phone-rail-width) - var(--phone-action-width) - 6px);
-    --phone-rail-space: calc(var(--phone-rail-width) + 12px);
+    --game-player-row-height: 134px;
+    --phone-rail-width: clamp(204px, 28vw, 242px);
+    --phone-side-space: calc(var(--phone-rail-width) + 12px);
+    --phone-pile-space: var(--phone-side-space);
+    --phone-rail-space: var(--phone-side-space);
+  }
+  [data-phone-dock] [data-viewer-middle] [data-flex-zone="support-col"] {
+    justify-content: flex-end;
+  }
+  [data-phone-dock] [data-flex-zone="playerHandRow"] {
+    bottom: 40px;
+    --hand-fan-width-budget: max(80px, calc(100vw - 2 * var(--phone-side-space) - 24px));
   }
   [data-phone-dock] [data-stable-phone-rail] {
     width: var(--phone-rail-width);
-    flex-direction: row;
+    flex-direction: column;
     align-items: flex-end;
-    gap: 6px;
+    gap: 2px;
   }
   [data-phone-dock] [data-stable-phone-rail] > [data-testid="action-column"] {
-    width: var(--phone-action-width);
-    flex: 0 0 var(--phone-action-width);
+    width: 100%;
+    flex: 0 0 auto;
+    min-width: 0;
   }
   [data-phone-dock] [data-stable-phone-rail] .corner-action-panel { max-width: 100%; }
   [data-phone-dock] [data-stable-phone-status] {
-    width: var(--phone-status-width);
-    flex: 0 0 var(--phone-status-width);
+    width: 100%;
+    flex: 0 0 auto;
   }
   [data-phone-dock] [data-phone-status-top] {
-    grid-template-columns: minmax(0, 1fr) 72px 44px;
+    grid-template-columns: minmax(0, 1fr) 88px 44px;
+  }
+  [data-phone-dock] [data-phone-status-top] > [data-phone-status-slot]:first-child > button {
+    padding-inline: 4px;
+    gap: 3px;
   }
   [data-phone-dock] [data-phone-status-bottom] {
     grid-template-columns: minmax(0, 0.9fr) 24px repeat(2, minmax(0, 1fr));
+    height: 28px;
   }
-  /* The ordinary hidden phase strip must not use one of the two dock columns.
-     When it is visible (taller phones) it retains a dedicated overlay. */
   [data-phone-dock] [data-stable-phone-rail] > div:has(> [data-combat-phase-indicator]) {
     position: absolute;
     bottom: 100%;
   }
+}
+/* Sparse focused opponents have enough horizontal space for their lands
+   beside the creatures. This preserves the combat centre-line while giving
+   each face the full available row height, rather than fitting two tiny rows. */
+@media (orientation: landscape) {
+  [data-phone-dock] [data-opponent-compact-lanes] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  [data-phone-dock] [data-opponent-compact-lanes] > div:first-child {
+    grid-column: 1;
+    justify-content: center;
+  }
+  [data-phone-dock] [data-opponent-compact-lanes] > [data-creature-row] {
+    grid-column: 2;
+    padding-inline: 0;
+  }
+  [data-phone-dock] [data-opponent-compact-command] {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  [data-phone-dock] :is([data-opponent-compact-command], [data-viewer-empty-creature-lane]) [data-command-dock] {
+    --card-w: clamp(30px, 4.5vw, 42px) !important;
+    --card-h: calc(var(--card-w) * 1.4) !important;
+  }
+
+  [data-phone-dock] [data-opponent-compact-lanes] [data-debug-label="Lands"] {
+    flex: 1 1 auto !important;
+  }
+  [data-phone-dock] [data-opponent-compact-lanes] [data-opponent-rows-scroller] {
+    overflow-x: auto;
+  }
+  [data-phone-dock] [data-opponent-compact-command] > [data-debug-label="Support"] {
+    min-width: 0;
+    overflow-x: auto;
+    justify-content: safe flex-end;
+  }
+}
+/* On a sparse viewer board, use the otherwise empty wings of the
+   battlefield: lands on the left, creatures in the centre, commander on the
+   right. A support-heavy or crowded board keeps the existing separate bands.
+   The display-contents wrappers are purely layout; every card and dock keeps
+   its original component and interaction. */
+@media (orientation: landscape) {
+  [data-phone-dock]:has([data-viewer-compact-lanes]) [data-focused-opponent] {
+    flex-grow: 1.2;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] [data-debug-label="Creatures"] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] [data-viewer-middle],
+  [data-phone-dock] [data-viewer-compact-lanes] [data-debug-label="Middle Row"] {
+    display: contents;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] [data-flex-zone="lands-col"] {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: stretch;
+    align-items: center;
+    align-content: center;
+  }
+  [data-phone-dock] [data-viewer-compact-support] {
+    grid-column: 3;
+    grid-row: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    justify-content: flex-end;
+    align-items: center;
+    align-self: stretch;
+    gap: 4px;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-flex-zone="support-col"] {
+    flex: 1 1 0 !important;
+    align-items: center;
+    justify-content: flex-end;
+  }
+}
+/* An empty local creature lane should not consume half of a short phone
+   battlefield. Keep a complete local land/support band and give the rest
+   to the enemy cards. This is based on the rendered board, never on priority. */
+@media (orientation: landscape) {
+  [data-phone-dock] [data-viewer-empty-creature-lane] {
+    flex: 0 0 min(58px, 34%) !important;
+  }
+  [data-phone-dock] [data-viewer-empty-creature-lane] [data-viewer-middle] {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  [data-phone-dock] [data-viewer-empty-creature-lane] [data-debug-label="Creatures"] {
+    flex: 0 0 0;
+  }
+  [data-phone-dock]:has([data-viewer-empty-creature-lane]) [data-focused-opponent] {
+    flex: 1 1 0;
+  }
+  [data-phone-dock]:has([data-viewer-empty-creature-lane]) .split-seat-band {
+    flex: 1 1 0;
+  }
+}
+@media (orientation: landscape) and (min-width: 620px) {
   [data-phone-dock] [data-viewer-middle] [data-zone-summary] {
     flex-direction: row;
     align-items: center;
@@ -4198,28 +4326,6 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   [data-phone-dock] [data-viewer-middle] [data-zone-summary] > div { flex: 0 0 76px; }
   [data-phone-dock] [data-viewer-middle] [data-zone-summary] > button { flex: 0 1 auto; }
 }
-@media (orientation: landscape) and (max-width: 619px) {
-  [data-phone-dock] { --game-player-row-height: 152px; --phone-rail-space: 276px; --phone-pile-space: 128px; }
-  [data-phone-dock] [data-phone-hud-anchor] {
-    left: calc((100% + 128px - 276px) / 2);
-    transform: translateX(-50%) !important;
-  }
-  [data-phone-dock] [data-flex-zone="playerHandRow"] {
-    top: 48px;
-    bottom: auto;
-    transform: translateY(-20px);
-  }
-}
-
-@media (orientation: landscape) and (min-width: 838px) {
-  [data-phone-dock] [data-phone-status-top] {
-    grid-template-columns: 110px 88px 58px;
-  }
-  [data-phone-dock] [data-phone-status-bottom] {
-    grid-template-columns: 70px 24px 79px 79px;
-  }
-}
-
 /* A big creature army gets more room than the sparse opposing strip. The
    choice depends on the number of rendered groups, not transient status
    widgets or whether the fitting algorithm has switched to its fallback. */

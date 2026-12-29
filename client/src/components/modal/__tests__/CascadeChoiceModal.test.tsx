@@ -9,6 +9,8 @@ import type {
   WaitingFor,
 } from "../../../adapter/types.ts";
 import { useGameStore } from "../../../stores/gameStore.ts";
+import { useUiStore } from "../../../stores/uiStore.ts";
+import { usePreferencesStore } from "../../../stores/preferencesStore.ts";
 import { buildGameObjectWithCoreTypes, buildObjectMap } from "../../../test/factories/gameObjectFactory.ts";
 import { buildGameState } from "../../../test/factories/gameStateFactory.ts";
 import { CascadeChoiceModal } from "../CascadeChoiceModal.tsx";
@@ -17,6 +19,15 @@ const dispatchMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../../../game/dispatch.ts", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   dispatchAction: dispatchMock,
+}));
+
+vi.mock("../../../hooks/useCardImage.ts", () => ({
+  useCardImage: vi.fn(() => ({
+    src: "/test-lightning-bolt.png",
+    isLoading: false,
+    isRotated: false,
+    isFlip: false,
+  })),
 }));
 
 type GraveyardPaidCastOffer = Extract<CastOfferKind, { type: "GraveyardPaidCast" }>;
@@ -68,13 +79,17 @@ function setWaitingFor(waitingFor: WaitingFor) {
 }
 
 describe("CascadeChoiceModal", () => {
+  const originalAnimationSpeed = usePreferencesStore.getState().animationSpeedMultiplier;
   beforeEach(() => {
+    usePreferencesStore.setState({ animationSpeedMultiplier: 0 });
     dispatchMock.mockReset();
     dispatchMock.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     cleanup();
+    useUiStore.getState().dismissPreview();
+    usePreferencesStore.setState({ animationSpeedMultiplier: originalAnimationSpeed });
   });
 
   it("renders DiscoverChoice and dispatches DiscoverChoice actions", () => {
@@ -90,6 +105,16 @@ describe("CascadeChoiceModal", () => {
 
     expect(screen.getByText("Discover")).toBeInTheDocument();
     expect(screen.getByText("Cast Lightning Bolt?")).toBeInTheDocument();
+    const preview = screen.getByRole("button", { name: "View full card: Lightning Bolt" });
+    expect(preview).toBeVisible();
+    expect(screen.getByRole("img", { name: "Lightning Bolt" })).toBeVisible();
+
+    // Opening the enlarged card is inspection, not a choice. The original
+    // two engine-authoritative answers remain reachable after inspection.
+    fireEvent.click(preview);
+    expect(useUiStore.getState().inspectedObjectId).toBe(52);
+    expect(useUiStore.getState().previewSticky).toBe(true);
+    expect(dispatchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /Cast Lightning Bolt/ }));
     expect(dispatchMock).toHaveBeenCalledWith({
@@ -116,6 +141,7 @@ describe("CascadeChoiceModal", () => {
     render(<CascadeChoiceModal />);
 
     expect(screen.getByText("Cascade")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /View full card/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Decline/ }));
     expect(dispatchMock).toHaveBeenCalledWith({

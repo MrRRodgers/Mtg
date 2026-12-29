@@ -46,6 +46,8 @@ interface BattlefieldZoneOverflowProps {
   /** Mark inline opponent cards so the action rail's hint keeps clear of them. */
   opponentCards?: boolean;
   multiplayerOpponent?: boolean;
+  /** In a short, wide phone lane, keep distinct opponent creatures on the table. */
+  compactOpponentLane?: boolean;
 }
 
 const ZONE_COLLAPSE_MODES: ZoneCollapseMode[] = ["auto", "on", "off"];
@@ -109,6 +111,7 @@ export function BattlefieldZoneOverflow({
   renderInlineRow,
   opponentCards = false,
   multiplayerOpponent = false,
+  compactOpponentLane = false,
 }: BattlefieldZoneOverflowProps) {
   const { t } = useTranslation("game");
   const [open, setOpen] = useState(false);
@@ -206,9 +209,9 @@ export function BattlefieldZoneOverflow({
   const row = <BattlefieldRow groups={groups} rowType={zone}
     dividerBeforeIndex={dividerBeforeIndex} className={className}
     splitOverview={splitOverview} opponentCards={opponentCards}
-    fitted={fitted} overflow={launcher} reserveBlock={!renderInlineRow}
+    fitted={fitted} compactOpponentLane={compactOpponentLane} overflow={launcher} reserveBlock={!renderInlineRow}
     // Your own creatures never go behind a pile: you pick them one by one to attack and block, so they stay and scroll.
-    scrollFallback={isCreatures && !opponentCards
+    scrollFallback={isCreatures && (!opponentCards || compactOpponentLane)
       ? <CreatureOverview groups={groups} objectIds={objectIds} onOpen={() => setOpen(true)} />
       : undefined} />;
 
