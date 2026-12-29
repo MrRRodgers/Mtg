@@ -176,44 +176,71 @@ function setupRandomAvatars(playerCount: number, seed: string, preservePlayerNam
 /**
  * Install one commander-derived identity per owner, and report whether it did.
  *
- * Derived from EVERY `is_commander` object in the state — deliberately NOT from
- * `command_zone`, which is only the cards sitting in the command zone at this
- * instant (`viewmodel/commanderColumn.ts` reads it that way). A commander that
- * has been cast, that died, or that was exiled is still its owner's commander
- * (CR 903.3), but it no longer appears in `command_zone` — so gating on that
- * list made a mid-game reload skip this derivation entirely and keep the random
- * planeswalker identities `setupRandomAvatars` seeded, swapping every seat's
- * name and avatar on refresh (issue #8053).
- *
- * A state with no commander object at all — a non-Commander game, or a snapshot
- * that has not loaded yet — writes NOTHING and answers `false`, so a caller's
- * existing fallback identities survive instead of being erased to empty maps.
+ * A commander stays a commander in every zone (CR 903.3), but a redacted
+ * object is not a player identity. Only learn from a face-up public-zone
+ * commander, and remember that name within this exact mounted game session.
+ * A resumed hidden commander with no public observation gets the regular
+ * seat-name fallback; do not inspect hidden card identities or private decks.
  */
 function setupCommanderAvatars(
-  gameState: { objects: Record<number, { name: string; owner: number; is_commander?: boolean }> },
+  gameState: {
+    objects: Record<number, {
+      name: string;
+      owner: number;
+      is_commander?: boolean;
+      zone?: string;
+      face_down?: boolean;
+      display_visible_to_viewer?: boolean;
+    }>;
+    command_zone?: readonly number[];
+  },
+  knownCommanderNames: Map<number, string>,
   preservePlayerNames = false,
 ): boolean {
+  const commanderOwners = new Set<number>();
   const names = new Map<number, string>();
-  const commanderNames = new Map<number, string>();
   const playerAvatars = new Map<number, PlayerAvatarIdentity>();
 
-  for (const obj of Object.values(gameState.objects)) {
+  for (const [id, obj] of Object.entries(gameState.objects)) {
     if (!obj?.is_commander) continue;
-    if (commanderNames.has(obj.owner)) continue;
-    commanderNames.set(obj.owner, obj.name);
+    commanderOwners.add(obj.owner);
+    if (knownCommanderNames.has(obj.owner)) continue;
+    // A missing zone is only accepted if the public command-zone list is
+    // explicit (legacy presentation fixtures). Never learn from a hand or
+    // library, even if the viewer has private look permission.
+    const zone = obj.zone ?? (gameState.command_zone?.includes(Number(id)) ? "Command" : undefined);
+    if (zone !== "Command" && zone !== "Battlefield" && zone !== "Graveyard"
+      && zone !== "Exile" && zone !== "Stack") continue;
+    if (obj.face_down || obj.display_visible_to_viewer === false) continue;
+    const cardName = obj.name.trim();
+    if (!cardName || /^hidden card(?:\s+\d+)?$/i.test(cardName)) continue;
+    knownCommanderNames.set(obj.owner, cardName);
   }
 
-  if (commanderNames.size === 0) return false;
+  if (commanderOwners.size === 0) return false;
 
-  for (const [playerId, cardName] of commanderNames) {
+  for (const [playerId, cardName] of knownCommanderNames) {
     names.set(playerId, cardName.split(",")[0].split(" //")[0]);
     playerAvatars.set(playerId, { kind: "card", cardName });
   }
 
-  useMultiplayerStore.setState(
-    preservePlayerNames ? { playerAvatars } : { playerNames: names, playerAvatars },
-  );
-  return true;
+  const previous = useMultiplayerStore.getState();
+  const sameNames = previous.playerNames.size === names.size
+    && [...names].every(([id, name]) => previous.playerNames.get(id) === name);
+  const sameAvatars = previous.playerAvatars.size === playerAvatars.size
+    && [...knownCommanderNames].every(([id, cardName]) => {
+      const avatar = previous.playerAvatars.get(id);
+      return avatar?.kind === "card" && avatar.cardName === cardName;
+    });
+
+  // Missing entries deliberately fall back to the generic seat label/art.
+  // Keep listening while an observed commander owner is still unknown.
+  if (!sameAvatars || (!preservePlayerNames && !sameNames)) {
+    useMultiplayerStore.setState(
+      preservePlayerNames ? { playerAvatars } : { playerNames: names, playerAvatars },
+    );
+  }
+  return [...commanderOwners].every((owner) => knownCommanderNames.has(owner));
 }
 
 /**
@@ -1013,6 +1040,8 @@ export function GameProvider({
       useMultiplayerStore.setState({ playerNames: new Map() });
     }
     let appliedCommanderAvatars = false;
+    const knownCommanderNames = new Map<number, string>();
+    let commanderGeneration = useGameStore.getState().gameSessionGeneration;
     const applyCommanderAvatars = (gameState: typeof state) => {
       if (!gameState?.format_config?.uses_commander) return;
       // Same zone-independent derivation as the AI path: `command_zone` is
@@ -1021,12 +1050,18 @@ export function GameProvider({
       // The lobby modes keep their names; the Commander pod game has none to
       // keep and takes commander-derived ones for every seat. Never `false` for
       // `setupRandomAvatars` above — that one would write a literal "You".
-      if (setupCommanderAvatars(gameState, !isCommanderDraftMatch)) {
+      if (setupCommanderAvatars(gameState, knownCommanderNames, !isCommanderDraftMatch)) {
         appliedCommanderAvatars = true;
       }
     };
     applyCommanderAvatars(state);
     const unsub = useGameStore.subscribe((next) => {
+      if (next.gameSessionGeneration !== commanderGeneration) {
+        commanderGeneration = next.gameSessionGeneration;
+        appliedCommanderAvatars = false;
+        knownCommanderNames.clear();
+        setupRandomAvatars(next.gameState?.players.length ?? count, gameId, true);
+      }
       if (appliedCommanderAvatars) return;
       applyCommanderAvatars(next.gameState);
     });
@@ -2756,6 +2791,7 @@ export function GameProvider({
     // generation), and a Turtle→Cyberman or Commander→Turtle replacement
     // must reselect identities instead of keeping the previous game's.
     let commanderDone = false;
+    const knownCommanderNames = new Map<number, string>();
     let lastHordeKey: string | null = null;
     let lastGeneration = useGameStore.getState().gameSessionGeneration;
     // A generation change is a session replacement, never continuous play
@@ -2768,6 +2804,7 @@ export function GameProvider({
       if (state.gameId !== gameId || state.gameSessionGeneration === lastGeneration) return;
       lastGeneration = state.gameSessionGeneration;
       commanderDone = false;
+      knownCommanderNames.clear();
       lastHordeKey = null;
       // The count comes from the INSTALLED replacement snapshot, never the
       // mounted route: a debug import replaces the session under the same
@@ -2803,7 +2840,7 @@ export function GameProvider({
     };
     const applyCommanderAvatars = (state: ReturnType<typeof useGameStore.getState>) => {
       if (commanderDone || state.gameId !== gameId || !state.gameState) return false;
-      return setupCommanderAvatars(state.gameState);
+      return setupCommanderAvatars(state.gameState, knownCommanderNames);
     };
     const applyHordeAvatars = (state: ReturnType<typeof useGameStore.getState>) => {
       if (state.gameId !== gameId || !state.gameState) return false;
