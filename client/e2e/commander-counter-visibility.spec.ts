@@ -125,3 +125,36 @@ for (const {width,height,many,display} of [
     expect((await savedGame(page)).objects[115].counters).toEqual(savedBefore.objects[115].counters);
   });
 }
+
+test("successful normal card image stays clear of live counter panel", async ({page}) => {
+  await page.setViewportSize({width:852,height:393});
+  await openSave(page,JSON.stringify(shieldBoard(false)),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"off"});
+  // A deterministic image response exercises the real image rendering branch
+  // without depending on an external image CDN or bundling copyrighted art.
+  const normal = "https://cards.scryfall.io/normal/1/2/12345678-1234-1234-1234-123456789012.jpg";
+  const entry = {
+    oracle_id:"12345678-1234-1234-1234-123456789012",name:"Scavenging Ooze",
+    face_names:["scavenging ooze"],faces:[{normal,art_crop:normal,small:normal}],
+    mana_cost:"{1}{G}",cmc:2,type_line:"Creature — Ooze",colors:["G"],color_identity:["G"],keywords:[],
+  };
+  await page.route("**/scryfall-data.json",route=>route.fulfill({json:{"scavenging ooze":entry,[entry.oracle_id]:entry}}));
+  await page.route("https://cards.scryfall.io/**/1/2/12345678-1234-1234-1234-123456789012.jpg*",route=>route.fulfill({
+    contentType:"image/svg+xml",
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680"><rect width="488" height="680" fill="#134e4a"/><rect x="25" y="70" width="438" height="300" rx="12" fill="#fde68a"/><rect x="25" y="400" width="438" height="240" rx="12" fill="#e2e8f0"/><text x="35" y="42" fill="#fff">Scavenging Ooze</text><text x="400" y="630">2/2</text></svg>',
+  }));
+  await page.reload();
+  const tile=page.locator('[data-permanent-card="115"]');
+  await expect(tile).toBeVisible({timeout:90000});
+  await hold(page,tile);
+  const preview=page.locator("[data-card-preview]");
+  const image=preview.locator('img[alt="Scavenging Ooze"]');
+  await expect(image).toBeVisible({timeout:10000});
+  await expect.poll(()=>image.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===488)).toBe(true);
+  const summary=preview.locator("[data-card-preview-counters]");
+  await expect(summary.locator('[data-preview-counter="shield"]')).toHaveText("shield ×1");
+  expect(overlaps((await summary.boundingBox())!,(await image.boundingBox())!)).toBe(false);
+  const r=(await image.boundingBox())!;
+  expect(r.width/r.height).toBeCloseTo(488/680,2);
+  await page.touchscreen.tap(3,3);
+  await expect(preview).not.toBeVisible();
+});
