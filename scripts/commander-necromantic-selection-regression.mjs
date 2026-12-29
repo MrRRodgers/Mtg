@@ -102,7 +102,8 @@ for(const empty of [false,true]){
    assert.equal(o.controller,0);
    assert.equal(o.owner,2);
    assert(o.color.includes("Black")&&o.color.includes("Red"),JSON.stringify(o.color));
-   assert(["Goblin","Berserker","Zombie"].every(t=>o.card_types.subtypes.includes(t)),JSON.stringify(o.card_types));
+   assert.deepEqual([...o.card_types.subtypes].sort(),["Orc","Warrior","Zombie"].sort(),JSON.stringify(o.card_types));
+   assert(o.card_types.core_types.includes("Creature")&&o.card_types.supertypes.includes("Legendary"),JSON.stringify(o.card_types));
    assert.equal(final.objects[old].zone,"Graveyard");
    assert.equal(final.objects[own].zone,"Graveyard");
    assert.equal(final.objects[indestructible].zone,"Battlefield");
