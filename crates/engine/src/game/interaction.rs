@@ -6908,10 +6908,32 @@ fn project_action_payload(
             );
         }
         GameAction::ActivateAbility {
+            source_id,
             ability_index,
             payment_mode,
-            ..
         } => {
+            // An ordinary activation may have several possible yields. Each
+            // alternative keeps its own index; these are presentation only,
+            // not additional choices or payable mana.
+            let outputs = mana_sources::preview_mana_ability_outputs(
+                state,
+                *source_id,
+                *ability_index,
+            );
+            for (index, output) in outputs.into_iter().enumerate() {
+                for unit in output {
+                    surfaces.push(InteractionPresentationSurface::Mana {
+                        role: InteractionRoleCode::ManaChoice,
+                        index: Some(index as u32),
+                        symbols: vec![mana_type_code(unit.mana_type).to_string()],
+                        restrictions: unit
+                            .restrictions
+                            .iter()
+                            .map(interaction_mana_restriction)
+                            .collect(),
+                    });
+                }
+            }
             push_value_surface(surfaces, InteractionRoleCode::AbilityIndex, ability_index);
             push_value_surface(
                 surfaces,

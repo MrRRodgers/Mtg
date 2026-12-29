@@ -519,7 +519,7 @@ export function PlayerArea({
   const compactOpponentLanes = phoneDock && shortTouchLandscape && isPhone && constrainOpponentRows
     && getSeatCount(gameState) > 2 && (battlefieldView?.creatures.length ?? 0) >= 1
     && (battlefieldView?.creatures.length ?? 0) <= 6
-    && supportGroups.length <= 3 && (battlefieldView?.other.length ?? 0) === 0;
+    && supportGroups.length <= 5 && (battlefieldView?.other.length ?? 0) === 0;
   const opponentRowsHeightFraction = compactOpponentLanes ? 1 : sparsePhoneOpponent ? 0.8 : isCompactHeight ? 0.4 : 0.5;
   const tapPadding = (groups: GroupedPermanent[]): CSSProperties => {
     const scale = groups.reduce((largest, group) => Math.max(largest, groupCardScale(group)), 1);
@@ -598,8 +598,8 @@ export function PlayerArea({
   // Match the opponent's compact geometry on a sparse local board, but
   // retain the separate rows for crowded/support-heavy boards or editing.
   const compactViewerLanes = phoneDock && shortTouchLandscape && isPhone && isOwnArea
-    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 3
-    && landCount <= 5 && supportCount <= 2 && (partitioned?.other.length ?? 0) === 0;
+    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 4
+    && landCount <= 6 && supportCount <= 5 && (partitioned?.other.length ?? 0) === 0;
 
   // Divider sits at the enchantment/artifact → planeswalker boundary within the
   // single combined support row, but only when both sub-clusters are present.
@@ -914,6 +914,7 @@ export function PlayerArea({
                 groups={creatures}
                 zone="creatures"
                 side="left"
+                compactViewerLane={compactViewerLanes}
               />
             </div>
             <div data-viewer-middle={isOwnArea ? "" : undefined} data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} className={`relative ${isCompactHeight ? "min-h-0 max-h-[40%]" : "shrink-0"}`}>

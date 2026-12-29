@@ -957,6 +957,69 @@ pub(crate) fn live_mana_output_for_option(
         .collect()
 }
 
+/// Preview the distinct concrete yields of a legal ordinary mana-ability
+/// activation. Unlike a preselected land tap, this action may leave the color
+/// choice to the player. Keep the alternatives separate; never sum them.
+/// Other costs/choices can change the yield after payment (CR 602.2b, 605.3a),
+/// so publish no numeric preview for those activations.
+pub(crate) fn preview_mana_ability_outputs(
+    state: &GameState,
+    source_id: ObjectId,
+    ability_index: usize,
+) -> Vec<Vec<LiveManaOutputUnit>> {
+    let Some(object) = state.objects.get(&source_id) else {
+        return Vec::new();
+    };
+    let Some(ability) = object.abilities.get(ability_index) else {
+        return Vec::new();
+    };
+    if object.zone != Zone::Battlefield
+        || !mana_abilities::is_mana_ability(ability)
+        || !(matches!(ability.cost.as_ref(), None | Some(AbilityCost::Tap))
+            || has_unambiguous_self_sacrifice_component(&ability.cost))
+        || !matches!(&*ability.effect, Effect::Mana { produced, .. } if adds_fixed_amount(produced))
+    {
+        return Vec::new();
+    }
+    // The planner represents flexible multi-color combinations as sample
+    // rows, not every mixed-color allocation. Leave those to the chooser.
+    if matches!(
+        &*ability.effect,
+        Effect::Mana {
+            produced: ManaProduction::AnyCombination { count, .. },
+            ..
+        } if !matches!(count, QuantityExpr::Fixed { value: 1 })
+    ) {
+        return Vec::new();
+    }
+    let player = object.controller;
+    let gates =
+        mana_abilities::ManaActivationGates::compute_for(state, ManaActivationPurpose::Explicit);
+    // Nonland options already use the built trigger index. Avoid a new
+    // full-board aura sweep for every Treasure/Mana Rock on every snapshot.
+    let aura_sources = if object.card_types.core_types.contains(&CoreType::Land) {
+        taps_for_mana_trigger_sources(state)
+    } else {
+        Vec::new()
+    };
+    let mut outputs = Vec::new();
+    for option in current_mana_source_options(state, player, source_id, &aura_sources, &gates) {
+        if option.ability_index != Some(ability_index) {
+            continue;
+        }
+        let output = live_mana_output_for_option(state, player, &option);
+        if !output.is_empty() && !outputs.contains(&output) {
+            // This is a compact optional display, not the payment authority.
+            // Exceptional mana multipliers or choices can use the ability UI.
+            if output.len() > 32 || outputs.len() >= 16 {
+                return Vec::new();
+            }
+            outputs.push(output);
+        }
+    }
+    outputs
+}
+
 /// How a mana action's own reducer revalidates its frozen selection.
 type SelectionResolver =
     fn(&GameState, PlayerId, &ManaSourceSelection) -> Result<ManaSourceOption, EngineError>;
@@ -8831,6 +8894,39 @@ mod tests {
             player: PlayerId(0),
         };
         forest
+    }
+
+    #[test]
+    fn hand_mana_preview_keeps_ordinary_activation_yields_separate() {
+        use crate::game::scenario::{GameScenario, P0};
+
+        let mut scenario = GameScenario::new();
+        let ring = scenario
+            .add_artifact_from_oracle(P0, "Sol Ring", "{T}: Add {C}{C}.")
+            .id();
+        let flexible = scenario
+            .add_artifact_from_oracle(P0, "Mana Rock", "{T}: Add one mana of any color.")
+            .id();
+        let mut runner = scenario.build();
+        let ring_outputs = preview_mana_ability_outputs(runner.state(), ring, 0);
+        assert_eq!(ring_outputs.len(), 1);
+        assert_eq!(
+            ring_outputs[0]
+                .iter()
+                .map(|unit| unit.mana_type)
+                .collect::<Vec<_>>(),
+            vec![ManaType::Colorless, ManaType::Colorless]
+        );
+
+        let flexible_outputs = preview_mana_ability_outputs(runner.state(), flexible, 0);
+        assert_eq!(flexible_outputs.len(), 5);
+        assert!(flexible_outputs.iter().all(|output| output.len() == 1));
+        assert!(ManaColor::ALL.iter().all(|color| flexible_outputs
+            .iter()
+            .any(|output| output[0].mana_type == mana_color_to_type(*color))));
+
+        runner.state_mut().objects.get_mut(&ring).unwrap().tapped = true;
+        assert!(preview_mana_ability_outputs(runner.state(), ring, 0).is_empty());
     }
 
     #[test]

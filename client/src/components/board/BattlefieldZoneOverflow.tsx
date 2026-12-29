@@ -48,6 +48,7 @@ interface BattlefieldZoneOverflowProps {
   multiplayerOpponent?: boolean;
   /** In a short, wide phone lane, keep distinct opponent creatures on the table. */
   compactOpponentLane?: boolean;
+  compactViewerLane?: boolean;
 }
 
 const ZONE_COLLAPSE_MODES: ZoneCollapseMode[] = ["auto", "on", "off"];
@@ -112,9 +113,11 @@ export function BattlefieldZoneOverflow({
   opponentCards = false,
   multiplayerOpponent = false,
   compactOpponentLane = false,
+  compactViewerLane = false,
 }: BattlefieldZoneOverflowProps) {
   const { t } = useTranslation("game");
   const [open, setOpen] = useState(false);
+  const [openGroupId, setOpenGroupId] = useState<ObjectId | undefined>();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
   const isCompactHeight = useIsCompactHeight();
@@ -141,7 +144,7 @@ export function BattlefieldZoneOverflow({
   // Creatures never vanish behind a button alone: a multiplayer opponent seat,
   // or a crowded row, fits its cards and falls back to the pile.
   const crowded = collapseMetric > threshold;
-  const fitted = isCreatures && (multiplayerOpponent || crowded);
+  const fitted = isCreatures && (multiplayerOpponent || crowded || compactViewerLane);
   // The auto-collapse decision remembers its current state (hysteresis): group
   // counts jitter as cards tap/untap, take damage, or gain/lose counters, and
   // a pure threshold compare would flip a crowded row between inline cards and
@@ -204,12 +207,13 @@ export function BattlefieldZoneOverflow({
   ) : (
     <ZoneSummaryTile groups={groups} objectIds={objectIds} zone={zone}
       showCollapseControl={showCollapseControl} splitOverview={splitOverview}
-      onOpen={() => setOpen(true)} />
+      onOpen={() => { setOpenGroupId(undefined); setOpen(true); }} />
   );
   const row = <BattlefieldRow groups={groups} rowType={zone}
     dividerBeforeIndex={dividerBeforeIndex} className={className}
     splitOverview={splitOverview} opponentCards={opponentCards}
-    fitted={fitted} compactOpponentLane={compactOpponentLane} overflow={launcher} reserveBlock={!renderInlineRow}
+    onOpenCompactSupportGroup={zone === "support" ? (id) => { setOpenGroupId(id); setOpen(true); } : undefined}
+    fitted={fitted} compactOpponentLane={compactOpponentLane || compactViewerLane} overflow={launcher} reserveBlock={!renderInlineRow}
     // Your own creatures never go behind a pile: you pick them one by one to attack and block, so they stay and scroll.
     scrollFallback={isCreatures && (!opponentCards || compactOpponentLane)
       ? <CreatureOverview groups={groups} objectIds={objectIds} onOpen={() => setOpen(true)} />
@@ -228,7 +232,8 @@ export function BattlefieldZoneOverflow({
           side={side}
           className={className}
           dividerBeforeIndex={dividerBeforeIndex}
-          onClose={() => setOpen(false)}
+          openGroupId={openGroupId}
+          onClose={() => { setOpen(false); setOpenGroupId(undefined); }}
         />,
         document.body,
       )}
@@ -888,6 +893,7 @@ function CreatureSummary({ groups, inHeader = false }: { groups: GroupedPermanen
 }
 
 interface BattlefieldZoneDrawerProps {
+  openGroupId?: ObjectId;
   groups: GroupedPermanent[];
   zone: OverflowZone;
   side: DrawerSide;
@@ -905,6 +911,7 @@ function BattlefieldZoneDrawer({
   dividerBeforeIndex,
   onClose,
   panelRef,
+  openGroupId,
 }: BattlefieldZoneDrawerProps) {
   const { t } = useTranslation("game");
   const objectCount = groups.reduce((total, group) => total + group.count, 0);
@@ -962,6 +969,7 @@ function BattlefieldZoneDrawer({
             rowType={zone}
             fixedSize={zone === "creatures"}
             showExpandedPileCount={zone === "creatures"}
+            initialExpandedGroupId={openGroupId}
             dividerBeforeIndex={dividerBeforeIndex}
             className={`${zone === "lands" ? "justify-start" : zone === "creatures" ? "[justify-content:safe_center]" : "[justify-content:safe_flex-end]"} ${className ?? ""}`}
           />

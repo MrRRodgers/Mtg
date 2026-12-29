@@ -277,7 +277,11 @@ jobs:
             src/components/board/__tests__/BattlefieldZoneOverflow.test.tsx \
             src/components/board/__tests__/useFitSeatZoom.test.tsx \
             src/components/board/__tests__/BattlefieldRow.bounds.test.tsx \
-            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx
+            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx \
+            src/components/board/__tests__/groupRenderMode.test.ts \
+            src/viewmodel/__tests__/battlefieldGrouping.test.ts \
+            src/viewmodel/__tests__/handManaSources.test.ts \
+            src/components/hand/__tests__/MobileHandDrawer.keyboardBoundary.test.tsx
           pnpm build
       - name: Test iPhone WebKit snapshot recovery and Android Chrome resume against the packaged app
         working-directory: client

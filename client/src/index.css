@@ -4232,6 +4232,11 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     grid-column: 2;
     padding-inline: 0;
   }
+  /* Leave the top of the entire rotated card (not only its ordinary layout
+     box) clear of the nameplate. Untapped rows retain their entire height. */
+  [data-phone-dock] [data-opponent-compact-lanes] > [data-creature-row]:has([data-tap-angle]) {
+    padding-top: 8px;
+  }
   [data-phone-dock] [data-opponent-compact-command] {
     grid-column: 3;
     grid-row: 1;
@@ -4260,11 +4265,11 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
    its original component and interaction. */
 @media (orientation: landscape) {
   [data-phone-dock]:has([data-viewer-compact-lanes]) [data-focused-opponent] {
-    flex-grow: 1.2;
+    flex-grow: 1.6;
   }
   [data-phone-dock] [data-viewer-compact-lanes] {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     align-items: center;
   }
@@ -4300,7 +4305,30 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   [data-phone-dock] [data-viewer-compact-support] [data-flex-zone="support-col"] {
     flex: 1 1 0 !important;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: safe flex-end;
+  }
+  /* A support-heavy wing scrolls along the row rather than asking for a
+     second vertical band, which would take height away from the creatures.
+     Opening a counted token group remains fully reversible and every member
+     may be reached by scrolling this wing. */
+  [data-phone-dock] [data-viewer-compact-lanes] :is([data-flex-zone="lands-col"], [data-flex-zone="support-col"]) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    justify-content: safe flex-start;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] [data-flex-zone="support-col"] {
+    justify-content: safe flex-end;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] :is([data-battlefield-row="lands"], [data-battlefield-row="support"]) {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    width: max-content;
+    min-width: 100%;
+  }
+  [data-phone-dock] [data-viewer-compact-lanes] :is([data-battlefield-row="lands"], [data-battlefield-row="support"]) > [data-board-surface] {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
   }
 }
 /* An empty local creature lane should not consume half of a short phone

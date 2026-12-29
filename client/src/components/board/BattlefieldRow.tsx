@@ -63,6 +63,10 @@ interface BattlefieldRowProps {
   /** What a fitted row shows instead of a counted pile when no size fits. */
   scrollFallback?: ReactNode;
   overflow?: ReactNode;
+  /** Open the full-size drawer for a miniature support token stack. */
+  onOpenCompactSupportGroup?: (representative: ObjectId) => void;
+  /** A drawer opened from a count badge starts with that exact group expanded. */
+  initialExpandedGroupId?: ObjectId;
 }
 
 // "safe" alignment: a row narrower than its content (a narrow split pane) starts at its inline start instead of centring or end-aligning
@@ -131,6 +135,8 @@ export function BattlefieldRow({
   compactOpponentLane = false,
   scrollFallback,
   overflow,
+  onOpenCompactSupportGroup,
+  initialExpandedGroupId,
 }: BattlefieldRowProps) {
   const { t } = useTranslation("game");
   const battlefieldCardDisplay = usePreferencesStore((s) => s.battlefieldCardDisplay);
@@ -159,7 +165,7 @@ export function BattlefieldRow({
   const derivedAttackTargets = useGameStore((s) => s.gameState?.derived?.attack_targets);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number; besideRail: boolean } | null>(null);
-  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set());
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set(initialExpandedGroupId === undefined ? [] : [initialExpandedGroupId]));
 
   // groups.length in deps ensures the observer is set up after the first
   // non-empty render (the early return below means the ref is null when empty).
@@ -367,9 +373,11 @@ export function BattlefieldRow({
     const renderMode: GroupRenderMode = forcedExpanded ? "expanded" : getGroupRenderMode(group, {
       manualExpanded,
       containsBlockableAttackerDuringBlockers,
+      compactTokenPile: isPhone && rowType === "support" && !fixedSize
+        && group.ids.every(id => gameObjects?.[id]?.is_token === true),
     });
     return { group, manualExpanded, renderMode, forcedExpanded };
-  }), [orderedGroups, expandedGroupIds, rowType, combatMode, blockableAttackerIds, committedAttackerIds, selectedAttackers, derivedAttackTargets, attackTargetAssignments]);
+  }), [orderedGroups, expandedGroupIds, rowType, combatMode, blockableAttackerIds, committedAttackerIds, selectedAttackers, derivedAttackTargets, attackTargetAssignments, isPhone, fixedSize, gameObjects]);
 
   if (!hasGroups) return null;
   const totalVisibleCardSlots = renderedGroups.reduce(
@@ -693,7 +701,14 @@ export function BattlefieldRow({
             renderMode={renderMode}
             canCollapse={manualExpanded && !forcedExpanded}
             showExpandedPileCount={showExpandedPileCount}
-            onExpand={() => toggleGroup(group.ids[0])}
+            onExpand={() => {
+              if (onOpenCompactSupportGroup && isPhone && rowType === "support"
+                && renderMode === "collapsed" && group.ids.every(id => gameObjects?.[id]?.is_token === true)) {
+                onOpenCompactSupportGroup(group.ids[0]);
+              } else {
+                toggleGroup(group.ids[0]);
+              }
+            }}
           />
         </Fragment>
       ))}
@@ -965,7 +980,10 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, compact
   const tilted = units.map(unit => unit.spill > 0);
   const solveFitAt = (height: number) => {
     const limit = Math.min(demand, height);
-    const floor = Math.min(limit, singleFront ? 0 : MIN_FITTED_FACE_PX);
+    // A compact landscape wing is deliberately a short, one-line lane.
+    // Let a whole miniature face fit rather than forcing the 44px desktop
+    // face floor and then introducing a header that consumes the lane.
+    const floor = Math.min(limit, singleFront ? 0 : compactOpponentLane ? RAIL_CARD_H : MIN_FITTED_FACE_PX);
     if (!lane || limit <= 0) return { twoSided: null, rowGapFactor: 0, fit: null };
     const solveLines = (gapFactor: number, apart?: boolean[]) =>
       fitBattlefieldLines(units, lane.width, height, limit, floor, ROW_GAP_PX, CREATURE_ROW_GAP_PX, gapFactor, apart, lineSpillPerHeight);
