@@ -38,6 +38,9 @@ for(const viewport of [{width:852,height:393},{width:568,height:320},{width:393,
       const enlarged=page.locator("[data-card-preview]:not(.pointer-events-none)");
       await expect(enlarged).toBeVisible();
       await expect(enlarged.getByRole("img",{name})).toBeVisible();
+      // The deterministic artless fixture must still render the exact card
+      // rules, not just a large title; the player can make an informed choice.
+      await expect(enlarged.getByText(name==="Generous Gift" ? /Destroy target permanent/ : /Whenever another permanent you control leaves the battlefield/)).toBeVisible();
       expect(await savedGame(page)).toEqual(before);
       await page.touchscreen.tap(3,3);
       await expect(enlarged).not.toBeVisible();

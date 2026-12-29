@@ -336,6 +336,7 @@ jobs:
             src/components/card/__tests__/CardPreview.test.tsx \
             src/components/modal/__tests__/NamedChoiceModal.test.tsx \
             src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
+            src/components/modal/__tests__/FreeCastWindowModal.test.tsx \
             src/components/stack/__tests__/StackDisplayTargetingPrompt.test.tsx \
             src/components/stack/__tests__/StackDisplayCalloutFit.test.tsx \
             src/components/targeting/__tests__/TargetingOverlay.test.tsx \
