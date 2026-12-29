@@ -224,7 +224,7 @@
       "playerValue": "Jugador {{id}}",
       "secretOpponent": "Oponente secreto (solo tú): {{player}}",
       "revealedOpponent": "Oponente revelado: {{player}}",
-      "repeatedSecretUnsupported": "Elecciones secretas repetidas: esta interacción aún no es compatible; la revelación está desactivada.",
+      "repeatedSecretHouseRule": "Regla casera para elecciones secretas repetidas (no oficial): revela todas tus elecciones una vez; exilia una criatura que te ataque si la controla algún oponente elegido.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Desconocido",
       "kind": {

@@ -25908,17 +25908,25 @@ pub(super) fn check_exile_returns(state: &mut GameState, events: &mut Vec<GameEv
             GameEvent::ZoneChanged {
                 object_id,
                 from: Some(Zone::Battlefield),
+                record,
                 ..
             } => {
                 // Find exile links where this object was the source and the exile
                 // effect specified an automatic return when that source leaves.
                 for link in &state.exile_links {
-                    if link.source_id == *object_id
-                        && matches!(
-                            &link.kind,
-                            crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
-                        )
-                    {
+                    let anchor_left = match &link.kind {
+                        crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. } => {
+                            link.source_id == *object_id
+                        }
+                        crate::types::game_state::ExileLinkKind::UntilTargetLeaves {
+                            anchor,
+                            ..
+                        } => record
+                            .trigger_source_context()
+                            .is_some_and(|source| source.identity.reference == *anchor),
+                        _ => false,
+                    };
+                    if anchor_left {
                         to_return.push(link.clone());
                     }
                 }
@@ -25971,6 +25979,7 @@ pub(super) fn check_exile_returns(state: &mut GameState, events: &mut Vec<GameEv
         }
         let return_zone = match &link.kind {
             crate::types::game_state::ExileLinkKind::UntilSourceLeaves { return_zone }
+            | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { return_zone, .. }
             | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch {
                 return_zone,
                 ..

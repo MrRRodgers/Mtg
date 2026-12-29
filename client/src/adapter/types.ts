@@ -2229,9 +2229,10 @@ export interface GameObject {
   /** Filtered by engine to the original chooser, until the linked reveal cost is paid. */
   secret_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
   additional_secret_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
-  linked_opponent_multiple_choices_unsupported?: boolean;
+  linked_opponent_house_rule_applies?: boolean;
   /** Public only after the linked cost was paid; not a generic choice rule. */
   revealed_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+  additional_revealed_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
   class_level?: number;
   devotion?: number;
   available_mana_pips?: ManaPip[];
@@ -3585,7 +3586,7 @@ export type WaitingFor =
         ignore_count: number;
       };
     }
-  | { type: "DigChoice"; data: { mode: "Select" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
+  | { type: "DigChoice"; data: { mode: "Select" | "SelectAndReveal" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
   | { type: "DigRestSplitChoice"; data: { player: PlayerId; library_owner: PlayerId; cards: ObjectId[]; top_count: number; bottom_count: number; scope: DigRestSplitScope; source_id?: ObjectId | null } }
   | { type: "SurveilChoice"; data: { player: PlayerId; cards: ObjectId[] } }
   | { type: "RevealChoice"; data: { player: PlayerId; cards: ObjectId[]; filter: unknown; optional?: boolean; decline_runs_continuation?: boolean; cardinality?: ObjectSelectionCardinality; pending_mana_ability?: unknown } }
@@ -5772,6 +5773,7 @@ export type ExileLinkKind =
   | "CraftMaterial"
   | "CastCost"
   | { UntilSourceLeaves: { return_zone: Zone } }
+  | { UntilTargetLeaves: { return_zone: Zone; anchor: { object_id: ObjectId; incarnation: number } } }
   | { UntilOpponentBecomesMonarch: { return_zone: Zone; controller: PlayerId } }
   | { ParadigmSource: { player: PlayerId } };
 

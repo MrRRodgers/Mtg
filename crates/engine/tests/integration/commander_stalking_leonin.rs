@@ -705,120 +705,213 @@ fn exact_triggered_link_grammar_does_not_promote_other_as_enters_secret_opponent
 }
 
 #[test]
-fn doubled_etb_preserves_both_secrets_and_explicitly_refuses_ambiguous_reveal() {
+fn doubled_etb_reveal_all_house_rule_matches_any_once() {
     use engine::game::combat::AttackTarget;
     use engine::types::ability::{AbilityCost, ChoiceType};
     use engine::types::actions::GameAction;
     use engine::types::game_state::{CastPaymentMode, WaitingFor};
     const PANHARMONICON:&str="If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.";
-    let mut s = GameScenario::new_n_player(4, 42);
-    s.at_phase(Phase::PreCombatMain);
-    for p in [P0, P1, P2, P3] {
-        s.with_library_top(p, &["Library"; 20]);
-    }
-    s.add_artifact_from_oracle(P0, "Panharmonicon", PANHARMONICON);
-    let leonin = s
-        .add_creature_to_hand_from_oracle(P0, "Stalking Leonin", 3, 3, LEONIN)
-        .with_mana_cost(ManaCost::generic(0))
-        .id();
-    let attackers = (0..2)
-        .map(|i| s.add_creature(P1, &format!("Attacker {i}"), 1, 1).id())
-        .collect::<Vec<_>>();
-    let mut r = s.build();
-    r.cast(leonin).resolve();
-    let mut choices = 0;
-    for _ in 0..100 {
-        match &r.state().waiting_for {
-            WaitingFor::NamedChoice {
-                player: P0,
-                choice_type: ChoiceType::SecretLinkedOpponent,
-                ..
-            } => {
-                let choice = ["1", "2"]
-                    .get(choices)
-                    .expect("exactly two real ETB prompts")
-                    .to_string();
-                r.act(GameAction::ChooseOption { choice }).unwrap();
-                choices += 1;
-            }
-            WaitingFor::OrderTriggers { triggers, .. } => {
-                let order = (0..triggers.len()).collect();
-                r.act(GameAction::OrderTriggers { order }).unwrap();
-            }
-            WaitingFor::Priority { .. } if choices == 2 && r.state().stack.is_empty() => break,
-            WaitingFor::Priority { .. } => {
-                r.act(GameAction::PassPriority).unwrap();
-            }
-            unexpected => panic!("unexpected prompt {unexpected:?}"),
+    for (selected, exiles) in [
+        (["1", "2"], true),
+        (["2", "1"], true),
+        (["2", "3"], false),
+        (["1", "1"], true),
+    ] {
+        let mut s = GameScenario::new_n_player(4, 42);
+        s.at_phase(Phase::PreCombatMain);
+        for p in [P0, P1, P2, P3] {
+            s.with_library_top(p, &["Library"; 20]);
         }
-    }
-    assert_eq!(choices, 2, "actual Panharmonicon must double ETB");
-    let object = &r.state().objects[&leonin];
-    assert_eq!(
-        object.secret_linked_opponent.unwrap().opponent,
-        P1,
-        "first secret preserved, not overwritten"
-    );
-    assert_eq!(object.additional_secret_linked_opponents.len(), 1);
-    assert_eq!(
-        object.additional_secret_linked_opponents[0].opponent, P2,
-        "second secret preserved independently"
-    );
-    assert!(object.linked_opponent_multiple_choices_unsupported);
-    for viewer in [P1, P2, P3] {
-        let view = filter_state_for_viewer(r.state(), viewer);
-        let object = &view.objects[&leonin];
-        assert!(object.secret_linked_opponent.is_none());
-        assert!(object.additional_secret_linked_opponents.is_empty());
-        assert!(
-            object.linked_opponent_multiple_choices_unsupported,
-            "unsupported state is public, no secret revealed"
+        s.add_artifact_from_oracle(P0, "Panharmonicon", PANHARMONICON);
+        let leonin = s
+            .add_creature_to_hand_from_oracle(P0, "Stalking Leonin", 3, 3, LEONIN)
+            .with_mana_cost(ManaCost::generic(0))
+            .id();
+        let attackers = (0..2)
+            .map(|i| s.add_creature(P1, &format!("Attacker {i}"), 1, 1).id())
+            .collect::<Vec<_>>();
+        let mut r = s.build();
+        r.cast(leonin).resolve();
+        let mut choices = 0;
+        for _ in 0..100 {
+            match &r.state().waiting_for {
+                WaitingFor::NamedChoice {
+                    player: P0,
+                    choice_type: ChoiceType::SecretLinkedOpponent,
+                    ..
+                } => {
+                    let choice = selected
+                        .get(choices)
+                        .expect("exactly two real ETB prompts")
+                        .to_string();
+                    r.act(GameAction::ChooseOption { choice }).unwrap();
+                    choices += 1;
+                }
+                WaitingFor::OrderTriggers { triggers, .. } => {
+                    let order = (0..triggers.len()).collect();
+                    r.act(GameAction::OrderTriggers { order }).unwrap();
+                }
+                WaitingFor::Priority { .. } if choices == 2 && r.state().stack.is_empty() => break,
+                WaitingFor::Priority { .. } => {
+                    r.act(GameAction::PassPriority).unwrap();
+                }
+                unexpected => panic!("unexpected prompt {unexpected:?}"),
+            }
+        }
+        assert_eq!(choices, 2, "actual Panharmonicon must double ETB");
+        let object = &r.state().objects[&leonin];
+        assert_eq!(
+            object.secret_linked_opponent.unwrap().opponent,
+            PlayerId(selected[0].parse().unwrap()),
+            "first secret preserved, not overwritten"
         );
-    }
-    let index = object
-        .abilities
-        .iter()
-        .position(|a| matches!(a.cost.as_ref(), Some(AbilityCost::RevealChosenOpponent)))
-        .unwrap();
-    r.state_mut().active_player = P1;
-    r.state_mut().priority_player = P1;
-    r.state_mut().waiting_for = WaitingFor::Priority { player: P1 };
-    r.advance_to_combat();
-    r.declare_attackers(&[
-        (attackers[0], AttackTarget::Player(P0)),
-        (attackers[1], AttackTarget::Player(P0)),
-    ])
-    .unwrap();
-    for _ in 0..4 {
-        if r.state().priority_player == P0 {
-            break;
+        assert_eq!(object.additional_secret_linked_opponents.len(), 1);
+        assert_eq!(
+            object.additional_secret_linked_opponents[0].opponent,
+            PlayerId(selected[1].parse().unwrap()),
+            "second secret preserved independently"
+        );
+        assert!(object.linked_opponent_house_rule_applies);
+        for viewer in [P1, P2, P3] {
+            let view = filter_state_for_viewer(r.state(), viewer);
+            let object = &view.objects[&leonin];
+            assert!(object.secret_linked_opponent.is_none());
+            assert!(object.additional_secret_linked_opponents.is_empty());
+            assert!(
+                object.linked_opponent_house_rule_applies,
+                "house rule flag is public, no secret revealed"
+            );
         }
-        r.act(GameAction::PassPriority).unwrap();
-    }
-    assert_eq!(r.state().priority_player, P0);
-    assert!(r
-        .act(GameAction::ActivateAbility {
+        // Serialize both secrets and the label, then resume the actual state.
+        let saved = serde_json::to_string(r.state()).unwrap();
+        let restored = serde_json::from_str(&saved).unwrap();
+        r = engine::game::scenario::GameRunner::from_state(restored);
+        let object = &r.state().objects[&leonin];
+        assert_eq!(object.additional_secret_linked_opponents.len(), 1);
+        for seat in [P1, P2, P3] {
+            let original = engine::ai_support::ai_decision_state_for_seat(r.state(), seat);
+            let mut alternate = r.state().clone();
+            let object = alternate.objects.get_mut(&leonin).unwrap();
+            object.secret_linked_opponent.as_mut().unwrap().opponent = P3;
+            object.additional_secret_linked_opponents[0].opponent = P1;
+            let projected = engine::ai_support::ai_decision_state_for_seat(&alternate, seat);
+            assert_eq!(
+                original.objects[&leonin].secret_linked_opponent,
+                projected.objects[&leonin].secret_linked_opponent
+            );
+            assert_eq!(
+                original.objects[&leonin].additional_secret_linked_opponents,
+                projected.objects[&leonin].additional_secret_linked_opponents
+            );
+        }
+        let index = object
+            .abilities
+            .iter()
+            .position(|a| matches!(a.cost.as_ref(), Some(AbilityCost::RevealChosenOpponent)))
+            .unwrap();
+        r.state_mut().active_player = P1;
+        r.state_mut().priority_player = P1;
+        r.state_mut().waiting_for = WaitingFor::Priority { player: P1 };
+        r.advance_to_combat();
+        r.declare_attackers(&[
+            (attackers[0], AttackTarget::Player(P0)),
+            (attackers[1], AttackTarget::Player(P0)),
+        ])
+        .unwrap();
+        for _ in 0..4 {
+            if r.state().priority_player == P0 {
+                break;
+            }
+            r.act(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!(r.state().priority_player, P0);
+        r.act(GameAction::ActivateAbility {
             source_id: leonin,
             ability_index: index,
-            payment_mode: CastPaymentMode::Auto
+            payment_mode: CastPaymentMode::Auto,
         })
-        .is_err());
-    assert!(
-        r.state().objects[&leonin]
-            .revealed_linked_opponent
-            .is_none(),
-        "no arbitrary or incomplete reveal"
-    );
-    assert_eq!(
-        r.state().objects[&leonin]
-            .additional_secret_linked_opponents
-            .len(),
-        1
-    );
+        .unwrap();
+        for viewer in [P1, P2, P3] {
+            let view = filter_state_for_viewer(r.state(), viewer);
+            assert!(view.objects[&leonin].secret_linked_opponent.is_none());
+            assert!(view.objects[&leonin]
+                .additional_secret_linked_opponents
+                .is_empty());
+        }
+        r.act(GameAction::CancelCast).unwrap();
+        assert_eq!(
+            r.state().objects[&leonin]
+                .additional_secret_linked_opponents
+                .len(),
+            1
+        );
+        r.act(GameAction::ActivateAbility {
+            source_id: leonin,
+            ability_index: index,
+            payment_mode: CastPaymentMode::Auto,
+        })
+        .unwrap();
+        let paid = r
+            .act(GameAction::ChooseTarget {
+                target: Some(engine::types::ability::TargetRef::Object(attackers[0])),
+            })
+            .unwrap();
+        let actual: Vec<_> = paid
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                engine::types::events::GameEvent::ChosenOpponentRevealed {
+                    player: P0,
+                    opponent,
+                } => Some(*opponent),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            selected
+                .map(|value| PlayerId(value.parse().unwrap()))
+                .to_vec()
+        );
+        for viewer in [P0, P1, P2, P3] {
+            let view = filter_state_for_viewer(r.state(), viewer);
+            let object = &view.objects[&leonin];
+            assert!(object.secret_linked_opponent.is_none());
+            assert!(object.additional_secret_linked_opponents.is_empty());
+            assert_eq!(object.revealed_linked_opponent.unwrap().opponent, actual[0]);
+            assert_eq!(
+                object.additional_revealed_linked_opponents[0].opponent,
+                actual[1]
+            );
+            assert!(object.chosen_attributes.is_empty());
+        }
+        // The paid stack snapshot also survives serialization and remains exact.
+        let saved = serde_json::to_string(r.state()).unwrap();
+        r = engine::game::scenario::GameRunner::from_state(serde_json::from_str(&saved).unwrap());
+        r.advance_until_stack_empty();
+        assert_eq!(
+            r.state().objects[&attackers[0]].zone,
+            if exiles {
+                Zone::Exile
+            } else {
+                Zone::Battlefield
+            }
+        );
+        assert_eq!(r.state().objects[&attackers[1]].zone, Zone::Battlefield);
+        r.state_mut().priority_player = P0;
+        r.state_mut().waiting_for = WaitingFor::Priority { player: P0 };
+        assert!(r
+            .act(GameAction::ActivateAbility {
+                source_id: leonin,
+                ability_index: index,
+                payment_mode: CastPaymentMode::Auto
+            })
+            .is_err());
+    }
 }
 
 #[test]
-fn repeated_choice_limit_remains_a_specific_coverage_warning_not_a_false_full_support() {
+fn repeat_house_rule_remains_disclosed_not_false_official_support() {
     use engine::game::coverage::{
         card_face_gaps, card_face_has_unimplemented_parts, REPEATED_SECRET_LINKED_OPPONENT_GAP,
     };

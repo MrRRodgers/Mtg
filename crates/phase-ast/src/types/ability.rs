@@ -4990,6 +4990,15 @@ pub enum Duration {
     /// CR 610.3: The exiled object returns to its previous zone immediately
     /// after an opponent of the source's controller becomes the monarch.
     UntilOpponentBecomesMonarch,
+    /// CR 610.3 + CR 608.2b + CR 400.7: an exile is bounded by another
+    /// explicitly declared target leaving the battlefield, not the ability's
+    /// printed source. The resolver pins the legal target's incarnation before
+    /// delivering the zone change; a missing or illegal target never exiles.
+    UntilTargetLeavesPlay {
+        slot: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<ObjectIncarnationRef>,
+    },
     /// CR 611.2a + CR 601.2i: the effect lasts until the stated event occurs
     /// ("until a player casts a creature spell"); for a spell-cast event, that
     /// is the moment the spell becomes cast. The payload describes the event
@@ -5024,6 +5033,7 @@ impl Duration {
             | Self::UntilNextStepOf { .. }
             | Self::ForAsLongAs { .. }
             | Self::UntilSourceExilesAnotherCard
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => None,
         }
@@ -5060,6 +5070,7 @@ impl Duration {
             | Self::ForAsLongAs { .. }
             | Self::UntilSourceExilesAnotherCard
             | Self::UntilOpponentBecomesMonarch
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => false,
         }
@@ -5086,6 +5097,7 @@ impl Duration {
             | Self::UntilNextStepOf { .. }
             | Self::UntilSourceExilesAnotherCard
             | Self::UntilOpponentBecomesMonarch
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => false,
         }
@@ -25488,6 +25500,10 @@ pub enum DigSource {
     #[default]
     Library,
     PriorLook,
+    /// CR 701.20e + CR 701.20a: a fresh PRIVATE library look, followed by
+    /// publicly revealing only the selected card before moving it. Distinct
+    /// from a whole-pile public Reveal and a plain private look.
+    LibraryRevealChosen,
 }
 
 impl DigSource {
@@ -50379,6 +50395,7 @@ pub fn expiry_from_duration(duration: Option<&Duration>) -> ReplacementDurationE
         Some(Duration::ForAsLongAs { .. })
         | Some(Duration::UntilSourceExilesAnotherCard)
         | Some(Duration::UntilOpponentBecomesMonarch)
+        | Some(Duration::UntilTargetLeavesPlay { .. })
         | Some(Duration::Permanent) => ReplacementDurationExpiry::Unsupported,
         // CR 611.2a: the event deadline is ended by the spell-cast expiry in
         // `casting_costs`, which ends transient continuous effects only; no

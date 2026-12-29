@@ -161,6 +161,27 @@ describe("ChooseFromZone modal", () => {
     confirm([42, 44]);
   });
 
+  it("explains distinct names and prevents submitting two same-name tokens", async () => {
+    const cards = [
+      gameObjectFactory.creature().onBattlefield().withId(40).named("Golem").params({ is_token: true }).build(),
+      gameObjectFactory.creature().onBattlefield().withId(41).named("Golem").params({ is_token: true }).build(),
+      gameObjectFactory.artifact().onBattlefield().withId(42).named("Treasure").params({ is_token: true }).build(),
+    ];
+    seed(cards, { constraint: {
+      type: "SharesQualities", qualities: ["Name"], relation: "DoesNotShare",
+    } });
+    render(<CardChoiceModal />);
+    await waitFor(() => expect(screen.getByText("Choose up to 3 with different names")).toBeVisible());
+    const golems = screen.getAllByLabelText(/Golem$/);
+    expect(golems).toHaveLength(2);
+    fireEvent.click(golems[0].closest("button")!);
+    fireEvent.click(golems[1].closest("button")!);
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    fireEvent.click(golems[1].closest("button")!);
+    select(cards[2]);
+    confirm([40, 42]);
+  });
+
   it("requires one public recipient and submits the reselected card", () => {
     const first = gameObjectFactory.creature().onBattlefield().withId(10).named("Runeclaw Bear").build();
     const second = gameObjectFactory.creature().onBattlefield().withId(11).named("Silvercoat Lion").build();

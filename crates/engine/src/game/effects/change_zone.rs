@@ -1943,6 +1943,41 @@ pub(super) fn resolve_with_arrivals(
             ));
         }
     }
+    // CR 610.3a and CR 608.2b: the second declared target must be
+    // legal at resolution and still the same battlefield incarnation.
+    // Pin it on this delivery's duration, not the ability source.
+    let mut bound_ability;
+    let ability = if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
+        slot,
+        anchor: None,
+    }) = &ability.duration
+    {
+        let anchor = crate::game::targeting::declared_slot_referent(state, ability, *slot)
+            .filter(|referent| {
+                state.objects.get(&referent.id).is_some_and(|obj| {
+                    obj.zone == Zone::Battlefield && obj.incarnation == referent.pin.incarnation
+                })
+            })
+            .map(|referent| referent.pin);
+        let Some(anchor) = anchor else {
+            state.last_effect_count = Some(0);
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::from(&ability.effect),
+                source_id: ability.source_id,
+                subject: None,
+            });
+            return Ok(super::this_way_cause_for_zone(Zone::Exile)
+                .map(|cause| EffectResolutionResult { cause, count: 0 }));
+        };
+        bound_ability = ability.clone();
+        bound_ability.duration = Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
+            slot: *slot,
+            anchor: Some(anchor),
+        });
+        &bound_ability
+    } else {
+        ability
+    };
     let events_before = events.len();
     let (
         origin,
@@ -3522,6 +3557,19 @@ fn process_one_zone_move_with_attack_seat(
     events: &mut Vec<GameEvent>,
 ) -> crate::game::zone_pipeline::ZoneMoveTerminalResult {
     let obj_id = member.object_id;
+    if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { anchor, .. }) =
+        &ctx.duration
+    {
+        if !anchor.is_some_and(|anchor| {
+            state.objects.get(&anchor.object_id).is_some_and(|obj| {
+                obj.zone == Zone::Battlefield && obj.incarnation == anchor.incarnation
+            })
+        }) {
+            return crate::game::zone_pipeline::ZoneMoveTerminalResult::Completed(
+                crate::types::game_state::ZoneMoveCompletion::Remained,
+            );
+        }
+    }
     // CR 400.7 + CR 111.7 + CR 114.5 + CR 603.7c: a member that left the game,
     // is an emblem, or is no longer in the expected origin zone stays where it
     // is (see `zone_move_member_cannot_move`).

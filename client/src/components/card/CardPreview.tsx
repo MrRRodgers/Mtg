@@ -2810,9 +2810,9 @@ function CardInfoPanel({
           {t("preview.chosen.secretOpponent", { player: getOpponentDisplayName(choice.opponent) })}
         </div>
       ))}
-      {obj.linked_opponent_multiple_choices_unsupported && (
+      {obj.linked_opponent_house_rule_applies && (
         <div className="mt-1 text-amber-300">
-          {t("preview.chosen.repeatedSecretUnsupported")}
+          {t("preview.chosen.repeatedSecretHouseRule")}
         </div>
       )}
 
@@ -2823,6 +2823,12 @@ function CardInfoPanel({
           })}
         </div>
       )}
+
+      {obj.additional_revealed_linked_opponents?.map((choice,index) => (
+        <div key={index} className="mt-1 text-gray-400">
+          {t("preview.chosen.revealedOpponent", { player: getOpponentDisplayName(choice.opponent) })}
+        </div>
+      ))}
 
       {chosenAttributes.length > 0 && (
         <div className="mt-1 text-gray-400">

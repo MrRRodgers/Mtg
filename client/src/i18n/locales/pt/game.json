@@ -224,7 +224,7 @@
       "playerValue": "Jogador {{id}}",
       "secretOpponent": "Oponente secreto (só você): {{player}}",
       "revealedOpponent": "Oponente revelado: {{player}}",
-      "repeatedSecretUnsupported": "Escolhas secretas repetidas: esta interação ainda não é suportada; revelar está desativado.",
+      "repeatedSecretHouseRule": "Regra da casa para escolhas secretas repetidas (não oficial): revele todas as suas escolhas uma vez; exile uma criatura que esteja atacando você se algum oponente escolhido a controlar.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Desconhecido",
       "kind": {

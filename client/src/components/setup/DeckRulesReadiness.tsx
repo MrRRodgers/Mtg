@@ -17,6 +17,9 @@ export function DeckRulesReadiness({ compatibility, estimated = false }: DeckRul
   const missing = hasCoverage ? coverage.total_unique - coverage.supported_unique : 0;
   const gaps = coverage?.unsupported_cards ?? [];
   const incomplete = missing > 0 || unknown.length > 0;
+  const houseRuleOnly = incomplete && unknown.length === 0 && gaps.length > 0
+    && gaps.every(card => card.gaps.length > 0 && card.gaps.every(gap => gap.startsWith("HouseRule:")));
+
   const style = incomplete
     ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
     : "border-white/10 bg-black/20 text-slate-300";
@@ -35,6 +38,8 @@ export function DeckRulesReadiness({ compatibility, estimated = false }: DeckRul
       </div>
       {!hasCoverage ? (
         <p>Coverage is not available yet. Unchecked cards may have missing effects.</p>
+      ) : houseRuleOnly ? (
+        <p>These cards are playable with a Commander Table house rule, rather than fully verified official rules. Review the house rule below.</p>
       ) : incomplete ? (
         <p>Some cards have missing or incomplete abilities. You can practice, but these may not behave as printed.</p>
       ) : (

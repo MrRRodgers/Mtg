@@ -4879,6 +4879,20 @@ pub(super) fn handle_entry_named_choice(
             "as-enters choice has no pending battlefield entry".to_string(),
         ));
     }
+    // Read Ahead is the exact pre-entry choice with a dependent entry
+    // counter modification (CR 702.155b). Validate the bounded number before
+    // mutating the parked proposal.
+    let read_ahead_lore = super::replacement::pending_entry_read_ahead_lore_max(state)
+        .map(|max| {
+            choice
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=max).contains(n))
+                .ok_or_else(|| {
+                    EngineError::InvalidAction("read ahead chapter out of range".to_string())
+                })
+        })
+        .transpose()?;
     let pending = state
         .pending_replacement
         .as_mut()
@@ -4894,6 +4908,25 @@ pub(super) fn handle_entry_named_choice(
             choice_type,
             choice,
         ));
+    if let Some(lore) = read_ahead_lore {
+        // CR 614.1c + CR 702.155b: fold into the entry payload so the
+        // delivery's normal placement/replacement pipeline applies the
+        // counters, BEFORE zone-arrival observers. No second post-entry
+        // Choose/PutCounter instruction is executed.
+        match &mut pending.proposed {
+            ProposedEvent::ZoneChange {
+                enter_with_counters,
+                ..
+            }
+            | ProposedEvent::OutsideGameCardEntry {
+                enter_with_counters,
+                ..
+            } => {
+                enter_with_counters.push((CounterType::Lore, lore));
+            }
+            _ => unreachable!("live pre-entry choice owns entry event"),
+        }
+    }
     // Mark before re-entering the ordinary handler so the choice is not raised
     // again while that handler applies this same replacement.
     pending.proposed.mark_applied(rid);

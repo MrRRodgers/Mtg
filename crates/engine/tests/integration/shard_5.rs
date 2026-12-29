@@ -664,3 +664,5 @@ mod zurgo_thunders_decree;
 
 mod x_cost_life_payment;
 mod x_tap_restore;
+
+mod love_song_read_ahead;

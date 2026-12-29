@@ -5278,6 +5278,12 @@ impl Clone for CounterAddedRecord {
 pub enum ExileLinkKind {
     /// CR 610.3: Return the exiled object when the source leaves the battlefield.
     UntilSourceLeaves { return_zone: Zone },
+    /// CR 610.3: the exact separately targeted permanent is the return anchor.
+    /// This is not a CR 607 "exiled with" pile belonging to either permanent.
+    UntilTargetLeaves {
+        return_zone: Zone,
+        anchor: ObjectIncarnationRef,
+    },
     /// CR 610.3: Return the exiled object immediately after an opponent of
     /// `controller` becomes the monarch.
     UntilOpponentBecomesMonarch {
@@ -30793,6 +30799,9 @@ pub enum DigChoiceMode {
     /// CR 608.2c: Select cards to keep under the effect's instructions.
     #[default]
     Select,
+    /// CR 701.20a/e: private look; the selected cards alone are revealed
+    /// immediately before their delivery. A declined selection reveals none.
+    SelectAndReveal,
     /// CR 401.4: Arrange the entire pile on top of the library.
     ReorderAllToLibraryTop,
 }

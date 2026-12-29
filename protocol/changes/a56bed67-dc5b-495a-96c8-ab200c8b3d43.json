@@ -1,0 +1,7 @@
+{
+  "surfaces": [
+    "full",
+    "wire"
+  ],
+  "reason": "CR 610.3: Calix exile duration names a separate targeted battlefield incarnation; Duration::UntilTargetLeavesPlay and ExileLinkKind::UntilTargetLeaves and DigSource::LibraryRevealChosen/DigChoiceMode::SelectAndReveal add full-game and P2P wire tags, old local saves remain readable."
+}

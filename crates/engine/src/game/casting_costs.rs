@@ -15527,7 +15527,45 @@ pub(super) fn push_ability_entry(
     // place the ability (see `record_activated_ability_placed`).
     let record = super::casting::take_activation_record(&mut resolved, player)?;
     if let Some(opponent) = resolved.context.revealed_linked_opponent {
-        resolved.set_chosen_players_recursive(&[opponent]);
+        let mut opponents = vec![opponent];
+        opponents.extend(
+            resolved
+                .context
+                .additional_revealed_linked_opponents
+                .iter()
+                .copied(),
+        );
+        resolved.set_chosen_players_recursive(&opponents);
+        if opponents.len() > 1 {
+            // Explicit Commander Table house rule. Only an activation which
+            // actually paid the typed reveal cost may lower its existing
+            // linked-player condition to a union of the paid opponents.
+            // This stays on the stack even if the source leaves or changes
+            // controller; it is never a generic chosen-player rewrite.
+            if let Some(AbilityCondition::TargetMatchesFilter { filter, .. }) =
+                &mut resolved.condition
+            {
+                if let TargetFilter::Typed(typed) = filter {
+                    if matches!(
+                        typed.controller,
+                        Some(crate::types::ability::ControllerRef::ChosenPlayer { index: 0 })
+                    ) {
+                        let filters = opponents
+                            .iter()
+                            .map(|id| {
+                                let mut member = typed.clone();
+                                member.controller =
+                                    Some(crate::types::ability::ControllerRef::SpecificPlayer {
+                                        id: *id,
+                                    });
+                                TargetFilter::Typed(member)
+                            })
+                            .collect();
+                        *filter = TargetFilter::Or { filters };
+                    }
+                }
+            }
+        }
     }
     let entry_id = ObjectId(state.next_object_id);
     state.next_object_id += 1;

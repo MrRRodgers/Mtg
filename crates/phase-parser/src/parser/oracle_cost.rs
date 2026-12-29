@@ -2511,7 +2511,36 @@ pub fn try_parse_cost_reduction(text: &str) -> Option<CostReduction> {
         nom_on_lower(after_mode, after_mode, |i| value((), tag(" if ")).parse(i))
     {
         let cond_text = cond_text.trim().trim_end_matches('.').trim();
-        let condition = super::oracle_condition::parse_restriction_condition(cond_text)?;
+        // CR 602.2b + CR 601.2c/f + CR 115.9a: the printed counted-target
+        // discount refers to distinct committed objects, not the number of
+        // creatures available on our battlefield nor merely ANY one of the
+        // chosen targets. Reuse the typed target-referent population and the
+        // target-aware quantity comparator used by activation settlement.
+        // Keep the exact supported activation-cost phrase narrow; unrelated
+        // counted or qualified target conditions must still fail loudly.
+        let condition = if lower.starts_with("this ability costs ")
+            && after_mana.starts_with("less to activate")
+            && cond_text == "it targets two creatures you control"
+        {
+            crate::types::ability::ParsedCondition::QuantityComparison {
+                lhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ObjectCount {
+                        filter: TargetFilter::And {
+                            filters: vec![
+                                TargetFilter::ParentTarget,
+                                TargetFilter::Typed(
+                                    TypedFilter::creature().controller(ControllerRef::You),
+                                ),
+                            ],
+                        },
+                    },
+                },
+                comparator: Comparator::EQ,
+                rhs: QuantityExpr::Fixed { value: 2 },
+            }
+        } else {
+            super::oracle_condition::parse_restriction_condition(cond_text)?
+        };
         return Some(CostReduction {
             mode,
             amount_per,

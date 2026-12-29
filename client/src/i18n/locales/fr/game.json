@@ -224,7 +224,7 @@
       "playerValue": "Joueur {{id}}",
       "secretOpponent": "Adversaire secret (vous seul) : {{player}}",
       "revealedOpponent": "Adversaire révélé : {{player}}",
-      "repeatedSecretUnsupported": "Choix secrets répétés : cette interaction n’est pas encore prise en charge ; la révélation est désactivée.",
+      "repeatedSecretHouseRule": "Règle maison pour les choix secrets répétés (non officielle) : révélez tous vos choix une fois ; exilez une créature qui vous attaque si un adversaire choisi la contrôle.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Inconnu",
       "kind": {

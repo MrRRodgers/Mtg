@@ -6975,6 +6975,7 @@ pub(super) fn handle_resolution_choice(
         }
         (
             WaitingFor::DigChoice {
+                mode,
                 player,
                 library_owner,
                 cards,
@@ -7044,6 +7045,31 @@ pub(super) fn handle_resolution_choice(
                 return Err(EngineError::InvalidAction(
                     "dig selection does not satisfy the kept set's constraint".to_string(),
                 ));
+            }
+
+            // CR 701.20a/e and CR 608.2c: the private look never made
+            // the full pile public. Reveal precisely the chosen card(s)
+            // before the zone delivery, and nothing on a zero-card choice.
+            if mode == crate::types::game_state::DigChoiceMode::SelectAndReveal && !kept.is_empty()
+            {
+                state
+                    .resolve_and_apply_information(
+                        &kept,
+                        ResolvedInformationAudience::Public,
+                        ResolvedInformationLifetime::UntilZoneChange,
+                        ResolvedInformationEdit::Reveal,
+                    )
+                    .map_err(|error| EngineError::InvalidAction(error.to_string()))?;
+                let card_names = kept
+                    .iter()
+                    .filter_map(|id| state.objects.get(id).map(|obj| obj.name.clone()))
+                    .collect();
+                events.push(GameEvent::CardsRevealed {
+                    player,
+                    occurrences: state.disclosed_occurrences(&kept),
+                    card_ids: kept.clone(),
+                    card_names,
+                });
             }
 
             let mut unkept: Vec<_> = cards

@@ -1177,11 +1177,11 @@ describe("CardPreview chosen attributes", () => {
     cleanup();
     const repeated = battlefieldObject({secret_linked_opponent:{chooser:0,opponent:1,incarnation:1},
       additional_secret_linked_opponents:[{chooser:0,opponent:2,incarnation:1}],
-      linked_opponent_multiple_choices_unsupported:true});
+      linked_opponent_house_rule_applies:true});
     useGameStore.setState({gameState:gameStateWithObject(repeated),spellCosts:{}});
     render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
     expect(screen.getAllByText(/Secret opponent \(only you\):/)).toHaveLength(2);
-    expect(screen.getByText(/Repeated secret choices:/)).toBeInTheDocument();
+    expect(screen.getByText(/House rule for repeated secret choices/)).toBeInTheDocument();
     cleanup();
 
 
@@ -1196,10 +1196,10 @@ describe("CardPreview chosen attributes", () => {
     render(<CardPreview cardName="Pithing Needle" position={{ x: 20, y: 20 }} />);
     expect(screen.queryByText(/Secret opponent/)).not.toBeInTheDocument();
     cleanup();
-    const revealed=battlefieldObject({revealed_linked_opponent:{chooser:0,opponent:2,incarnation:1}});
+    const revealed=battlefieldObject({revealed_linked_opponent:{chooser:0,opponent:2,incarnation:1}, additional_revealed_linked_opponents:[{chooser:0,opponent:1,incarnation:1}], linked_opponent_house_rule_applies:true});
     useGameStore.setState({gameMode:"spectate",gameState:gameStateWithObject(revealed),spellCosts:{}});
     render(<CardPreview cardName="Pithing Needle" position={{x:20,y:20}} />);
-    expect(screen.getByText(/Revealed opponent:/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Revealed opponent:/)).toHaveLength(2);
   });
 
   it("shows a persisted chosen card name for a battlefield permanent", () => {

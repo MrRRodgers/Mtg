@@ -12411,6 +12411,7 @@ fn duration_outlives_declined_gate(duration: &Duration) -> bool {
         | Duration::ForAsLongAs { condition: _ }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::UntilEvent { .. } => false,
     }
 }
@@ -14184,6 +14185,7 @@ fn duration_reads_filter_population(
         | Duration::UntilNextStepOf { .. }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::Permanent => false,
     }
 }

@@ -2792,7 +2792,7 @@
       "playerValue": "牌手{{id}}",
       "secretOpponent": "秘密选择的对手（仅你可见）：{{player}}",
       "revealedOpponent": "已公开的对手：{{player}}",
-      "repeatedSecretUnsupported": "重复秘密选择：暂不支持此互动，已禁用公开。",
+      "repeatedSecretHouseRule": "重复秘密选择的自订规则（非官方）：一次公开你的所有选择；若某个已选对手操控正在攻击你的生物，则放逐其中一个。",
       "title": "已选择",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "未知"
