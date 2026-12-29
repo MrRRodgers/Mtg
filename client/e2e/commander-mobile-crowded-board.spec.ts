@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { devices, expect, test, type Page } from "@playwright/test";
 import { openSave, sceneState } from "./phoneLayoutState";
+import { expectReach44 } from "./hitTargetReach";
 
 const pixel = devices["Pixel 7"];
 test.use({ ...pixel, serviceWorkers: "block" });
@@ -227,3 +228,16 @@ for (const orientation of ["landscape", "portrait"] as const) {
     }
   });
 }
+
+// A 390px portrait viewport exposed a fractional-width boundary in the
+// hand badge. Check the entire actual touch surface, not just its centre.
+test.describe("390px portrait hand badge reach", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  for (const seats of [2, 4]) {
+    test(`${seats} seats: the full hand badge retains its 44px touch surface`, async ({ page }) => {
+      await page.route("**/audio/**", route => route.abort());
+      await openSave(page, JSON.stringify(sceneState("board", seats)), "auto");
+      await expectReach44(page.getByRole("button", {name:/^View full hand/}).filter({visible:true}));
+    });
+  }
+});

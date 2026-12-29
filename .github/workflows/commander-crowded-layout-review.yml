@@ -20,8 +20,8 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --depth=1 origin c8bb2a29a58fe170f4654f5b5d9bceed52db62f5
           test "$(git diff --name-only c8bb2a29a58fe170f4654f5b5d9bceed52db62f5 HEAD | wc -l)" -eq 9
-          test "$(git rev-parse HEAD:client/e2e/commander-mobile-crowded-board.spec.ts)" = fae15c977b50cf49b0ec5d5a38f5d0173dc83563
-          test "$(git rev-parse HEAD:client/src/index.css)" = 74ee2ecf6a0a6a3a1de0e70609131345146bb1d3
+          test "$(git rev-parse HEAD:client/e2e/commander-mobile-crowded-board.spec.ts)" = 9c10f91f2fad9f1798ce1e89f3c4741c4614c89a
+          test "$(git rev-parse HEAD:client/src/index.css)" = f12d0be7af3fd6e4e71a3d50accea35d1511389b
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: jaws-browser-wasm

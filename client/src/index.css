@@ -4130,7 +4130,7 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   /* Compact fixed-height portrait status rail; the two control groups stay
      below the hand, regardless of whether a summary chip is present. */
   [data-phone-dock] [data-mobile-action-left] {
-    width: min(46vw, 192px);
+    width: clamp(144px, calc(100vw - 200px), 192px);
     gap: 3px;
   }
   [data-phone-dock] [data-phone-portrait-primary] {
