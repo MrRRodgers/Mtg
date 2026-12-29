@@ -12,6 +12,7 @@ on:
       - 'scripts/commander-reviewed-rules.json'
       - 'scripts/commander-reviewed-rules-smoke.mjs'
       - 'scripts/commander-combat-regression.mjs'
+      - 'scripts/commander-bronzebeak-regression.mjs'
       - 'scripts/commander-steel-hellkite-regression.mjs'
       - 'scripts/commander-frontier-siege-regression.mjs'
       - 'scripts/commander-neoform-regression.mjs'
@@ -56,8 +57,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Reuse only the already verified engine from our own prior successful build,
-      # and only if the entire non-client source tree plus WASM binding inputs
-      # are unchanged. If the artifact expires or any engine source differs,
+      # and only if the non-client source tree plus WASM binding inputs
+      # are unchanged (the Bronzebeak browser regression is a test-only script,
+      # not an engine build input). If the artifact expires or engine source differs,
       # compile the actual engine as normal.
       - name: Check whether the verified browser engine can be reused
         id: wasm_source
@@ -67,7 +69,7 @@ jobs:
           baseline=c8bb2a29a58fe170f4654f5b5d9bceed52db62f5
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
-             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' &&
+             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' ':(exclude)scripts/commander-bronzebeak-regression.mjs' &&
              git diff --quiet "$baseline" HEAD -- client/src/wasm; then
             eligible=true
           fi
@@ -254,6 +256,10 @@ jobs:
             src/components/card/__tests__/CardPreview.test.tsx \
             src/components/modal/__tests__/NamedChoiceModal.test.tsx \
             src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
+            src/components/stack/__tests__/StackDisplayTargetingPrompt.test.tsx \
+            src/components/stack/__tests__/StackDisplayCalloutFit.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.priorChoices.test.tsx \
             src/components/modal/__tests__/ChooseFromZoneModal.test.tsx \
             src/network/__tests__/protocol.test.ts \
             src/audio/__tests__/AudioManager.test.ts \
@@ -293,6 +299,7 @@ jobs:
           test "${#modules[@]}" -eq 1
           node scripts/commander-reviewed-rules-smoke.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-bronzebeak-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-steel-hellkite-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-frontier-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-neoform-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"

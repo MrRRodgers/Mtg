@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { BOARD_STACK_SLIDE_MS, clearStackSlideWait, recordStackSlideWait, stackSlideCue } from "../../animation/boardMotion.ts";
@@ -15,6 +16,7 @@ import {
   STACK_STAGGER_X_PX, STACK_TOGGLE_ROOM_QUERY, stackCalloutToggleBox, stackCalloutToggleHitBox, stackFanStepPx, stackToggleHolesClipPath,
 } from "./stackLayout.ts";
 import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
+import { useCanActForWaitingState } from "../../hooks/usePlayerId.ts";
 import { StackPanelLeavingContext } from "./stackPanelLeaving.ts";
 import { pressureMultiplier, stackPressureFromLength } from "../../utils/stackPressure.ts";
 import { effectiveStackPressure } from "../../utils/stackThroughput.ts";
@@ -26,6 +28,7 @@ import { useTargetingPromptStore } from "../../stores/targetingPromptStore.ts";
 import {
   getSeatCount,
   getWaitingForObjectChoiceIds,
+  getWaitingForPlayerChoiceIds,
   isSplitBoardActive,
 } from "../../viewmodel/gameStateView.ts";
 import type { GameState, ObjectId, StackDisplayGroup, StackEntry as StackEntryType, StackEntryDisplay } from "../../adapter/types.ts";
@@ -385,12 +388,34 @@ export function StackDisplay({
   const waitingFor = useGameStore((s) => s.waitingFor);
   // Keep AnimatePresence alive for the render that removes its last child.
   const [panelExited, setPanelExited] = useState(stack.length === 0);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [manuallyCollapsed, setManuallyCollapsed] = useState(false);
+  const touchPhone = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
+  const canActForWaitingState = useCanActForWaitingState();
+  const stackToggleHost = useTargetingPromptStore((s) => s.stackToggleHost);
+  const [expandedTargetingPrompt, setExpandedTargetingPrompt] = useState<typeof waitingFor>(null);
+  // The engine's legal set, not the card text, says whether the player may
+  // pick something on the battlefield. For counterspells/copy effects where
+  // the legal targets are on the stack only, never hide the target controls.
+  // A mixed target offer can still deliberately expand the stack.
+  const boardTargets = getWaitingForObjectChoiceIds(waitingFor)
+    .some((id) => gameState?.objects[id]?.zone === "Battlefield")
+    || getWaitingForPlayerChoiceIds(waitingFor).length > 0;
+  const autoCollapseForTargeting = touchPhone && canActForWaitingState && boardTargets;
+  const isCollapsed = autoCollapseForTargeting
+    ? expandedTargetingPrompt !== waitingFor
+    : manuallyCollapsed;
+  useEffect(() => {
+    if (!autoCollapseForTargeting) setExpandedTargetingPrompt(null);
+  }, [autoCollapseForTargeting]);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const restoreToggleFocus = useRef(false);
   const toggleCollapsed = (button: HTMLButtonElement) => {
     restoreToggleFocus.current = document.activeElement === button;
-    setIsCollapsed((collapsed) => !collapsed);
+    if (autoCollapseForTargeting) {
+      setExpandedTargetingPrompt(isCollapsed ? waitingFor : null);
+    } else {
+      setManuallyCollapsed((collapsed) => !collapsed);
+    }
   };
   useLayoutEffect(() => {
     if (!restoreToggleFocus.current) return;
@@ -770,7 +795,10 @@ export function StackDisplay({
   // The entry whose ability callout shows: the active one while a callout fits beside the
   // panel; otherwise only one hovered, focused or tapped, since a callout anywhere else
   // would cover other rows or controls (see stackCalloutFitsBeside).
-  const calloutEntry = calloutFitsBeside ? activeEntry : askedEntry;
+  // Choosing on-board targets is not a request to read the trigger. Even when
+  // the stack has been deliberately reopened, only an explicit ability
+  // inspection may show its large text callout over the battlefield.
+  const calloutEntry = calloutFitsBeside && !autoCollapseForTargeting ? activeEntry : askedEntry;
   const calloutRepresentative = calloutEntry === undefined
     ? null
     : stackEntryRepresentatives.get(calloutEntry) ?? calloutEntry;
@@ -1126,7 +1154,30 @@ export function StackDisplay({
             ...(hasLiveStack ? {} : { pointerEvents: "none" as const }),
           }}
         >
-          {isCollapsed ? (
+          {autoCollapseForTargeting && stackToggleHost ? (
+            createPortal(
+              <button
+                type="button"
+                ref={toggleRef}
+                data-testid="stack-collapsed-tab"
+                data-targeting-stack-tab=""
+                onClick={(event) => toggleCollapsed(event.currentTarget)}
+                disabled={!hasLiveStack}
+                className="pointer-events-auto flex h-11 w-24 shrink-0 items-center justify-center gap-1 rounded-md border border-cyan-400/30 bg-gray-950/90 px-1.5 text-xs font-semibold text-cyan-200 shadow-md hover:bg-gray-800"
+                aria-label={isCollapsed ? expandLabel : t("stack.collapsePanel")}
+                title={isCollapsed ? expandLabel : t("stack.collapsePanel")}
+                aria-expanded={!isCollapsed}
+              >
+                <span className="min-w-0 truncate">{t("stack.title")}</span>
+                <span className="shrink-0 rounded-full bg-cyan-500/15 px-1.5 py-0.5">{liveStack.length}</span>
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className={`h-4 w-4 shrink-0 ${isCollapsed ? "" : "rotate-180"}`}>
+                  <path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
+                </svg>
+              </button>,
+              stackToggleHost,
+            )
+          ) : null}
+          {isCollapsed && autoCollapseForTargeting && stackToggleHost ? null : isCollapsed ? (
             <button
               type="button"
               ref={toggleRef}
@@ -1181,7 +1232,7 @@ export function StackDisplay({
                 </button>
                 <button
                   type="button"
-                  ref={toggleRef}
+                  ref={autoCollapseForTargeting && stackToggleHost ? undefined : toggleRef}
                   onClick={(event) => toggleCollapsed(event.currentTarget)}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-white/8 hover:text-white"
                   aria-label={t("stack.collapsePanel")}

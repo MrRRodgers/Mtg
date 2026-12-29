@@ -15,10 +15,16 @@ interface TargetingPromptState {
    *  viewport keeps nothing clear. */
   bottomPx: number;
   setEdges: (edges: { topPx: number; bottomPx: number }) => void;
+  /** A compact stack toggle can live in the instruction bar instead of covering
+   * a legal permanent at the edge of a small battlefield. */
+  stackToggleHost: HTMLDivElement | null;
+  setStackToggleHost: (host: HTMLDivElement | null) => void;
 }
 
 export const useTargetingPromptStore = create<TargetingPromptState>((set) => ({
   topPx: 0,
   bottomPx: 0,
   setEdges: (edges) => set(edges),
+  stackToggleHost: null,
+  setStackToggleHost: (stackToggleHost) => set({ stackToggleHost }),
 }));
