@@ -12273,6 +12273,45 @@ fn parse_attack_player_more_life_than_another_opponent(
 }
 
 fn parse_defending_player_comparison_conditions(input: &str) -> OracleResult<'_, StaticCondition> {
+    // CR 508.5 + CR 509.1b: Hooded Horror compares the live defending
+    // player's creature count to the maximum across ALL players, including
+    // the attacking controller. Equality admits every player tied for most.
+    // The full printed tie qualifier is consumed, never reduced to an
+    // opponent-only or strictly-greater comparison.
+    if let Ok((rest, _)) = tag::<_, _, OracleError<'_>>(
+        "defending player controls the most creatures or is tied for the most",
+    )
+    .parse(input)
+    {
+        let creatures = TypedFilter::new(TypeFilter::Creature);
+        return Ok((
+            rest,
+            StaticCondition::QuantityComparison {
+                lhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ObjectCount {
+                        filter: TargetFilter::Typed(
+                            creatures
+                                .clone()
+                                .controller(ControllerRef::DefendingPlayer {
+                                    reading: AttackRelationReading::Current,
+                                })
+                                .properties(vec![FilterProp::InZone {
+                                    zone: Zone::Battlefield,
+                                }]),
+                        ),
+                    },
+                },
+                comparator: Comparator::GE,
+                rhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ControlledByEachPlayer {
+                        filter: TargetFilter::Typed(creatures),
+                        aggregate: AggregateFunction::Max,
+                        relation: PlayerRelation::All,
+                    },
+                },
+            },
+        ));
+    }
     let (rest, _) = tag("defending player controls more ").parse(input)?;
     let (rest, type_text) = take_until::<_, _, OracleError<'_>>(" than you").parse(rest)?;
     let (rest, _) = tag(" than you").parse(rest)?;
@@ -15153,6 +15192,48 @@ mod tests {
             tf.properties
         );
         (tf, quality, aggregate, value)
+    }
+
+    /// Hooded Horror must compare the actual defense seat against the
+    /// creature-count maximum across all players, including the attacker.
+    #[test]
+    fn parse_defending_player_controls_tied_for_most_creatures() {
+        let (rest, parsed) = parse_condition(
+            "as long as defending player controls the most creatures or is tied for the most",
+        )
+        .expect("full printed comparative condition");
+        assert!(rest.is_empty(), "dropped text: {rest}");
+        let StaticCondition::QuantityComparison {
+            lhs:
+                QuantityExpr::Ref {
+                    qty:
+                        QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(lhs),
+                        },
+                },
+            comparator: Comparator::GE,
+            rhs:
+                QuantityExpr::Ref {
+                    qty:
+                        QuantityRef::ControlledByEachPlayer {
+                            filter: TargetFilter::Typed(rhs),
+                            aggregate: AggregateFunction::Max,
+                            relation: PlayerRelation::All,
+                        },
+                },
+        } = parsed
+        else {
+            panic!("wrong comparative condition: {parsed:?}")
+        };
+        assert_eq!(
+            lhs.controller,
+            Some(ControllerRef::DefendingPlayer {
+                reading: AttackRelationReading::Current
+            })
+        );
+        assert_eq!(lhs.type_filters, vec![TypeFilter::Creature]);
+        assert_eq!(rhs.type_filters, vec![TypeFilter::Creature]);
+        assert!(rhs.controller.is_none());
     }
 
     /// CR 508.5 + CR 509.1b: "defending player controls N or more [type]" — the

@@ -33097,6 +33097,123 @@
         "toughness": null
       },
       "key": "zero point ballad"
+    },
+    {
+      "key": "hooded horror",
+      "identity": {
+        "name": "Hooded Horror",
+        "scryfall_oracle_id": "8267561e-bc25-4aaa-8242-f6d7ec88143e",
+        "oracle_text": "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Horror"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "CantBeBlocked",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "Unrecognized",
+              "text": "as long as defending player controls the most creatures or is tied for the most"
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "~ can't be blocked as long as defending player controls the most creatures or is tied for the most."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "active_zones": [],
+            "affected": {
+              "type": "SelfRef"
+            },
+            "affected_zone": null,
+            "characteristic_defining": false,
+            "condition": {
+              "comparator": "GE",
+              "lhs": {
+                "qty": {
+                  "filter": {
+                    "controller": "DefendingPlayer",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Battlefield"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ]
+                  },
+                  "type": "ObjectCount"
+                },
+                "type": "Ref"
+              },
+              "rhs": {
+                "qty": {
+                  "aggregate": "Max",
+                  "filter": {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ]
+                  },
+                  "type": "ControlledByEachPlayer"
+                },
+                "type": "Ref"
+              },
+              "type": "QuantityComparison"
+            },
+            "description": "~ can't be blocked as long as defending player controls the most creatures or is tied for the most.",
+            "effect_zone": null,
+            "mode": "CantBeBlocked",
+            "modifications": []
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [
@@ -33509,6 +33626,13 @@
       ],
       "parser_compiled": true,
       "fresh_browser_regression_required": true
+    },
+    {
+      "generated_export_sha256": "9a72b60089a4a33d6b059a6daf5e16edcdb6d82738a160bdfded1551f7c35359",
+      "keys": [
+        "hooded horror"
+      ],
+      "tested_raw_export_sha256": "6e2e0143436d67e4fbf192a37473770233cebcbcbc4ea2a42e2db36b9cda6d88"
     }
   ],
   "verified_stale_markers": [
