@@ -281,7 +281,8 @@ fn study_hall_mana_scries_only_for_the_exact_commander_paid_for() {
                 );
             };
             assert_eq!(*player, P0);
-            assert_eq!(cards.as_slice(), &top_before[..expected_scry]);
+            let expected_top: Vec<_> = top_before.iter().take(expected_scry).copied().collect();
+            assert_eq!(cards.as_slice(), expected_top.as_slice());
             runner
                 .act(GameAction::SelectCards { cards: vec![] })
                 .unwrap();
