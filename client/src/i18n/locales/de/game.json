@@ -224,7 +224,7 @@
       "playerValue": "Spieler {{id}}",
       "secretOpponent": "Geheim gewählter Gegner (nur du): {{player}}",
       "revealedOpponent": "Aufgedeckter Gegner: {{player}}",
-      "repeatedSecretUnsupported": "Wiederholte geheime Auswahl: Diese Interaktion wird noch nicht unterstützt; Aufdecken ist deaktiviert.",
+      "repeatedSecretHouseRule": "Hausregel für wiederholte geheime Auswahl (nicht offiziell): Decke alle deine Wahlen einmal auf; schicke eine dich angreifende Kreatur ins Exil, falls ein gewählter Gegner sie kontrolliert.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unbekannt",
       "kind": {

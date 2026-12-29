@@ -437,11 +437,11 @@ pub(crate) fn bind_named_choice(
                             if object.secret_linked_opponent.is_some()
                                 || object.revealed_linked_opponent.is_some()
                             {
-                                // CR 607.3 describes multiple exiled objects, not multiple chosen
-                                // players. Retain every private selection rather than silently
-                                // overwriting or inventing the payment for this unresolved case.
+                                // CR 607.3 covers multiple exiled objects, not chosen
+                                // players. Retain each private answer independently for
+                                // the explicitly labeled reveal-all house rule.
                                 object.additional_secret_linked_opponents.push(linked);
-                                object.linked_opponent_multiple_choices_unsupported = true;
+                                object.linked_opponent_house_rule_applies = true;
                             } else {
                                 object.secret_linked_opponent = Some(linked);
                             }

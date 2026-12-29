@@ -1244,6 +1244,11 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
   const [selectedSet, setSelectedSet] = useState<Set<ObjectId>>(new Set());
   const selectedIds = useMemo(() => Array.from(selectedSet), [selectedSet]);
   const selectionRule = data.constraint;
+  const distinctNames =
+    selectionRule?.type === "SharesQualities" &&
+    selectionRule.relation === "DoesNotShare" &&
+    selectionRule.qualities.length === 1 &&
+    selectionRule.qualities[0] === "Name";
   const selectionValid =
     !!objects &&
     (() => {
@@ -1255,8 +1260,22 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
             selectedIds,
             selectionRule.categories,
           );
+        case "SharesQualities": {
+          if (!distinctNames) return true;
+          // CR 201.2b: the known same name is never legal twice. Nameless
+          // objects share no name; the engine remains authoritative for
+          // split-card multiple names and any hidden identities.
+          const names = new Set<string>();
+          for (const id of selectedIds) {
+            const object = objects[id];
+            if (!object || object.face_down || !object.name) continue;
+            const name = object.name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+            if (names.has(name)) return false;
+            names.add(name);
+          }
+          return true;
+        }
         case "TotalManaValue":
-        case "SharesQualities":
         case "MatchEachFilter":
           // The engine validates the selected set on submission.
           return true;
@@ -1302,6 +1321,10 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
       ? t("cardChoice.chooseFromZone.subtitleDistinctCardTypes", {
           count: data.count,
         })
+      : distinctNames
+        ? t(data.up_to
+            ? "cardChoice.outsideGame.subtitleUpToDifferentNames"
+            : "cardChoice.outsideGame.subtitleDifferentNames", { count: data.count })
       : data.up_to
         ? t("cardChoice.chooseFromZone.subtitleUpTo", { count: data.count })
         : t("cardChoice.chooseFromZone.subtitleExact", { count: data.count });

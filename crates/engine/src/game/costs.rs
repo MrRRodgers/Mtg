@@ -1358,7 +1358,12 @@ pub(crate) fn pay_ability_cost_for_activation_with_loyalty_tally(
     )?;
     if let Some(revealed) = revealed {
         if matches!(outcome, PaymentOutcome::Paid) {
-            context.revealed_linked_opponent = Some(revealed);
+            context.revealed_linked_opponent = revealed.first().map(|choice| choice.opponent);
+            context.additional_revealed_linked_opponents = revealed
+                .iter()
+                .skip(1)
+                .map(|choice| choice.opponent)
+                .collect();
         }
     }
     Ok(outcome)
@@ -1686,28 +1691,40 @@ pub(crate) fn pay_counter_cost_removals(
 }
 
 /// CR 607.2d: the original chooser must still control the exact permanent.
+/// House rule: each still-private choice from that chooser and the exact linked
+/// characteristic set is payable together. Never reveal another chooser's answer.
 pub(crate) fn unrevealed_linked_opponent(
     state: &GameState,
     source: ObjectId,
     player: PlayerId,
     ability_index: Option<usize>,
-) -> Option<PlayerId> {
+) -> Option<Vec<crate::game::game_object::SecretLinkedOpponentChoice>> {
     let object = state.objects.get(&source)?;
-    let secret = object.secret_linked_opponent.as_ref()?;
-    (object.zone == Zone::Battlefield
-        && object.controller == player
-        && secret.chooser == player
-        && object.incarnation == secret.incarnation
-        && !object.linked_opponent_multiple_choices_unsupported
-        && object.revealed_linked_opponent.is_none()
-        && object.characteristic_set() == secret.characteristic_set
-        && ability_index.is_none_or(|index| {
-            object.activated_ability_provenance(index)
-                == crate::types::ability::AbilityProvenance::Characteristic(
-                    secret.characteristic_set,
-                )
-        }))
-    .then_some(secret.opponent)
+    if object.zone != Zone::Battlefield
+        || object.controller != player
+        || object.revealed_linked_opponent.is_some()
+    {
+        return None;
+    }
+    let characteristic_set = object.characteristic_set();
+    if !ability_index.is_none_or(|index| {
+        object.activated_ability_provenance(index)
+            == crate::types::ability::AbilityProvenance::Characteristic(characteristic_set)
+    }) {
+        return None;
+    }
+    let choices: Vec<_> = object
+        .secret_linked_opponent
+        .iter()
+        .chain(&object.additional_secret_linked_opponents)
+        .copied()
+        .filter(|secret| {
+            secret.chooser == player
+                && secret.incarnation == object.incarnation
+                && secret.characteristic_set == characteristic_set
+        })
+        .collect();
+    (!choices.is_empty()).then_some(choices)
 }
 
 /// `cost_removed_counters` is the paying activation's ledger (CR 602.2b). `None`
@@ -1752,13 +1769,22 @@ fn pay_ability_cost_inner(
             let PaymentScope::Activation { ability_index, .. }=scope else {
                 return Ok(payment_failed("linked opponent reveal is an activation cost"));
             };
-            let Some(opponent) = unrevealed_linked_opponent(state, source_id, player, *ability_index) else {
+            let Some(choices) = unrevealed_linked_opponent(state, source_id, player, *ability_index) else {
                 return Ok(payment_failed("only the original chooser can reveal an unrevealed opponent"));
             };
             if !dry_run {
                 let object = state.objects.get_mut(&source_id).expect("validated exact source");
-                object.revealed_linked_opponent = object.secret_linked_opponent.take();
-                events.push(GameEvent::ChosenOpponentRevealed { player, opponent });
+                // Preserve other linked sets/choosers. Every matching exact choice
+                // is paid publicly; repeated identical choices are preserved too.
+                if object.secret_linked_opponent.is_some_and(|secret| choices.contains(&secret)) {
+                    object.secret_linked_opponent = None;
+                }
+                object.additional_secret_linked_opponents.retain(|secret| !choices.contains(secret));
+                object.revealed_linked_opponent = choices.first().copied();
+                object.additional_revealed_linked_opponents = choices.iter().skip(1).copied().collect();
+                for choice in choices {
+                    events.push(GameEvent::ChosenOpponentRevealed { player, opponent: choice.opponent });
+                }
             }
         }
         // Un-card (no CR entry): saying the phrase is the whole payment. A

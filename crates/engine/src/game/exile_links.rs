@@ -265,6 +265,8 @@ pub(crate) fn links_for_reader(
                 // spell and the permanent it became, the live object while the
                 // link exists.
                 ExileLinkKind::TrackedBySource | ExileLinkKind::CastCost => reader == live,
+                // CR 610.3: a separate return anchor is not a CR 607 pile.
+                ExileLinkKind::UntilTargetLeaves { .. } => false,
                 // CR 400.7d + CR 400.7j: the object these links were made for may
                 // be a later incarnation of the one that made them.
                 ExileLinkKind::UntilSourceLeaves { .. }
@@ -482,6 +484,22 @@ pub(crate) fn push_with_kind_as(
     creator: Option<u64>,
     kind: ExileLinkKind,
 ) {
+    if matches!(kind, ExileLinkKind::UntilTargetLeaves { .. }) {
+        // No CR 607 linked pile, per-turn source counter, or emblem mirror.
+        // Re-entry clears any previous link on the exiled object; dedupe an
+        // identical settlement without conflating distinct target anchors.
+        if !state.exile_links.iter().any(|link| {
+            link.exiled_id == exiled_id && link.source_id == source_id && link.kind == kind
+        }) {
+            state.exile_links.push(ExileLink {
+                exiled_id,
+                source_id,
+                kind,
+                supplier: None,
+            });
+        }
+        return;
+    }
     let live = state.objects.get(&source_id).map(|obj| obj.incarnation);
     let departed_creator = creator.filter(|creator| live != Some(*creator));
     // CR 607.5 + CR 607.2a: preserve the exile's provenance on the link and
@@ -508,6 +526,7 @@ pub(crate) fn push_with_kind_as(
         | (
             ExileLinkKind::HideawayLookable { .. }
             | ExileLinkKind::UntilOpponentBecomesMonarch { .. }
+            | ExileLinkKind::UntilTargetLeaves { .. }
             | ExileLinkKind::ParadigmSource { .. }
             | ExileLinkKind::Cipher
             | ExileLinkKind::Haunt

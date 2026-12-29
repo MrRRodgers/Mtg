@@ -224,7 +224,7 @@
       "playerValue": "Player {{id}}",
       "secretOpponent": "Secret opponent (only you): {{player}}",
       "revealedOpponent": "Revealed opponent: {{player}}",
-      "repeatedSecretUnsupported": "Repeated secret choices: this interaction is not supported yet; revealing is disabled.",
+      "repeatedSecretHouseRule": "House rule for repeated secret choices (not official): reveal all your choices once; exile one creature attacking you if any chosen opponent controls it.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unknown",
       "kind": {

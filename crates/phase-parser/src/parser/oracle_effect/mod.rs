@@ -6804,6 +6804,7 @@ fn cast_this_way_rider_duration(duration: Duration) -> Option<Duration> {
         | Duration::ForAsLongAs { .. }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::UntilEvent { .. }
         | Duration::Permanent => None,
     }
@@ -46723,7 +46724,71 @@ fn try_parse_exile_until_opponent_becomes_monarch_clause(
     Some(clause)
 }
 
+/// CR 115.1c + CR 610.3: Calix-class targeting has two separate announced
+/// roles. The exile runs on the first target only; the second target names
+/// the lifetime and never moves. Keep this exact grammar narrow so an
+/// unmodeled "until" suffix cannot silently become an ordinary exile.
+fn try_parse_exile_until_target_enchantment_leaves(
+    tp: TextPair<'_>,
+    ctx: &mut ParseContext,
+) -> Option<ParsedEffectClause> {
+    let suffix = " until target enchantment you control leaves the battlefield";
+    let body_lower = tp.lower.strip_suffix(suffix)?;
+    if body_lower != "exile target creature or enchantment you don't control" {
+        return None;
+    }
+    let body = tp.slice(0, body_lower.len()).trim_end();
+    let ast = parse_imperative_family_ast(body.original, body.lower, ctx)?;
+    let mut clause = lower_imperative_family_ast(ast);
+    if clause.sub_ability.is_some() {
+        return None;
+    }
+    let Effect::ChangeZone {
+        origin,
+        target,
+        destination: Zone::Exile,
+        ..
+    } = &mut clause.effect
+    else {
+        return None;
+    };
+    // "You don't control" means not controlled by the activator, including
+    // teammates in team formats. Do not collapse it to an opponent filter.
+    *origin = Some(Zone::Battlefield);
+    *target = TargetFilter::And {
+        filters: vec![
+            TargetFilter::Or {
+                filters: vec![
+                    TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature)),
+                    TargetFilter::Typed(TypedFilter::new(TypeFilter::Enchantment)),
+                ],
+            },
+            TargetFilter::Not {
+                filter: Box::new(TargetFilter::Typed(
+                    TypedFilter::new(TypeFilter::Permanent).controller(ControllerRef::You),
+                )),
+            },
+        ],
+    };
+    clause.duration = Some(Duration::UntilTargetLeavesPlay {
+        slot: 1,
+        anchor: None,
+    });
+    let (target, rest) = parse_target("target enchantment you control");
+    if !rest.trim().is_empty() || matches!(target, TargetFilter::None | TargetFilter::Any) {
+        return None;
+    }
+    clause.sub_ability = Some(Box::new(AbilityDefinition::new(
+        AbilityKind::Spell,
+        Effect::TargetOnly { target },
+    )));
+    Some(clause)
+}
+
 fn parse_imperative_effect_inner(tp: TextPair, ctx: &mut ParseContext) -> ParsedEffectClause {
+    if let Some(clause) = try_parse_exile_until_target_enchantment_leaves(tp, ctx) {
+        return clause;
+    }
     if let Some(clause) = try_parse_exile_until_opponent_becomes_monarch_clause(tp, ctx) {
         return clause;
     }
@@ -53661,6 +53726,29 @@ fn apply_ability_root_transforms(def: &mut AbilityDefinition, transforms: &[Abil
             AbilityRootTransform::SetDescription(description) => {
                 def.description = Some(description.clone());
             }
+            AbilityRootTransform::RevealOnlyChosenDig => match &mut *def.effect {
+                Effect::Dig {
+                    count: QuantityExpr::Fixed { value: 4 },
+                    keep_count: Some(1),
+                    up_to: true,
+                    destination: Some(Zone::Hand),
+                    rest_destination: Some(Zone::Library),
+                    rest_order: DigRestOrder::Random,
+                    reveal,
+                    source,
+                    ..
+                } if def.sub_ability.is_none() => {
+                    *reveal = false;
+                    *source = crate::types::ability::DigSource::LibraryRevealChosen;
+                }
+                _ => {
+                    *def.effect = Effect::unimplemented(
+                        "private_dig_reveal_chosen",
+                        "Look at the top four cards; reveal the chosen enchantment only",
+                    );
+                    def.sub_ability = None;
+                }
+            },
             AbilityRootTransform::InsteadOverrideResidual {
                 fragment,
                 condition_policy,
@@ -57227,6 +57315,47 @@ fn parse_effect_chain_ir_body(
             && enclosing_damage_context.is_none()
             && ctx.body_scope == BodyScope::WholeAbility
     });
+    // CR 608.2d + CR 201.2b + CR 707.2: choose an unbounded subset of
+    // controlled artifact and/or creature tokens, with pairwise distinct
+    // names, then copy only that chosen set. This is a non-targeting
+    // resolution-time choice and declining all is legal. Consume the complete
+    // printed shape so the qualifier cannot be lost.
+    if nom::combinator::all_consuming(nom::bytes::complete::tag_no_case::<_, _, OracleError<'_>>(
+        "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
+    )).parse(text.trim().trim_end_matches('.')).is_ok() {
+        let controlled_token = |ty| TargetFilter::Typed(TypedFilter::new(ty)
+            .controller(ControllerRef::You).properties(vec![FilterProp::Token, FilterProp::InZone { zone: Zone::Battlefield }]));
+        let filter = TargetFilter::Or { filters: vec![
+            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
+        ] };
+        let mut root = parsed_clause(Effect::ChooseFromZone {
+            count: u32::MAX, zone: Zone::Battlefield, additional_zones: vec![],
+            zone_owner: ZoneOwner::Controller, filter: Some(filter.clone()),
+            chooser: ZoneChoiceChooser::Controller,
+            candidate_source: crate::types::ability::ZoneChoiceCandidateSource::Direct,
+            reciprocal_role: None, gather_role: None, up_to: true,
+            selection: crate::types::ability::CardSelectionMode::Chosen,
+            constraint: Some(crate::types::ability::ChooseFromZoneConstraint::SharesQualities {
+                qualities: vec![SharedQuality::Name],
+                relation: SharedQualityRelation::DoesNotShare,
+            }),
+        });
+        let mut copy = AbilityDefinition::new(kind, Effect::CopyTokenOf {
+            // Read the fresh chosen population rather than an unbound singular
+            // ParentTarget (which can infer the Saga itself on an empty pick).
+            target: TargetFilter::TrackedSetFiltered {
+                id: TrackedSetId(0), filter: Box::new(filter),
+                caused_by: Some(crate::types::ability::ThisWayCause::Chosen),
+            }, owner: TargetFilter::Controller,
+            source_filter: None, attachment_hosts: None, enters_attacking: false,
+            attack_destination: Default::default(), tapped: false,
+            count: QuantityExpr::Fixed { value: 1 }, extra_keywords: vec![],
+            additional_modifications: vec![],
+        });
+        copy.sub_link = SubAbilityLink::SequentialSibling;
+        root.sub_ability = Some(Box::new(copy));
+        return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
+    }
     // CR 603.7b + CR 508.5: this is a stated-duration multi-fire watcher,
     // despite the printed event clause following rather than preceding the
     // rad-counter instruction. Consume the whole exact body before the comma

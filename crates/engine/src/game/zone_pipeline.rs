@@ -9647,6 +9647,13 @@ pub(crate) fn apply_zone_delivery_tail(
                 Some(d) if d.ends_when_host_leaves_play() => {
                     Some(ExileLinkKind::UntilSourceLeaves { return_zone: from })
                 }
+                Some(Duration::UntilTargetLeavesPlay {
+                    anchor: Some(anchor),
+                    ..
+                }) => Some(ExileLinkKind::UntilTargetLeaves {
+                    return_zone: from,
+                    anchor: *anchor,
+                }),
                 Some(Duration::UntilOpponentBecomesMonarch) => {
                     exile_controller.map(|controller| ExileLinkKind::UntilOpponentBecomesMonarch {
                         return_zone: from,

@@ -6707,7 +6707,9 @@ fn scan_duration(x: &Duration, mode: ScanMode) -> Axes<'_> {
         // CR 611.2b + CR 702.26f: presence-bound sibling, likewise payload-free.
         Duration::WhileHostOnBattlefield => Axes::NONE,
         Duration::UntilSourceExilesAnotherCard => Axes::NONE,
-        Duration::UntilOpponentBecomesMonarch => Axes::NONE,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => {
+            Axes::NONE
+        }
         // CR 611.2a: the event is a trigger description, scanned as the
         // `WhenNextEvent` delayed-trigger payload is.
         Duration::UntilEvent { event } => {

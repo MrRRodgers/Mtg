@@ -547,6 +547,9 @@ pub(crate) enum AbilityRootTransform {
     SetMinXValue(u32),
     /// Preserve the complete printed source text for this multi-line ability.
     SetDescription(String),
+    /// CR 701.20e/a: exact printed private look followed by a reveal of
+    /// the optional chosen card, not a public reveal of the entire pile.
+    RevealOnlyChosenDig,
     /// CR 614.6 + CR 614.15: replace an unbindable self-replacement's final
     /// lowered root with the explicit honest-failure floor.
     InsteadOverrideResidual {

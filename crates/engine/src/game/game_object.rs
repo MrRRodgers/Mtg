@@ -2047,17 +2047,27 @@ pub struct GameObject {
     /// It is not a public ChosenAttribute and is intentionally absent from LKI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret_linked_opponent: Option<SecretLinkedOpponentChoice>,
-    /// Preserve additional choices without assuming how a repeated linked
-    /// choice should be revealed. The repeat case is currently fail-closed.
+    /// Keep each repeated choice private until its original chooser pays the
+    /// linked activation cost. Commander Table's selected house rule reveals
+    /// all their choices for the exact linked set, never another chooser's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_secret_linked_opponents: Vec<SecretLinkedOpponentChoice>,
-    /// Public fact: the duplicated trigger occurred and the reader is unsupported.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub linked_opponent_multiple_choices_unsupported: bool,
+    /// Public fact: the duplicated trigger occurred. The repeat interaction
+    /// uses Commander Table's explicitly labeled house rule, not official CR.
+    #[serde(
+        default,
+        alias = "linked_opponent_multiple_choices_unsupported",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub linked_opponent_house_rule_applies: bool,
     /// Publicly revealed linked choice, displayed without feeding unrelated
     /// generic SourceChosenPlayer rules. The activation owns its own snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revealed_linked_opponent: Option<SecretLinkedOpponentChoice>,
+    /// Additional linked choices actually revealed as part of the same paid
+    /// activation. Public, and never a generic chosen attribute.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_revealed_linked_opponents: Vec<SecretLinkedOpponentChoice>,
 
     /// CR 702.106a / CR 702.106f: Secretly chosen card names for face-down
     /// hidden-agenda / double-agenda conspiracies in the command zone.
@@ -2610,8 +2620,9 @@ fn _gameobject_partition_is_total(o: &GameObject) {
         secret_chosen_names: _,
         secret_linked_opponent: _,
         additional_secret_linked_opponents: _,
-        linked_opponent_multiple_choices_unsupported: _,
+        linked_opponent_house_rule_applies: _,
         revealed_linked_opponent: _,
+        additional_revealed_linked_opponents: _,
         goaded_by: _,
         detained_by: _,
         is_suspected: _,
@@ -4479,8 +4490,9 @@ impl GameObject {
             secret_chosen_names: Vec::new(),
             secret_linked_opponent: None,
             additional_secret_linked_opponents: Vec::new(),
-            linked_opponent_multiple_choices_unsupported: false,
+            linked_opponent_house_rule_applies: false,
             revealed_linked_opponent: None,
+            additional_revealed_linked_opponents: Vec::new(),
             goaded_by: std::collections::HashSet::new(),
             detained_by: std::collections::HashSet::new(),
             is_suspected: false,
@@ -4782,8 +4794,9 @@ impl GameObject {
         self.chosen_attributes.clear();
         self.secret_linked_opponent = None;
         self.additional_secret_linked_opponents.clear();
-        self.linked_opponent_multiple_choices_unsupported = false;
+        self.linked_opponent_house_rule_applies = false;
         self.revealed_linked_opponent = None;
+        self.additional_revealed_linked_opponents.clear();
         self.linked_color = LinkedColor::Undefined;
         self.cast_variant_paid = None;
         // CR 400.7d: the cast-cost-paid object (e.g. the emerge-sacrificed

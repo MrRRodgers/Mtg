@@ -14212,6 +14212,16 @@ fn parse_loyalty_ability_ir(
             self_exile_origin: None,
         });
     let mut ir = parse_ability_ir_with_context(effect_text, AbilityKind::Activated, ctx);
+    // CR 701.20e/a: the exact Calix-class loyalty text first looks at a
+    // private pile, then reveals one optional qualifying card. The previous
+    // fused Dig incorrectly treated the continuation's "reveal" as making
+    // all four public. Arm a narrow typed post-assembly transform, without
+    // changing other look/reveal grammar until separately verified.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
+    }
     ctx.pending_printed_activation_body = previous_body;
     ir.shell.cost = Some(cost);
     ir.shell.description = Some(description.to_string());

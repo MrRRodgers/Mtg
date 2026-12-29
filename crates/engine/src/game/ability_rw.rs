@@ -2335,6 +2335,7 @@ fn legacy_duration(x: &Duration) -> bool {
         | Duration::WhileHostOnBattlefield
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::Permanent
         | Duration::UntilNextTurnOf { .. }
         | Duration::UntilEndOfNextTurnOf { .. }
@@ -5278,6 +5279,7 @@ fn rw_duration(x: &Duration) -> RwProfile {
         | Duration::WhileHostOnBattlefield
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         // CR 611.2a: the event payload is a `TriggerDefinition`, which this
         // module has no read/write walker for (delayed-trigger conditions are
         // not walked either).

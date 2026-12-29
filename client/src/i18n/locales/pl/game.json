@@ -224,7 +224,7 @@
       "playerValue": "Gracz {{id}}",
       "secretOpponent": "Tajny przeciwnik (tylko ty): {{player}}",
       "revealedOpponent": "Ujawniony przeciwnik: {{player}}",
-      "repeatedSecretUnsupported": "Powtórzone tajne wybory: ta interakcja nie jest jeszcze obsługiwana; ujawnienie jest wyłączone.",
+      "repeatedSecretHouseRule": "Reguła domowa dla powtórzonych tajnych wyborów (nieoficjalna): ujawnij wszystkie swoje wybory raz; wygnaj jedną atakującą cię istotę, jeśli kontroluje ją któryś wybrany przeciwnik.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Nieznane",
       "kind": {

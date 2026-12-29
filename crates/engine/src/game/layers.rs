@@ -805,7 +805,7 @@ fn permission_duration_expires_at(
         Duration::UntilSourceExilesAnotherCard => false,
         // CR 610.3: ended by the monarch zone-change duration in
         // `zone_pipeline`, not by a turn boundary.
-        Duration::UntilOpponentBecomesMonarch => false,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
         // `casting_costs`, not by a turn boundary.
         Duration::UntilEvent { .. } => false,
@@ -871,7 +871,7 @@ pub(crate) fn casting_permission_duration_is_enforceable(
         // (`zone_pipeline::ExileLinkKind::UntilOpponentBecomesMonarch`), not for
         // casting permissions — no pass revokes a permission when an opponent
         // becomes the monarch.
-        Duration::UntilOpponentBecomesMonarch => false,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
         // CR 611.2a + CR 601.2i: the spell-cast expiry in `casting_costs` ends
         // transient continuous effects only — no pass revokes a casting
         // permission when a spell becomes cast.
@@ -1294,6 +1294,7 @@ pub(crate) fn prune_lapsed_host_bound_casting_permissions(state: &mut GameState)
                 | Duration::ForAsLongAs { .. }
                 | Duration::UntilSourceExilesAnotherCard
                 | Duration::UntilOpponentBecomesMonarch
+                | Duration::UntilTargetLeavesPlay { .. }
                 | Duration::UntilEvent { .. }
                 | Duration::Permanent => continue,
             };
@@ -10864,6 +10865,7 @@ fn host_bound_duration_holds(
         | Duration::ForAsLongAs { .. }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
         // `casting_costs`, not by a host lapse.
         | Duration::UntilEvent { .. }

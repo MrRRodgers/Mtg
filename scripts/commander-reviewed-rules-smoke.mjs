@@ -201,6 +201,6 @@ assert.equal(finalPreconDeck.selected_format_compatible, true, JSON.stringify(fi
 assert.equal(finalPreconDeck.coverage.total_unique, finalPreconCards.length + 2);
 assert.equal(finalPreconDeck.coverage.supported_unique, 3, JSON.stringify(finalPreconDeck.coverage));
 assert.deepEqual(finalPreconDeck.coverage.unsupported_cards.map(card => card.name), ["Stalking Leonin"], JSON.stringify(finalPreconDeck.coverage));
-assert.deepEqual(finalPreconDeck.coverage.unsupported_cards[0].gaps, ["Effect:secret_linked_opponent_repeated_choice"], JSON.stringify(finalPreconDeck.coverage));
-console.log("Verified Three Dog supported and Stalking Leonin partial repeated-choice guard retained.");
+assert.deepEqual(finalPreconDeck.coverage.unsupported_cards[0].gaps, ["HouseRule:secret_linked_opponent_reveal_all"], JSON.stringify(finalPreconDeck.coverage));
+console.log("Verified Three Dog supported and Stalking Leonin playable repeated-choice house rule disclosed.");
 console.log("Exact new browser engine and reviewed data recognize every targeted card.");

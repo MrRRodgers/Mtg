@@ -6,6 +6,7 @@ on:
     paths:
       - 'client/**'
       - 'crates/**'
+      - 'protocol/**'
       - 'scripts/build-wasm.sh'
       - 'scripts/commander-card-data-patch*.py'
       - 'scripts/commander-reviewed-rules.json'
@@ -26,6 +27,11 @@ on:
       - 'scripts/commander-cass-regression.mjs'
       - 'scripts/commander-stalking-leonin-regression.mjs'
       - 'scripts/commander-three-dog-regression.mjs'
+      - 'scripts/commander-wayta-regression.mjs'
+      - 'scripts/commander-bretagard-regression.mjs'
+      - 'scripts/commander-love-song-regression.mjs'
+      - 'scripts/commander-calix-regression.mjs'
+      - 'scripts/commander-calix-save-compat-regression.mjs'
       - 'data-files.json'
       - '.github/workflows/jaws-playable-web.yml'
   workflow_dispatch:
@@ -157,6 +163,13 @@ jobs:
         with:
           name: jaws-browser-wasm
           path: client/src/wasm
+      - name: Restore immutable prior browser engine for save compatibility
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          run-id: 52400004648
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/prior-save-engine
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 9.15.9
@@ -173,7 +186,7 @@ jobs:
           source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
           source="$RUNNER_TEMP/commander-upstream-card-data.json"
           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
-          jq -e --argjson approved '["angrath'"'"'s fury","animal friend","ashiok'"'"'s forerunner","basri'"'"'s aegis","bloatfly swarm","boonweaver giant","cait, cage brawler","captain jean-luc picard","cass, hand of vengeance","chandra'"'"'s firemaw","contaminated drink","delivery moogle","domri'"'"'s nodorog","dovin'"'"'s dismissal","elspeth'"'"'s devotee","ertai'"'"'s scorn","ethereal elk","fang-druid summoner","feather, radiant arbiter","finale of devastation","garruk'"'"'s warsteed","gate to the afterlife","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","havoc eater","hot pursuit","ian the reckless","jace'"'"'s ruse","jason bright, glowing prophet","last light of durin'"'"'s day","liliana'"'"'s scorn","lily bowen, raging grandma","lumbering megasloth","marcus, mutant mayor","mariposa military base","mindbreak trap","mob verdict","nelly borca, impulsive accuser","neoform","niambi, faithful healer","nightkin ambusher","nuclear fallout","nuka-nuke launcher","oko'"'"'s hospitality","otherworldly escort","prisoner'"'"'s dilemma","rain of riches","ral'"'"'s dispersal","raul, trouble shooter","raven clan war-axe","reckless endeavor","rhythmic water vortex","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","selvala'"'"'s stampede","sorin'"'"'s guide","spectacular showdown","stalking leonin","strong, the brutish thespian","struggle for project purity","sun-blessed mount","tale of momo","tato farmer","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","the master, transcendent","three dog, galaxy news dj","tower winder","transmutation font","vault 12: the necropolis","vault 21: house gambit","visage of bolas","vision quest","vraska'"'"'s scorn","vraska'"'"'s stoneglare","winding constrictor","yanling'"'"'s harbinger"]' '([.patches[].key] | sort) == $approved' "$manifest"
+          jq -e --argjson approved '["angrath'"'"'s fury","animal friend","ashiok'"'"'s forerunner","basri'"'"'s aegis","battle for bretagard","bloatfly swarm","boonweaver giant","cait, cage brawler","calix, destiny'"'"'s hand","captain jean-luc picard","cass, hand of vengeance","chandra'"'"'s firemaw","contaminated drink","delivery moogle","domri'"'"'s nodorog","dovin'"'"'s dismissal","elspeth'"'"'s devotee","ertai'"'"'s scorn","ethereal elk","fang-druid summoner","feather, radiant arbiter","finale of devastation","garruk'"'"'s warsteed","gate to the afterlife","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","havoc eater","hot pursuit","ian the reckless","jace'"'"'s ruse","jason bright, glowing prophet","last light of durin'"'"'s day","liliana'"'"'s scorn","lily bowen, raging grandma","lumbering megasloth","marcus, mutant mayor","mariposa military base","mindbreak trap","mob verdict","nelly borca, impulsive accuser","neoform","niambi, faithful healer","nightkin ambusher","nuclear fallout","nuka-nuke launcher","oko'"'"'s hospitality","otherworldly escort","prisoner'"'"'s dilemma","rain of riches","ral'"'"'s dispersal","raul, trouble shooter","raven clan war-axe","reckless endeavor","rhythmic water vortex","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","selvala'"'"'s stampede","sorin'"'"'s guide","spectacular showdown","stalking leonin","strong, the brutish thespian","struggle for project purity","sun-blessed mount","tale of momo","tato farmer","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","the master, transcendent","three dog, galaxy news dj","tower winder","transmutation font","vault 12: the necropolis","vault 21: house gambit","visage of bolas","vision quest","vraska'"'"'s scorn","vraska'"'"'s stoneglare","wayta, trainer prodigy","winding constrictor","yanling'"'"'s harbinger"]' '([.patches[].key] | sort) == $approved' "$manifest"
           jq -e --argjson approved_stale '[{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"},{"key":"trouble in pairs","confirmed_misparse":"wrong_player","identity_rules_sha256":"8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2","regression":"scripts/commander-trouble-pairs-regression.mjs"},{"key":"perception bobblehead","confirmed_misparse":"wrong_object","identity_rules_sha256":"1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b","regression":"scripts/commander-perception-bobblehead-regression.mjs"},{"key":"silver shroud costume","confirmed_misparse":"wrong_object","identity_rules_sha256":"5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8","regression":"scripts/commander-silver-shroud-regression.mjs"}]' '.verified_stale_markers == $approved_stale' "$manifest"
           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
@@ -240,6 +253,8 @@ jobs:
             src/services/__tests__/gamePersistenceCleanup.test.ts \
             src/components/card/__tests__/CardPreview.test.tsx \
             src/components/modal/__tests__/NamedChoiceModal.test.tsx \
+            src/components/modal/__tests__/ChooseFromZoneModal.test.tsx \
+            src/network/__tests__/protocol.test.ts \
             src/audio/__tests__/AudioManager.test.ts \
             src/audio/__tests__/AudioManagerDisabled.test.ts \
             src/audio/__tests__/themeRegistry.test.ts \
@@ -288,6 +303,20 @@ jobs:
           node scripts/commander-cass-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-stalking-leonin-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
           node scripts/commander-three-dog-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-wayta-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-bretagard-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --strict
+          node scripts/commander-love-song-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-calix-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+          old="$RUNNER_TEMP/prior-save-engine"
+          (cd "$old" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          SHA
+          )
+          cp "$old/engine_wasm.js" "$old/engine.mjs"
+          curl --fail --silent --show-error --location --retry 3 https://mrrrodgers.github.io/Mtg/card-data-8189d605aecd4e0e.json -o "$old/card-data.json"
+          printf '%s  %s\n' '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f' "$old/card-data.json" | sha256sum --check
+          node scripts/commander-calix-save-compat-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "${engines[0]}" "${modules[0]}" "$old/card-data.json" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |

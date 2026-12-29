@@ -131,6 +131,24 @@ pub(super) fn resolve_with_look(
         ),
     };
 
+    // CR 701.20a/e: the new staged reveal admits the verified optional
+    // one-card-to-hand, random-bottom shape only. A malformed producer must
+    // not silently revert to revealing the entire private pile.
+    let reveal_chosen = dig_source == DigSource::LibraryRevealChosen;
+    if reveal_chosen
+        && (is_reveal
+            || raw_keep_num != 1
+            || !is_up_to
+            || kept_dest != Some(Zone::Hand)
+            || rest_dest != Some(Zone::Library)
+            || rest_order != DigRestOrder::Random
+            || second_keep.is_some())
+    {
+        return Err(EffectError::InvalidParam(
+            "unsupported private dig selective reveal shape".into(),
+        ));
+    }
+
     // CR 122.1 + CR 614.1c: resolve entry-counter counts to concrete u32
     // values up front so the prompt and the zone-move pipeline carry
     // fully-resolved counts (mirrors the ChangeZone resolver).
@@ -351,15 +369,19 @@ pub(super) fn resolve_with_look(
         None
     };
     state.set_waiting_for(WaitingFor::DigChoice {
-        mode: dig_choice_mode(
-            &filter,
-            kept_dest,
-            rest_dest,
-            keep_count,
-            cards.len(),
-            is_up_to,
-            constraint.as_ref(),
-        ),
+        mode: if reveal_chosen {
+            DigChoiceMode::SelectAndReveal
+        } else {
+            dig_choice_mode(
+                &filter,
+                kept_dest,
+                rest_dest,
+                keep_count,
+                cards.len(),
+                is_up_to,
+                constraint.as_ref(),
+            )
+        },
         player: ability.controller,
         library_owner,
         selectable_cards,
