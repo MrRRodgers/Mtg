@@ -53,6 +53,21 @@ const fixtures = [
     sideboard: [],
   },
   {
+    commander: ["Talrand, Sky Summoner"],
+    main_deck: ["Vedalken Humiliator", ...Array(98).fill("Island")],
+    sideboard: [],
+  },
+  {
+    commander: ["Tymna the Weaver"],
+    main_deck: ["Primaris Chaplain", ...Array(49).fill("Plains"), ...Array(49).fill("Swamp")],
+    sideboard: [],
+  },
+  {
+    commander: ["Massacre Girl"],
+    main_deck: Array(99).fill("Swamp"),
+    sideboard: [],
+  },
+  {
     commander: ["Glissa Sunseeker"],
     main_deck: Array(99).fill("Forest"),
     sideboard: [],

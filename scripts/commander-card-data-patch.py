@@ -183,6 +183,39 @@ VERIFIED_INSCRIPTION_STALE_MARKER = {
 }
 
 
+# Primaris Chaplain: real four-seat seed 199, 557 successful actions prove
+# both attack triggers apply their own scope, deathtouch is survived,
+# and both the indestructibility and Battle Cry pump expire at cleanup.
+VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER = {
+    "key": "primaris chaplain",
+    "confirmed_misparse": "wrong_duration",
+    "identity_rules_sha256": "71e740f47f2e981f5a7dd1e6aae6b77266ddbbfa960f7a08deb23a86fe8dda76",
+    "regression": "scripts/commander-primaris-chaplain-regression.mjs",
+}
+
+
+# Massacre Girl: four-seat seed 199, 934 real actions prove separate death
+# triggers, same-turn late-entering creatures and later death cascades,
+# and no expired delayed trigger on a genuine death next turn.
+VERIFIED_MASSACRE_GIRL_STALE_MARKER = {
+    "key": "massacre girl",
+    "confirmed_misparse": "wrong_duration",
+    "identity_rules_sha256": "846d25d62a1e18651d4272e7acdd7aefa411fe0939898607a862e7dc4121c724",
+    "regression": "scripts/commander-massacre-girl-regression.mjs",
+}
+
+
+# Vedalken Humiliator: three exact four-seat browser matches prove metalcraft
+# at attack and resolution, post-resolution snapshot persistence and recipient
+# population, loss of abilities and cleanup restoration.
+VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER = {
+    "key": "vedalken humiliator",
+    "confirmed_misparse": "condition_wrong",
+    "identity_rules_sha256": "05d42ff6db563592c00547f7ee1c3470699102668c0736955bc2cb1bedc57f4d",
+    "regression": "scripts/commander-vedalken-humiliator-regression.mjs",
+}
+
+
 def reviewed_identity_rules_hash(record):
     keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
     encoded = json.dumps(fields(record, keys), ensure_ascii=False,
@@ -202,6 +235,9 @@ def apply_verified_stale_marker(base, manifest, seen):
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER, VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER],
     ):
         raise ValueError("Unreviewed stale-marker correction; refusing")
     if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":

@@ -2,6 +2,7 @@ import copy
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("patcher", Path(__file__).with_name("commander-card-data-patch.py"))
 patcher = importlib.util.module_from_spec(spec)
@@ -126,6 +127,62 @@ class PatchTests(unittest.TestCase):
         self.base["hate mirage"] = fixture()
         with self.assertRaisesRegex(ValueError, "identity/rules differ"):
             patcher.apply_manifest(self.base, manifest)
+
+    def test_verified_stale_marker_prefixes_and_metadata(self):
+        # Use synthetic records to exercise review-list policy separately from
+        # rule fingerprints, which the packaged browser regression and full
+        # source-byte apply gate independently pin.
+        prior = [
+            patcher.VERIFIED_STALE_MARKER,
+            patcher.VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER,
+            patcher.VERIFIED_PERCEPTION_STALE_MARKER,
+            patcher.VERIFIED_SILVER_SHROUD_STALE_MARKER,
+            patcher.VERIFIED_CITADEL_SIEGE_STALE_MARKER,
+            patcher.VERIFIED_HOSTAGE_TAKER_STALE_MARKER,
+            patcher.VERIFIED_INSCRIPTION_STALE_MARKER,
+            patcher.VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER,
+            patcher.VERIFIED_MASSACRE_GIRL_STALE_MARKER,
+        ]
+        candidate = patcher.VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER
+        approved = prior + [candidate]
+        base = {}
+        for item in approved:
+            record = fixture()
+            record["expected_review_hash"] = item["identity_rules_sha256"]
+            record["metadata"]["confirmed_misparse"] = item["confirmed_misparse"]
+            base[item["key"]] = record
+        def manifest(markers):
+            return {"schema": 1, "patches": [], "review_base_sha256":
+                    "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
+                    "verified_stale_markers": markers}
+        with mock.patch.object(patcher, "reviewed_identity_rules_hash",
+                               side_effect=lambda record: record["expected_review_hash"]):
+            for length in range(1, len(approved) + 1):
+                current = copy.deepcopy(base)
+                actual = patcher.apply_manifest(current, manifest(approved[:length]))
+                expected = copy.deepcopy(base)
+                for review in approved[:length]:
+                    del expected[review["key"]]["metadata"]["confirmed_misparse"]
+                self.assertEqual(actual, expected)
+            with self.assertRaisesRegex(ValueError, "Unreviewed stale-marker"):
+                patcher.apply_manifest(copy.deepcopy(base), manifest([candidate]))
+            with self.assertRaisesRegex(ValueError, "Unreviewed stale-marker"):
+                patcher.apply_manifest(copy.deepcopy(base), manifest(approved[:-2] + [candidate]))
+            tampered = copy.deepcopy(approved)
+            tampered[-1]["identity_rules_sha256"] = "different"
+            with self.assertRaisesRegex(ValueError, "Unreviewed stale-marker"):
+                patcher.apply_manifest(copy.deepcopy(base), manifest(tampered))
+            wrong_marker = copy.deepcopy(base)
+            wrong_marker[candidate["key"]]["metadata"]["confirmed_misparse"] = "wrong_object"
+            with self.assertRaisesRegex(ValueError, "expected stale marker differs"):
+                patcher.apply_manifest(wrong_marker, manifest(approved))
+            wrong_hash = copy.deepcopy(base)
+            wrong_hash[candidate["key"]]["expected_review_hash"] = "different"
+            with self.assertRaisesRegex(ValueError, "identity/rules differ"):
+                patcher.apply_manifest(wrong_hash, manifest(approved))
+            with self.assertRaisesRegex(ValueError, "overlaps actual rule repair"):
+                patcher.apply_verified_stale_marker(copy.deepcopy(base),
+                                                    manifest(approved), {candidate["key"]})
 
     def test_identity_change_cannot_be_candidate(self):
         self.gen["fixture artifact"]["scryfall_oracle_id"] = "fake"
