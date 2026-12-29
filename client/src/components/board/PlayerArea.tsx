@@ -598,7 +598,7 @@ export function PlayerArea({
   // Match the opponent's compact geometry on a sparse local board, but
   // retain the separate rows for crowded/support-heavy boards or editing.
   const compactViewerLanes = phoneDock && shortTouchLandscape && isPhone && isOwnArea
-    && !fitSeat && !flexEditMode && creatures.length > 0 && creatures.length <= 3
+    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 3
     && landCount <= 5 && supportCount <= 2 && (partitioned?.other.length ?? 0) === 0;
 
   // Divider sits at the enchantment/artifact → planeswalker boundary within the

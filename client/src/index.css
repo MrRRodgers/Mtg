@@ -4171,6 +4171,13 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   [data-phone-dock] [data-viewer-middle] [data-flex-zone="support-col"] {
     justify-content: flex-end;
   }
+  /* Some Chromium versions resolve the row's safe-end utility to its
+     inline start. Make the actual support row's right alignment explicit
+     inside its dedicated cell, even on a board without creatures. */
+  [data-phone-dock] [data-viewer-middle] [data-flex-zone="support-col"] [data-battlefield-row="support"] {
+    justify-content: flex-end;
+    justify-content: safe flex-end;
+  }
   [data-phone-dock] [data-flex-zone="playerHandRow"] {
     bottom: 40px;
     --hand-fan-width-budget: max(80px, calc(100vw - 2 * var(--phone-side-space) - 24px));
