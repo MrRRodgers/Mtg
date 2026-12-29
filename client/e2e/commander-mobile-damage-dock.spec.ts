@@ -57,7 +57,7 @@ for(const viewport of [{width:839,height:387},{width:568,height:320},{width:412,
             dock:box('[data-phone-command-home] [data-command-dock="player"] > button'),
             footer:box('[data-phone-footer]'), board:box('[data-game-board-column]'),
             piles:["exile","graveyard","library"].map(zone=>box(`[data-${zone}-pile="0"]`)),
-            hand:[...document.querySelectorAll("[data-hand-card]")].map(rect),
+            hand:Array.from(document.querySelectorAll("[data-hand-card]")).map(rect),
             rail:box("[data-stable-phone-rail]"),
           };
         });
