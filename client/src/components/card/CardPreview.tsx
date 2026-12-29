@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { carryFaceRect, springAtSpeed } from "../../animation/cardCarry.ts";
 import { SLIM_HAND_SPRING } from "../hand/handFanPresentation.ts";
 
-import type { AttackTarget, CardPrinting, ChosenAttribute, GameObject, Keyword, ManaCost, PlayerId, Zone } from "../../adapter/types.ts";
+import type { AttackTarget, CardPrinting, CounterRowView, ChosenAttribute, GameObject, Keyword, ManaCost, PlayerId, Zone } from "../../adapter/types.ts";
 import { ABILITY_BLOCK_REASON_KEY } from "../../viewmodel/abilityBlockReason.ts";
 import { collectObjectActions } from "../../viewmodel/cardActionChoice.ts";
 import { abilityLabel, loyaltyBadge, spellCostDisplay, stripLoyaltyCostPrefix } from "../../viewmodel/costLabel.ts";
@@ -54,7 +54,8 @@ import { ReportCardButton, type CardReportContext } from "./ReportCardButton.tsx
 import { GameplayTooltip } from "../ui/GameplayTooltip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { CounterTooltip } from "../ui/CounterTooltip.tsx";
-import { computePTDisplay, formatCounterType, formatTypeLine, toRoman } from "../../viewmodel/cardProps.ts";
+import { CounterGlyph } from "./BattlefieldCounterStrip.tsx";
+import { COUNTER_COLORS, computePTDisplay, formatCounterType, formatTypeLine, toRoman } from "../../viewmodel/cardProps.ts";
 import {
   compareKeywords,
   getKeywordDisplayText,
@@ -1493,6 +1494,7 @@ function CardPreviewInner({
         onSwitchFace={onSwitchFace
           ?? (canTapToSwitchFaces ? () => setMobileOtherFace((other) => !other) : undefined)}
         report={reportContext}
+        counterRows={obj?.zone === "Battlefield" ? pillsOf(gameReads.counterDisplay) : undefined}
       />
     );
   }
@@ -1672,6 +1674,33 @@ const MOBILE_PREVIEW_FRAME_CLASS = {
   ].join(" "),
 };
 
+// When present, the separate counter panel reserves up to 5.5rem in
+// portrait; in landscape it occupies the existing space beside the image.
+const MOBILE_PREVIEW_COUNTER_FRAME_CLASS = {
+  upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
+  rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
+};
+
+function PreviewCounterSummary({ rows, passive }: { rows: readonly CounterRowView[]; passive: boolean }) {
+  return (
+    <div
+      data-card-preview-counters
+      className={`${passive ? "" : "pointer-events-auto"} thin-scrollbar flex max-h-[5rem] max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-slate-950/95 p-2 shadow-xl landscape:max-h-[40vh] landscape:max-w-[min(42vw,15rem)] landscape:justify-start`}
+    >
+      {rows.map(row => (
+        <span
+          key={row.counter}
+          data-preview-counter={row.counter}
+          className={`inline-flex items-center gap-1 rounded-md border border-white/20 px-2 py-1 text-xs font-semibold text-white ${COUNTER_COLORS[row.counter] ?? "bg-purple-700"}`}
+        >
+          <CounterGlyph type={row.counter} />
+          <span>{formatCounterType(row.counter)} ×{isUnbounded(row) ? "∞" : row.count}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** A rotated card's art is upright art turned a quarter inside the 680:488
  *  frame: as wide as the frame is tall and as tall as it is wide, centered
  *  before the turn. */
@@ -1728,6 +1757,7 @@ function MobilePreviewOverlay({
   layout = "modal",
   onSwitchFace,
   report,
+  counterRows,
 }: {
   cardName: string;
   /** The parent's RESOLVED art state (marker / generic back / peek already
@@ -1751,6 +1781,8 @@ function MobilePreviewOverlay({
   /** In-game report context; absent in the deck builder. Only the full modal
    *  layout hosts the button. */
   report?: CardReportContext;
+  /** Public engine counter rows, retained with the inspected object. */
+  counterRows?: readonly CounterRowView[];
 }) {
   const { t } = useTranslation("game");
   const src = art.kind === "face" ? art.src : null;
@@ -1850,6 +1882,8 @@ function MobilePreviewOverlay({
   }
 
   const passive = layout === "passive";
+  const hasCounterSummary = Boolean(counterRows?.length);
+  const frameClasses = hasCounterSummary ? MOBILE_PREVIEW_COUNTER_FRAME_CLASS : MOBILE_PREVIEW_FRAME_CLASS;
   const hasActions = !passive && (isFlip || onSwitchFace != null || report != null || reloadOtherSurfaces != null);
 
   // pointerdown (not click): the touch-release that opened this overlay fires
@@ -1875,7 +1909,7 @@ function MobilePreviewOverlay({
             height the browser might not treat as definite. */}
         <div
           className={`${passive ? "" : "pointer-events-auto"} relative shrink-0 overflow-hidden rounded-lg shadow-2xl ${
-            isRotated ? MOBILE_PREVIEW_FRAME_CLASS.rotated : MOBILE_PREVIEW_FRAME_CLASS.upright
+            isRotated ? frameClasses.rotated : frameClasses.upright
           }`}
         >
           {art.kind === "back" ? (
@@ -1908,37 +1942,42 @@ function MobilePreviewOverlay({
             />
           )}
         </div>
-        {hasActions && (
-          // `-m-2 p-2` widens the strip's tap area by 8px on every side
-          // without moving the pills, so a near miss lands on the strip.
-          <div
-            className="pointer-events-auto -m-2 flex items-center gap-2 p-2 landscape:flex-col landscape:items-end"
-            data-card-preview-actions
-          >
-            {(isFlip || onSwitchFace) && (
-              <button
-                type="button"
-                onClick={onSwitchFace ?? (() => setFlipped((isFlipped) => !isFlipped))}
-                className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+        {(hasActions || hasCounterSummary) && (
+          <div className="pointer-events-none flex min-w-0 flex-col items-center gap-2 landscape:max-w-[min(42vw,15rem)] landscape:items-end">
+            {hasCounterSummary && counterRows && <PreviewCounterSummary rows={counterRows} passive={passive} />}
+            {hasActions && (
+              // `-m-2 p-2` widens the strip's tap area by 8px on every side
+              // without moving the pills, so a near miss lands on the strip.
+              <div
+                className="pointer-events-auto -m-2 flex items-center gap-2 p-2 landscape:flex-col landscape:items-end"
+                data-card-preview-actions
               >
-                ⟳ {t("preview.flip")}
-              </button>
-            )}
-            {reloadOtherSurfaces && (
-              <button
-                type="button"
-                onClick={reloadOtherSurfaces}
-                className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
-              >
-                {t("preview.reloadArt")}
-              </button>
-            )}
-            {report && (
-              <ReportCardButton
-                key={report.oracleId || report.name}
-                className={MOBILE_ACTION_PILL_CLASS}
-                {...report}
-              />
+                {(isFlip || onSwitchFace) && (
+                  <button
+                    type="button"
+                    onClick={onSwitchFace ?? (() => setFlipped((isFlipped) => !isFlipped))}
+                    className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+                  >
+                    ⟳ {t("preview.flip")}
+                  </button>
+                )}
+                {reloadOtherSurfaces && (
+                  <button
+                    type="button"
+                    onClick={reloadOtherSurfaces}
+                    className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+                  >
+                    {t("preview.reloadArt")}
+                  </button>
+                )}
+                {report && (
+                  <ReportCardButton
+                    key={report.oracleId || report.name}
+                    className={MOBILE_ACTION_PILL_CLASS}
+                    {...report}
+                  />
+                )}
+              </div>
             )}
           </div>
         )}

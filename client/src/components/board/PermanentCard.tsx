@@ -20,7 +20,7 @@ import { ArtCropCard, artCropNameFontSize } from "../card/ArtCropCard.tsx";
 import { CardImage } from "../card/CardImage.tsx";
 import { tileFaceOf } from "../card/useTileFace.ts";
 import { FULL_CARD_PT_INSET, PTBox } from "./PTBox.tsx";
-import { ART_CROP_PT_INSET } from "../card/artCropGeometry.ts";
+import { ART_CROP_PT_INSET, artCropHeaderHeight } from "../card/artCropGeometry.ts";
 import { useCardHover } from "../../hooks/useCardHover.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
@@ -54,6 +54,7 @@ import { getKeywordRows } from "../../viewmodel/keywordRows.ts";
 import { getCardDisplayColors } from "../card/cardFrame.ts";
 import { ManaFontIcon } from "../icons/ManaFontIcon.tsx";
 import { CounterTooltip } from "../ui/CounterTooltip.tsx";
+import { BattlefieldCounterStrip } from "../card/BattlefieldCounterStrip.tsx";
 import { GameplayTooltip } from "../ui/GameplayTooltip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { useBoardInteractionState } from "./BoardInteractionContext.tsx";
@@ -1461,7 +1462,7 @@ export const PermanentCard = memo(function PermanentCard({
       {/* Main card — art crop or full card based on preference */}
       {useArtCrop ? (
         <div className="relative z-10 rounded-lg">
-          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace />
+          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace showCounters={false} />
           {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
               matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
           {isPhasedOut && (
@@ -1536,8 +1537,10 @@ export const PermanentCard = memo(function PermanentCard({
 
           <BlockedAbilitiesBadge obj={obj} />
 
-          {/* Top-right overlay stack: counter badges kept clear of the
-              bottom-right P/T box. */}
+          {/* Compact full faces use the same bounded counter row as art crops. */}
+          {isMobile || isCompactHeight ? (
+            <BattlefieldCounterStrip rows={counters} width="var(--card-w)" style={{ top: 3 }} full />
+          ) : (
           <div className="game-scaled-chrome absolute right-0.5 top-0.5 z-[60] flex flex-col items-end gap-0.5">
             {counters.map((row) => {
               const type = row.counter;
@@ -1568,6 +1571,7 @@ export const PermanentCard = memo(function PermanentCard({
               );
             })}
           </div>
+          )}
 
         </>
       )}
@@ -1619,6 +1623,10 @@ export const PermanentCard = memo(function PermanentCard({
             }}
           />
         </div>
+      )}
+
+      {useArtCrop && (
+        <BattlefieldCounterStrip rows={counters} width="var(--art-crop-w)" style={{ top: `calc(${artCropHeaderHeight(isCompactHeight)} + 4px)` }} />
       )}
 
       <AbilityChoiceRing objectId={objectId} coveredIds={coveredIds} radiusClass={highlightRadiusClass} />

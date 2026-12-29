@@ -13,8 +13,8 @@ import { cardImageLookup, tokenFiltersForObject } from "../../services/cardImage
 import { faceDownMarkerName, faceDownMarkerRef } from "./faceDownMarker.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { useUiStore } from "../../stores/uiStore.ts";
-import { COUNTER_COLORS, computePTDisplay, hasOtherPrintedFace } from "../../viewmodel/cardProps.ts";
-import { CounterTooltip } from "../ui/CounterTooltip.tsx";
+import { computePTDisplay, hasOtherPrintedFace } from "../../viewmodel/cardProps.ts";
+import { BattlefieldCounterStrip } from "./BattlefieldCounterStrip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { CardArtFallback } from "./CardArtFallback.tsx";
 import { useObjectBack } from "../../hooks/useObjectBack.ts";
@@ -27,6 +27,8 @@ interface ArtCropCardProps {
   foilHidden?: boolean;
   /** The board tile: it marks the face it has painted, for a card turning over. */
   keepsFace?: boolean;
+  /** The board host places counters above its own tap wash. */
+  showCounters?: boolean;
 }
 
 const PT_COLORS: Record<PTColor, string> = {
@@ -42,7 +44,7 @@ export function artCropNameFontSize(isCompactHeight: boolean): string {
     : "clamp(6.5px, calc(var(--art-crop-h) * 0.105), calc(11.5px * var(--screen-scale)))";
 }
 
-export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, keepsFace = false }: ArtCropCardProps) {
+export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, keepsFace = false, showCounters = true }: ArtCropCardProps) {
   const { t } = useTranslation("game");
   const obj = useGameStore((s) => s.gameState?.objects[objectId]);
   const counterDisplay = useCounterDisplay(objectId);
@@ -140,11 +142,6 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
     paddingInline: headerInlinePadding,
   } as CSSProperties;
   const headerTextStyle = { fontSize: artCropNameFontSize(isCompactHeight) };
-  const counterStyle = {
-    width: "clamp(13px, calc(var(--art-crop-w) * 0.24), calc(20px * var(--screen-scale)))",
-    height: "clamp(13px, calc(var(--art-crop-w) * 0.24), calc(20px * var(--screen-scale)))",
-    fontSize: "clamp(6.5px, calc(var(--art-crop-h) * 0.085), calc(9px * var(--screen-scale)))",
-  } as CSSProperties;
   const ptOuterStyle = {
     padding: ART_CROP_PT_OUTER_PADDING,
   } as CSSProperties;
@@ -233,32 +230,6 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
                   overflow-visible level (so they can straddle the card edge),
                   covering both art-crop and full-card modes. */}
 
-              {/* Top-right overlay stack: counter badges kept clear of the
-                  bottom P/T and loyalty badges. */}
-              <div className="absolute top-0.5 right-0.5 z-[60] flex flex-col items-end gap-0.5">
-                {counters.map((row) => {
-                  const type = row.counter;
-                  // CR 732.2a / CR 701.34a: an accepted counter-growth loop pumps this
-                  // counter unboundedly — render ∞ instead of the (still-finite) real count.
-                  const unbounded = isUnbounded(row);
-                  return (
-                    <CounterTooltip
-                      key={type}
-                      type={type}
-                      count={row.count}
-                      isUnbounded={unbounded}
-                    >
-                      <span
-                        className={`rounded-full flex items-center justify-center font-bold text-white shadow-md border border-black/50 ${COUNTER_COLORS[type] ?? "bg-purple-600"}`}
-                        style={counterStyle}
-                      >
-                        {unbounded ? "∞" : row.count}
-                      </span>
-                    </CounterTooltip>
-                  );
-                })}
-              </div>
-
               {hasDfc && (
                 <button
                   type="button"
@@ -273,6 +244,8 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
           </div>
         </div>
       </div>
+
+      {showCounters && <BattlefieldCounterStrip rows={counters} width="var(--art-crop-w)" style={{ top: `calc(${headerHeight} + 4px)` }} />}
 
       {/* 5b. GOLDEN DEVOTION/TRACKER BADGE */}
       {!isToken && devotionValue != null && (

@@ -118,6 +118,7 @@ export const COUNTER_COLORS: Record<string, string> = {
   P1P1: "bg-green-600",
   M1M1: "bg-red-600",
   loyalty: "bg-amber-600",
+  shield: "bg-sky-700",
 };
 
 export function formatCounterType(type: string): string {
