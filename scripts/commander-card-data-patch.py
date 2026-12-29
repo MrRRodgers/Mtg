@@ -140,6 +140,49 @@ VERIFIED_SILVER_SHROUD_STALE_MARKER = {
 }
 
 
+# Hate Mirage: exact pinned rules already copy only the selected creatures,
+# grant haste to their copies, and exile those copies at the next end step.
+# Four-seat seeded browser/WASM games exercised 0, 1 and 2 legal targets.
+# The old DynamicQty detector failed to credit this typed cardinality.
+# This is a one-card, one-diagnostic exception tied to the entire identity/rules
+# fingerprint; it is not a diagnostic suppression facility.
+VERIFIED_HATE_MIRAGE_STALE_DIAGNOSTIC = {
+    "key": "hate mirage",
+    "identity_rules_sha256": "e8a310e34793a72fe4428de2d19d18cb8963dcb4eacd463785aba75e81c40409",
+    "detector": "DynamicQty",
+    "operand": "of those creatures",
+    "regression": "scripts/commander-hate-mirage-regression.mjs",
+}
+
+
+# Exact packaged real-game tests prove these prior rules already work.
+# Citadel Siege: both modes, four seats and the active opponent's own target.
+VERIFIED_CITADEL_SIEGE_STALE_MARKER = {
+    "key": "citadel siege",
+    "confirmed_misparse": "dropped_qualifier",
+    "identity_rules_sha256": "c1ee939510e4d6c0a5f5b0f807daa5cd0daf48718fa5286fecbe7c58c6f8204d",
+    "regression": "scripts/commander-citadel-siege-regression.mjs",
+}
+
+# Hostage Taker: persistent permission, mana of any type, return and cast paths.
+VERIFIED_HOSTAGE_TAKER_STALE_MARKER = {
+    "key": "hostage taker",
+    "confirmed_misparse": "condition_wrong",
+    "identity_rules_sha256": "b6f3aa973def2f3cb7b456378d4338153fd27fbd260877f7ece77ddf0aaacf69",
+    "regression": "scripts/commander-hostage-taker-regression.mjs",
+}
+
+
+# Inscription: real four-seat kicked and unkicked choices confirm target-player
+# maximum power after counters, and correct fight targets and mode limits.
+VERIFIED_INSCRIPTION_STALE_MARKER = {
+    "key": "inscription of abundance",
+    "confirmed_misparse": "wrong_player",
+    "identity_rules_sha256": "ae5ed1dca0b9af159f883edf1a7ed67baa73e77a42d01f52ccc7f62da906e088",
+    "regression": "scripts/commander-inscription-abundance-regression.mjs",
+}
+
+
 def reviewed_identity_rules_hash(record):
     keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
     encoded = json.dumps(fields(record, keys), ensure_ascii=False,
@@ -156,6 +199,9 @@ def apply_verified_stale_marker(base, manifest, seen):
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER],
         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER],
+        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER],
     ):
         raise ValueError("Unreviewed stale-marker correction; refusing")
     if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":
@@ -172,6 +218,30 @@ def apply_verified_stale_marker(base, manifest, seen):
             raise ValueError(f"{key} expected stale marker differs")
         base[key] = {**original, "metadata": {k: v for k, v in metadata.items()
                                             if k != "confirmed_misparse"}}
+
+
+def apply_verified_stale_diagnostic(base, manifest, seen):
+    stale = manifest.get("verified_stale_diagnostics", [])
+    if stale == []:
+        return
+    if stale != [VERIFIED_HATE_MIRAGE_STALE_DIAGNOSTIC]:
+        raise ValueError("Unreviewed stale-diagnostic correction; refusing")
+    if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":
+        raise ValueError("Stale-diagnostic correction requires the exact pinned card data")
+    reviewed = stale[0]
+    key = reviewed["key"]
+    if key in seen:
+        raise ValueError("Stale-diagnostic correction overlaps actual rule repair")
+    original = base[key]
+    if reviewed_identity_rules_hash(original) != reviewed["identity_rules_sha256"]:
+        raise ValueError(f"{key} identity/rules differ from actual verified behavior")
+    warnings = fields(original, ["parse_warnings"])["parse_warnings"]
+    if (len(warnings) != 1 or warnings[0].get("type") != "SwallowedClause"
+            or warnings[0].get("detector") != reviewed["detector"]
+            or warnings[0].get("gap") != {"kind": "unparsed_quantity", "operand": reviewed["operand"]}):
+        raise ValueError(f"{key} expected exact stale diagnostic differs")
+    # Do not alter any rules, legalities, or metadata.
+    base[key] = {**original, "parse_warnings": []}
 
 
 def apply_manifest(base, manifest):
@@ -213,6 +283,7 @@ def apply_manifest(base, manifest):
             updated["metadata"] = {k: v for k, v in metadata.items() if k != "confirmed_misparse"}
         base[key] = updated
     apply_verified_stale_marker(base, manifest, seen)
+    apply_verified_stale_diagnostic(base, manifest, seen)
     return base
 
 

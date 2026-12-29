@@ -10963,8 +10963,46 @@ fn bind_linked_exile_returns(out: &mut ParsedAbilities) {
             LinkedExileReturnHost::PrintedOnSource,
         );
     }
+    // CR 607.2a + CR 400.3: a separate, printed LTB hand-return can arrive here
+    // through the legacy bounce parser without its plural linked-exile mark.
+    // Recover only the exact paired grammar with a unique printed self-ETB exile
+    // producer; never treat a created delayed trigger or a bare same-chain
+    // sentinel as this cross-resolution link.
+    let self_etb_exiles = out
+        .triggers
+        .iter()
+        .filter(|trigger| {
+            trigger.valid_card == Some(TargetFilter::SelfRef)
+                && trigger_is_etb_linked_exile(trigger)
+        })
+        .count();
     for trigger in &mut out.triggers {
         if let Some(execute) = trigger.execute.as_deref_mut() {
+            if self_etb_exiles == 1
+                && trigger.mode == TriggerMode::LeavesBattlefield
+                && trigger.valid_card == Some(TargetFilter::SelfRef)
+                && execute.sub_ability.is_none()
+                && matches!(execute.effect.as_ref(), Effect::Bounce { target, destination: None, .. } if is_sentinel_tracked_set(target))
+                && trigger.description.as_deref().is_some_and(|description| {
+                    description
+                        .to_ascii_lowercase()
+                        .trim_end_matches('.')
+                        .ends_with(", return the exiled cards to their owners' hands")
+                })
+            {
+                // This is a different printed trigger, not a same-chain
+                // continuation; the paired supplier establishes its linked set
+                // directly even when the chain-prior-publisher state is Absent.
+                *execute.effect = super::oracle_effect::imperative::return_all_to_zone_effect(
+                    None,
+                    Zone::Hand,
+                    TargetFilter::ExiledBySource,
+                    None,
+                    crate::types::zones::EtbTapState::Unspecified,
+                    Vec::new(),
+                );
+                execute.linked_exile_return = None;
+            }
             bind_linked_exile_returns_on_line(
                 execute,
                 Some(ChainPriorPublishers::Absent),

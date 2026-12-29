@@ -112,6 +112,21 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected new misparse"):
             patcher.candidate_manifest(self.base, self.gen, ["fixture artifact"], "a", "b")
 
+    def test_stale_diagnostic_cannot_be_generic(self):
+        manifest = {"schema": 1, "patches": [], "review_base_sha256":
+                    "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
+                    "verified_stale_diagnostics": [{"key":"fixture artifact"}]}
+        with self.assertRaisesRegex(ValueError, "Unreviewed stale-diagnostic"):
+            patcher.apply_manifest(self.base, manifest)
+
+    def test_stale_diagnostic_requires_exact_identity_rules(self):
+        manifest = {"schema": 1, "patches": [], "review_base_sha256":
+                    "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
+                    "verified_stale_diagnostics": [patcher.VERIFIED_HATE_MIRAGE_STALE_DIAGNOSTIC]}
+        self.base["hate mirage"] = fixture()
+        with self.assertRaisesRegex(ValueError, "identity/rules differ"):
+            patcher.apply_manifest(self.base, manifest)
+
     def test_identity_change_cannot_be_candidate(self):
         self.gen["fixture artifact"]["scryfall_oracle_id"] = "fake"
         with self.assertRaisesRegex(ValueError, "Oracle identity changed"):

@@ -15176,6 +15176,27 @@ fn trigger_opponent_casts_from_anywhere_other_than_hand() {
     );
 }
 
+/// Aerial Extortionist: another player is any player other than the
+/// controller, including a teammate. The cast must originate outside hand.
+#[test]
+fn trigger_another_player_casts_from_anywhere_other_than_hand() {
+    let def = parse_trigger_line(
+        "Whenever another player casts a spell from anywhere other than their hand, draw a card.",
+        "Aerial Extortionist",
+    );
+    assert_eq!(def.mode, TriggerMode::SpellCast);
+    assert_eq!(
+        def.valid_target,
+        Some(TargetFilter::Not {
+            filter: Box::new(TargetFilter::Controller),
+        })
+    );
+    assert_eq!(
+        def.spell_cast_origin,
+        OriginConstraint::NotEquals(Zone::Hand)
+    );
+}
+
 /// CR 601.2a — positive cast-origin form. Snapcaster-class triggers
 /// must parse as `Equals(Graveyard)`.
 #[test]

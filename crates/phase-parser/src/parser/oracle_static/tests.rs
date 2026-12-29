@@ -3565,6 +3565,15 @@ fn cant_be_sacrificed_static_splits_from_grant() {
         cant.affected.is_some(),
         "CantBeSacrificed companion must have an affected set"
     );
+    let attack = defs
+        .iter()
+        .find(|d| d.mode == StaticMode::CantAttack)
+        .expect("comma-separated scoped attack restriction must survive the sacrifice tail");
+    assert_eq!(attack.affected, continuous.affected);
+    assert_eq!(
+        attack.attack_defended,
+        Some(crate::types::triggers::AttackTargetFilter::PlayerOrPlaneswalker)
+    );
 }
 
 /// CR 701.21: A simple pump compounded with the sacrifice prohibition also

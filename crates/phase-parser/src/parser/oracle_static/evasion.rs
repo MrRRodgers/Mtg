@@ -1520,28 +1520,38 @@ pub(crate) fn try_split_and_cant_attack_scoped(text: &str) -> Option<Vec<StaticD
     type VE<'a> = OracleError<'a>;
     let lower = text.to_ascii_lowercase();
 
-    let (before, defended, rest) = nom_primitives::scan_preceded(&lower, |i: &str| {
-        let (i, _) = alt((
-            tag::<_, _, VE>("and can't attack"),
-            tag::<_, _, VE>("and can\u{2019}t attack"),
-        ))
-        .parse(i)?;
-        let (i, defended) = parse_cant_attack_defended_scope_nom(i)?;
-        let Some(defended) = defended else {
-            return Err(nom::Err::Error(OracleError::new(
-                i,
-                nom::error::ErrorKind::Tag,
-            )));
-        };
-        // Optional trailing duration phrase.
-        let (i, _) = opt(alt((
-            tag::<_, _, VE>(" each combat"),
-            tag::<_, _, VE>(" this combat"),
-            tag::<_, _, VE>(" this turn"),
-        )))
-        .parse(i)?;
-        Ok((i, defended))
-    })?;
+    let (before, (defended, has_conjunction), rest) =
+        nom_primitives::scan_preceded(&lower, |i: &str| {
+            let (i, has_conjunction) = alt((
+                value(true, tag::<_, _, VE>("and can't attack")),
+                value(true, tag::<_, _, VE>("and can\u{2019}t attack")),
+                value(false, tag::<_, _, VE>("can't attack")),
+                value(false, tag::<_, _, VE>("can\u{2019}t attack")),
+            ))
+            .parse(i)?;
+            let (i, defended) = parse_cant_attack_defended_scope_nom(i)?;
+            let Some(defended) = defended else {
+                return Err(nom::Err::Error(OracleError::new(
+                    i,
+                    nom::error::ErrorKind::Tag,
+                )));
+            };
+            // Optional trailing duration phrase.
+            let (i, _) = opt(alt((
+                tag::<_, _, VE>(" each combat"),
+                tag::<_, _, VE>(" this combat"),
+                tag::<_, _, VE>(" this turn"),
+            )))
+            .parse(i)?;
+            Ok((i, (defended, has_conjunction)))
+        })?;
+
+    // The comma-list form has no "and" token until its final conjunct.
+    // scan_preceded advances by words, so a comma sticks to the preceding
+    // word; require it on that prefix rather than searching for a comma token.
+    if !has_conjunction && !before.trim_end().ends_with(',') {
+        return None;
+    }
 
     // Terminal guard: decline unless the tail is empty (punctuation only).
     if !rest.trim_start().trim_end_matches('.').trim().is_empty() {

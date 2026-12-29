@@ -9927,6 +9927,17 @@ pub(super) fn parse_utility_imperative_ast(
                         parse_target_with_ctx(rest, ctx)
                     }
                 };
+                // CR 608.2c + CR 707.10: a resolving instruction's "that
+                // spell" names the earlier announced stack target, while a
+                // triggered instruction names the triggering spell. Use the
+                // same context authority as Counter and ChangeTargets. The
+                // context-sensitive bare pronoun ("copy it") has already been
+                // resolved above and must not be rebound here.
+                let target = if parse_word_bounded(rest_lower, "that spell").is_ok() {
+                    crate::parser::oracle_target::bind_spell_anaphor_to_context(ctx, target)
+                } else {
+                    target
+                };
                 let retarget = if super::sequence::recognize_copy_retarget_clause(_rem.trim()) {
                     // CR 707.10c: "copy that spell and may choose new targets for the
                     // copy" — same-chunk compound when bare-`and` splitting did not run.

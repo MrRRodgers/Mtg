@@ -14534,8 +14534,11 @@ fn fold_cross_zone_target_leg<'a>(
             after_leg1 = after;
         }
     }
-    let disjunction: OracleResult<'_, &str> =
-        preceded(multispace0, alt((tag("or "), tag(", or ")))).parse(after_leg1);
+    let disjunction: OracleResult<'_, &str> = preceded(
+        multispace0,
+        alt((tag("and/or "), tag(", and/or "), tag("or "), tag(", or "))),
+    )
+    .parse(after_leg1);
     let Ok((after_or, _)) = disjunction else {
         return (head, rest);
     };
@@ -15933,6 +15936,13 @@ mod tests {
                         Some(ControllerRef::Opponent),
                         vec![battlefield.clone()],
                     ),
+                ],
+            ),
+            (
+                "up to three other target creatures from the battlefield and/or creature cards from graveyards",
+                vec![
+                    cross_zone_leg(TypeFilter::Creature, None, vec![FilterProp::Another, battlefield.clone()]),
+                    cross_zone_leg(TypeFilter::Creature, None, vec![graveyard.clone()]),
                 ],
             ),
             (

@@ -24892,6 +24892,13 @@ fn try_parse_player_trigger(lower: &str) -> Option<(TriggerMode, TriggerDefiniti
                 def.valid_target = Some(TargetFilter::Typed(
                     TypedFilter::default().controller(ControllerRef::Opponent),
                 ));
+            } else if scan_contains(who, "another player") {
+                // CR 109.5: "another player" excludes only the source's
+                // controller, not teammates. It is narrower than any player,
+                // but broader than an opponent in a team game.
+                def.valid_target = Some(TargetFilter::Not {
+                    filter: Box::new(TargetFilter::Controller),
+                });
             } else if scan_contains(who, "enchanted player") {
                 // CR 303.4m + CR 702.5a: "enchanted player" refers to whatever
                 // player this Aura is attached to (CR 303.4m); Enchant player
