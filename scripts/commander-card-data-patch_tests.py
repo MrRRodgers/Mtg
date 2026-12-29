@@ -143,7 +143,9 @@ class PatchTests(unittest.TestCase):
             patcher.VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER,
             patcher.VERIFIED_MASSACRE_GIRL_STALE_MARKER,
         ]
-        candidate = patcher.VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER
+        prior.append(patcher.VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER)
+        prior.append(patcher.VERIFIED_STRANGLEHOLD_STALE_MARKER)
+        candidate = patcher.VERIFIED_BLOODTHIRSTER_STALE_MARKER
         approved = prior + [candidate]
         base = {}
         for item in approved:

@@ -68,6 +68,16 @@ const fixtures = [
     sideboard: [],
   },
   {
+    commander: ["Krenko, Mob Boss"],
+    main_deck: ["Stranglehold", ...Array(98).fill("Mountain")],
+    sideboard: [],
+  },
+  {
+    commander: ["Zurgo Bellstriker"],
+    main_deck: ["Bloodthirster", ...Array(98).fill("Mountain")],
+    sideboard: [],
+  },
+  {
     commander: ["Glissa Sunseeker"],
     main_deck: Array(99).fill("Forest"),
     sideboard: [],

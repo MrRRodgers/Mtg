@@ -33695,6 +33695,18 @@
       "confirmed_misparse": "condition_wrong",
       "identity_rules_sha256": "05d42ff6db563592c00547f7ee1c3470699102668c0736955bc2cb1bedc57f4d",
       "regression": "scripts/commander-vedalken-humiliator-regression.mjs"
+    },
+    {
+      "key": "stranglehold",
+      "confirmed_misparse": "wrong_player",
+      "identity_rules_sha256": "9c783a6a3ee8f8602c218a4f7fd73caae174e78f64a106ad33d99e8b5305f46d",
+      "regression": "scripts/commander-stranglehold-regression.mjs"
+    },
+    {
+      "key": "bloodthirster",
+      "confirmed_misparse": "dropped_qualifier",
+      "identity_rules_sha256": "2960e5d6189bdf941833e9f1e103dd499bbe615fc370e014afac857030c055dd",
+      "regression": "scripts/commander-bloodthirster-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [
