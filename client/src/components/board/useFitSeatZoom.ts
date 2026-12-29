@@ -89,12 +89,14 @@ function placesFit(content: HTMLElement, countTiltedCorners: boolean): boolean {
     let scroller: Element | null = null;
     for (let node = card.parentElement; node && node !== content && !scroller; node = node.parentElement) {
       const css = getComputedStyle(node);
-      if ((css.overflowY === "auto" || css.overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1) scroller = node;
+      const scrollY = (css.overflowY === "auto" || css.overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1;
+      const scrollX = node.hasAttribute("data-creature-scroll-x") && node.scrollWidth > node.clientWidth + 1;
+      if (scrollY || scrollX) scroller = node;
     }
     const row = card.closest("[data-battlefield-row]");
     const rowRect = row?.getBoundingClientRect();
-    // Sideways overflow is never scrollable here, so a card must be inside its row either way, with the room beside it that its
-    // tilt paints into (its margins).
+    // The card must stay inside its row, including its tilt margins. A
+    // horizontally scrolling creature row is itself wider than its viewport.
     const margins = getComputedStyle(card);
     const left = rect.left - (parseFloat(margins.marginLeft) || 0) * zoom;
     const right = rect.right + (parseFloat(margins.marginRight) || 0) * zoom;
@@ -106,8 +108,11 @@ function placesFit(content: HTMLElement, countTiltedCorners: boolean): boolean {
     const frame = scroller ? scroller.getBoundingClientRect() : rect;
     if (frame.left < seat.left - ROW_OVERLAP_PX || frame.right > seat.right + ROW_OVERLAP_PX || frame.top < seat.top - ROW_OVERLAP_PX || frame.bottom > seat.bottom + ROW_OVERLAP_PX) return false;
     // Only the visible part of a scrolled card can cover another row's card.
+    const clipX = scroller?.hasAttribute("data-creature-scroll-x") ?? false;
+    const visibleLeft = clipX ? Math.max(rect.left, frame.left) : rect.left;
+    const visibleWidth = clipX ? Math.max(0, Math.min(rect.right, frame.right) - visibleLeft) : rect.width;
     const visible = scroller
-      ? new DOMRect(rect.x, Math.max(rect.top, frame.top), rect.width, Math.max(0, Math.min(rect.bottom, frame.bottom) - Math.max(rect.top, frame.top)))
+      ? new DOMRect(visibleLeft, Math.max(rect.top, frame.top), visibleWidth, Math.max(0, Math.min(rect.bottom, frame.bottom) - Math.max(rect.top, frame.top)))
       : rect;
     // How far the tilted corners reach above and below the card's place.
     const angle = countTiltedCorners ? (Number(card.dataset.tapAngle || 0) * Math.PI) / 180 : 0;

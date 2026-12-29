@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=6a01830a492e5a13f35e967325d6d7bedfd0bd75
+          baseline=c8bb2a29a58fe170f4654f5b5d9bceed52db62f5
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
              git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' &&
@@ -79,7 +79,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: jaws-browser-wasm
-          run-id: 52400004648
+          run-id: 52417461936
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/verified-commander-wasm
       - name: Check restored binding files
@@ -97,11 +97,11 @@ jobs:
              (cd "$src" && sha256sum --check <<'SHA'
           dac526e542d3528cf57d9b06c8b2587b418fcb434fe79b2dff83a97f65869fb4  draft_wasm.d.ts
           0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
-          202a35041ac8ad8b93f2604659b6bf49a039a18d5cda07bc119ee879e5c43c48  draft_wasm_bg.wasm
+          91f0133638810f8f4afd195f9ff126ec19440e593cc43f6363efbfc63723c9ce  draft_wasm_bg.wasm
           ec843cd9d5ca30a25228f82659f10ad4ec401e807831e4dcf47ceefa2507494e  draft_wasm_bg.wasm.d.ts
           9046a64b5f362170788c5b3e6cca7e23716c9aa063e33cc5fbe54e55bb0b291f  engine_wasm.d.ts
           cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
-          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          edd5a635b0427fc18aa2576fa000e05e400ed4d286d213d9379bc146fb9cbba8  engine_wasm_bg.wasm
           d456b3ace3fb14e47ea1fa4bfc6dbfe53f3ff1c8ee485d875222f8aa45266212  engine_wasm_bg.wasm.d.ts
           SHA
              ); then
@@ -156,7 +156,7 @@ jobs:
     name: Package phone-friendly Phase web app
     needs: [wasm]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -265,7 +265,12 @@ jobs:
             src/components/controls/__tests__/MobilePhaseChip.test.tsx \
             src/components/hud/__tests__/PlayerHud.test.tsx \
             src/animation/__tests__/hiddenDocumentMotion.test.tsx \
-            src/game/__tests__/promptAnswerSound.test.ts
+            src/game/__tests__/promptAnswerSound.test.ts \
+            src/components/board/__tests__/PlayerArea.test.tsx \
+            src/components/board/__tests__/BattlefieldZoneOverflow.test.tsx \
+            src/components/board/__tests__/useFitSeatZoom.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.bounds.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx
           pnpm build
       - name: Test iPhone WebKit snapshot recovery and Android Chrome resume against the packaged app
         working-directory: client
@@ -314,7 +319,14 @@ jobs:
           SHA
           )
           cp "$old/engine_wasm.js" "$old/engine.mjs"
-          curl --fail --silent --show-error --location --retry 3 https://mrrrodgers.github.io/Mtg/card-data-8189d605aecd4e0e.json -o "$old/card-data.json"
+          # Reconstruct the exact prior deployed bytes from its immutable
+          # reviewed manifest and the same pinned upstream database; a newer
+          # Pages deployment may no longer serve the old content-addressed URL.
+          git fetch --no-tags --depth=1 origin cb7c9e23e51d16209ae6adac21bc5353f460eb22
+          git show cb7c9e23e51d16209ae6adac21bc5353f460eb22:scripts/commander-reviewed-rules.json > "$old/manifest.json"
+          prior_filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-upstream-card-data.json" --manifest "$old/manifest.json" --out-dir "$old")
+          test "$prior_filename" = card-data-8189d605aecd4e0e.json
+          mv "$old/$prior_filename" "$old/card-data.json"
           printf '%s  %s\n' '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f' "$old/card-data.json" | sha256sum --check
           node scripts/commander-calix-save-compat-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "${engines[0]}" "${modules[0]}" "$old/card-data.json" "client/dist/$CARD_DATA_FILENAME"
       - name: Package with GitHub Pages SPA fallback

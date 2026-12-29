@@ -16,6 +16,7 @@ import {
 import { useUiStore } from "../../stores/uiStore.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsPhoneScreen } from "../../hooks/useIsPhoneScreen.ts";
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { useSeatColor } from "../../hooks/useSeatColor.ts";
 import { useStateDisplay } from "../../hooks/useStateDisplay.ts";
 import { seatTurnTone } from "../../viewmodel/stateDisplay.ts";
@@ -407,6 +408,7 @@ export function PlayerArea({
   const gameState = useGameStore((s) => s.gameState);
   const isCompactHeight = useIsCompactHeight();
   const isPhone = useIsPhoneScreen();
+  const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
   const battlefieldCardDisplay = usePreferencesStore((s) => s.battlefieldCardDisplay);
   const tapRotation = usePreferencesStore((s) => s.tapRotation);
   const showKeywordStrip = usePreferencesStore((s) => s.showKeywordStrip) ?? true;
@@ -503,7 +505,11 @@ export function PlayerArea({
   // the resting pose. Resolve dimensions inside each row's own CSS context.
   const tapAngle = permanentTapAngle(isCompactHeight, tapRotation);
   const faceVar = battlefieldCardDisplay === "art_crop" ? "--art-crop" : "--card";
-  const opponentRowsHeightFraction = isCompactHeight ? 0.4 : 0.5;
+  // When the focused opponent has no creatures, their lands/support need not
+  // be squeezed into the usual 40% ceiling of an otherwise empty phone lane.
+  // Keep the actual painted card and scrollport in the same fitted budget.
+  const sparsePhoneOpponent = shortTouchLandscape && isMirrored && (battlefieldView?.creatures.length ?? 0) === 0;
+  const opponentRowsHeightFraction = sparsePhoneOpponent ? 0.8 : isCompactHeight ? 0.4 : 0.5;
   const tapPadding = (groups: GroupedPermanent[]): CSSProperties => {
     const scale = groups.reduce((largest, group) => Math.max(largest, groupCardScale(group)), 1);
     const starts = ["0px"];
@@ -824,6 +830,8 @@ export function PlayerArea({
     >
       <div
         ref={seatContentRef}
+        data-viewer-battlefield={mode === "full" ? "" : undefined}
+        data-viewer-crowded-creatures={mode === "full" && creatures.length >= 10 ? "" : undefined}
         data-tap-through={mode === "full" ? "" : undefined}
         className={`flex min-w-0 flex-1 flex-col px-1 ${constrainOpponentRows ? "min-h-0 " : ""}${areaGap} ${verticalPlacement}`}
       >
@@ -877,12 +885,12 @@ export function PlayerArea({
                 side="left"
               />
             </div>
-            <div data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} className={`relative ${isCompactHeight ? "min-h-0 max-h-[40%]" : "shrink-0"}`}>
+            <div data-viewer-middle={isOwnArea ? "" : undefined} data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} className={`relative ${isCompactHeight ? "min-h-0 max-h-[40%]" : "shrink-0"}`}>
               {middleRow}
               {hudBand}
             </div>
             {(partitioned?.other.length ?? 0) > 0 && (
-              <div data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} data-player-cards={isOwnArea ? "" : undefined}>
+              <div data-viewer-other={isOwnArea ? "" : undefined} data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} data-player-cards={isOwnArea ? "" : undefined}>
                 <BattlefieldRow groups={partitioned?.other ?? []} rowType="other" />
               </div>
             )}

@@ -40,6 +40,12 @@ function railFootprints(rail: HTMLElement, area: DOMRect): Footprint[] {
   const { transform } = getComputedStyle(rail);
   const { e, f } = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
   const docked = e === 0 && f === 0;
+  // The dedicated phone footer is below the battlefield. The painted
+  // children of a scrolling board row may extend past its scrollport, but
+  // that is not a collision with a completely separate dock. When the
+  // player drags the rail or an exceptional offer reaches the field, the
+  // original collision-aware reserve still applies.
+  if (docked && rail.closest("[data-phone-dock]") && box.top >= area.bottom - 1) return [];
   const limited = docked &&
     column !== null && getComputedStyle(column).getPropertyValue("--rail-clears-board").trim() === "1";
   const unscale = limited ? 1 / scale : 1;

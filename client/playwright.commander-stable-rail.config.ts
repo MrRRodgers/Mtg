@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["commander-mobile-stable-rail.spec.ts"],
+  testMatch: ["commander-mobile-stable-rail.spec.ts", "commander-mobile-crowded-board.spec.ts"],
   workers: 1,
   timeout: 120000,
   use: {
