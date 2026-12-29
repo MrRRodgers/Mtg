@@ -1,9 +1,9 @@
 diff --git a/client/e2e/commander-mobile-stable-rail.spec.ts b/client/e2e/commander-mobile-stable-rail.spec.ts
 new file mode 100644
-index 0000000..11b847a
+index 0000000..413f29b
 --- /dev/null
 +++ b/client/e2e/commander-mobile-stable-rail.spec.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,126 @@
 +/// <reference lib="dom" />
 +import { devices, expect, test, type Page } from "@playwright/test";
 +import { openSave, sceneState } from "./phoneLayoutState";
@@ -12,7 +12,7 @@ index 0000000..11b847a
 +test.use({ ...pixel, serviceWorkers: "block" });
 +
 +type Rect = [number, number, number, number];
-+type Snapshot = { cards: Record<string, Rect>; hud: Rect; rail: Rect; action: Rect; status: Rect };
++type Snapshot = { cards: Record<string, Rect>; hand: Rect[]; hud: Rect; rail: Rect; action: Rect; status: Rect };
 +
 +async function snapshot(page: Page): Promise<Snapshot> {
 +  return page.evaluate(() => {
@@ -27,6 +27,7 @@ index 0000000..11b847a
 +    return {
 +      cards: Object.fromEntries(Array.from(own.querySelectorAll("[data-permanent-card]")).filter(el => el.getBoundingClientRect().width > 0)
 +        .map(el => [el.getAttribute("data-permanent-card")!, rect(el)])),
++      hand: Array.from(document.querySelectorAll("[data-hand-card]")).filter(el => el.getBoundingClientRect().width > 0).map(rect),
 +      hud: rect(visible('[data-flex-zone="playerHud"]')),
 +      rail: rect(visible("[data-mobile-action-right]")),
 +      action: rect(visible('[data-testid="action-column"]')),
@@ -41,6 +42,10 @@ index 0000000..11b847a
 +function sameGeometry(current: Snapshot, reference: Snapshot, label: string) {
 +  expect(Object.keys(current.cards)).toEqual(Object.keys(reference.cards));
 +  for (const id of Object.keys(current.cards)) close(current.cards[id], reference.cards[id], `${label} card ${id}`);
++  if (label !== "short-hand") {
++    expect(current.hand.length).toBe(reference.hand.length);
++    current.hand.forEach((card, i) => close(card, reference.hand[i], `${label} hand ${i}`));
++  }
 +  close(current.hud, reference.hud, `${label} HUD`);
 +  close(current.action, reference.action, `${label} action controls`);
 +  close(current.status, reference.status, `${label} status rows`);
@@ -89,6 +94,10 @@ index 0000000..11b847a
 +        }
 +        await p.waitForTimeout(1000);
 +        const current = await snapshot(p);
++        const plate = p.locator('[data-player-hud="0"] [data-hud-plate]');
++        if (variant === "opponent") await expect(plate).not.toHaveAttribute("data-turn-active", "true");
++        else await expect(plate).toHaveAttribute("data-turn-active", "true");
++        expect(current.hand.length).toBeGreaterThan(0);
 +        expect(Object.keys(current.cards).length).toBeGreaterThanOrEqual(6);
 +        if (!reference) reference = current;
 +        else sameGeometry(current, reference, variant);
@@ -101,7 +110,7 @@ index 0000000..11b847a
 +            await p.waitForTimeout(100);
 +            sameGeometry(await snapshot(p), current, `${variant} stable sample ${frame + 1}`);
 +          }
-+          console.log(`${orientation} ${variant}: 20 stable samples, rail=${JSON.stringify(current.rail)}, HUD=${JSON.stringify(current.hud)}, cards=${JSON.stringify(current.cards)}`);
++          console.log(`${orientation} ${variant}: 20 stable samples, rail=${JSON.stringify(current.rail)}, HUD=${JSON.stringify(current.hud)}, cards=${JSON.stringify(current.cards)}, hand=${JSON.stringify(current.hand)}`);
 +        }
 +        const [x, y, w, h] = current.action;
 +        expect(x).toBeGreaterThan(viewport.width / 2);
@@ -212,10 +221,10 @@ index 858c7c3..6741455 100644
      // A first-run hint is transient: the board does not make room for it.
      if (!rect.width || !rect.height || part.closest("[data-rail-nudge]")) return [];
 diff --git a/client/src/index.css b/client/src/index.css
-index 2bee500..50d3250 100644
+index 2bee500..02262bf 100644
 --- a/client/src/index.css
 +++ b/client/src/index.css
-@@ -455,6 +455,91 @@ html body [data-flex-zone="actionRail"]:has([data-commander-rail-tab] .commander
+@@ -455,6 +455,103 @@ html body [data-flex-zone="actionRail"]:has([data-commander-rail-tab] .commander
    }
  }
  
@@ -304,6 +313,18 @@ index 2bee500..50d3250 100644
 +  }
 +}
 +
++/* The local compact life plate used to shrink when the active seat changed
++   (active padding/name font were larger). Keep its metrics fixed on phones;
++   seat colors, border, glow and the current-turn indicator remain distinct. */
++@media (pointer: coarse) and (max-width: 699px),
++       (pointer: coarse) and (max-height: 699px) {
++  [data-player-hud] [data-hud-plate] { padding: 0.25rem 0.375rem; }
++  [data-player-hud] [data-hud-name-row] > span[title] {
++    font-size: 9px;
++    font-weight: 700;
++    letter-spacing: 0.12em;
++  }
++}
  /* ============================================================================
     Design-system theme — the "modern client" redesign vocabulary, registered as
     Tailwind v4 @theme tokens so they generate first-class utilities

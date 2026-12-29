@@ -14,7 +14,7 @@ jobs:
       - name: Verify and apply isolated mobile rail patch
         run: |
           set -euo pipefail
-          echo '4ffa15731c609b786e34b0ad6ae68d10c53b91e1de0a663d9a38da62515d0831  commander-stable-rail-review.patch' | sha256sum -c
+          echo 'f2c68be15b28ccf8eb2ef265ec2bf6bcc4323fdc146bb02efbca7407e8715e4b  commander-stable-rail-review.patch' | sha256sum -c
           git apply --check commander-stable-rail-review.patch
           git apply commander-stable-rail-review.patch
           git add -N client/e2e/commander-mobile-stable-rail.spec.ts client/playwright.commander-stable-rail.config.ts
@@ -69,7 +69,8 @@ jobs:
             src/components/chrome/__tests__/VolumeControl.test.tsx \
             src/components/board/__tests__/ActionRailStatusRow.test.tsx \
             src/components/board/__tests__/ActionButton.test.tsx \
-            src/components/controls/__tests__/MobilePhaseChip.test.tsx
+            src/components/controls/__tests__/MobilePhaseChip.test.tsx \
+            src/components/hud/__tests__/PlayerHud.test.tsx
           pnpm build
           test -s "dist/$CARD_DATA_FILENAME"
           test -s dist/audio/sfx/sfx_land_play_001.m4a
