@@ -186,6 +186,10 @@ for(const {width,height,collapseLands} of [
     await settledCornerButton(page,clear);
     await clear.tap();
     await settledCornerButton(page,all);
+    // Clear and Attack All intentionally occupy the same secondary slot.
+    // Wait beyond the platform double-click window as well as the crossfade
+    // so this is a new deliberate touch, not a guarded second click.
+    await page.waitForTimeout(750);
     await all.tap();
     const confirm=page.getByRole("button",{name:"Confirm Attackers (3)",exact:true});
     await expect(confirm).toBeVisible();
