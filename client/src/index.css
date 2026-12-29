@@ -4344,6 +4344,65 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     flex-wrap: nowrap;
   }
 }
+/* The compact right wing already has a fixed grid track. Do not apply the
+   full-width row's 45% summary cap a second time: it hid the drawer beside
+   the AUTO selector. Give both controls their own bounded columns. The
+   compact tile retains its total and interaction badges; the drawer shows
+   the individual artifact/enchantment/planeswalker cards. */
+@media (orientation: landscape) {
+  [data-phone-dock] [data-viewer-compact-support] [data-flex-zone="support-col"]:has([data-zone-summary]) {
+    flex: 1 1 0 !important;
+    max-width: none;
+    align-self: stretch;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > div:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] select {
+    width: 100%;
+    min-width: 0;
+    min-height: calc(44px / var(--screen-scale, 1)) !important;
+    padding-left: 2px;
+    padding-right: 12px;
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0 !important;
+    min-height: calc(44px / var(--screen-scale, 1)) !important;
+    width: 100%;
+    padding: 3px;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:first-child {
+    flex-wrap: wrap;
+    gap: 1px;
+    justify-content: center;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:first-child > span:first-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(8px, 1.3vw, 10px);
+    letter-spacing: 0;
+  }
+  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:nth-child(2) {
+    display: none;
+  }
+}
 /* An empty local creature lane should not consume half of a short phone
    battlefield. Keep a complete local land/support band and give the rest
    to the enemy cards. This is based on the rendered board, never on priority. */
