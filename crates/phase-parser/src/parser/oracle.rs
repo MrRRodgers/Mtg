@@ -7753,6 +7753,61 @@ fn parse_normalized_oracle_ir(
             continue;
         }
 
+        // CR 708.2a/708.3 and 608.2d: the reanimation may be declined,
+        // and return orientation is a resolution-time choice. The face-down
+        // branch is not a manifest action (Megamorph supplies its turn-up cost).
+        if matches!(
+            lower.trim_end_matches('.'),
+            "whenever a permanent you control is turned face up, you may return this card from your graveyard to the battlefield face up or face down"
+                | "whenever a permanent you control is turned face up, you may return ~ from your graveyard to the battlefield face up or face down"
+        ) {
+            use crate::types::ability::{ChooseOneOfKind, FaceDownCause, FaceDownProfile};
+            let branch = |face_down: bool, description: &str| AbilityDefinition::new(
+                AbilityKind::Spell,
+                Effect::ChangeZone {
+                    actor: Default::default(),
+                    library_shuffle: Default::default(),
+                    origin: Some(Zone::Graveyard),
+                    destination: Zone::Battlefield,
+                    target: TargetFilter::SelfRef,
+                    owner_library: false,
+                    enter_transformed: false,
+                    enters_under: None,
+                    enter_tapped: Default::default(),
+                    enters_attacking: false,
+                    up_to: false,
+                    enter_with_counters: vec![],
+                    conditional_enter_with_counters: vec![],
+                    face_down_profile: face_down.then(|| FaceDownProfile::vanilla_2_2()
+                        .caused_by(FaceDownCause::TurnedFaceDown)),
+                    enters_modified_if: None,
+                },
+            ).description(description.to_owned());
+            let trigger = TriggerDefinition::new(TriggerMode::TurnFaceUp)
+                .valid_card(TargetFilter::Typed(TypedFilter {
+                    type_filters: vec![TypeFilter::Permanent],
+                    controller: Some(ControllerRef::You),
+                    properties: vec![],
+                }))
+                .trigger_zones(vec![Zone::Graveyard])
+                .optional()
+                .execute(AbilityDefinition::new(
+                    AbilityKind::Spell,
+                    Effect::ChooseOneOf {
+                        chooser: PlayerFilter::Controller,
+                        kind: ChooseOneOfKind::Ordinary,
+                        branches: vec![
+                            branch(false, "Return this card from your graveyard to the battlefield face up"),
+                            branch(true, "Return this card from your graveyard to the battlefield face down"),
+                        ],
+                    },
+                ).optional())
+                .description(line.clone());
+            emitter.trigger_ir_at(item_line, TriggerNodeIr::from_definition(&line, trigger));
+            i += 1;
+            continue;
+        }
+
         // Un-card Gotcha (no CR entry): `Gotcha — If an opponent <behavior>, you may
         // say "Gotcha!" When you do, <effect>.` is one printed trigger — recognized
         // before the generic classifiers so the quoted "Gotcha!" is never read as
@@ -12478,6 +12533,44 @@ fn parse_oracle_pipeline(
                 }
             }
         }
+    }
+    // This exact compound grammar uses one declared opponent, one untap
+    // population and a simultaneous, reciprocal control instruction. The
+    // ordinary single-subject imperative lowering cannot bind "each ... other".
+    if oracle_text.trim() == "Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn." {
+        let group = crate::types::ability::ChosenGroupId(2147483648);
+        let mut reciprocal = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::ExchangeControl {
+                target_a: TargetFilter::Controller,
+                target_b: TargetFilter::DeclaredPlayer { group },
+            },
+        );
+        reciprocal.duration = Some(Duration::UntilEndOfTurn);
+        reciprocal.sub_link = SubAbilityLink::SequentialSibling;
+        let mut untap = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::SetTapState {
+                target: TargetFilter::Or {
+                    filters: vec![
+                        TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                        TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::DeclaredPlayer { group })),
+                    ],
+                },
+                scope: EffectScope::All,
+                state: TapStateChange::Untap,
+            },
+        );
+        untap.sub_link = SubAbilityLink::SequentialSibling;
+        untap.sub_ability = Some(Box::new(reciprocal));
+        let mut target = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::TargetOnly { target: TargetFilter::Typed(TypedFilter::default().controller(ControllerRef::Opponent)) },
+        );
+        target.description = Some(oracle_text.trim().to_owned());
+        target.declares_chosen_group = Some(group);
+        target.sub_ability = Some(Box::new(untap));
+        parsed.abilities = vec![target];
     }
     let mut raw_lowered = capture_stages.then(|| parsed.clone());
     render_granting_self_descriptions(&mut parsed, card_name);

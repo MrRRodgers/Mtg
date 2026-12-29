@@ -24477,6 +24477,45 @@ fn is_mandatory_direct_zone_pick(effect: &Effect) -> bool {
     )
 }
 
+/// CR 608.2d + CR 400.7: a choice between returning the same graveyard
+/// source face up or face down cannot be performed if that exact source
+/// incarnation is gone. Keep this recognition narrow: ordinary choice,
+/// controller choosing, two unconditioned/uncosted self-moves of the same
+/// source from the graveyard, and no independent effects on either branch.
+fn is_optional_self_return_orientation_choice(effect: &Effect) -> bool {
+    let Effect::ChooseOneOf {
+        chooser: PlayerFilter::Controller,
+        branches,
+        kind: crate::types::ability::ChooseOneOfKind::Ordinary,
+    } = effect else {
+        return false;
+    };
+    let [up, down] = branches.as_slice() else { return false; };
+    let eligible = |branch: &AbilityDefinition, face_down: bool| {
+        branch.kind == AbilityKind::Spell
+            && branch.cost.is_none()
+            && branch.condition.is_none()
+            && branch.sub_ability.is_none()
+            && branch.else_ability.is_none()
+            && branch.unless_pay.is_none()
+            && branch.modal.is_none()
+            && branch.repeat_for.is_none()
+            && !branch.optional
+            && matches!(
+                branch.effect.as_ref(),
+                Effect::ChangeZone {
+                    origin: Some(Zone::Graveyard),
+                    destination: Zone::Battlefield,
+                    target: TargetFilter::SelfRef,
+                    face_down_profile,
+                    ..
+                } if face_down_profile.is_some() == face_down
+            )
+    };
+    eligible(up, false) && eligible(down, true)
+        || eligible(up, true) && eligible(down, false)
+}
+
 /// The instruction-level arms of [`OptionalFeasibility::optional_effect_is_infeasible`].
 fn optional_instruction_is_infeasible(
     state: &GameState,
@@ -24485,6 +24524,12 @@ fn optional_instruction_is_infeasible(
 ) -> bool {
     match &ability.effect {
         Effect::LoseLife { .. } => life::optional_loss_is_infeasible(state, ability, pending),
+        // CR 608.2d: both orientations of a missing self-return are impossible.
+        effect if is_optional_self_return_orientation_choice(effect) => {
+            let effective = hydrate_event_context_targets(state, ability);
+            change_zone::optional_self_move_is_infeasible(state, effective.as_ref(), Some(Zone::Graveyard))
+        }
+
         // CR 608.2d: "you may choose a <card> in your hand" with no such card is
         // an impossible option. Hydrate event-context targets first, exactly as
         // resolution does.
@@ -35353,6 +35398,7 @@ fn resolve_chain_body(
         // CR 608.2d + CR 608.2c: an impossible pick is a declined option, so its
         // "If you do" follow-ups are treated as not performed.
         || is_mandatory_direct_zone_pick(&ability.effect)
+        || is_optional_self_return_orientation_choice(&ability.effect)
         || become_copy::linked_copy_filter(ability).is_some();
     // CR 608.2d + CR 118.3: an optional sacrifice that cannot be paid in full
     // (no legal selection of the printed count) is a declined option. Falling
@@ -82572,6 +82618,90 @@ mod tests {
             optional_effect_is_infeasible(&state, &ability),
             "an ExileTop that exiled nothing leaves no card to put into hand"
         );
+    }
+
+    #[test]
+    fn optional_self_return_orientation_declines_for_missing_incarnation() {
+        use crate::types::ability::{FaceDownCause, FaceDownProfile};
+        use crate::types::identifiers::CardId;
+        let branch = |face_down: bool| AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::ChangeZone {
+                actor: Default::default(),
+                library_shuffle: Default::default(),
+                origin: Some(Zone::Graveyard),
+                destination: Zone::Battlefield,
+                target: TargetFilter::SelfRef,
+                owner_library: false,
+                enter_transformed: false,
+                enters_under: None,
+                enter_tapped: Default::default(),
+                enters_attacking: false,
+                up_to: false,
+                enter_with_counters: vec![],
+                conditional_enter_with_counters: vec![],
+                face_down_profile: face_down.then(|| FaceDownProfile::vanilla_2_2()
+                    .caused_by(FaceDownCause::TurnedFaceDown)),
+                enters_modified_if: None,
+            },
+        );
+        for (departed, returned) in [(false,false), (true,false), (true,true)] {
+            let mut state = GameState::new_two_player(42);
+            let source = crate::game::zones::create_object(
+                &mut state, CardId(1), P0, "Self-return source".into(), Zone::Graveyard,
+            );
+            let mut root=ResolvedAbility::new(
+                Effect::ChooseOneOf {
+                    chooser: PlayerFilter::Controller,
+                    branches: vec![branch(false), branch(true)],
+                    kind: ChooseOneOfKind::Ordinary,
+                },
+                vec![], source, P0,
+            );
+            root.optional=true;
+            root.source_incarnation=Some(state.objects[&source].incarnation);
+            root.trigger_source=Some(crate::game::triggers::trigger_source_context_for_latch(
+                &state, &state.objects[&source],
+            ));
+            let mut events=Vec::new();
+            if departed {
+                crate::game::zones::move_to_zone(&mut state, source, Zone::Exile, &mut events);
+                if returned {
+                    crate::game::zones::move_to_zone(&mut state, source, Zone::Graveyard, &mut events);
+                }
+            }
+            assert_eq!(optional_effect_is_infeasible(&state, &root), departed);
+            resolve_ability_chain(&mut state, &root, &mut events, 0).expect("orientation choice resolution");
+            assert_eq!(matches!(state.waiting_for, WaitingFor::OptionalEffectChoice { .. }), !departed);
+            assert!(!matches!(state.waiting_for, WaitingFor::ChooseOneOfBranch { .. }));
+            assert_eq!(state.objects[&source].zone, if departed && !returned { Zone::Exile } else { Zone::Graveyard });
+        }
+    }
+
+    #[test]
+    fn optional_self_return_orientation_guard_does_not_cancel_unrelated_choice() {
+        let mut state=GameState::new_two_player(42);
+        let missing=ObjectId(901);
+        let move_root=optional_referent_move(TargetFilter::SelfRef,Some(Zone::Graveyard),missing);
+        let mut root=ResolvedAbility::new(
+            Effect::ChooseOneOf {
+                chooser: PlayerFilter::Controller,
+                branches: vec![
+                    AbilityDefinition::new(AbilityKind::Spell,move_root.effect),
+                    AbilityDefinition::new(AbilityKind::Spell,Effect::GainLife {
+                        amount: QuantityExpr::Fixed { value: 1 },
+                        player: TargetFilter::Controller,
+                    }),
+                ],
+                kind: ChooseOneOfKind::Ordinary,
+            }, vec![], missing, P0,
+        );
+        root.optional=true;
+        assert!(!is_optional_self_return_orientation_choice(&root.effect));
+        assert!(!optional_effect_is_infeasible(&state,&root),"another branch can gain life");
+        let mut events=Vec::new();
+        resolve_ability_chain(&mut state,&root,&mut events,0).expect("unrelated ordinary choice");
+        assert!(matches!(state.waiting_for, WaitingFor::OptionalEffectChoice { .. }));
     }
 
     /// "You may return that card to its owner's hand. If you do, you gain 2

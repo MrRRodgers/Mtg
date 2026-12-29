@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "f918f184d9fcf4786e8db6df42b40b429f04dd0e5645f79bcbd201f44dba7e4a",
+  "generated_export_sha256": "4bd28893167d4d2278a74bcab74d620cbbb6512e23384409a44c33351e359a24",
   "patches": [
     {
       "key": "angrath's fury",
@@ -36119,6 +36119,541 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "deathmist raptor",
+      "identity": {
+        "name": "Deathmist Raptor",
+        "scryfall_oracle_id": "a7d4f5aa-26d4-4363-aa5a-a26d6f791b82",
+        "oracle_text": "Deathtouch\nWhenever a permanent you control is turned face up, you may return this card from your graveyard to the battlefield face up or face down.\nMegamorph {4}{G} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its megamorph cost and put a +1/+1 counter on it.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Dinosaur",
+            "Beast"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Deathtouch",
+          {
+            "Megamorph": {
+              "type": "Cost",
+              "shards": [
+                "Green"
+              ],
+              "generic": 4
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "TurnFaceUp",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "target_choice_timing": "Resolution",
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                "Permanent"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a permanent you control is turned face up, you may return this card from your graveyard to the battlefield face up or face down.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "TurnFaceUp",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "Put a +1/+1 counter on it (its megamorph cost was paid)",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": null,
+            "condition": {
+              "type": "TurnUpCostSourcePaid",
+              "source": "Megamorph"
+            }
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever a permanent you control is turned face up, you may return this card from your graveyard to the battlefield face up or face down.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "branches": [
+                  {
+                    "condition": null,
+                    "cost": null,
+                    "description": "Return this card from your graveyard to the battlefield face up",
+                    "duration": null,
+                    "effect": {
+                      "destination": "Battlefield",
+                      "enter_tapped": false,
+                      "enter_transformed": false,
+                      "enters_attacking": false,
+                      "origin": "Graveyard",
+                      "owner_library": false,
+                      "target": {
+                        "type": "SelfRef"
+                      },
+                      "type": "ChangeZone"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": null,
+                    "target_prompt": null
+                  },
+                  {
+                    "condition": null,
+                    "cost": null,
+                    "description": "Return this card from your graveyard to the battlefield face down",
+                    "duration": null,
+                    "effect": {
+                      "destination": "Battlefield",
+                      "enter_tapped": false,
+                      "enter_transformed": false,
+                      "enters_attacking": false,
+                      "face_down_profile": {
+                        "cause": "TurnedFaceDown"
+                      },
+                      "origin": "Graveyard",
+                      "owner_library": false,
+                      "target": {
+                        "type": "SelfRef"
+                      },
+                      "type": "ChangeZone"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": null,
+                    "target_prompt": null
+                  }
+                ],
+                "chooser": {
+                  "type": "Controller"
+                },
+                "type": "ChooseOneOf"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": true,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "TurnFaceUp",
+            "optional": true,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "valid_card": {
+              "controller": "You",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                "Permanent"
+              ]
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "TurnFaceUp",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "Put a +1/+1 counter on it (its megamorph cost was paid)",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": null,
+            "condition": {
+              "type": "TurnUpCostSourcePaid",
+              "source": "Megamorph"
+            }
+          }
+        ],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
+    },
+    {
+      "key": "reins of power",
+      "identity": {
+        "name": "Reins of Power",
+        "scryfall_oracle_id": "96381388-1e82-411c-8290-1f3e909d3b5f",
+        "oracle_text": "Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "SetTapState",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              },
+              "scope": {
+                "type": "All"
+              },
+              "state": {
+                "type": "Untap"
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "SetTapState",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "TargetOpponent",
+                  "properties": []
+                },
+                "scope": {
+                  "type": "All"
+                },
+                "state": {
+                  "type": "Untap"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Unimplemented",
+                  "name": "unbound_subject",
+                  "description": "You and that opponent each gain control of all creatures the other controls until end of turn"
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GenericEffect",
+                    "static_abilities": [
+                      {
+                        "mode": "Continuous",
+                        "affected": {
+                          "type": "ParentTarget"
+                        },
+                        "modifications": [
+                          {
+                            "type": "AddKeyword",
+                            "keyword": "Haste"
+                          }
+                        ],
+                        "condition": null,
+                        "affected_zone": null,
+                        "effect_zone": null,
+                        "active_zones": [],
+                        "characteristic_defining": false,
+                        "description": "gain haste"
+                      }
+                    ],
+                    "duration": "UntilEndOfTurn",
+                    "target": null
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": "UntilEndOfTurn",
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "instruction_join": "ListSlot"
+            },
+            "duration": null,
+            "description": "Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "declares_chosen_group": 2147483648,
+            "description": "Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "controller": "Opponent",
+                "properties": [],
+                "type": "Typed",
+                "type_filters": []
+              },
+              "type": "TargetOnly"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "scope": {
+                  "type": "All"
+                },
+                "state": {
+                  "type": "Untap"
+                },
+                "target": {
+                  "filters": [
+                    {
+                      "controller": "You",
+                      "properties": [],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ]
+                    },
+                    {
+                      "controller": {
+                        "DeclaredPlayer": {
+                          "group": 2147483648
+                        }
+                      },
+                      "properties": [],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ]
+                    }
+                  ],
+                  "type": "Or"
+                },
+                "type": "SetTapState"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": "UntilEndOfTurn",
+                "effect": {
+                  "target_a": {
+                    "type": "Controller"
+                  },
+                  "target_b": {
+                    "group": 2147483648,
+                    "type": "DeclaredPlayer"
+                  },
+                  "type": "ExchangeControl"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": null,
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [

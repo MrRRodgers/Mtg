@@ -29694,6 +29694,11 @@ pub enum Effect {
     /// Reversal) reuse the same filter on both slots. Resolution reads exactly two
     /// `TargetRef::Object` entries from `ability.targets`. CR 701.12b: same controller →
     /// no effect. All-or-nothing semantics.
+    /// The additional player-pair shape (Controller + DeclaredPlayer) is the
+    /// reciprocal creature-control instruction: both current-controller
+    /// populations exchange controllers until end of turn and gain haste,
+    /// and either population may be empty. Its prior TargetOnly node owns
+    /// the sole announced target. It does not claim object target slots.
     ExchangeControl {
         #[serde(default = "default_target_filter_any")]
         target_a: TargetFilter,
