@@ -4127,6 +4127,19 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     flex-basis: min(46%, 130px);
     min-height: 62px;
   }
+  /* When the creature/other lanes are empty, let the noncreature band use
+     their spare height before clipping into its scrollport. The middle row
+     takes the content height (including wrapped support cards) up to the
+     available seat height; dense rows still scroll inside their cells. */
+  [data-phone-dock] [data-viewer-empty-creature-lane] [data-viewer-middle] {
+    flex: 0 1 auto;
+    min-height: 62px;
+    max-height: 100%;
+  }
+  [data-phone-dock] [data-viewer-empty-creature-lane] [data-debug-label="Middle Row"] {
+    height: auto;
+    max-height: 100%;
+  }
   /* Compact fixed-height portrait status rail; the two control groups stay
      below the hand, regardless of whether a summary chip is present. */
   [data-phone-dock] [data-mobile-action-left] {
