@@ -96,6 +96,8 @@ jobs:
         run: cargo test --locked -p phase-parser --test commander_precon_reviewed --test commander_fumiko --test commander_yennett --test commander_lightning_runner --test commander_adarkar_valkyrie
       - name: Verify four later precon parser definitions
         run: cargo test --locked -p phase-parser --test commander_precon_third_reviewed --test commander_ever_watching_threshold
+      - name: Test source-consuming sacrifice metadata
+        run: cargo test --locked -p phase-ast --lib ability_consumes_source_classifier
       - name: Verify targeted parser conditions and negative guards
         run: |
           set -euo pipefail
@@ -463,6 +465,8 @@ jobs:
           mv "$old/$prior_filename" "$old/card-data.json"
           printf '%s  %s\n' '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f' "$old/card-data.json" | sha256sum --check
           node scripts/commander-calix-save-compat-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "${engines[0]}" "${modules[0]}" "$old/card-data.json" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-self-sacrifice-confirmation-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "$old/card-data.json" --baseline-save "$old/fetch-land-save.json"
+          node scripts/commander-self-sacrifice-confirmation-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --restore-old "$old/fetch-land-save.json"
       - name: Package with GitHub Pages SPA fallback
         shell: bash
         run: |

@@ -23559,23 +23559,23 @@ impl AbilityCost {
     }
 
     /// CR 118.3 + CR 702.29a: Returns `true` when paying this cost consumes the
-    /// ability's *source* card — i.e. the source card is discarded to pay the
-    /// cost itself. Used by the UI to decide that a lone legal action must be
+    /// ability's *source* card — i.e. the source card is discarded or the
+    /// source permanent is sacrificed to pay the cost itself. Used by the UI
+    /// to decide that a lone legal action must be
     /// confirmed rather than auto-dispatched on a single tap: firing such an
     /// ability silently destroys a card the player may have intended to play
     /// (cycling discards the card — CR 702.29a; Channel likewise).
     ///
     /// `Composite` / `OneOf` recurse and OR over sub-costs, mirroring
     /// `categories()`. Costs that consume *other* permanents/cards
-    /// (`Discard { self_scope: FromHand }`, `Sacrifice`, `Exile`, `Mill`, etc.)
-    /// return `false` — they do not destroy the source. (A self-only
-    /// `Sacrifice` would also qualify, but no `TargetFilter` self-only
-    /// predicate exists today; cycling — issue #506 — is `Discard`-based and
-    /// fully covered.)
+    /// (`Discard { self_scope: FromHand }`, non-self `Sacrifice`, `Exile`,
+    /// `Mill`, etc.) return `false`. An explicit `TargetFilter::SelfRef`
+    /// sacrifice always consumes the source, including fetch lands.
     pub fn consumes_source(&self) -> bool {
         match self {
             // Cycling, Channel: "Discard this card" as a cost.
             AbilityCost::Discard { self_scope, .. } => self_scope.is_source_card(),
+            AbilityCost::Sacrifice(sacrifice) => matches!(sacrifice.target, TargetFilter::SelfRef),
             AbilityCost::Composite { costs } | AbilityCost::OneOf { costs } => {
                 costs.iter().any(AbilityCost::consumes_source)
             }
@@ -23591,8 +23591,6 @@ impl AbilityCost {
             | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
-            | AbilityCost::Sacrifice(_)
-
             | AbilityCost::PayLife { .. }
             | AbilityCost::Exile { .. }
             // CR 702.167a: Craft's materials exile OTHER objects; the source's
@@ -43555,8 +43553,8 @@ impl AbilityDefinition {
     }
 
     /// Derived (not stored): `true` when this ability's cost consumes the
-    /// source card — its cost discards the card itself (cycling, Channel; see
-    /// `AbilityCost::consumes_source`). Computed on demand from `cost`, the
+    /// source card — its cost discards the card itself (cycling, Channel) or
+    /// sacrifices the source permanent (see `AbilityCost::consumes_source`). Computed on demand from `cost`, the
     /// single source of truth — never cached, never a struct field.
     ///
     /// Used only by the UI (via the `consumes_source` serialization key emitted
@@ -54790,6 +54788,28 @@ mod tests {
         assert_eq!(cycling_json["consumes_source"], serde_json::json!(true));
         let benign_json = serde_json::to_value(&tap_only).unwrap();
         assert!(benign_json.get("consumes_source").is_none());
+
+        // Self-sacrifice is a typed cost, not a mandatory enter trigger.
+        // Exercise the same wire representation as existing imported cards.
+        let fetch_cost: AbilityCost = serde_json::from_value(serde_json::json!({
+            "type": "Composite", "costs": [
+                {"type": "Tap"},
+                {"type": "Sacrifice", "target": {"type": "SelfRef"}, "count": 1}
+            ]
+        })).unwrap();
+        assert!(fetch_cost.consumes_source());
+        let fetch = AbilityDefinition {
+            cost: Some(fetch_cost),
+            ..tap_only.clone()
+        };
+        let fetch_json = serde_json::to_value(&fetch).unwrap();
+        assert_eq!(fetch_json["consumes_source"], serde_json::json!(true));
+        let restored: AbilityDefinition = serde_json::from_value(fetch_json).unwrap();
+        assert!(restored.consumes_source());
+        let other_sacrifice: AbilityCost = serde_json::from_value(serde_json::json!({
+            "type": "Sacrifice", "target": {"type": "Any"}, "count": 1
+        })).unwrap();
+        assert!(!other_sacrifice.consumes_source());
     }
 
     #[test]
