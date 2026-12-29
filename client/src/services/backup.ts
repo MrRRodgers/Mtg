@@ -29,6 +29,8 @@ import {
 import { withSavedDeckLibrary, type SavedDeckTxn } from "./savedDeckTransaction";
 import { readDeckSleeve, readProfileSleeve, type DeckSleeveRecord, type ProfileSleeve, type SleeveStyle } from "./sleeves.ts";
 import type { FeedSubscription } from "../types/feed";
+import { readPlayerProfile, type PlayerProfile } from "./playerProfile";
+import { completedMatchRecords, type MatchRecord } from "./deckMatchRecords";
 
 /** Versioned envelope. Future shapes go in a `PhaseBackupV2 | …` union. */
 export interface PhaseBackupV1 {
@@ -54,6 +56,9 @@ export interface PhaseBackupV1 {
   feedSubscriptions: string | null;
   /** Raw JSON of the deck→feed origin map, or null. */
   feedDeckOrigins: string | null;
+  /** Manual profile backup extension. Never included in cloud projection. */
+  playerProfile?: PlayerProfile;
+  matchRecords?: Record<string, MatchRecord>;
 }
 
 export type PhaseBackup = PhaseBackupV1;
@@ -70,6 +75,7 @@ export type PhaseBackup = PhaseBackupV1;
 export function mergeDeckCollections(
   local: PhaseBackup,
   cloud: PhaseBackup,
+  conflictLabel = "Cloud",
 ): PhaseBackupV1 {
   const decks = { ...local.decks };
   const cloudDeckNames = new Map<string, string>();
@@ -87,10 +93,10 @@ export function mergeDeckCollections(
     }
 
     let suffix = 1;
-    let mergedName = `${name} (Cloud)`;
+    let mergedName = `${name} (${conflictLabel})`;
     while (decks[mergedName] !== undefined) {
       suffix += 1;
-      mergedName = `${name} (Cloud ${suffix})`;
+      mergedName = `${name} (${conflictLabel} ${suffix})`;
     }
     decks[mergedName] = raw;
     cloudDeckNames.set(name, mergedName);
@@ -212,10 +218,12 @@ function mergeFolders(
     let suffix = 1;
     let id = `${folder.id}-cloud`;
     while (merged.some((candidate) => candidate.id === id)) {
+      const existing = merged.find((candidate) => candidate.id === id);
+      if (existing?.name === folder.name && existing.order === folder.order) break;
       suffix += 1;
       id = `${folder.id}-cloud-${suffix}`;
     }
-    merged.push({ ...folder, id });
+    if (!merged.some(candidate => candidate.id === id)) merged.push({ ...folder, id });
     folderIds.set(folder.id, id);
   }
   return { folders: JSON.stringify(merged), folderIds };
@@ -308,8 +316,9 @@ function portableSleeveMetadata(raw: string | null): string | null {
 }
 
 /** Build a backup envelope by snapshotting all user-owned localStorage keys. */
-export function buildBackup(): PhaseBackupV1 {
-  const decks: Record<string, string> = {};
+export function buildBackup(includePlayerProfile = true): PhaseBackupV1 {
+  const decks: Record<string, string> = Object.create(null);
+  const profile = includePlayerProfile ? readPlayerProfile() : null;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key?.startsWith(STORAGE_KEY_PREFIX)) continue;
@@ -329,6 +338,7 @@ export function buildBackup(): PhaseBackupV1 {
     activeDeck: localStorage.getItem(ACTIVE_DECK_KEY),
     feedSubscriptions: localStorage.getItem(FEED_SUBSCRIPTIONS_KEY),
     feedDeckOrigins: localStorage.getItem(FEED_DECK_ORIGINS_KEY),
+    ...(profile ? { playerProfile: profile, matchRecords: completedMatchRecords() } : {}),
   };
 }
 
@@ -370,8 +380,9 @@ function projectCloudSubscriptions(raw: string | null): string | null {
  * Manual file exports intentionally retain the complete local profile.
  */
 export function projectCloudBackup(backup: PhaseBackup): PhaseBackupV1 {
+  const { playerProfile: _profile, matchRecords: _records, ...cloudFields } = backup;
   backup = {
-    ...backup,
+    ...cloudFields,
     preferences: portableSleevePreferences(backup.preferences),
     deckMetadata: portableSleeveMetadata(backup.deckMetadata),
   };
@@ -410,7 +421,7 @@ export function projectCloudBackup(backup: PhaseBackup): PhaseBackupV1 {
 
 /** Snapshot only the portable profile fields owned by cloud sync. */
 export function buildCloudBackup(): PhaseBackupV1 {
-  return projectCloudBackup(buildBackup());
+  return projectCloudBackup(buildBackup(false));
 }
 
 /** Trigger a browser download of the backup payload. */
@@ -432,7 +443,7 @@ export function downloadBackup(): void {
  * Narrow an unknown value to PhaseBackupV1. Does not deeply validate the
  * inner payloads — those are opaque to this module and restored verbatim.
  */
-function isBackupV1(value: unknown): value is PhaseBackupV1 {
+export function isBackupV1(value: unknown): value is PhaseBackupV1 {
   if (value == null || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
   if (v.version !== 1) return false;
@@ -650,6 +661,9 @@ export async function importBackupFromFile(
     throw new Error(
       "File is not a phase backup, or its version is not supported.",
     );
+  }
+  if (parsed.playerProfile !== undefined || parsed.matchRecords !== undefined) {
+    throw new Error("Open Player profile on the main menu to preview and import this profile backup.");
   }
   return withSavedDeckLibrary((txn) => applyBackup(txn, parsed, mode));
 }

@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { isAiDifficulty } from "../../../constants/ai";
 import { ACTIVE_DECK_KEY, isRandomDeckSelection } from "../../../constants/storage";
 import { MenuShell } from "../MenuShell";
+import { PlayerProfileCard } from "./PlayerProfileCard";
 import { MenuActionTile, type MenuTileTone } from "../MenuActionTile";
 import type { TileMotif } from "../TileMotif";
 import { ManaSymbol } from "../../mana/ManaSymbol";
@@ -370,6 +371,7 @@ export function HomeDashboard() {
     <MenuShell header={masthead} layout="stacked">
       <div className="flex w-full flex-col gap-4">
         <ResumeHero />
+        <PlayerProfileCard />
         <section className="relative overflow-hidden rounded-card border border-sky-300/25 p-5 surface-card sm:p-6" aria-label="Commander quick start">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_110%_at_100%_0%,rgba(45,138,157,0.23),transparent_60%)]" />
           <div className="relative">
