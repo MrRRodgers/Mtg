@@ -10169,7 +10169,23 @@ pub fn synthesize_read_ahead(face: &mut CardFace) {
         return;
     };
 
-    let read_ahead_execute = AbilityDefinition::new(
+    let read_ahead_execute = read_ahead_execute(final_chapter);
+
+    for replacement in face.replacements.iter_mut() {
+        if is_default_saga_lore_etb(replacement) {
+            replacement.execute = Some(Box::new(read_ahead_execute.clone()));
+            replacement.description = Some(
+                "CR 702.155b: Read ahead — enter with a chosen number of lore counters".to_string(),
+            );
+        }
+    }
+}
+
+/// CR 702.155b: the exact synthesized choose-and-enter-with-lore payload.
+/// Coverage uses this same authority to recognize the proven bounded
+/// producer/consumer, without classifying arbitrary ChosenNumber reads.
+pub(crate) fn read_ahead_execute(final_chapter: u32) -> AbilityDefinition {
+    AbilityDefinition::new(
         AbilityKind::Spell,
         // CR 702.155b: "choose a number between one and this Saga's final
         // chapter number"; the chosen value is persisted on the entering Saga
@@ -10196,16 +10212,7 @@ pub fn synthesize_read_ahead(face: &mut CardFace) {
             },
             target: TargetFilter::SelfRef,
         },
-    ));
-
-    for replacement in face.replacements.iter_mut() {
-        if is_default_saga_lore_etb(replacement) {
-            replacement.execute = Some(Box::new(read_ahead_execute.clone()));
-            replacement.description = Some(
-                "CR 702.155b: Read ahead — enter with a chosen number of lore counters".to_string(),
-            );
-        }
-    }
+    ))
 }
 
 /// True for the default Saga "enters with one lore counter" replacement

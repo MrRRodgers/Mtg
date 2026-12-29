@@ -359,8 +359,9 @@ fn zone_exit_bookkeeping(
         if let Some(object) = state.objects.get_mut(&object_id) {
             object.secret_linked_opponent = None;
             object.additional_secret_linked_opponents.clear();
-            object.linked_opponent_multiple_choices_unsupported = false;
+            object.linked_opponent_house_rule_applies = false;
             object.revealed_linked_opponent = None;
+            object.additional_revealed_linked_opponents.clear();
         }
         // CR 730.2d + CR 400.7: restore the surviving card's token identity
         // before the object is reset.

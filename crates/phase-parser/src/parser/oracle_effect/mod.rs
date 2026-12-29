@@ -57227,6 +57227,47 @@ fn parse_effect_chain_ir_body(
             && enclosing_damage_context.is_none()
             && ctx.body_scope == BodyScope::WholeAbility
     });
+    // CR 608.2d + CR 201.2b + CR 707.2: choose an unbounded subset of
+    // controlled artifact and/or creature tokens, with pairwise distinct
+    // names, then copy only that chosen set. This is a non-targeting
+    // resolution-time choice and declining all is legal. Consume the complete
+    // printed shape so the qualifier cannot be lost.
+    if nom::combinator::all_consuming(nom::bytes::complete::tag_no_case::<_, _, OracleError<'_>>(
+        "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
+    )).parse(text.trim().trim_end_matches('.')).is_ok() {
+        let controlled_token = |ty| TargetFilter::Typed(TypedFilter::new(ty)
+            .controller(ControllerRef::You).properties(vec![FilterProp::Token, FilterProp::InZone { zone: Zone::Battlefield }]));
+        let filter = TargetFilter::Or { filters: vec![
+            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
+        ] };
+        let mut root = parsed_clause(Effect::ChooseFromZone {
+            count: u32::MAX, zone: Zone::Battlefield, additional_zones: vec![],
+            zone_owner: ZoneOwner::Controller, filter: Some(filter.clone()),
+            chooser: ZoneChoiceChooser::Controller,
+            candidate_source: crate::types::ability::ZoneChoiceCandidateSource::Direct,
+            reciprocal_role: None, gather_role: None, up_to: true,
+            selection: crate::types::ability::CardSelectionMode::Chosen,
+            constraint: Some(crate::types::ability::ChooseFromZoneConstraint::SharesQualities {
+                qualities: vec![SharedQuality::Name],
+                relation: SharedQualityRelation::DoesNotShare,
+            }),
+        });
+        let mut copy = AbilityDefinition::new(kind, Effect::CopyTokenOf {
+            // Read the fresh chosen population rather than an unbound singular
+            // ParentTarget (which can infer the Saga itself on an empty pick).
+            target: TargetFilter::TrackedSetFiltered {
+                id: TrackedSetId(0), filter: Box::new(filter),
+                caused_by: Some(crate::types::ability::ThisWayCause::Chosen),
+            }, owner: TargetFilter::Controller,
+            source_filter: None, attachment_hosts: None, enters_attacking: false,
+            attack_destination: Default::default(), tapped: false,
+            count: QuantityExpr::Fixed { value: 1 }, extra_keywords: vec![],
+            additional_modifications: vec![],
+        });
+        copy.sub_link = SubAbilityLink::SequentialSibling;
+        root.sub_ability = Some(Box::new(copy));
+        return EffectChainIr::single_clause(text, kind, root, None, ctx.actor.clone(), ctx.in_trigger);
+    }
     // CR 603.7b + CR 508.5: this is a stated-duration multi-fire watcher,
     // despite the printed event clause following rather than preceding the
     // rad-counter instruction. Consume the whole exact body before the comma

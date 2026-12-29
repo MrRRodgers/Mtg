@@ -22007,12 +22007,53 @@ fn park_entry_controller_choice(
     ReplacementResult::NeedsChoice(player)
 }
 
+/// CR 702.155b: exact synthesized read-ahead replacement, whose bounded
+/// choice also supplies the lore counters carried by the SAME entry event.
+/// Compare the entire typed shape against synthesis, not text description or a
+/// general Choose → PutCounter approximation.
+pub(crate) fn read_ahead_lore_max(def: &ReplacementDefinition) -> Option<u32> {
+    let execute = def.execute.as_deref()?;
+    let Effect::Choose {
+        choice_type:
+            ChoiceType::NumberRange {
+                min: 1,
+                max: Some(max),
+                ..
+            },
+        ..
+    } = &*execute.effect
+    else {
+        return None;
+    };
+    if *max == 0 {
+        return None;
+    }
+    let expected = ReplacementDefinition::new(ReplacementEvent::Moved)
+        .execute(crate::database::synthesis::read_ahead_execute(*max))
+        .valid_card(TargetFilter::SelfRef)
+        .destination_zone(Zone::Battlefield);
+    let mut observed = def.clone();
+    observed.description = None;
+    (observed == expected).then_some(*max)
+}
+
+/// The live parked Read Ahead proposal; reads the same typed authority as
+/// as_enters_choice_type before the answer changes the event.
+pub(crate) fn pending_entry_read_ahead_lore_max(state: &GameState) -> Option<u32> {
+    let pending = state.pending_replacement.as_ref()?;
+    let [rid] = pending.candidates.as_slice() else {
+        return None;
+    };
+    read_ahead_lore_max(replacement_definition_for_id(state, *rid)?)
+}
+
 /// CR 614.1c + CR 614.12a: the choice an "As ~ enters, choose …" replacement
 /// asks for, when `def` has the shape whose choice is made before the
 /// permanent enters: a mandatory `Moved` self-replacement whose execute is a
 /// single persisting, player-chosen `Effect::Choose` (no follow-up chain, no
-/// condition). Shapes with a chained follow-up, a random selection, or a
-/// `MayCost` keep the post-entry continuation.
+/// condition). The exact read-ahead lore chain is the sole admitted chained
+/// follow-up; any other follow-up, random selection, or `MayCost` keeps the
+/// post-entry continuation.
 pub(crate) fn as_enters_choice_type(def: &ReplacementDefinition) -> Option<&ChoiceType> {
     if def.event != ReplacementEvent::Moved
         || !matches!(def.mode, ReplacementMode::Mandatory)
@@ -22022,7 +22063,9 @@ pub(crate) fn as_enters_choice_type(def: &ReplacementDefinition) -> Option<&Choi
         return None;
     }
     let execute = def.execute.as_deref()?;
-    if execute.sub_ability.is_some() || execute.condition.is_some() {
+    if (execute.sub_ability.is_some() && read_ahead_lore_max(def).is_none())
+        || execute.condition.is_some()
+    {
         return None;
     }
     match &*execute.effect {

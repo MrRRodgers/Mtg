@@ -68331,3 +68331,64 @@ fn resolution_cast_rejection_restores_adventure_front_face_and_clears_face_commi
         );
     }
 }
+
+#[test]
+fn committed_activation_target_population_counts_only_current_distinct_announced_objects() {
+    let mut scenario = GameScenario::new_n_player(4, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let a = scenario.add_creature(P0, "Own A", 2, 4).id();
+    let b = scenario.add_creature(P0, "Own B", 2, 4).id();
+    let foreign = scenario.add_creature(PlayerId(3), "Foreign", 2, 4).id();
+    let source = scenario.add_creature(P0, "Source", 1, 5).id();
+    let mut runner = scenario.build();
+    let parsed = parse_oracle_text(
+        "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
+        "Test Source",
+        &[],
+        &["Creature".into()],
+        &[],
+    );
+    let def = &parsed.abilities[0];
+    let expr = QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::And {
+                filters: vec![
+                    TargetFilter::ParentTarget,
+                    TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                ],
+            },
+        },
+    };
+    let count = |state: &GameState, ability: &ResolvedAbility| {
+        committed_activation_target_population_count(state, P0, source, ability, &expr)
+    };
+    let assigned = |state: &GameState, targets: &[TargetRef]| {
+        let mut ability = build_resolved_from_def(def, source, P0);
+        crate::game::ability_utils::assign_targets_in_chain(state, &mut ability, targets).unwrap();
+        ability
+    };
+    let own = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(b)],
+    );
+    assert_eq!(count(runner.state(), &own), Some(2));
+    let foreign_pair = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(foreign)],
+    );
+    assert_eq!(count(runner.state(), &foreign_pair), Some(1));
+    // Deliberately feed a duplicate to the count itself; an actual fight
+    // independently forbids announcing it as the second target.
+    let duplicate = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(a)],
+    );
+    assert_eq!(count(runner.state(), &duplicate), Some(1));
+    let blank = build_resolved_from_def(def, source, P0);
+    assert_eq!(count(runner.state(), &blank), Some(0));
+    // Departure/reentry reuses the storage id but is not the announced object.
+    let mut events = Vec::new();
+    zones::move_to_zone(runner.state_mut(), b, Zone::Hand, &mut events);
+    zones::move_to_zone(runner.state_mut(), b, Zone::Battlefield, &mut events);
+    assert_eq!(count(runner.state(), &own), Some(1));
+}

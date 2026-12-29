@@ -44746,6 +44746,59 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool 
     }
 }
 
+/// CR 601.2c/f + CR 602.2b + CR 115.9a: a counted population of
+/// committed targets is a set of distinct announced objects satisfying the
+/// typed predicate. Announcement pins are POSITIONAL, unlike delayed-effect
+/// keyed creation-time pins. The generic quantity population matcher rightly
+/// requires the latter for resolution-time ParentTarget filters, so do not
+/// relax that matcher. Read exactly the declaration entries here instead.
+/// This narrow structural shape is shared by feasibility and final pricing.
+fn committed_activation_target_population_count(
+    state: &GameState,
+    player: PlayerId,
+    source_id: ObjectId,
+    ability: &ResolvedAbility,
+    expr: &QuantityExpr,
+) -> Option<i32> {
+    let QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::And { filters },
+        },
+    } = expr
+    else {
+        return None;
+    };
+    let predicate = match filters.as_slice() {
+        [TargetFilter::ParentTarget, typed @ TargetFilter::Typed(_)]
+        | [typed @ TargetFilter::Typed(_), TargetFilter::ParentTarget] => typed,
+        _ => return None,
+    };
+    if target_filter_reads_chosen_target(predicate, TargetRead::Any) {
+        return None;
+    }
+    let matching: HashSet<ObjectId> =
+        crate::game::ability_utils::declared_target_entries_in_chain(ability)
+            .into_iter()
+            .filter_map(|entry| {
+                let TargetRef::Object(id) = entry.target else {
+                    return None;
+                };
+                let pin = entry.pin?;
+                (pin.object_id == id
+                    && pin.is_current(state)
+                    && target_ref_matches_cost_filter(
+                        state,
+                        source_id,
+                        player,
+                        &TargetRef::Object(id),
+                        predicate,
+                    ))
+                .then_some(id)
+            })
+            .collect();
+    Some(i32::try_from(matching.len()).unwrap_or(i32::MAX))
+}
+
 fn parsed_condition_satisfied_with_committed_targets(
     state: &GameState,
     player: PlayerId,
@@ -44790,10 +44843,15 @@ fn parsed_condition_satisfied_with_committed_targets(
             rhs,
         } if parsed_condition_reads_targets(condition, TargetRead::Any) => {
             let chain = ability_with_chain_targets(ability);
-            comparator.evaluate(
-                super::quantity::resolve_quantity_with_targets(state, lhs, &chain),
-                super::quantity::resolve_quantity_with_targets(state, rhs, &chain),
-            )
+            let resolve = |expr: &QuantityExpr| {
+                committed_activation_target_population_count(
+                    state, player, source_id, ability, expr,
+                )
+                .unwrap_or_else(|| {
+                    super::quantity::resolve_quantity_with_targets(state, expr, &chain)
+                })
+            };
+            comparator.evaluate(resolve(lhs), resolve(rhs))
         }
         // The per-opponent comparison binds each opponent as the scoped player
         // for its right-hand side, exactly as the target-free evaluator does,

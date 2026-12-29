@@ -3995,6 +3995,49 @@ fn detect_dynamic_qty(
     if per_attacking_aura_host_copies_cover_marker(cleaned, &markers, scoped) {
         return;
     }
+    // CR 608.2d + CR 707.2: the selected-object set itself carries the
+    // quantity here. CopyTokenOf's tracked-set resolver creates one copy per
+    // chosen object (including none), not one copy of a single source. Require
+    // the complete printed pair, the distinct-name selection and the exact
+    // typed copy; a second unrepresented quantity must still warn.
+    if markers == ["for each "]
+        && cleaned.matches("for each ").count() == 1
+        && cleaned.trim().trim_end_matches('.').ends_with(
+            "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
+        )
+    {
+        use crate::types::ability::{
+            ChooseFromZoneConstraint, ControllerRef, SharedQuality, SharedQualityRelation,
+            ThisWayCause, TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneOwner,
+        };
+        let controlled_token = |ty| TargetFilter::Typed(
+            TypedFilter::new(ty).controller(ControllerRef::You)
+                .properties(vec![FilterProp::Token, FilterProp::InZone { zone: Zone::Battlefield }])
+        );
+        let expected = TargetFilter::Or { filters: vec![
+            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
+        ] };
+        let complete_pairs = unit_roots(scoped).filter(|root| {
+            matches!(root.effect.as_ref(), Effect::ChooseFromZone {
+                count: u32::MAX, zone: Zone::Battlefield, additional_zones,
+                zone_owner: ZoneOwner::Controller, chooser: ZoneChoiceChooser::Controller,
+                candidate_source: ZoneChoiceCandidateSource::Direct, up_to: true,
+                filter: Some(filter),
+                constraint: Some(ChooseFromZoneConstraint::SharesQualities { qualities, relation: SharedQualityRelation::DoesNotShare }),
+                ..
+            } if additional_zones.is_empty() && *filter == expected && qualities == &[SharedQuality::Name])
+                && root.sub_ability.as_deref().is_some_and(|copy| matches!(
+                    copy.effect.as_ref(), Effect::CopyTokenOf {
+                        target: TargetFilter::TrackedSetFiltered { id, filter, caused_by: Some(ThisWayCause::Chosen) },
+                        owner: TargetFilter::Controller,
+                        count: QuantityExpr::Fixed { value: 1 }, source_filter: None, ..
+                    } if id.0 == 0 && **filter == expected
+                ) && copy.sub_ability.is_none())
+        }).count();
+        if complete_pairs == 1 {
+            return;
+        }
+    }
     // CR 705.2: "For each flip you won, …" (Crazed Firecat, Mirror March, Goblin
     // Traprunner) is deliberately NOT exempted. `FlipCoins` runs its count-one
     // `win_effect` once per won flip, so the reward is not one batched addition

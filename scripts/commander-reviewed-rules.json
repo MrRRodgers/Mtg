@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "3a0610d7bbcfe029cab78e682bf1bf536ee4e2b6df2cdf5c1cb938d2818f18fd",
+  "generated_export_sha256": "f25b2981773c23a852a9c695d69826c7dc1416c2cb515c65b080467102533ccb",
   "patches": [
     {
       "key": "angrath's fury",
@@ -1269,6 +1269,677 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "battle for bretagard",
+      "identity": {
+        "name": "Battle for Bretagard",
+        "scryfall_oracle_id": "8294539d-7982-4ec9-8392-99eed78542f5",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 1/1 white Human Warrior creature token.\nII — Create a 1/1 green Elf Warrior creature token.\nIII — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": [
+            "Saga"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Human Warrior",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Human",
+                  "Warrior"
+                ],
+                "colors": [
+                  "White"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 1",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 1
+            },
+            "saga_chapter": 1,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Elf Warrior",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Elf",
+                  "Warrior"
+                ],
+                "colors": [
+                  "Green"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 2",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 2
+            },
+            "saga_chapter": 2,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "TargetOnly",
+                "target": {
+                  "type": "Or",
+                  "filters": [
+                    {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Artifact"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "Token"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "Token"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "declares_chosen_group": 0,
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "CopyTokenOf",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false,
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": null
+              },
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 3",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 3
+            },
+            "saga_chapter": 3,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "lore",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "Saga ETB lore counter",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "III — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that'",
+            "line_index": 3,
+            "unit_span": {
+              "first_line": 3,
+              "last_line": 3,
+              "start_byte": 198,
+              "end_byte": 353,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              2
+            ],
+            "gap": {
+              "kind": "unparsed_quantity",
+              "operand": "of them"
+            }
+          }
+        ]
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Human Warrior",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Human",
+                  "Warrior"
+                ],
+                "colors": [
+                  "White"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 1",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 1
+            },
+            "saga_chapter": 1,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Elf Warrior",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Elf",
+                  "Warrior"
+                ],
+                "colors": [
+                  "Green"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 2",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 2
+            },
+            "saga_chapter": 2,
+            "batched": false
+          },
+          {
+            "mode": "CounterAdded",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChooseFromZone",
+                "count": 4294967295,
+                "zone": "Battlefield",
+                "zone_owner": "Controller",
+                "filter": {
+                  "type": "Or",
+                  "filters": [
+                    {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Artifact"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "Token"
+                        },
+                        {
+                          "type": "InZone",
+                          "zone": "Battlefield"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "Token"
+                        },
+                        {
+                          "type": "InZone",
+                          "zone": "Battlefield"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "chooser": "Controller",
+                "candidate_source": "Direct",
+                "up_to": true,
+                "constraint": {
+                  "type": "SharesQualities",
+                  "qualities": [
+                    "Name"
+                  ],
+                  "relation": "DoesNotShare"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "CopyTokenOf",
+                  "target": {
+                    "type": "TrackedSetFiltered",
+                    "id": 0,
+                    "filter": {
+                      "type": "Or",
+                      "filters": [
+                        {
+                          "type": "Typed",
+                          "type_filters": [
+                            "Artifact"
+                          ],
+                          "controller": "You",
+                          "properties": [
+                            {
+                              "type": "Token"
+                            },
+                            {
+                              "type": "InZone",
+                              "zone": "Battlefield"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "Typed",
+                          "type_filters": [
+                            "Creature"
+                          ],
+                          "controller": "You",
+                          "properties": [
+                            {
+                              "type": "Token"
+                            },
+                            {
+                              "type": "InZone",
+                              "zone": "Battlefield"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "caused_by": "Chosen"
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false,
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Chapter 3",
+            "constraint": null,
+            "condition": null,
+            "counter_filter": {
+              "counter_type": "lore",
+              "threshold": 3
+            },
+            "saga_chapter": 3,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "lore",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "Saga ETB lore counter",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      }
     },
     {
       "key": "bloatfly swarm",
@@ -26221,6 +26892,276 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "wayta, trainer prodigy",
+      "identity": {
+        "name": "Wayta, Trainer Prodigy",
+        "scryfall_oracle_id": "e507df33-d150-4b21-8ddb-90799f412dd8",
+        "oracle_text": "Haste\n{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.\nIf a creature you control being dealt damage causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Green",
+            "White"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Haste"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Fight",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Another"
+                  }
+                ]
+              },
+              "subject": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Green"
+                    ],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "This ability costs {2} less to activate if it targets two creatures you control"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "DoubleTriggers": {
+                "cause": {
+                  "ControlledCreature": {
+                    "event": "DealtDamage"
+                  }
+                }
+              }
+            },
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Permanent"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "If a creature you control being dealt damage causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Fight",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Another"
+                  }
+                ]
+              },
+              "subject": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Green"
+                    ],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "cost_reduction": {
+              "amount_per": 2,
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "condition": {
+                "type": "QuantityComparison",
+                "lhs": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "ObjectCount",
+                    "filter": {
+                      "type": "And",
+                      "filters": [
+                        {
+                          "type": "ParentTarget"
+                        },
+                        {
+                          "type": "Typed",
+                          "type_filters": [
+                            "Creature"
+                          ],
+                          "controller": "You",
+                          "properties": []
+                        }
+                      ]
+                    }
+                  }
+                },
+                "comparator": "EQ",
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 2
+                }
+              }
+            },
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "DoubleTriggers": {
+                "cause": {
+                  "ControlledCreature": {
+                    "event": "DealtDamage"
+                  }
+                }
+              }
+            },
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Permanent"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "If a creature you control being dealt damage causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "winding constrictor",
       "identity": {
         "name": "Winding Constrictor",
@@ -26986,6 +27927,20 @@
         "three dog, galaxy news dj"
       ],
       "tested_raw_export_sha256": "3a0610d7bbcfe029cab78e682bf1bf536ee4e2b6df2cdf5c1cb938d2818f18fd"
+    },
+    {
+      "generated_export_sha256": "bbaba486bd254610f359ae4b66c102c63ca8821cf7ccabb87675afe7bfab8652",
+      "keys": [
+        "wayta, trainer prodigy"
+      ],
+      "tested_raw_export_sha256": "bbaba486bd254610f359ae4b66c102c63ca8821cf7ccabb87675afe7bfab8652"
+    },
+    {
+      "generated_export_sha256": "f25b2981773c23a852a9c695d69826c7dc1416c2cb515c65b080467102533ccb",
+      "keys": [
+        "battle for bretagard"
+      ],
+      "tested_raw_export_sha256": "f25b2981773c23a852a9c695d69826c7dc1416c2cb515c65b080467102533ccb"
     }
   ],
   "verified_stale_markers": [

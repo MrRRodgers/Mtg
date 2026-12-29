@@ -2229,9 +2229,10 @@ export interface GameObject {
   /** Filtered by engine to the original chooser, until the linked reveal cost is paid. */
   secret_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
   additional_secret_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
-  linked_opponent_multiple_choices_unsupported?: boolean;
+  linked_opponent_house_rule_applies?: boolean;
   /** Public only after the linked cost was paid; not a generic choice rule. */
   revealed_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+  additional_revealed_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
   class_level?: number;
   devotion?: number;
   available_mana_pips?: ManaPip[];

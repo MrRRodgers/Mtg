@@ -224,7 +224,7 @@
       "playerValue": "プレイヤー{{id}}",
       "secretOpponent": "秘密の対戦相手（自分のみ）：{{player}}",
       "revealedOpponent": "公開された対戦相手：{{player}}",
-      "repeatedSecretUnsupported": "秘密の選択が複数回行われました。この相互作用はまだ未対応のため、公開できません。",
+      "repeatedSecretHouseRule": "秘密の選択を繰り返した場合のハウスルール（非公式）：自分の選択をすべて一度に公開し、選んだ対戦相手のいずれかがコントロールする、あなたを攻撃しているクリーチャー1体を追放する。",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "不明",
       "kind": {

@@ -50,6 +50,20 @@ describe("DeckRulesReadiness", () => {
     expect(screen.getByText("Unrecognized card")).toBeInTheDocument();
   });
 
+  it("distinguishes the playable house rule from missing mechanics", async () => {
+    const user=userEvent.setup();
+    render(<DeckRulesReadiness compatibility={compatible({
+      total_unique:3, supported_unique:2, unsupported_cards:[{
+        name:"Stalking Leonin", gaps:["HouseRule:secret_linked_opponent_reveal_all"],
+        gap_details:[{handler:"HouseRule:secret_linked_opponent_reveal_all",source_text:"House rule: reveal both choices once; exile one matching attacker."}]
+      }]
+    })}/>);
+    expect(screen.getByText(/playable with a Commander Table house rule/)).toBeInTheDocument();
+    expect(screen.queryByText(/Some cards have missing/)).not.toBeInTheDocument();
+    await user.click(screen.getByText("View affected cards"));
+    expect(screen.getByText(/reveal both choices once/)).toBeInTheDocument();
+  });
+
   it("distinguishes coverage from correctness", () => {
     render(<DeckRulesReadiness compatibility={compatible({
       total_unique: 60,
