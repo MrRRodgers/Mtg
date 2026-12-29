@@ -72,6 +72,8 @@ interface CommandDockProps {
   inactive?: boolean;
   /** The rail's commander home (see CommanderCardZone `railHome`). */
   railHome?: boolean;
+  /** Compact landscape phone tile beside the local library and exile piles. */
+  footerHome?: boolean;
 }
 
 /** Card-size CSS vars the dock's children read (`CommanderCardZone` → --card-*,
@@ -99,7 +101,7 @@ const POPOVER_SCALE = 1;
  *  - **compact**: a collapsed pile (commander thumbnail + emblem/damage badges)
  *    that expands to a popover on hover/click.
  */
-export function CommandDock({ playerId, isMirrored, splitOverview = false, underPiles = false, inactive = false, railHome = false }: CommandDockProps) {
+export function CommandDock({ playerId, isMirrored, splitOverview = false, underPiles = false, inactive = false, railHome = false, footerHome = false }: CommandDockProps) {
   const { t } = useTranslation("game");
   const mode = useResolvedCommandZoneDisplay();
   const gameState = useGameStore((s) => s.gameState);
@@ -174,6 +176,7 @@ export function CommandDock({ playerId, isMirrored, splitOverview = false, under
   return (
     <CompactCommandDock
       inactive={inactive}
+      footerHome={footerHome}
       isMirrored={isMirrored}
       commanders={commandZoneLeadersForPlayer}
       conspiracies={conspiraciesForPlayer}
@@ -190,6 +193,7 @@ export function CommandDock({ playerId, isMirrored, splitOverview = false, under
 
 interface CompactCommandDockProps {
   inactive?: boolean;
+  footerHome?: boolean;
   isMirrored: boolean;
   dockRole: "player" | "opponent";
   commanders: GameObject[];
@@ -203,6 +207,7 @@ interface CompactCommandDockProps {
 
 function CompactCommandDock({
   inactive = false,
+  footerHome = false,
   isMirrored,
   dockRole,
   commanders,
@@ -271,26 +276,42 @@ function CompactCommandDock({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  useEffect(() => {
+  const popoverMounted = popoverPos !== null;
+  useLayoutEffect(() => {
     if (!open) return;
 
     function updatePosition() {
       const rect = anchorRef.current?.getBoundingClientRect();
       if (!rect) return;
-      setPopoverPos({
-        left: rect.right,
-        top: isMirrored ? rect.bottom + 4 : rect.top - 4,
-      });
+      let left = rect.right;
+      let top = isMirrored ? rect.bottom + 4 : rect.top - 4;
+      if (footerHome) {
+        // The relocated tile has the opposite horizontal edge constraint.
+        // Keep a damage-only panel inside the empty lower-left footer whenever
+        // it fits; tall command-card panels may rise, but always remain onscreen.
+        const panel = popoverRef.current?.getBoundingClientRect();
+        const footer = anchorRef.current?.closest("[data-phone-footer]")?.getBoundingClientRect();
+        const width = panel?.width ?? 0;
+        const height = panel?.height ?? 0;
+        const minTop = Math.min((footer?.top ?? 0) + 4, window.innerHeight - height - 4);
+        left = Math.max(4, Math.min(rect.right - width, window.innerWidth - width - 4));
+        top = Math.max(4, minTop, Math.min(rect.top - height - 4, window.innerHeight - height - 4));
+      }
+      setPopoverPos(previous => previous?.left === left && previous.top === top ? previous : { left, top });
     }
 
     updatePosition();
+    const observer = footerHome && typeof ResizeObserver !== "undefined" ? new ResizeObserver(updatePosition) : null;
+    if (anchorRef.current) observer?.observe(anchorRef.current);
+    if (popoverRef.current) observer?.observe(popoverRef.current);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [isMirrored, open]);
+  }, [footerHome, isMirrored, open, popoverMounted]);
 
   useEffect(() => () => {
     if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
@@ -388,7 +409,7 @@ function CompactCommandDock({
             ...dockStyle(POPOVER_SCALE),
             left: popoverPos.left,
             top: popoverPos.top,
-            transform: isMirrored ? "translateX(-100%)" : "translate(-100%, -100%)",
+            transform: footerHome ? undefined : isMirrored ? "translateX(-100%)" : "translate(-100%, -100%)",
           }}
         >
           {children}

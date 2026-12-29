@@ -198,6 +198,7 @@ import { DayNightBadge } from "../components/hud/HudBadges.tsx";
 import { GraveyardPile } from "../components/zone/GraveyardPile.tsx";
 import { LibraryPile } from "../components/zone/LibraryPile.tsx";
 import { CommandDock } from "../components/zone/CommandDock.tsx";
+import { useResolvedCommandZoneDisplay } from "../hooks/useResolvedCommandZoneDisplay.ts";
 import { ExilePile } from "../components/zone/ExilePile.tsx";
 import { ZoneViewer } from "../components/zone/ZoneViewer.tsx";
 import {
@@ -1185,6 +1186,12 @@ function GamePageContent({
   const compactTouchRail = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
   const isSpectatorMode = useSpectatorMode();
   const phoneDock = compactTouchRail && !slimBar && !isSpectatorMode;
+  const landscapePhone = useMediaQuery("(orientation: landscape)");
+  const commandZoneDisplay = useResolvedCommandZoneDisplay();
+  // The compact command tile (including commander damage) belongs beside
+  // the local pile controls, not on the battlefield's artifact/support wing.
+  // Keep the explicit inline layout, portrait, and the desktop rail unchanged.
+  const commandBesidePiles = phoneDock && landscapePhone && commandZoneDisplay === "compact";
   const railStripShown = useMediaQuery("(width < 64rem) and (orientation: landscape)");
   const cardCarried = useUiStore((s) => s.isDragging || s.cardCarrySettleOwners.size > 0);
   useGameViewportLock();
@@ -2287,7 +2294,7 @@ function GamePageContent({
                 phoneDock={phoneDock}
                 commandUnderPilesFor={opponentDockPlayerId}
                 commandReserve={commandReserve}
-                commandInRail={slimBar && !isSpectatorMode}
+                commandInRail={(slimBar && !isSpectatorMode) || commandBesidePiles}
                 onKickPlayer={isP2PHost ? handleKickPlayer : undefined}
                 onViewZone={handleViewZone}
                 tableWashHost={tableWashHost}
@@ -2398,6 +2405,12 @@ function GamePageContent({
                 }
                 phoneHitArea
               />
+              {commandBesidePiles && (
+                <div data-phone-command-home="" className="self-end shrink-0 empty:hidden" inert={isReconnecting}>
+                  <CommandDock playerId={perspectivePlayerId} isMirrored={false}
+                    inactive={flexEditMode || isReconnecting} footerHome />
+                </div>
+              )}
             </div>
           </DraggableWidget>
           {/* The slim bar, docked under the hand and centred on the same centre
