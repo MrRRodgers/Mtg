@@ -44342,6 +44342,42 @@ fn try_parse_cast_effect(lower: &str, ctx: &ParseContext) -> Option<Effect> {
         || scan_contains_phrase(rest, "without paying their mana cost");
     let constraint = parse_cast_permission_constraint(rest);
 
+    // CR 607.2a + CR 608.2g: an unbounded free cast from the source's
+    // persistent linked-exile pile is a resolution-owned casting window,
+    // not an indefinite permission nor an unrestricted Any target. The
+    // entire printed clause must be consumed before taking this path; a
+    // separate timing/quantity qualifier cannot be silently discarded.
+    if mode == CardPlayMode::Cast
+        && without_paying
+        && all_consuming((
+            tag::<_, _, E>("any number of cards exiled with "),
+            parse_exile_link_host,
+            tag(" without paying their mana costs"),
+            opt(tag(".")),
+        ))
+        .parse(rest)
+        .is_ok()
+    {
+        return Some(Effect::CastFromZone {
+            target: TargetFilter::ExiledBySource,
+            without_paying_mana_cost: true,
+            mode,
+            cast_transformed: false,
+            alt_ability_cost: None,
+            constraint: None,
+            duration: None,
+            driver: CastFromZoneDriver::ResolutionWindow {
+                bounds: crate::types::ability::ResolutionCastWindow {
+                    pool: crate::types::ability::ResolutionCastPool::SourceLinked,
+                    ..crate::types::ability::ResolutionCastWindow::UNBOUNDED
+                },
+            },
+            mana_spend_permission: None,
+            cast_cost_modifier: None,
+            additional_cost: None,
+        });
+    }
+
     // Branch 1: anaphoric forms. Order longer-first ("one of those cards"
     // before "those cards") so the prefix-match doesn't shadow the longer
     // anaphor. The `OneOfBatch` arms live in the shared
@@ -63199,6 +63235,28 @@ fn parse_effect_chain_ir_body(
                     && condition.zone_changed_this_way_head().is_some()
             }) && explicit_typed_target_clause(&clause.effect, &recipient_anaphor_lower);
         let has_prior_typed_target = chain_has_prior_typed_referent(builder.clauses(), false);
+        // CR 601.2b/c + CR 702.33g: in the kicked destroy/damage grammar the
+        // pronoun is the spell, the demonstrative supplies the destroyed
+        // permanent's mana value, and the independent creature target exists
+        // only for the single kicker. Encode its exact count (0 or 1) from
+        // KickerCount, so declaration happens before targets and unkicked
+        // casts cannot be obliged to choose a creature (Orim's Thunder).
+        let kicked_destroy_damage_target = matches!(condition.as_ref(), Some(AbilityCondition::AdditionalCostPaid { subject: ObjectScope::Source, .. }))
+            && builder.clauses().last().is_some_and(|prev| matches!(prev.parsed.effect, Effect::Destroy { .. }))
+            && normalized_lower.trim_end_matches('.').ends_with("if this spell was kicked, it deals damage equal to that permanent's mana value to target creature")
+            && matches!(&clause.effect, Effect::DealDamage { amount: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Demonstrative } }, .. });
+        if kicked_destroy_damage_target {
+            if let Effect::DealDamage { target, .. } = &mut clause.effect {
+                *target = TargetFilter::Typed(TypedFilter {
+                    type_filters: vec![TypeFilter::Creature],
+                    controller: None,
+                    properties: vec![],
+                });
+            }
+            clause.multi_target = Some(MultiTargetSpec::exact(QuantityExpr::Ref {
+                qty: QuantityRef::KickerCount,
+            }));
+        }
         // Kicker clauses referencing "that creature"/"it" inherit the parent's target.
         // CR 608.2c: its `!builder.is_empty()` gate is intentionally broad
         // (many antecedent shapes reach this without a `target_filter()`, e.g. a typed
@@ -63210,6 +63268,7 @@ fn parse_effect_chain_ir_body(
         // which is scoped to exactly the reported bug class.
         if condition.is_some()
             && !is_distributed_chunk
+            && !kicked_destroy_damage_target
             // CR 608.2c: a gate that measures the chain's tracked set ("If all
             // cards revealed this way are creature cards, put those cards …")
             // names the same set its clause's "those cards" does; that set is

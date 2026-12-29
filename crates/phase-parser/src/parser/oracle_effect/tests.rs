@@ -9005,6 +9005,32 @@ fn named_damage_source_multi_recipient_chain_keeps_cant_block_rider() {
     );
 }
 
+/// CR 702.33g: a separately announced kicked damage target is needed only
+/// when the additional cost is paid; its amount reads the other target.
+#[test]
+fn kicked_destroy_damage_keeps_independent_creature_target() {
+    let parsed = parse_oracle_text(
+        "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nDestroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+        "Orim's Thunder", &[], &["Instant".to_string()], &[],
+    );
+    let root = &parsed.abilities[0];
+    assert!(matches!(root.effect.as_ref(), Effect::Destroy { .. }));
+    let damage = root
+        .sub_ability
+        .as_deref()
+        .expect("kicked damage instruction");
+    assert!(matches!(damage.effect.as_ref(), Effect::DealDamage {
+        amount: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Demonstrative } },
+        target: TargetFilter::Typed(filter), ..
+    } if filter.type_filters == vec![TypeFilter::Creature]));
+    assert_eq!(
+        damage.multi_target,
+        Some(MultiTargetSpec::exact(QuantityExpr::Ref {
+            qty: QuantityRef::KickerCount
+        }))
+    );
+}
+
 /// SHAPE: Volcanic Vision's demonstrative names the returned card only for its
 /// mana-value amount; the printed spell remains the damage source.
 #[test]
@@ -117855,6 +117881,41 @@ fn forge_of_heroes_full_oracle_preserves_properties_only_target() {
     assert_eq!(filter.controller, None);
     assert!(filter.properties.contains(&FilterProp::IsCommander));
     assert!(filter.properties.contains(&FilterProp::EnteredThisTurn));
+
+    // Each printed counter instruction must keep its independent condition.
+    // A creature planeswalker qualifies for both, not an either/or choice.
+    let creature_counter = declaration.sub_ability.as_ref().expect("creature counter");
+    let walker_counter = creature_counter
+        .sub_ability
+        .as_ref()
+        .expect("walker counter");
+    for (def, kind, typ) in [
+        (
+            creature_counter,
+            CounterType::Plus1Plus1,
+            TypeFilter::Creature,
+        ),
+        (
+            walker_counter,
+            CounterType::Loyalty,
+            TypeFilter::Planeswalker,
+        ),
+    ] {
+        assert!(
+            matches!(&*def.effect, Effect::PutCounter { counter_type, count: QuantityExpr::Fixed { value: 1 }, .. } if *counter_type == kind),
+            "{def:?}"
+        );
+        assert!(
+            matches!(&def.condition, Some(AbilityCondition::TargetMatchesFilter { filter: TargetFilter::Typed(filter), .. }) if filter.type_filters == vec![typ]),
+            "{def:?}"
+        );
+    }
+    assert!(walker_counter.sub_ability.is_none());
+    assert_eq!(walker_counter.sub_link, SubAbilityLink::SequentialSibling);
+    assert_eq!(
+        walker_counter.sibling_condition,
+        SiblingCondition::ReplicatedOrBranch
+    );
 
     // Synthetic counted sibling exercises the separate clause-level guard.
     let counted = parse_effect_clause(

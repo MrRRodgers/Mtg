@@ -1,0 +1,35 @@
+/** CR 601.2c, 608.2b, 608.2h: actual four-player Commander; branches from an unedited legal save. */
+import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {resolve} from 'node:path';import {pathToFileURL} from 'node:url';
+const [js,wasm,db]=process.argv.slice(2);assert(js&&wasm&&db);const e=await import(pathToFileURL(resolve(js)).href);await e.default({module_or_path:await WebAssembly.compile(await readFile(wasm))});assert(e.load_card_database(await readFile(db))>36000);const cfg=e.getFormatRegistry().find(x=>x.format==='Commander').default_config;
+const decks=[{commander:['Wyleth, Soul of Steel'],main_deck:[...Array(65).fill('Plains'),"Orim's Thunder",...Array(33).fill('Mountain')],sideboard:[]},{commander:['Isamaru, Hound of Konda'],main_deck:['Mind Stone',...Array(14).fill('Plains'),'Darksteel Ingot',...Array(83).fill('Snow-Covered Plains')],sideboard:[]},{commander:['Yahenni, Undying Partisan'],main_deck:[...Array(70).fill('Swamp'),'Viscera Seer',...Array(28).fill('Snow-Covered Swamp')],sideboard:[]},{commander:['Zurgo Bellstriker'],main_deck:Array(99).fill('Mountain'),sideboard:[]}];for(const [i,d] of decks.entries()){const c=e.evaluate_deck_compatibility_js({...d,selected_format:'Commander',selected_match_type:'Bo1',player_count:4,summary_only:false});assert(c.selected_format_compatible,JSON.stringify(c));if(i===0)assert(!c.coverage.unsupported_cards.some(c=>c.name==="Orim's Thunder"),JSON.stringify(c.coverage));}
+e.clear_game_state();e.initialize_game({player:decks[0],opponent:decks[1],ai_decks:decks.slice(2),ai_difficulties:['Medium','Medium','Medium']},593,cfg,{match_type:'Bo1'},4,0);const state=()=>e.get_game_state().state,exact=()=>JSON.parse(e.export_game_state_json()).state;const initial=exact(),id=n=>Object.values(initial.objects).find(o=>o.name===n).id;const orim=id("Orim's Thunder"),stone=id('Mind Stone'),ingot=id('Darksteel Ingot'),seer=id('Viscera Seer');for(const [p,i] of [[0,orim],[1,stone],[1,ingot],[2,seer]])assert(initial.players[p].hand.includes(i),JSON.stringify({p,i,name:initial.objects[i].name}));
+function submit(p,a){const r=e.submit_action(p,a);assert.equal(r.status,'applied',JSON.stringify({p,a,status:r.status}));}
+function common(g,q,p,legal){if(q.type==='DeclareAttackers')return {type:'DeclareAttackers',data:{attacks:[]}};if(q.type==='DeclareBlockers')return {type:'DeclareBlockers',data:{assignments:[]}};if(q.type==='DiscardToHandSize'||q.type==='DiscardChoice'){const z=exact();return {type:'SelectCards',data:{cards:q.data.cards.filter(id=>['Plains','Swamp','Mountain','Snow-Covered Plains','Snow-Covered Swamp'].includes(z.objects[id]?.name)).slice(0,q.data.count)}};}return legal[0];}
+for(let p=0;p<4;p++)submit(p,{type:'MulliganDecision',data:{choice:{type:'Keep'}}});let actions=0,save;
+for(;actions<950;actions++){
+ const g=state(),q=g.waiting_for,p=q.data?.player??q.data?.pending?.[0]?.player,legal=e.get_legal_actions_for_viewer_js(p).actions;let a;
+ if(q.type==='Priority'){
+   a=legal.find(a=>a.type==='PlayLand');if(!a){const wants=p===1?[stone,ingot]:p===2?[seer]:[];a=legal.find(a=>a.type==='CastSpell'&&wants.includes(a.data.object_id));}
+   const lands=g.battlefield.map(i=>g.objects[i]).filter(o=>o.controller===0&&['Plains','Mountain'].includes(o.name)&&!o.tapped);
+   if(!a&&p===0&&g.active_player===0&&lands.length>=4&&lands.some(o=>o.name==='Mountain')&&lands.some(o=>o.name==='Plains')&&[stone,ingot,seer].every(i=>g.objects[i].zone==='Battlefield')&&!g.objects[stone].tapped&&g.battlefield.some(i=>g.objects[i].controller===1&&g.objects[i].name.includes('Plains')&&!g.objects[i].tapped)&&legal.some(a=>a.type==='CastSpell'&&a.data.object_id===orim)){
+     save=e.export_game_state_json();console.log('setup done',actions,g.turn_number);break;
+   }
+   a??=legal.find(a=>a.type==='PassPriority');
+ }else a=common(g,q,p,legal);assert(a,JSON.stringify({q,p,actions}));submit(p,a);
+}assert(save);
+for(const branch of ['kicked','unkicked','artifactIllegal','creatureIllegal','indestructible']){
+ e.restore_game_state(save);e.resume_restored_game_state();let cast=false,kicker=false,targets=[],responded=false,sacrificed=false,finished=false,steps=0;
+ const artifact=branch==='indestructible'?ingot:stone;
+ for(;steps<200;steps++){
+  const g=state(),q=g.waiting_for,p=q.data?.player??q.data?.pending?.[0]?.player,legal=e.get_legal_actions_for_viewer_js(p).actions;let a;
+  if(cast&&g.objects[orim].zone==='Graveyard'&&g.stack.length===0){const x=exact(),damage=x.damage_dealt_this_turn.filter(d=>d.source_id===orim||d.source?.object_id===orim||d.source===orim);console.log(branch,'damage records',JSON.stringify(x.damage_dealt_this_turn));const expectDamage=['kicked','indestructible'].includes(branch);assert.equal(g.objects[seer].zone,expectDamage||branch==='creatureIllegal'?'Graveyard':'Battlefield');assert.equal(g.objects[artifact].zone,branch==='indestructible'?'Battlefield':'Graveyard');assert.equal(targets.length,branch==='unkicked'?1:2);if(expectDamage){assert.equal(damage.length,1);assert.equal(damage[0].amount,branch==='indestructible'?3:2);assert.deepEqual(damage[0].target,{Object:seer});}else assert.equal(damage.length,0);finished=true;break;}
+  if(q.type==='Priority'){
+   if(!cast&&p===0){a=legal.find(a=>a.type==='CastSpell'&&a.data.object_id===orim);if(a)cast=true;}
+   if(!a&&cast&&!responded&&g.objects[orim].zone==='Stack'&&targets.length===2){if(branch==='artifactIllegal'&&p===1){console.log('artifact response legal',legal.filter(a=>a.type==='ActivateAbility'&&a.data.source_id===stone));a=legal.find(a=>a.type==='ActivateAbility'&&a.data.source_id===stone&&a.data.ability_index===1);}else if(branch==='creatureIllegal'&&p===2){a=legal.find(a=>a.type==='ActivateAbility'&&a.data.source_id===seer);}if(a){responded=true;console.log(branch,'responding',JSON.stringify(a));}}
+   a??=legal.find(a=>a.type==='PassPriority');
+  }else if(q.type==='OptionalCostChoice'){assert(!kicker&&targets.length===0,'kicker must be declared before selecting any target');kicker=true;const index=branch==='unkicked'?1:0;a=legal.find(a=>a.type==='DecideOptionalCost'&&a.data.index===index);console.log(branch,'kicker',JSON.stringify(legal));}
+  else if(q.type==='TargetSelection'){assert.equal(p,0);const choices=legal.filter(a=>a.type==='ChooseTarget'),offers=choices.map(a=>a.data.target?.Object).filter(Number.isInteger);console.log(branch,'target offers',offers);const want=targets.length===0?artifact:seer;target: {assert(offers.includes(want));if(targets.length===0)assert(!offers.includes(seer));else assert(!offers.includes(stone)&&!offers.includes(ingot));}targets.push(want);a=choices.find(a=>a.data.target?.Object===want);}
+  else if(q.type==='PayCost'&&responded&&p===2){assert.deepEqual(q.data.choices,[seer]);a={type:'SelectCards',data:{cards:[seer]}};sacrificed=true;}
+  else a=common(g,q,p,legal);assert(a,JSON.stringify({branch,q,p,targets,kicker,responded,steps}));submit(p,a);
+ }assert(finished&&kicker&&steps<200);if(['artifactIllegal','creatureIllegal'].includes(branch))assert(responded);console.log(JSON.stringify({branch,steps,targets,kicker,responded,sacrificed,finished}));
+}

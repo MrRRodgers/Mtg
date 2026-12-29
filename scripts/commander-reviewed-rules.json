@@ -29707,6 +29707,2367 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "forge of heroes",
+      "identity": {
+        "name": "Forge of Heroes",
+        "scryfall_oracle_id": "77807103-bcd5-479f-bedd-f5d97aa6d3d2",
+        "oracle_text": "{T}: Add {C}.\n{T}: Choose target commander that entered this turn. Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.",
+        "mana_cost": {
+          "type": "NoCost"
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Land"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Mana",
+              "produced": {
+                "type": "Colorless",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              }
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Add {C}.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "is_mana_ability": true
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "TargetOnly",
+              "target": {
+                "type": "Typed",
+                "type_filters": [],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "IsCommander"
+                  },
+                  {
+                    "type": "EnteredThisTurn"
+                  }
+                ]
+              }
+            },
+            "declares_chosen_group": 0,
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "put_counter_tail",
+                "description": "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "TargetMatchesFilter",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Planeswalker"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "use_lki": false
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{T}: Choose target commander that entered this turn. Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "type": "Tap"
+            },
+            "description": "{T}: Add {C}.",
+            "duration": null,
+            "effect": {
+              "produced": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "Colorless"
+              },
+              "type": "Mana"
+            },
+            "forward_result": false,
+            "is_mana_ability": true,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          },
+          {
+            "condition": null,
+            "cost": {
+              "type": "Tap"
+            },
+            "declares_chosen_group": 0,
+            "description": "{T}: Choose target commander that entered this turn. Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "IsCommander"
+                  },
+                  {
+                    "type": "EnteredThisTurn"
+                  }
+                ],
+                "type": "Typed",
+                "type_filters": []
+              },
+              "type": "TargetOnly"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": {
+                "filter": {
+                  "controller": null,
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "TargetMatchesFilter",
+                "use_lki": false
+              },
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "counter_type": "P1P1",
+                "target": {
+                  "type": "ParentTarget"
+                },
+                "type": "PutCounter"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": {
+                  "filter": {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Planeswalker"
+                    ]
+                  },
+                  "type": "TargetMatchesFilter",
+                  "use_lki": true
+                },
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "counter_type": "loyalty",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "type": "PutCounter"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sibling_condition": "ReplicatedOrBranch",
+                "sub_ability": null,
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "defense of the heart",
+      "identity": {
+        "name": "Defense of the Heart",
+        "scryfall_oracle_id": "e7e1b166-9267-426d-897d-24903327b48d",
+        "oracle_text": "At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Sacrifice",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "SearchLibrary",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": {
+                    "type": "UpTo",
+                    "max": {
+                      "type": "Fixed",
+                      "value": 2
+                    }
+                  },
+                  "reveal": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": "Library",
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "Any"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Shuffle",
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "Upkeep",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice ~, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "ObjectCount",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": "Opponent",
+                    "properties": []
+                  }
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 3
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": {
+              "comparator": "GE",
+              "lhs": {
+                "qty": {
+                  "filter": {
+                    "comparator": "GE",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 3
+                    },
+                    "filter": {
+                      "controller": null,
+                      "properties": [],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ]
+                    },
+                    "relation": {
+                      "type": "Opponent"
+                    },
+                    "type": "ControlsCount"
+                  },
+                  "type": "PlayerCount"
+                },
+                "type": "Ref"
+              },
+              "rhs": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "type": "QuantityComparison"
+            },
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "damage_kind": "Any",
+            "description": "At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice ~, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                },
+                "type": "Sacrifice"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "count": {
+                    "max": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "type": "UpTo"
+                  },
+                  "filter": {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ]
+                  },
+                  "reveal": false,
+                  "type": "SearchLibrary"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "destination": "Battlefield",
+                    "enter_tapped": false,
+                    "enter_transformed": false,
+                    "enters_attacking": false,
+                    "origin": "Library",
+                    "owner_library": false,
+                    "target": {
+                      "type": "Any"
+                    },
+                    "type": "ChangeZone"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": {
+                    "condition": null,
+                    "cost": null,
+                    "description": null,
+                    "duration": null,
+                    "effect": {
+                      "target": {
+                        "type": "Controller"
+                      },
+                      "type": "Shuffle"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": null,
+                    "target_prompt": null
+                  },
+                  "target_prompt": null
+                },
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "Phase",
+            "optional": false,
+            "origin": null,
+            "phase": "Upkeep",
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": null,
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "avatar of fury",
+      "identity": {
+        "name": "Avatar of Fury",
+        "scryfall_oracle_id": "4854f836-2247-43c3-adbc-1d1ee5eaf120",
+        "oracle_text": "If an opponent controls seven or more lands, this spell costs {6} less to cast.\nFlying\n{R}: This creature gets +1/+0 until end of turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 6
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Avatar"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 6
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 6
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Pump",
+              "power": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "toughness": {
+                "type": "Fixed",
+                "value": 0
+              },
+              "target": {
+                "type": "SelfRef"
+              }
+            },
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [
+                  "Red"
+                ],
+                "generic": 0
+              }
+            },
+            "sub_ability": null,
+            "duration": "UntilEndOfTurn",
+            "description": "{R}: ~ gets +1/+0 until end of turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": {
+              "ModifyCost": {
+                "mode": "Reduce",
+                "amount": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 6
+                },
+                "spell_filter": null
+              }
+            },
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "ObjectCount",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Land"
+                    ],
+                    "controller": "Opponent",
+                    "properties": []
+                  }
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 7
+              }
+            },
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [
+              "Hand",
+              "Stack",
+              "Command",
+              "Graveyard",
+              "Exile",
+              "Library"
+            ],
+            "characteristic_defining": false,
+            "description": "If an opponent controls seven or more lands, this spell costs {6} less to cast."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "cost": {
+                "generic": 0,
+                "shards": [
+                  "Red"
+                ],
+                "type": "Cost"
+              },
+              "type": "Mana"
+            },
+            "description": "{R}: ~ gets +1/+0 until end of turn.",
+            "duration": "UntilEndOfTurn",
+            "effect": {
+              "power": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "target": {
+                "type": "SelfRef"
+              },
+              "toughness": {
+                "type": "Fixed",
+                "value": 0
+              },
+              "type": "Pump"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "active_zones": [
+              "Hand",
+              "Stack",
+              "Command",
+              "Graveyard",
+              "Exile",
+              "Library"
+            ],
+            "affected": {
+              "type": "SelfRef"
+            },
+            "affected_zone": null,
+            "characteristic_defining": false,
+            "condition": {
+              "comparator": "GE",
+              "lhs": {
+                "qty": {
+                  "filter": {
+                    "comparator": "GE",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 7
+                    },
+                    "filter": {
+                      "controller": null,
+                      "properties": [],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Land"
+                      ]
+                    },
+                    "relation": {
+                      "type": "Opponent"
+                    },
+                    "type": "ControlsCount"
+                  },
+                  "type": "PlayerCount"
+                },
+                "type": "Ref"
+              },
+              "rhs": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "type": "QuantityComparison"
+            },
+            "description": "If an opponent controls seven or more lands, this spell costs {6} less to cast.",
+            "effect_zone": null,
+            "mode": {
+              "ModifyCost": {
+                "amount": {
+                  "generic": 6,
+                  "shards": [],
+                  "type": "Cost"
+                },
+                "mode": "Reduce",
+                "spell_filter": null
+              }
+            },
+            "modifications": []
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "orim's thunder",
+      "identity": {
+        "name": "Orim's Thunder",
+        "scryfall_oracle_id": "380429d5-82db-449c-b9b9-3e82ab987972",
+        "oracle_text": "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nDestroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Kicker": {
+              "type": "Cost",
+              "shards": [
+                "Red"
+              ],
+              "generic": 0
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Destroy",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Artifact"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Enchantment"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                ]
+              },
+              "cant_regenerate": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DealDamage",
+                "amount": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "ObjectManaValue",
+                    "scope": {
+                      "type": "Demonstrative"
+                    }
+                  }
+                },
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "AdditionalCostPaid"
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Destroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "description": "Destroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+            "duration": null,
+            "effect": {
+              "cant_regenerate": false,
+              "target": {
+                "filters": [
+                  {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Artifact"
+                    ]
+                  },
+                  {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Enchantment"
+                    ]
+                  }
+                ],
+                "type": "Or"
+              },
+              "type": "Destroy"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": {
+                "type": "AdditionalCostPaid"
+              },
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "amount": {
+                  "qty": {
+                    "scope": {
+                      "type": "Demonstrative"
+                    },
+                    "type": "ObjectManaValue"
+                  },
+                  "type": "Ref"
+                },
+                "target": {
+                  "controller": null,
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "DealDamage"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "multi_target": {
+                "max": {
+                  "qty": {
+                    "type": "KickerCount"
+                  },
+                  "type": "Ref"
+                },
+                "min": {
+                  "qty": {
+                    "type": "KickerCount"
+                  },
+                  "type": "Ref"
+                }
+              },
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "target_wrong"
+    },
+    {
+      "key": "izzet chemister",
+      "identity": {
+        "name": "Izzet Chemister",
+        "scryfall_oracle_id": "e4a3d6f3-36ba-4e6d-a254-351bc8886f20",
+        "oracle_text": "Haste\n{R}, {T}: Exile target instant or sorcery card from your graveyard.\n{1}{R}, {T}, Sacrifice this creature: Cast any number of cards exiled with this creature without paying their mana costs.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Goblin",
+            "Wizard"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Haste"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Exile",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ],
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ],
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Red"
+                    ],
+                    "generic": 0
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{R}, {T}: Exile target instant or sorcery card from your graveyard.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "CastFromZone",
+              "target": {
+                "type": "Any"
+              },
+              "without_paying_mana_cost": true,
+              "mode": "Cast"
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Red"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "SelfRef"
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{R}, {T}, Sacrifice ~: Cast any number of cards exiled with ~ without paying their mana costs.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_choice_timing": "Resolution",
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "cost": {
+                    "generic": 0,
+                    "shards": [
+                      "Red"
+                    ],
+                    "type": "Cost"
+                  },
+                  "type": "Mana"
+                },
+                {
+                  "type": "Tap"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{R}, {T}: Exile target instant or sorcery card from your graveyard.",
+            "duration": null,
+            "effect": {
+              "destination": "Exile",
+              "enter_tapped": false,
+              "enter_transformed": false,
+              "enters_attacking": false,
+              "origin": "Graveyard",
+              "owner_library": false,
+              "target": {
+                "filters": [
+                  {
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ]
+                  },
+                  {
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ]
+                  }
+                ],
+                "type": "Or"
+              },
+              "type": "ChangeZone"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          },
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "cost": {
+                    "generic": 1,
+                    "shards": [
+                      "Red"
+                    ],
+                    "type": "Cost"
+                  },
+                  "type": "Mana"
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "count": 1,
+                  "target": {
+                    "type": "SelfRef"
+                  },
+                  "type": "Sacrifice"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{1}{R}, {T}, Sacrifice ~: Cast any number of cards exiled with ~ without paying their mana costs.",
+            "duration": null,
+            "effect": {
+              "driver": {
+                "ResolutionWindow": {
+                  "bounds": {
+                    "pool": "SourceLinked"
+                  }
+                }
+              },
+              "mode": "Cast",
+              "target": {
+                "type": "ExiledBySource"
+              },
+              "type": "CastFromZone",
+              "without_paying_mana_cost": true
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_choice_timing": "Resolution",
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
+    },
+    {
+      "key": "tectonic giant",
+      "identity": {
+        "name": "Tectonic Giant",
+        "scryfall_oracle_id": "0e5e46e3-f9af-47cc-a740-bf808d5cb4b1",
+        "oracle_text": "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one —\n• This creature deals 3 damage to each opponent.\n• Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Elemental",
+            "Giant"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [],
+                "duration": null,
+                "target": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "modal": {
+                "min_choices": 1,
+                "max_choices": 1,
+                "mode_count": 2,
+                "mode_descriptions": [
+                  "~ deals 3 damage to each opponent.",
+                  "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card."
+                ],
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                }
+              },
+              "mode_abilities": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "DamageEachPlayer",
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 3
+                    },
+                    "player_filter": {
+                      "type": "Opponent"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ExileTop",
+                    "player": {
+                      "type": "Controller"
+                    },
+                    "count": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "position": {
+                      "type": "Top"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "ChooseFromZone",
+                      "count": 1,
+                      "zone": "Exile",
+                      "zone_owner": "Controller",
+                      "chooser": "Controller",
+                      "up_to": false
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "GrantCastingPermission",
+                        "permission": {
+                          "type": "PlayFromExile",
+                          "duration": {
+                            "UntilEndOfNextTurnOf": {
+                              "player": {
+                                "type": "Controller"
+                              }
+                            }
+                          },
+                          "granted_to": 0
+                        },
+                        "target": {
+                          "type": "TrackedSet",
+                          "id": 0
+                        }
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": {
+                        "UntilEndOfNextTurnOf": {
+                          "player": {
+                            "type": "Controller"
+                          }
+                        }
+                      },
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false,
+                      "sub_link": "SequentialSibling"
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ],
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "BecomesTarget",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [],
+                "duration": null,
+                "target": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "modal": {
+                "min_choices": 1,
+                "max_choices": 1,
+                "mode_count": 2,
+                "mode_descriptions": [
+                  "~ deals 3 damage to each opponent.",
+                  "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card."
+                ],
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                }
+              },
+              "mode_abilities": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "DamageEachPlayer",
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 3
+                    },
+                    "player_filter": {
+                      "type": "Opponent"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ExileTop",
+                    "player": {
+                      "type": "Controller"
+                    },
+                    "count": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "position": {
+                      "type": "Top"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "ChooseFromZone",
+                      "count": 1,
+                      "zone": "Exile",
+                      "zone_owner": "Controller",
+                      "chooser": "Controller",
+                      "up_to": false
+                    },
+                    "cost": null,
+                    "sub_ability": {
+                      "kind": "Spell",
+                      "effect": {
+                        "type": "GrantCastingPermission",
+                        "permission": {
+                          "type": "PlayFromExile",
+                          "duration": {
+                            "UntilEndOfNextTurnOf": {
+                              "player": {
+                                "type": "Controller"
+                              }
+                            }
+                          },
+                          "granted_to": 0
+                        },
+                        "target": {
+                          "type": "TrackedSet",
+                          "id": 0
+                        }
+                      },
+                      "cost": null,
+                      "sub_ability": null,
+                      "duration": {
+                        "UntilEndOfNextTurnOf": {
+                          "player": {
+                            "type": "Controller"
+                          }
+                        }
+                      },
+                      "description": null,
+                      "target_prompt": null,
+                      "condition": null,
+                      "optional_targeting": false,
+                      "optional": false,
+                      "forward_result": false,
+                      "sub_link": "SequentialSibling"
+                    },
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              ],
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": {
+              "type": "StackSpell"
+            },
+            "description": "Whenever ~ becomes the target of a spell an opponent controls",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever ~ attacks",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "duration": null,
+                "static_abilities": [],
+                "target": null,
+                "type": "GenericEffect"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "modal": {
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                },
+                "max_choices": 1,
+                "min_choices": 1,
+                "mode_count": 2,
+                "mode_descriptions": [
+                  "~ deals 3 damage to each opponent.",
+                  "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card."
+                ]
+              },
+              "mode_abilities": [
+                {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 3
+                    },
+                    "player_filter": {
+                      "type": "Opponent"
+                    },
+                    "type": "DamageEachPlayer"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "count": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "player": {
+                      "type": "Controller"
+                    },
+                    "position": {
+                      "type": "Top"
+                    },
+                    "type": "ExileTop"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": {
+                    "condition": null,
+                    "cost": null,
+                    "description": null,
+                    "duration": null,
+                    "effect": {
+                      "chooser": "Controller",
+                      "count": 1,
+                      "type": "ChooseFromZone",
+                      "up_to": false,
+                      "zone": "Exile",
+                      "zone_owner": "Controller"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": {
+                      "condition": null,
+                      "cost": null,
+                      "description": null,
+                      "duration": {
+                        "UntilEndOfNextTurnOf": {
+                          "player": {
+                            "type": "Controller"
+                          }
+                        }
+                      },
+                      "effect": {
+                        "permission": {
+                          "duration": {
+                            "UntilEndOfNextTurnOf": {
+                              "player": {
+                                "type": "Controller"
+                              }
+                            }
+                          },
+                          "granted_to": 0,
+                          "type": "PlayFromExile"
+                        },
+                        "target": {
+                          "id": 0,
+                          "type": "TrackedSet"
+                        },
+                        "type": "GrantCastingPermission"
+                      },
+                      "forward_result": false,
+                      "kind": "Spell",
+                      "optional": false,
+                      "optional_targeting": false,
+                      "sub_ability": null,
+                      "sub_link": "SequentialSibling",
+                      "target_prompt": null
+                    },
+                    "target_prompt": null
+                  },
+                  "target_prompt": null
+                }
+              ],
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "Attacks",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          },
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever ~ becomes the target of a spell an opponent controls",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "duration": null,
+                "static_abilities": [],
+                "target": null,
+                "type": "GenericEffect"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "modal": {
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                },
+                "max_choices": 1,
+                "min_choices": 1,
+                "mode_count": 2,
+                "mode_descriptions": [
+                  "~ deals 3 damage to each opponent.",
+                  "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card."
+                ]
+              },
+              "mode_abilities": [
+                {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 3
+                    },
+                    "player_filter": {
+                      "type": "Opponent"
+                    },
+                    "type": "DamageEachPlayer"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "count": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "player": {
+                      "type": "Controller"
+                    },
+                    "position": {
+                      "type": "Top"
+                    },
+                    "type": "ExileTop"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": {
+                    "condition": null,
+                    "cost": null,
+                    "description": null,
+                    "duration": null,
+                    "effect": {
+                      "chooser": "Controller",
+                      "count": 1,
+                      "type": "ChooseFromZone",
+                      "up_to": false,
+                      "zone": "Exile",
+                      "zone_owner": "Controller"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": {
+                      "condition": null,
+                      "cost": null,
+                      "description": null,
+                      "duration": {
+                        "UntilEndOfNextTurnOf": {
+                          "player": {
+                            "type": "Controller"
+                          }
+                        }
+                      },
+                      "effect": {
+                        "permission": {
+                          "duration": {
+                            "UntilEndOfNextTurnOf": {
+                              "player": {
+                                "type": "Controller"
+                              }
+                            }
+                          },
+                          "granted_to": 0,
+                          "type": "PlayFromExile"
+                        },
+                        "target": {
+                          "id": 0,
+                          "type": "TrackedSet"
+                        },
+                        "type": "GrantCastingPermission"
+                      },
+                      "forward_result": false,
+                      "kind": "Spell",
+                      "optional": false,
+                      "optional_targeting": false,
+                      "sub_ability": null,
+                      "sub_link": "SequentialSibling",
+                      "target_prompt": null
+                    },
+                    "target_prompt": null
+                  },
+                  "target_prompt": null
+                }
+              ],
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "BecomesTarget",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": {
+              "filters": [
+                {
+                  "type": "StackSpell"
+                },
+                {
+                  "controller": "Opponent",
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": []
+                }
+              ],
+              "type": "And"
+            },
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
+    },
+    {
+      "key": "boreas charger",
+      "identity": {
+        "name": "Boreas Charger",
+        "scryfall_oracle_id": "f6dae324-cc79-4093-8cce-667015c1de6d",
+        "oracle_text": "Flying\nWhen this creature leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Pegasus"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "LeavesBattlefield",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Choose",
+                "choice_type": "Opponent",
+                "persist": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "SearchLibrary",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "reveal": true
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": "Library",
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "Any"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": true,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Shuffle",
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield",
+              "Graveyard",
+              "Exile"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "Flying\nWhen this creature leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of P",
+            "line_index": 1,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 1,
+              "start_byte": 0,
+              "end_byte": 283,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ],
+            "gap": {
+              "kind": "unparsed_quantity",
+              "operand": "plains cards equal to the difference"
+            }
+          }
+        ]
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "When ~ leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "choice_type": {
+                  "Opponent": {
+                    "restriction": {
+                      "comparator": "GT",
+                      "count": {
+                        "qty": {
+                          "filter": {
+                            "controller": "You",
+                            "properties": [
+                              {
+                                "type": "InZone",
+                                "zone": "Battlefield"
+                              }
+                            ],
+                            "type": "Typed",
+                            "type_filters": [
+                              "Land"
+                            ]
+                          },
+                          "type": "ObjectCount"
+                        },
+                        "type": "Ref"
+                      },
+                      "filter": {
+                        "controller": null,
+                        "properties": [],
+                        "type": "Typed",
+                        "type_filters": [
+                          "Land"
+                        ]
+                      },
+                      "relation": {
+                        "type": "Opponent"
+                      },
+                      "type": "ControlsCount"
+                    }
+                  }
+                },
+                "persist": false,
+                "type": "Choose"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "count": {
+                    "inner": {
+                      "exprs": [
+                        {
+                          "qty": {
+                            "filter": {
+                              "controller": {
+                                "ChosenPlayer": {
+                                  "index": 0
+                                }
+                              },
+                              "properties": [
+                                {
+                                  "type": "InZone",
+                                  "zone": "Battlefield"
+                                }
+                              ],
+                              "type": "Typed",
+                              "type_filters": [
+                                "Land"
+                              ]
+                            },
+                            "type": "ObjectCount"
+                          },
+                          "type": "Ref"
+                        },
+                        {
+                          "factor": -1,
+                          "inner": {
+                            "qty": {
+                              "filter": {
+                                "controller": "You",
+                                "properties": [
+                                  {
+                                    "type": "InZone",
+                                    "zone": "Battlefield"
+                                  }
+                                ],
+                                "type": "Typed",
+                                "type_filters": [
+                                  "Land"
+                                ]
+                              },
+                              "type": "ObjectCount"
+                            },
+                            "type": "Ref"
+                          },
+                          "type": "Multiply"
+                        }
+                      ],
+                      "type": "Sum"
+                    },
+                    "minimum": 0,
+                    "type": "ClampMin"
+                  },
+                  "filter": {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Land",
+                      {
+                        "Subtype": "Plains"
+                      }
+                    ]
+                  },
+                  "reveal": true,
+                  "split": {
+                    "primary_count": 1,
+                    "primary_destination": "Battlefield",
+                    "primary_enter_tapped": true,
+                    "rest_destination": "Hand"
+                  },
+                  "type": "SearchLibrary"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "target": {
+                      "type": "Controller"
+                    },
+                    "type": "Shuffle"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "LeavesBattlefield",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield",
+              "Graveyard",
+              "Exile"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [
@@ -30059,6 +32420,55 @@
         "wild ricochet"
       ],
       "tested_raw_export_sha256": "f5995a0cb82e8f650f8e1f6f96abd1a07abe008e4a38f69e945dc76bf0c64409"
+    },
+    {
+      "generated_export_sha256": "aee029a67f64da736ef97e8e8a9568add79cd295f3d15a84d7eaa3a9998ca110",
+      "keys": [
+        "forge of heroes"
+      ],
+      "tested_raw_export_sha256": "7e1af9ebd2ebeef7039ac52078d68393ceb5995556b02830f4c980e79b44f4f3"
+    },
+    {
+      "generated_export_sha256": "62e08fd11309deb8228f1c2f3a0a2090726803b9f8d49e5017b68e34144fe616",
+      "keys": [
+        "defense of the heart"
+      ],
+      "tested_raw_export_sha256": "f5995a0cb82e8f650f8e1f6f96abd1a07abe008e4a38f69e945dc76bf0c64409"
+    },
+    {
+      "generated_export_sha256": "3f64ed32ec7189fd16655d1714aa5dc578b88532db933a75ec6e6005afdc966c",
+      "keys": [
+        "avatar of fury"
+      ],
+      "tested_raw_export_sha256": "f5995a0cb82e8f650f8e1f6f96abd1a07abe008e4a38f69e945dc76bf0c64409"
+    },
+    {
+      "generated_export_sha256": "6a5b169e4ac19ef9418a6ff156e32f59d3dc8fc0a929b0adfd171a3b42272ba7",
+      "keys": [
+        "orim's thunder"
+      ],
+      "tested_raw_export_sha256": "5d013dc6de3b9aad9152e7ae141bcbe0be17c0ba65af9225c7b8afe280c9e812"
+    },
+    {
+      "generated_export_sha256": "0b0e199f221aeaf38c60a856f1d29482664da4a5def0051327954a4b23ee0b5b",
+      "keys": [
+        "izzet chemister"
+      ],
+      "tested_raw_export_sha256": "2d2b72d43ed7785b17017a3663d08b8ed57c625699ca9f8612abee35598d4813"
+    },
+    {
+      "generated_export_sha256": "3ffa33a67f6909c495ceee2159db76f5f1ae7d31f97685fe93f7d5cab8e2cb5c",
+      "keys": [
+        "tectonic giant"
+      ],
+      "tested_raw_export_sha256": "d6a70b9ab0838836cf049bf0c127f870ce1b86afbb51d18bddd01550e2b568fc"
+    },
+    {
+      "generated_export_sha256": "d671c9929b055047591966d47b9cb18de304b2be731c817d9630ba48771d9f17",
+      "keys": [
+        "boreas charger"
+      ],
+      "tested_raw_export_sha256": "d6a70b9ab0838836cf049bf0c127f870ce1b86afbb51d18bddd01550e2b568fc"
     }
   ],
   "verified_stale_markers": [

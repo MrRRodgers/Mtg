@@ -20319,12 +20319,23 @@ fn try_parse_event(
             SimpleEvent::BecomesTargetSpell { qualifier } => {
                 def.mode = TriggerMode::BecomesTarget;
                 set_trigger_subject(&mut def, subject);
-                def.valid_source = Some(if let Some(extra_filter) = qualifier {
-                    TargetFilter::And {
-                        filters: vec![TargetFilter::StackSpell, extra_filter],
-                    }
-                } else {
+                // CR 115.1: the spell-only form also admits an explicit
+                // source-controller qualifier (Tectonic Giant). Keep the
+                // StackSpell leg, plus any spell-kind and controller legs;
+                // do not broaden this to a stack ability.
+                let mut filters = vec![TargetFilter::StackSpell];
+                if let Some(extra_filter) = qualifier {
+                    filters.push(extra_filter);
+                }
+                if let Some(controller) = parse_target_source_controller(remaining) {
+                    filters.push(TargetFilter::Typed(
+                        TypedFilter::default().controller(controller),
+                    ));
+                }
+                def.valid_source = Some(if filters.len() == 1 {
                     TargetFilter::StackSpell
+                } else {
+                    TargetFilter::And { filters }
                 });
             }
             // CR 702.165a + CR 115.1: the targeting source must be a Backup
@@ -31228,5 +31239,68 @@ mod attached_set_trigger_tests {
                 to: AttachmentReferent::Host { filter }
             } if **filter == TargetFilter::Typed(TypedFilter::creature())
         ));
+    }
+}
+
+#[cfg(test)]
+mod spell_only_targeting_source_controller_tests {
+    use super::*;
+    use crate::parser::oracle::parse_oracle_text;
+
+    #[test]
+    fn tectonic_giant_modal_trigger_restricts_targeting_source_to_opponent_spell() {
+        let parsed = parse_oracle_text(
+            "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one —\n• This creature deals 3 damage to each opponent.\n• Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
+            "Tectonic Giant", &[], &["Creature".to_owned()], &["Elemental".to_owned(), "Giant".to_owned()],
+        );
+        assert!(
+            parsed.parse_warnings.is_empty(),
+            "{:?}",
+            parsed.parse_warnings
+        );
+        let attacked = parsed
+            .triggers
+            .iter()
+            .find(|t| t.mode == TriggerMode::Attacks)
+            .expect("attack mode");
+        assert_eq!(attacked.valid_source, None);
+        let targeted = parsed
+            .triggers
+            .iter()
+            .find(|t| t.mode == TriggerMode::BecomesTarget)
+            .expect("target mode");
+        assert_eq!(
+            targeted.valid_source,
+            Some(TargetFilter::And {
+                filters: vec![
+                    TargetFilter::StackSpell,
+                    TargetFilter::Typed(TypedFilter::default().controller(ControllerRef::Opponent))
+                ]
+            })
+        );
+        assert_eq!(
+            attacked.execute, targeted.execute,
+            "same two modes on both trigger events"
+        );
+    }
+
+    #[test]
+    fn spell_kind_and_controller_qualifier_are_intersected_not_widened() {
+        let parsed = parse_oracle_text(
+            "Whenever this creature becomes the target of an instant or sorcery spell you control, draw a card.",
+            "Fixture", &[], &["Creature".to_owned()], &[],
+        );
+        let trigger = parsed.triggers.first().expect("trigger");
+        assert_eq!(trigger.mode, TriggerMode::BecomesTarget);
+        let Some(TargetFilter::And { filters }) = &trigger.valid_source else {
+            panic!("expected spell, kind and controller conjunction");
+        };
+        assert_eq!(filters.len(), 3);
+        assert_eq!(filters[0], TargetFilter::StackSpell);
+        assert!(matches!(filters[1], TargetFilter::Or { .. }));
+        assert_eq!(
+            filters[2],
+            TargetFilter::Typed(TypedFilter::default().controller(ControllerRef::You))
+        );
     }
 }

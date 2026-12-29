@@ -5171,6 +5171,121 @@ fn parse_flash_cleanup_sacrifice_casting_option(
     Some((SpellCastingOption::as_though_had_flash(), trigger))
 }
 
+/// CR 608.2d + CR 609.3 + CR 701.23d: the comparative opponent-choice and
+/// search clauses of the land-deficit split-search grammar name the same land
+/// populations. The generic sentence parser cannot infer the operands of
+/// "the difference" from the next sentence, so pair the exact complete grammar
+/// with its parsed Choose → Search → Move → Shuffle carrier before auditing.
+fn bind_chosen_opponent_land_deficit_search(result: &mut ParsedAbilities) {
+    use crate::types::ability::{
+        Comparator, PlayerChoiceDistinctness, PlayerRelation, SearchDestinationSplit,
+    };
+    use crate::types::zones::EtbTapState;
+    let lands = |controller: Option<ControllerRef>| {
+        TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Land],
+            controller: controller.clone(),
+            properties: if controller.is_some() {
+                vec![FilterProp::InZone {
+                    zone: Zone::Battlefield,
+                }]
+            } else {
+                vec![]
+            },
+        })
+    };
+    let count = |controller| QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: lands(Some(controller)),
+        },
+    };
+    for trigger in &mut result.triggers {
+        if trigger.mode != TriggerMode::LeavesBattlefield
+            || trigger.valid_card != Some(TargetFilter::SelfRef)
+            || !trigger.description.as_deref().is_some_and(|text| {
+                text.to_ascii_lowercase().trim_end_matches('.').ends_with(", choose an opponent who controls more lands than you. search your library for a number of plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle")
+            }) { continue; }
+        let Some(root) = trigger.execute.as_deref_mut() else {
+            continue;
+        };
+        let Effect::Choose { choice_type, .. } = root.effect.as_mut() else {
+            continue;
+        };
+        let Some(search) = root.sub_ability.as_deref_mut() else {
+            continue;
+        };
+        let Effect::SearchLibrary {
+            filter,
+            count: search_count,
+            reveal,
+            split,
+            ..
+        } = search.effect.as_mut()
+        else {
+            continue;
+        };
+        let Some(shuffle) = search.sub_ability.as_deref().and_then(|delivery| {
+            matches!(
+                delivery.effect.as_ref(),
+                Effect::ChangeZone {
+                    origin: Some(Zone::Library),
+                    destination: Zone::Battlefield,
+                    ..
+                }
+            )
+            .then(|| delivery.sub_ability.clone())
+            .flatten()
+        }) else {
+            continue;
+        };
+        if !matches!(
+            shuffle.effect.as_ref(),
+            Effect::Shuffle {
+                target: TargetFilter::Controller
+            }
+        ) {
+            continue;
+        }
+        let yours = count(ControllerRef::You);
+        *choice_type = ChoiceType::Opponent {
+            restriction: Some(Box::new(PlayerFilter::ControlsCount {
+                relation: PlayerRelation::Opponent,
+                filter: lands(None),
+                comparator: Comparator::GT,
+                count: Box::new(yours.clone()),
+            })),
+            distinctness: PlayerChoiceDistinctness::Independent,
+        };
+        *filter = TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Land, TypeFilter::Subtype("Plains".into())],
+            controller: None,
+            properties: vec![],
+        });
+        // A missing chosen opponent must yield zero, not the absolute value of
+        // your land count. The normal search/shuffle continuation remains.
+        *search_count = QuantityExpr::ClampMin {
+            inner: Box::new(QuantityExpr::Sum {
+                exprs: vec![
+                    count(ControllerRef::ChosenPlayer { index: 0 }),
+                    QuantityExpr::Multiply {
+                        factor: -1,
+                        inner: Box::new(yours),
+                    },
+                ],
+            }),
+            minimum: 0,
+        };
+        *reveal = true;
+        *split = Some(SearchDestinationSplit {
+            primary_destination: Zone::Battlefield,
+            primary_count: 1,
+            primary_enter_tapped: EtbTapState::Tapped,
+            rest_destination: Zone::Hand,
+        });
+        search.sub_ability = Some(shuffle);
+    }
+}
+
 /// Lower an `OracleDocIr` into the final `ParsedAbilities` via exhaustive match
 /// on each item's `OracleNodeIr` payload.
 ///
@@ -5494,6 +5609,10 @@ pub(crate) fn lower_oracle_ir(ir: &mut OracleDocIr) -> ParsedAbilities {
         &replacement_ids,
         &trigger_ids,
     );
+
+    // CR 608.2c: settle the paired land-deficit search's implicit difference
+    // before the swallow checker, which must see the actual quantity and split.
+    bind_chosen_opponent_land_deficit_search(&mut result);
 
     // Architectural rule: the parser must never silently discard Oracle text. Run
     // the swallow audit against the parsed result so any unrepresented clause

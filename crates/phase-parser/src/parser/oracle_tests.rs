@@ -47390,3 +47390,59 @@ fn the_miniaturizer_parses_without_gaps() {
         ]
     );
 }
+
+/// CR 608.2d + CR 609.3 + CR 701.23d: comparative opponent choice binds
+/// the following search's actual dynamic count and destination partition.
+#[test]
+fn chosen_opponent_land_deficit_search_preserves_quantity_and_split() {
+    use crate::types::ability::{
+        ChoiceType, ControllerRef, QuantityExpr, QuantityRef, TargetFilter, TypeFilter,
+    };
+    use crate::types::zones::{EtbTapState, Zone};
+    let r = parse(
+        "Flying\nWhen this creature leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.",
+        "Boreas Charger", &[], &["Creature"], &["Horse", "Spirit"],
+    );
+    let root = r.triggers[0].execute.as_deref().expect("LTB trigger");
+    assert!(matches!(
+        root.effect.as_ref(),
+        Effect::Choose {
+            choice_type: ChoiceType::Opponent {
+                restriction: Some(_),
+                ..
+            },
+            ..
+        }
+    ));
+    let search = root.sub_ability.as_deref().expect("comparative search");
+    let Effect::SearchLibrary {
+        filter: TargetFilter::Typed(filter),
+        count: QuantityExpr::ClampMin { inner, minimum: 0 },
+        reveal: true,
+        split: Some(split),
+        ..
+    } = search.effect.as_ref()
+    else {
+        panic!("expected real dynamic search: {search:?}")
+    };
+    assert_eq!(
+        filter.type_filters,
+        vec![TypeFilter::Land, TypeFilter::Subtype("Plains".into())]
+    );
+    assert!(
+        matches!(inner.as_ref(), QuantityExpr::Sum { exprs } if matches!(&exprs[0], QuantityExpr::Ref { qty: QuantityRef::ObjectCount { filter: TargetFilter::Typed(typed) } } if typed.controller == Some(ControllerRef::ChosenPlayer { index: 0 })))
+    );
+    assert_eq!(split.primary_destination, Zone::Battlefield);
+    assert_eq!(split.primary_count, 1);
+    assert_eq!(split.primary_enter_tapped, EtbTapState::Tapped);
+    assert_eq!(split.rest_destination, Zone::Hand);
+    assert!(matches!(
+        search.sub_ability.as_deref().unwrap().effect.as_ref(),
+        Effect::Shuffle { .. }
+    ));
+    assert!(
+        r.parse_warnings.is_empty(),
+        "typed quantity must reach coverage rather than be swallowed: {:?}",
+        r.parse_warnings
+    );
+}

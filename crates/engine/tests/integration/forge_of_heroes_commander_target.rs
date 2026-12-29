@@ -1,9 +1,11 @@
 //! Full-Oracle activation witness for property-only target declarations.
 
 use engine::game::ability_utils::{build_resolved_from_def, build_target_slots};
+use engine::game::object_reads::Reader;
 use engine::game::scenario::{GameScenario, P0, P1};
 use engine::types::ability::TargetRef;
 use engine::types::actions::GameAction;
+use engine::types::counter::CounterType;
 use engine::types::events::GameEvent;
 use engine::types::game_state::{CastPaymentMode, WaitingFor};
 use engine::types::phase::Phase;
@@ -11,10 +13,8 @@ use engine::types::phase::Phase;
 /// CR 903.3 + CR 115.1c: both commander designation and entry timing constrain
 /// the target announced for the activated ability.
 ///
-/// The printed "Put a +1/+1 counter on it if it's a creature and a loyalty
-/// counter on it if it's a planeswalker" is a pre-existing `put_counter_tail`
-/// gap (FU-5). This property-only target declaration row deliberately does not
-/// depend on that counter clause.
+/// CR 608.2c and 122.1: the independently gated counter instructions
+/// place only the creature counter on this target, not a loyalty counter.
 #[test]
 fn forge_of_heroes_targets_only_commander_entered_this_turn() {
     let mut scenario = GameScenario::new();
@@ -105,4 +105,7 @@ fn forge_of_heroes_targets_only_commander_entered_this_turn() {
     ));
     assert!(runner.state().stack.is_empty());
     assert!(runner.state().resolution_stack.is_empty());
+    let counters = runner.state().objects[&recent_commander].counters(Reader::Outside);
+    assert_eq!(counters.get(&CounterType::Plus1Plus1), Some(&1));
+    assert_eq!(counters.get(&CounterType::Loyalty), None);
 }

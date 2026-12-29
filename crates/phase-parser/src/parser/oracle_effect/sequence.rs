@@ -2705,6 +2705,20 @@ pub(super) fn split_clause_sequence(text: &str) -> Vec<ClauseChunk> {
                             // gate keeps multi-keyword lists ("gains flying and haste")
                             // — which do NOT match the recognizer — on the untouched
                             // single-clause path.
+                            // CR 608.2c: a pair of counter placements with separate
+                            // suffix guards names two independent instructions. Give
+                            // this recognized conjunction the same structural boundary
+                            // as a trailing guarded ", then" so settle_trailing_guard
+                            // releases the successor even when the first gate fails.
+                            let conditional_counter = conditional_counter_conjunct_prepend(
+                                &before_lower,
+                                remainder_trimmed,
+                            );
+                            let boundary = if conditional_counter.is_some() {
+                                ClauseBoundary::Then
+                            } else {
+                                ClauseBoundary::Comma
+                            };
                             if let Some(prepend) =
                                 combat_requirement_conjunct_prepend(before_and, remainder_trimmed)
                                     .or_else(|| {
@@ -2722,12 +2736,9 @@ pub(super) fn split_clause_sequence(text: &str) -> Vec<ClauseChunk> {
                                             remainder_trimmed,
                                         )
                                     })
+                                    .or(conditional_counter)
                             {
-                                push_clause_chunk(
-                                    &mut chunks,
-                                    before_and,
-                                    Some(ClauseBoundary::Comma),
-                                );
+                                push_clause_chunk(&mut chunks, before_and, Some(boundary));
                                 current.clear();
                                 compound_subject_each_sticky = false;
                                 self_possessive_holds_bare_and = false;
@@ -5294,6 +5305,55 @@ fn untap_restriction_conjunct_prepend(before_and: &str, remainder_trimmed: &str)
         return None;
     }
     continuous_grant_subject_prepend(before_and)
+}
+
+/// CR 608.2c + CR 122.1: independently gated counter placements can
+/// share the imperative "put". For example, Forge of Heroes puts one
+/// kind of counter if the chosen target is a creature, AND another kind
+/// if it is a planeswalker. Recover the elided "put", preserving the
+/// anaphoric recipient and each conjunct's own type condition. Restrict
+/// both halves to complete, independently type-gated placements on "it"
+/// so ordinary multi-counter lists and unparsed conditions stay intact.
+fn conditional_counter_conjunct_prepend(before_lower: &str, remainder: &str) -> Option<String> {
+    fn complete_placement(input: &str) -> bool {
+        let Ok(Some((_count, rest))) = parse_count_expr(input) else {
+            return false;
+        };
+        let Ok((tail, _kind)) = nom_primitives::parse_counter_type_typed(rest) else {
+            return false;
+        };
+        let Ok((type_phrase, _)) = (
+            alt((
+                tag::<_, _, OracleError<'_>>(" counters on it if "),
+                tag(" counter on it if "),
+            )),
+            alt((
+                tag("it's a "),
+                tag("it's an "),
+                tag("it is a "),
+                tag("it is an "),
+            )),
+        )
+            .parse(tail)
+        else {
+            return false;
+        };
+        let (filter, residual) = parse_type_phrase_folding(type_phrase);
+        residual.trim().is_empty()
+            && matches!(filter, TargetFilter::Typed(ref typed)
+                if !typed.type_filters.is_empty() && typed.properties.is_empty()
+                    && typed.controller.is_none())
+    }
+
+    let (head, _) = tag::<_, _, OracleError<'_>>("put ")
+        .parse(before_lower.trim())
+        .ok()?;
+    if !complete_placement(head) {
+        return None;
+    }
+    let lower = remainder.to_ascii_lowercase();
+    let sentence = lower.split('.').next()?.trim();
+    complete_placement(sentence).then(|| "put ".to_string())
 }
 
 /// Shared subject-reattach for a continuous "gain(s)/get(s)" conjunct-1: returns
