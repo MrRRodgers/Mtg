@@ -871,10 +871,12 @@ fn resolution_zone_candidates(
                 && !(terminal_shuffle_move && state.is_absorbed_merge_component(**id))
                 // CR 108.2 + CR 400.3 + CR 400.7j + CR 608.2d: a return
                 // referring to this instruction's arrivals chooses a real card
-                // still in the controller's graveyard at its recorded identity.
+                // still in its owner's graveyard at its recorded identity.
+                // The reader's noun filter below supplies any "your graveyard"
+                // restriction; a bare "a graveyard" does not restrict owner.
                 && recorded_arrivals.is_none_or(|records| {
                     object.is_represented_by_a_card()
-                        && state.object_in_players_zone(object, Zone::Graveyard, ability.controller)
+                        && state.object_in_players_zone(object, Zone::Graveyard, object.owner)
                         && records.iter().any(|record| {
                             record.object_id == **id
                                 && (record.from_zone == Some(Zone::Battlefield)
@@ -883,7 +885,7 @@ fn resolution_zone_candidates(
                                     || (record.from_zone.is_none()
                                         && object.split_from_merge_survivor.is_some()))
                                 && record.to_zone == Zone::Graveyard
-                                && record.arrival.owner == ability.controller
+                                && record.arrival.owner == object.owner
                                 && record.recorded_zone_change_successor()
                                     == Some(ObjectIncarnationRef::from_object(object))
                         })

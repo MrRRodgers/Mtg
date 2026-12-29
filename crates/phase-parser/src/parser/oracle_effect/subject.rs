@@ -7123,7 +7123,33 @@ fn build_continuous_clause(
         });
     }
 
-    let modifications = parse_continuous_modifications(predicate_text);
+    let mut modifications = parse_continuous_modifications(predicate_text);
+    // CR 113.11 + CR 611.2c + CR 613.1f: a resolution-created "lose X
+    // and can't have X" effect (Arcane Lighthouse) does more than remove
+    // the keyword at this timestamp: it forbids later grants too. Carry
+    // the denial as a recipient-local Layer 6 rule, on the same frozen
+    // recipients and for the same duration as the keyword removal.
+    let lower_predicate = predicate_text.to_lowercase();
+    let denied_tail = nom_primitives::split_once_on(&lower_predicate, "and can't have or gain ")
+        .or_else(|_| nom_primitives::split_once_on(&lower_predicate, "and can't have "));
+    if let Ok((_, (_, tail))) = denied_tail {
+        // List segmentation only; each member must parse all of its
+        // semantic text as a keyword. Refuse partial denial lists.
+        let denied: Option<Vec<_>> = tail
+            .split(" or ")
+            .flat_map(|part| part.split(" and "))
+            .map(|part| super::super::oracle_keyword::parse_router_keyword_fragment(part.trim()))
+            .collect();
+        if let Some(denied) = denied {
+            if denied.iter().all(|keyword| modifications.iter().any(|m| {
+                matches!(m, ContinuousModification::RemoveKeyword { keyword: removed } if removed == keyword)
+            })) {
+                modifications.extend(denied.into_iter().map(|keyword| {
+                    ContinuousModification::AddStaticMode { mode: StaticMode::CantHaveKeyword { keyword } }
+                }));
+            }
+        }
+    }
     if modifications.is_empty() {
         return None;
     }
@@ -18318,5 +18344,60 @@ mod entry_onset_tests {
                 .collect();
             assert_stamps_admit(name, &roots);
         }
+    }
+}
+
+#[cfg(test)]
+mod resolved_keyword_denial_tests {
+    use super::*;
+    use crate::parser::oracle::parse_oracle_text;
+
+    #[test]
+    fn arcane_lighthouse_carries_both_removals_and_both_forward_denials() {
+        let parsed = parse_oracle_text(
+            "{T}: Add {C}.\n{1}, {T}: Until end of turn, creatures your opponents control lose hexproof and shroud and can't have hexproof or shroud.",
+            "Arcane Lighthouse", &[], &["Land".to_owned()], &[],
+        );
+        assert!(
+            parsed.parse_warnings.is_empty(),
+            "{:?}",
+            parsed.parse_warnings
+        );
+        let [_, activated] = parsed.abilities.as_slice() else {
+            panic!("expected two abilities, got {:?}", parsed.abilities);
+        };
+        let Effect::GenericEffect {
+            static_abilities,
+            duration,
+            target,
+            ..
+        } = activated.effect.as_ref()
+        else {
+            panic!("expected continuous effect: {:?}", activated.effect);
+        };
+        assert_eq!(*duration, Some(Duration::UntilEndOfTurn));
+        assert_eq!(*target, None);
+        let [definition] = static_abilities.as_slice() else {
+            panic!("expected one def");
+        };
+        assert_eq!(
+            definition.affected,
+            Some(TargetFilter::Typed(
+                TypedFilter::creature().controller(ControllerRef::Opponent)
+            ))
+        );
+        for keyword in [Keyword::Hexproof, Keyword::Shroud] {
+            assert!(definition
+                .modifications
+                .contains(&ContinuousModification::RemoveKeyword {
+                    keyword: keyword.clone()
+                }));
+            assert!(definition
+                .modifications
+                .contains(&ContinuousModification::AddStaticMode {
+                    mode: StaticMode::CantHaveKeyword { keyword }
+                }));
+        }
+        assert_eq!(definition.modifications.len(), 4);
     }
 }

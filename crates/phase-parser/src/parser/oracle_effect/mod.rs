@@ -3502,18 +3502,21 @@ fn target_span_dropped_this_way_anaphor(span: &str, target: &TargetFilter) -> bo
 }
 
 /// CR 400.3 + CR 400.7j + CR 608.2d: A mandatory singular return from a
-/// preceding instruction's arrivals in the spell controller's graveyard.
-/// Clause IR assigns the preceding instruction; the return routes only
-/// recognize the complete descriptor and its ordinary battlefield delivery.
+/// preceding instruction's arrivals in a graveyard. The noun carries the
+/// owner restriction when the text says "your graveyard" rather than
+/// "a graveyard". Clause IR binds the exact preceding instruction.
 pub(crate) fn graveyard_arrival_return_spec(
     input: &str,
 ) -> OracleResult<'_, crate::types::ability::ReturnResultReadSpec> {
-    let (rest, _) = all_consuming((
+    let (rest, (_, _, _, _, owner, _, _, _, _)) = all_consuming((
         tag("return "),
         verify(nom_primitives::parse_number, |count| *count == 1),
         tag(" creature card "),
         tag("put into "),
-        tag("your graveyard "),
+        alt((
+            value(Some(ControllerRef::You), tag("your graveyard ")),
+            value(None, tag("a graveyard ")),
+        )),
         tag("this way "),
         tag("to the battlefield "),
         verify(parse_control_clause, |possessor| {
@@ -3522,19 +3525,16 @@ pub(crate) fn graveyard_arrival_return_spec(
         opt(tag(".")),
     ))
     .parse(input.trim())?;
+    let mut properties = vec![FilterProp::InZone {
+        zone: Zone::Graveyard,
+    }];
+    if let Some(controller) = owner {
+        properties.push(FilterProp::Owned { controller });
+    }
     Ok((
         rest,
         crate::types::ability::ReturnResultReadSpec {
-            noun: TypedFilter::creature()
-                .properties(vec![
-                    FilterProp::InZone {
-                        zone: Zone::Graveyard,
-                    },
-                    FilterProp::Owned {
-                        controller: ControllerRef::You,
-                    },
-                ])
-                .into(),
+            noun: TypedFilter::creature().properties(properties).into(),
             destination: Zone::Graveyard,
             recipient: ControllerRef::You,
         },
@@ -10047,6 +10047,62 @@ fn try_parse_tap_or_untap_choice(
     Some(clause)
 }
 
+/// CR 115.1d + CR 603.3d + CR 608.2d + CR 701.26a-b: an
+/// explicitly named event player may be given both the target announcement
+/// ("target ... of their choice") and the resolution-time tap/untap choice.
+/// Keep the trigger's controller unchanged: the chooser is not the controller
+/// for target legality (notably hexproof on that controller's permanents).
+/// Reuse the shared single-target choice lowering; only the two chooser
+/// bindings differ from the controller-default form.
+fn try_parse_event_player_tap_or_untap_choice(
+    tp: TextPair<'_>,
+    ctx: &mut ParseContext,
+) -> Option<ParsedEffectClause> {
+    if !ctx.in_trigger {
+        return None;
+    }
+
+    // Probe transactionally: a subject that isn't this supported event-player
+    // shape must not mutate the ordinary clause parser's context.
+    let mut probe = ctx.clone();
+    let app = subject::parse_leading_subject_application(tp.original, &mut probe)?;
+    if !app.is_optional || app.target.is_some() || app.affected != TargetFilter::TriggeringPlayer {
+        return None;
+    }
+    let predicate = subject::strip_subject_clause(tp.original)?;
+    let lower = predicate.to_ascii_lowercase();
+    let _ = nom_on_lower(&predicate, &lower, |i| {
+        value(
+            (),
+            (
+                alt((tag("tap or untap "), tag("untap or tap "))),
+                peek(tag("target ")),
+            ),
+        )
+        .parse(i)
+    })?;
+
+    // The actor names the announcement only when the printed target qualifier
+    // says so; do not silently assign other players' choices.
+    let (_, (before_choice, after_choice)) =
+        nom_primitives::split_once_on(&lower, " of their choice").ok()?;
+    if !after_choice.trim().is_empty() {
+        return None;
+    }
+    let predicate = &predicate[..before_choice.len()];
+    let mut clause =
+        try_parse_tap_or_untap_choice(TextPair::new(predicate, before_choice), &mut probe)?;
+    let Effect::ChooseOneOf { chooser, .. } = clause.sub_ability.as_deref_mut()?.effect.as_mut()
+    else {
+        return None;
+    };
+    *chooser = PlayerFilter::TriggeringPlayer;
+    clause.optional = true;
+    probe.target_chooser = Some(TargetFilter::TriggeringPlayer);
+    *ctx = probe;
+    Some(clause)
+}
+
 /// Separator combinator for disjunctive choice lists (CR 122.1 + CR 608.2d).
 /// Recognizes the Oxford-comma final separators (", or " / ", and "), the bare
 /// intra-list comma (", "), and the binary coordinators (" or " / " and ").
@@ -14953,7 +15009,9 @@ fn parse_effect_clause_inner_with_damage_context(
     // CR 115.1 + CR 608.2d + CR 701.26a-b: Shared-target tap/untap choice
     // must run before the generic "A or B" splitter and before simple `tap`
     // verb dispatch, otherwise the second instruction can be swallowed.
-    if let Some(clause) = try_parse_tap_or_untap_choice(tp, ctx) {
+    if let Some(clause) = try_parse_tap_or_untap_choice(tp, ctx)
+        .or_else(|| try_parse_event_player_tap_or_untap_choice(tp, ctx))
+    {
         return clause;
     }
 

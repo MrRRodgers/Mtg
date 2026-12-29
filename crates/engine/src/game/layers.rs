@@ -11157,6 +11157,54 @@ fn apply_combat_assignment_rule_effects_filtered(
     }
 }
 
+/// CR 113.11 + CR 702.11e: plain hexproof denial also covers every
+/// "hexproof from [quality]" variant. Other typed denials remain exact.
+fn keyword_denial_matches(denied: &Keyword, candidate: &Keyword) -> bool {
+    denied == candidate
+        || (denied == &Keyword::Hexproof
+            && candidate.kind() == crate::types::keywords::KeywordKind::Hexproof)
+}
+
+/// Shared population/condition check for the Layer 6 denial and a later
+/// resolution-created grant's admission gate.
+fn keyword_denial_applies(
+    state: &GameState,
+    source: &GameObject,
+    def: &StaticDefinition,
+    id: ObjectId,
+    ctx: &FilterContext,
+) -> bool {
+    let affected = match def.affected.as_ref() {
+        None => id == source.id,
+        Some(filter) => matches_target_filter(state, id, filter, ctx),
+    };
+    affected
+        && def.condition.as_ref().is_none_or(|condition| {
+            evaluate_condition_with_recipient(state, condition, source.controller, source.id, id)
+        })
+}
+
+/// CR 113.11: no resolution-created effect granting a forbidden keyword
+/// starts on this recipient. A later expiration of the prohibition cannot
+/// resurrect the attempted grant, but static grants are re-derived.
+pub(crate) fn keyword_denied_for_object(
+    state: &GameState,
+    id: ObjectId,
+    keyword: &Keyword,
+) -> bool {
+    if !state
+        .objects
+        .get(&id)
+        .is_some_and(|obj| obj.zone == Zone::Battlefield)
+    {
+        return false;
+    }
+    super::functioning_abilities::battlefield_functioning_statics(state).any(|(source, def)| {
+        matches!(&def.mode, StaticMode::CantHaveKeyword { keyword: denied } if keyword_denial_matches(denied, keyword))
+            && keyword_denial_applies(state, source, def, id, &FilterContext::from_source(state, source.id))
+    })
+}
+
 /// CR 613.1f: Layer 6 applies "effects that say an object can't have an ability."
 /// `StaticMode::CantHaveKeyword { keyword }` (Theros Archetype cycle, Arcane
 /// Lighthouse: "... can't have or gain [keyword]") denies the keyword to its
@@ -11179,31 +11227,14 @@ fn apply_cant_have_keyword_denials(
             if restrict_to.is_some_and(|ids| !ids.contains(&id)) {
                 continue;
             }
-            // CR 604.1: a static with no `affected` filter is intrinsically SelfRef.
-            let affected = match def.affected.as_ref() {
-                None => id == source.id,
-                Some(filter) => matches_target_filter(state, id, filter, &ctx),
-            };
-            if !affected {
-                continue;
+            if keyword_denial_applies(state, source, def, id, &ctx) {
+                denials.push((id, keyword.clone()));
             }
-            if let Some(condition) = def.condition.as_ref() {
-                if !evaluate_condition_with_recipient(
-                    state,
-                    condition,
-                    source.controller,
-                    source.id,
-                    id,
-                ) {
-                    continue;
-                }
-            }
-            denials.push((id, keyword.clone()));
         }
     }
     for (id, keyword) in denials {
         if let Some(obj) = state.objects.get_mut(&id) {
-            obj.retain_keywords(|k| k != &keyword);
+            obj.retain_keywords(|candidate| !keyword_denial_matches(&keyword, candidate));
         }
     }
 }

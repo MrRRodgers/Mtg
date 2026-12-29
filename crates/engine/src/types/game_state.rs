@@ -54716,6 +54716,22 @@ impl GameState {
         creating_ability: Option<&ResolvedAbility>,
     ) -> Option<u64> {
         debug_assert!(creating_ability.is_none_or(|ability| ability.source_id == source_id));
+        // CR 113.11 and Arcane Lighthouse's 2014-11-07 ruling: a subsequent
+        // resolution cannot create a forbidden keyword grant on that
+        // recipient. Preserve all independent modifications of the same
+        // effect, such as a power bonus. Broadcast characteristic-changing
+        // effects are normally installed per recipient by the resolver.
+        let mut modifications = modifications;
+        if let TargetFilter::SpecificObject { id } = &affected {
+            let count = modifications.len();
+            modifications.retain(|modification| {
+                !matches!(modification, ContinuousModification::AddKeyword { keyword }
+                    if crate::game::layers::keyword_denied_for_object(self, *id, keyword))
+            });
+            if count != 0 && modifications.is_empty() {
+                return None;
+            }
+        }
         self.transient_effect_begins(
             source_id,
             controller,

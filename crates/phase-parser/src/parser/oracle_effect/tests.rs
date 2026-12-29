@@ -40718,6 +40718,66 @@ fn graveyard_arrival_return_binds_unique_destroy_all_at_resolution() {
 }
 
 #[test]
+fn graveyard_arrival_return_without_owner_scope_binds_result_and_entry_rider() {
+    let chain = parse_effect_chain(
+        "Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control. It's a black Zombie in addition to its other colors and types. Exile ~.",
+        AbilityKind::Spell,
+    );
+    assert!(!ability_chain_has_unimplemented(&chain));
+    let result = chain.declares_return_result.expect("wipe result").id();
+    let reader = chain.sub_ability.as_deref().expect("return");
+    let (read_id, crate::types::ability::InstructionResultRead::ZoneChanges(spec)) =
+        reader.reads_return_result.as_ref().expect("bound result")
+    else {
+        panic!("expected zone changes reader");
+    };
+    assert_eq!(*read_id, result);
+    assert_eq!(
+        spec.noun,
+        TypedFilter::creature()
+            .properties(vec![FilterProp::InZone {
+                zone: Zone::Graveyard,
+            }])
+            .into(),
+    );
+    assert_eq!(reader.target_choice_timing, TargetChoiceTiming::Resolution);
+    assert!(matches!(
+        *reader.effect,
+        Effect::ChangeZone {
+            origin: Some(Zone::Graveyard),
+            destination: Zone::Battlefield,
+            enters_under: Some(ControllerRef::You),
+            ..
+        }
+    ));
+    let rider = reader.sub_ability.as_deref().expect("entry rider");
+    assert_eq!(rider.entry_onset, ContinuousEffectOnset::WithEntry);
+    assert!(matches!(
+        &*rider.effect,
+        Effect::GenericEffect { static_abilities, .. }
+            if static_abilities.iter().any(|def|
+                def.modifications.contains(&ContinuousModification::AddColor { color: ManaColor::Black })
+                && def.modifications.contains(&ContinuousModification::AddSubtype { subtype: "Zombie".to_string() })
+            )
+    ));
+    let exile = rider.sub_ability.as_deref().expect("exile the spell");
+    assert!(matches!(
+        *exile.effect,
+        Effect::ChangeZone {
+            destination: Zone::Exile,
+            target: TargetFilter::SelfRef,
+            ..
+        }
+    ));
+    // CR 608.2c: this way must not degrade to an arbitrary graveyard pick.
+    let unbound = parse_effect_chain(
+        "Return a creature card put into a graveyard this way to the battlefield under your control.",
+        AbilityKind::Spell,
+    );
+    assert!(ability_chain_has_unimplemented(&unbound));
+}
+
+#[test]
 fn goblin_guide_reveal_conditional_land() {
     let def = parse_effect_chain(
             "defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.",
