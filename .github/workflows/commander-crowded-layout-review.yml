@@ -1,0 +1,97 @@
+name: Commander crowded mobile board review
+on:
+  push:
+    branches: [commander-crowded-layout-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check exact reviewed UI source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin c8bb2a29a58fe170f4654f5b5d9bceed52db62f5
+          test "$(git diff --name-only c8bb2a29a58fe170f4654f5b5d9bceed52db62f5 HEAD | wc -l)" -eq 9
+          test "$(git rev-parse HEAD:client/e2e/commander-mobile-crowded-board.spec.ts)" = fae15c977b50cf49b0ec5d5a38f5d0173dc83563
+          test "$(git rev-parse HEAD:client/src/index.css)" = 74ee2ecf6a0a6a3a1de0e70609131345146bb1d3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 52417461936
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Check exact real engine and pinned card data
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd client/src/wasm && sha256sum --check <<'SHA'
+          dac526e542d3528cf57d9b06c8b2587b418fcb434fe79b2dff83a97f65869fb4  draft_wasm.d.ts
+          0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
+          91f0133638810f8f4afd195f9ff126ec19440e593cc43f6363efbfc63723c9ce  draft_wasm_bg.wasm
+          ec843cd9d5ca30a25228f82659f10ad4ec401e807831e4dcf47ceefa2507494e  draft_wasm_bg.wasm.d.ts
+          9046a64b5f362170788c5b3e6cca7e23716c9aa063e33cc5fbe54e55bb0b291f  engine_wasm.d.ts
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          edd5a635b0427fc18aa2576fa000e05e400ed4d286d213d9379bc146fb9cbba8  engine_wasm_bg.wasm
+          d456b3ace3fb14e47ea1fa4bfc6dbfe53f3ff1c8ee485d875222f8aa45266212  engine_wasm_bg.wasm.d.ts
+          SHA
+          )
+          curl -fsSL --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8' "$RUNNER_TEMP/base.json" | sha256sum --check
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public)
+          test "$filename" = card-data-73415627265698f4.json
+          printf '%s  %s\n' '73415627265698f42fd7f11afc53c105544a1ff7244b1165b6ff28bfc2ab2eff' "client/public/$filename" | sha256sum --check
+          echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Unit tests and actual production-format package
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false \
+            src/components/board/__tests__/PlayerArea.test.tsx \
+            src/components/board/__tests__/BattlefieldZoneOverflow.test.tsx \
+            src/components/board/__tests__/useFitSeatZoom.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.bounds.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx \
+            src/components/board/__tests__/ActionRailStatusRow.test.tsx \
+            src/components/board/__tests__/ActionButton.test.tsx \
+            src/components/controls/__tests__/MobilePhaseChip.test.tsx \
+            src/components/hud/__tests__/PlayerHud.test.tsx
+          pnpm build
+      - name: Verify iPhone and Android browser resume, real audio, stable rail and crowded board
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps webkit chromium
+          pnpm exec playwright test --config playwright.commander-safari.config.ts
+          pnpm exec playwright test --config playwright.commander-reopen.config.ts
+          pnpm exec playwright test --config playwright.commander-audio.config.ts
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts
+      - name: Retain mobile geometry proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crowded-mobile-board-review
+          path: client/test-results/
+          if-no-files-found: warn
+          retention-days: 7

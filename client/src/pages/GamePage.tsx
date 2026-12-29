@@ -1183,6 +1183,8 @@ function GamePageContent({
   const isCompactHeight = useIsCompactHeight();
   // The query the rail strip's CSS reads (`max-lg:landscape`), so the copy that shows is the one with the tick.
   const compactTouchRail = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
+  const isSpectatorMode = useSpectatorMode();
+  const phoneDock = compactTouchRail && !slimBar && !isSpectatorMode;
   const railStripShown = useMediaQuery("(width < 64rem) and (orientation: landscape)");
   const cardCarried = useUiStore((s) => s.isDragging || s.cardCarrySettleOwners.size > 0);
   useGameViewportLock();
@@ -1273,7 +1275,6 @@ function GamePageContent({
 
   const playerId = usePlayerId();
   const perspectivePlayerId = usePerspectivePlayerId();
-  const isSpectatorMode = useSpectatorMode();
   // Card-report picker is valid in a live, participating game (never spectate).
   const canReportCard = gameState != null && !isSpectatorMode;
   const canActForWaitingState = useCanActForWaitingState();
@@ -2084,6 +2085,7 @@ function GamePageContent({
         data-focus-fallback=""
         tabIndex={-1}
         data-game-board-column=""
+        data-phone-dock={phoneDock ? "" : undefined}
         data-connection-banner={isReconnecting ? "" : undefined}
         // Clip, not hidden: a hidden box can still be scrolled by focus() or
         // scrollIntoView, and nothing here scrolls it back. Older Safari keeps hidden.
@@ -2281,7 +2283,7 @@ function GamePageContent({
               <GameBoard
                 effectiveMultiplayerBoardLayout={effectiveMultiplayerBoardLayout}
                 oppHud={oppHud}
-                playerHud={slimBar ? undefined : playerHud}
+                playerHud={slimBar || phoneDock ? undefined : playerHud}
                 commandUnderPilesFor={opponentDockPlayerId}
                 commandReserve={commandReserve}
                 commandInRail={slimBar && !isSpectatorMode}
@@ -2309,7 +2311,15 @@ function GamePageContent({
           className={`relative min-w-0 self-end overflow-visible ${slimBar ? "pointer-events-none z-[31]" : ""}`}
           style={{ height: "var(--game-player-row-height)" }}
           data-flex-zone="player-row"
+          data-phone-footer={phoneDock ? "" : undefined}
         >
+          {phoneDock && (
+            <div data-phone-hud-anchor="" data-player-hud-anchor="" className="absolute z-20 w-fit">
+              <DraggableWidget target={{ kind: "widget", key: "playerHud" }} flexZone="playerHud">
+                {playerHud}
+              </DraggableWidget>
+            </div>
+          )}
           {/* The fan reserves the desktop corner column on its right and the
               bottom-left pile cluster on its left, so it never runs under
               either. Both tokens are zero below `lg`, so mobile geometry is
@@ -2480,7 +2490,7 @@ function GamePageContent({
             // On a phone the hand chip's tap area reaches below it: the summaries keep clear.
             className="hidden flex-col gap-1 max-lg:portrait:flex max-lg:portrait:min-w-0 touch-phone:gap-3"
           >
-            <div data-tap-through className="flex flex-col gap-1 max-lg:gap-1 touch-phone:gap-3">
+            <div data-tap-through data-phone-portrait-primary={phoneDock ? "" : undefined} className="flex flex-col gap-1 max-lg:gap-1 touch-phone:gap-3">
               <div data-tap-through className="flex items-center gap-1.5">
                 {!slimBar && <MobilePhaseChip compact />}
                 {isMobile && !slimBar && <PriorityModeChip />}
@@ -2489,9 +2499,15 @@ function GamePageContent({
               <DayNightBadge />
             </div>
             {/* With nothing to summarize the row takes no gap on a phone either. */}
-            <div data-tap-through className="flex items-center gap-1.5 touch-phone:empty:hidden">
-              <PriorityYieldList />
-              <MayTriggerAutoChoiceList />
+            <div data-tap-through data-phone-portrait-summaries={phoneDock ? "" : undefined} className="flex items-center gap-1.5 touch-phone:empty:hidden">
+              {phoneDock ? (
+                <>
+                  <div data-phone-status-summary="" data-tap-through><PriorityYieldList /></div>
+                  <div data-phone-status-summary="" data-tap-through><MayTriggerAutoChoiceList /></div>
+                </>
+              ) : (
+                <><PriorityYieldList /><MayTriggerAutoChoiceList /></>
+              )}
             </div>
           </div>
         )}

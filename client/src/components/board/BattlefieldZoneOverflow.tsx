@@ -10,6 +10,7 @@ import { keepActivationKeysLocal } from "../../hooks/useKeyboardShortcuts.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
 import { useIsPhoneScreen } from "../../hooks/useIsPhoneScreen.ts";
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import type { ZoneCollapseMode } from "../../stores/preferencesStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
@@ -281,6 +282,10 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ top: false, bottom: false });
   const isPhone = useIsPhoneScreen();
+  // A short phone cannot show a tall vertical grid without cutting every
+  // creature in half. Scroll a whole row sideways instead.
+  const landscapeTouch = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
+  const horizontal = isPhone && landscapeTouch;
 
   // Float every combat participant to the front for priority visibility: chosen
   // and committed attackers, assigned blockers, and creatures with incoming
@@ -305,10 +310,10 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     const el = scrollRef.current;
     if (!el) return;
     setEdges({
-      top: el.scrollTop > 4,
-      bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 4,
+      top: horizontal ? el.scrollLeft > 4 : el.scrollTop > 4,
+      bottom: horizontal ? el.scrollLeft + el.clientWidth < el.scrollWidth - 4 : el.scrollTop + el.clientHeight < el.scrollHeight - 4,
     });
-  }, []);
+  }, [horizontal]);
 
   useEffect(() => {
     updateEdges();
@@ -325,7 +330,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     // layout test can tell that intentional overlap apart from the launcher
     // reaching an unrelated card elsewhere in the same seat (Astra round 5
     // R5-F6, 2026-12-14).
-    <div className="flex h-full w-full flex-col gap-1" data-creature-overview="">
+    <div className="flex h-full w-full flex-col gap-1" data-creature-overview="" data-creature-scroll-horizontal={horizontal ? "" : undefined}>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-0.5">
         <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-200" data-board-surface="">
           {t("battlefieldOverflow.creatures.label")}
@@ -336,7 +341,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
         <CreatureSummary groups={groups} inHeader />
         {edges.bottom && (
           <span data-board-surface="" className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 ring-1 ring-cyan-300/40">
-            <span aria-hidden className="animate-bounce">↓</span>
+            <span aria-hidden className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "↔" : "↓"}</span>
             {t("battlefieldOverflow.creatures.scrollHint")}
           </span>
         )}
@@ -359,7 +364,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
       <div className={`relative flex-1 ${isPhone ? "min-h-0" : "min-h-[calc(var(--card-h)_+_0.25rem)] has-[[data-tap-angle]]:-mt-1"}`} style={CREATURE_GRID_VARS}>
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-slate-950 to-transparent transition-opacity ${edges.top ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute z-10 from-slate-950 to-transparent transition-opacity ${horizontal ? "inset-y-0 left-0 w-3 bg-gradient-to-r" : "inset-x-0 top-0 h-5 bg-gradient-to-b"} ${edges.top ? "opacity-100" : "opacity-0"}`}
         />
         {/* Marked as a card-swing clip: a swinging card is lifted out of this
             scroll box so the swing is not cut off at its edge. */}
@@ -367,15 +372,16 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
           ref={scrollRef}
           onScroll={updateEdges}
           data-card-swing-clip=""
-          className="thin-scrollbar h-full overflow-y-auto overscroll-contain px-1 pb-1"
+          data-creature-scroll-x={horizontal ? "" : undefined}
+          className={`thin-scrollbar h-full overscroll-contain px-1 ${horizontal ? "overflow-x-auto overflow-y-hidden" : "overflow-y-auto pb-1"}`}
         >
           <BattlefieldRow groups={sortedGroups} rowType="creatures" fixedSize />
         </div>
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-8 items-end justify-center bg-gradient-to-t from-slate-950 to-transparent text-base text-cyan-200 transition-opacity ${edges.bottom ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute z-10 flex justify-center from-slate-950 to-transparent text-base text-cyan-200 transition-opacity ${horizontal ? "inset-y-0 right-0 w-5 items-center bg-gradient-to-l" : "inset-x-0 bottom-0 h-8 items-end bg-gradient-to-t"} ${edges.bottom ? "opacity-100" : "opacity-0"}`}
         >
-          <span className="animate-bounce">⌄</span>
+          <span className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "›" : "⌄"}</span>
         </div>
       </div>
     </div>
