@@ -78,6 +78,11 @@ const fixtures = [
     sideboard: [],
   },
   {
+    commander: ["Disa the Restless"],
+    main_deck: Array(99).fill("Forest"),
+    sideboard: [],
+  },
+  {
     commander: ["Glissa Sunseeker"],
     main_deck: Array(99).fill("Forest"),
     sideboard: [],
@@ -91,6 +96,14 @@ for (const deck of fixtures) {
   console.log(deck.commander[0], JSON.stringify(verdict.coverage));
   assert.equal(verdict.coverage.supported_unique, verdict.coverage.total_unique, "Incomplete card rules remain in exact build");
 }
+// The dynamic named token's source-linked mana cost has only been verified
+// when Disa creates it directly. Keep the Aura's granted-ability gap visible.
+const grantedToken = engine.evaluate_deck_compatibility_js({
+  commander: ["Glissa Sunseeker"], main_deck: ["Tarmogoyf Nest", ...Array(98).fill("Forest")],
+  sideboard: [], selected_format: "Commander", selected_match_type: "Bo1", player_count: 4, summary_only: false,
+});
+assert.equal(grantedToken.selected_format_compatible, true, JSON.stringify(grantedToken));
+assert.deepEqual(grantedToken.coverage.unsupported_cards.map(card => card.name), ["Tarmogoyf Nest"], JSON.stringify(grantedToken.coverage));
 const unproven = engine.evaluate_deck_compatibility_js({
   commander: ["Rukarumel, Biologist"],
   main_deck: ["Arcane Adaptation", "Leyline of Transformation", "Conspiracy", ...Array(96).fill("Island")],

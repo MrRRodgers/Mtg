@@ -33214,6 +33214,372 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "disa the restless",
+      "identity": {
+        "name": "Disa the Restless",
+        "scryfall_oracle_id": "283bfc53-afd3-4d21-b7d5-5baba4232422",
+        "oracle_text": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Red",
+            "Green"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Scout"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 6
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Battlefield",
+                "target": {
+                  "type": "ParentTarget"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "zone_change_clauses": [
+              {
+                "origin": {
+                  "type": "NotEquals",
+                  "data": "Battlefield"
+                },
+                "destination": "Graveyard",
+                "valid_card": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Permanent",
+                    {
+                      "Subtype": "Lhurgoyf"
+                    },
+                    "Card"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "Owned",
+                      "controller": "You"
+                    }
+                  ]
+                }
+              }
+            ],
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "You",
+              "properties": []
+            },
+            "valid_source": null,
+            "description": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDoneOnceByController",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_verb_arguments",
+                "description": "create a Tarmogoyf token"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "description": "Whenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+            "constraint": null,
+            "condition": null,
+            "batched": true
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Battlefield",
+                "target": {
+                  "type": "ParentTarget"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "zone_change_clauses": [
+              {
+                "origin": {
+                  "type": "NotEquals",
+                  "data": "Battlefield"
+                },
+                "destination": "Graveyard",
+                "valid_card": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Permanent",
+                    {
+                      "Subtype": "Lhurgoyf"
+                    },
+                    "Card"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "Owned",
+                      "controller": "You"
+                    }
+                  ]
+                }
+              }
+            ],
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "You",
+              "properties": []
+            },
+            "valid_source": null,
+            "description": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDoneOnceByController",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Tarmogoyf",
+                "power": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Lhurgoyf"
+                ],
+                "colors": [
+                  "Green"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false,
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "SelfRef"
+                    },
+                    "modifications": [
+                      {
+                        "type": "SetDynamicPower",
+                        "value": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "DistinctCardTypes",
+                            "source": {
+                              "type": "Zone",
+                              "zone": "Graveyard",
+                              "scope": "All"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "SetDynamicToughness",
+                        "value": {
+                          "type": "Offset",
+                          "inner": {
+                            "type": "Ref",
+                            "qty": {
+                              "type": "DistinctCardTypes",
+                              "source": {
+                                "type": "Zone",
+                                "zone": "Graveyard",
+                                "scope": "All"
+                              }
+                            }
+                          },
+                          "offset": 1
+                        }
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": true,
+                    "description": "~'s power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1."
+                  }
+                ]
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "description": "Whenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+            "constraint": null,
+            "condition": null,
+            "batched": true
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [

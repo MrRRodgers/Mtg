@@ -1200,6 +1200,19 @@ fn parse_token_description_with_context(
         }
     }
 
+    // CR 111.3 + CR 604.3: a source-linked catalog token with a complete
+    // characteristic-defining rule has live P/T, not an unknown fixed body.
+    // Only the exact * / 1+* catalog shape below is admitted; a granted
+    // activated ability may lose the source-linked preset's mana-cost identity.
+    let catalog_cda = if power.is_none() && toughness.is_none() {
+        parse_source_linked_named_token_cda(descriptor, ctx)
+    } else {
+        None
+    };
+    if catalog_cda.is_some() {
+        power = Some(PtValue::Fixed(0));
+        toughness = Some(PtValue::Fixed(1));
+    }
     let is_creature = types.iter().any(|token_type| token_type == "Creature");
     if is_creature && (power.is_none() || toughness.is_none()) {
         if let Some(TokenPtFollowup::PowerToughness {
@@ -1217,7 +1230,8 @@ fn parse_token_description_with_context(
     // Extract quoted static abilities: `and "This token can't block."` / `"~ can't block."`
     // CR 201.5a: a token body whose granter references cannot bind to the object
     // they name does not lower (as an unrepresentable P/T above).
-    let static_abilities = extract_token_static_abilities(suffix, &name)?;
+    let mut static_abilities = extract_token_static_abilities(suffix, &name)?;
+    static_abilities.extend(catalog_cda);
 
     Some(TokenDescription {
         name,
@@ -1235,6 +1249,57 @@ fn parse_token_description_with_context(
         attack_destination,
         enters_blocking,
     })
+}
+
+/// CR 111.3 + CR 604.3: Recover an exact, fully represented catalog CDA for
+/// a named token with a dynamic */1+* body. A direct source-linked preset
+/// preserves its printed mana cost at runtime; nested granted activated
+/// abilities can have a different object as source and are deliberately fenced.
+/// Never guess P/T for any unrecognized catalog rule.
+fn parse_source_linked_named_token_cda(
+    descriptor: &str,
+    ctx: &ParseContext,
+) -> Option<StaticDefinition> {
+    use crate::types::token_presets::{known_token_presets, TokenPtProvenance};
+    if ctx.in_granted_activated_ability {
+        return None;
+    }
+    let source = ctx.card_name.as_deref()?;
+    let mut candidates = known_token_presets().iter().filter(|preset| {
+        preset
+            .body
+            .display_name
+            .eq_ignore_ascii_case(descriptor.trim())
+            && preset
+                .source_card_names
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(source))
+            && matches!(&preset.pt_provenance, TokenPtProvenance::SourceDefinedOrDynamic {
+                power: Some(power), toughness: Some(toughness)
+            } if power == "*" && toughness == "1+*")
+    });
+    let preset = candidates.next()?;
+    if candidates.next().is_some() {
+        return None;
+    }
+    let text = strip_reminder_text(preset.rules_text.as_deref()?);
+    let (normalized, _) =
+        normalize_card_name_refs_reporting(text.trim(), &preset.body.display_name);
+    let def = super::super::oracle_static::parse_static_line(normalized.trim())?;
+    if !def.characteristic_defining
+        || def.affected != Some(TargetFilter::SelfRef)
+        || def.condition.is_some()
+        || !matches!(
+            def.modifications.as_slice(),
+            [
+                ContinuousModification::SetDynamicPower { .. },
+                ContinuousModification::SetDynamicToughness { .. }
+            ]
+        )
+    {
+        return None;
+    }
+    Some(def)
 }
 
 /// CR 508.4: the defender a token instruction names after "attacking":
@@ -4953,6 +5018,53 @@ mod tests {
             attack_destination,
             TokenAttackDestination::ControllerChooses
         );
+    }
+
+    /// A source-linked dynamic named token must retain the live CDA; a
+    /// granted ability without a verified preset source remains unsupported.
+    #[test]
+    fn source_linked_dynamic_tarmogoyf_token_has_live_cda() {
+        let text = "Create a Tarmogoyf token.";
+        let mut ctx = ParseContext {
+            card_name: Some("Disa the Restless".into()),
+            ..ParseContext::default()
+        };
+        let effect = try_parse_token(&text.to_lowercase(), text, &mut ctx)
+            .expect("source-linked named Tarmogoyf");
+        let Effect::Token {
+            name,
+            types,
+            colors,
+            power,
+            toughness,
+            static_abilities,
+            ..
+        } = effect
+        else {
+            panic!("expected token: {effect:?}");
+        };
+        assert_eq!(name, "Tarmogoyf");
+        assert_eq!(types, vec!["Creature", "Lhurgoyf"]);
+        assert_eq!(colors, vec![ManaColor::Green]);
+        assert_eq!(power, PtValue::Fixed(0));
+        assert_eq!(toughness, PtValue::Fixed(1));
+        assert_eq!(static_abilities.len(), 1);
+        assert!(static_abilities[0].characteristic_defining);
+        assert!(matches!(
+            static_abilities[0].modifications.as_slice(),
+            [
+                ContinuousModification::SetDynamicPower { .. },
+                ContinuousModification::SetDynamicToughness { .. }
+            ]
+        ));
+        // The source object of an ability granted to a land is the land,
+        // not the Aura preset's catalog source. Preserve that coverage gap.
+        let mut granted = ParseContext {
+            card_name: Some("Tarmogoyf Nest".into()),
+            in_granted_activated_ability: true,
+            ..ParseContext::default()
+        };
+        assert!(try_parse_token(&text.to_lowercase(), text, &mut granted).is_none());
     }
 
     /// CR 111.4 + CR 111.1: A registry-defined named token (here the Mutavault
