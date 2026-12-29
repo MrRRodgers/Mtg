@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from "react";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
 import { useIsSlimBar } from "../../hooks/useIsSlimBar.ts";
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
 import { MobilePhaseChip } from "../controls/MobilePhaseChip.tsx";
 import { PriorityModeChip } from "../controls/PriorityModeChip.tsx";
@@ -42,9 +43,28 @@ export function ActionRailStatusRow({ playerHud, railMaxScale = Infinity }: Acti
   // Below `lg` the row only displays in landscape (portrait docks these chips
   // on the left), so there a compact height is a short landscape screen.
   // Desktop keeps the full row, however short the window.
+  const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
+  const stablePhone = phone && shortTouchLandscape;
   const compact = isMobile && isCompactHeight;
   const [row, setRow] = useState<HTMLDivElement | null>(null);
-  const maxWidth = useHudClearanceWidth(row, playerHud, compact, railMaxScale);
+  const maxWidth = useHudClearanceWidth(row, playerHud, compact && !stablePhone, railMaxScale);
+
+  if (stablePhone) return (
+    <div data-testid="action-rail-status-row" data-stable-phone-status="" data-phone-rail-footprint="" data-tap-through>
+      {/* Two fixed rows: an absent chip leaves its slot instead of moving the board. */}
+      <div data-phone-status-top="" data-tap-through>
+        <div data-phone-status-slot="" data-tap-through><MobilePhaseChip compact /></div>
+        <PriorityModeChip />
+        <div data-phone-status-slot="" data-tap-through><HandBadge compact keepsPlace className="w-full" /></div>
+      </div>
+      <div data-phone-status-bottom="" data-tap-through>
+        <div data-phone-status-slot="" data-tap-through><TurnStatusLine compact className="w-full" /></div>
+        <div data-phone-status-slot="" data-tap-through><DayNightBadge /></div>
+        <div data-phone-status-summary="" data-tap-through><PriorityYieldList /></div>
+        <div data-phone-status-summary="" data-tap-through><MayTriggerAutoChoiceList /></div>
+      </div>
+    </div>
+  );
 
   return (
     <div

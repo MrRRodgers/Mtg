@@ -38,12 +38,23 @@ export type SfxPreloadResult = "skipped" | "none" | "partial" | "loaded";
 
 /** UI announcements are independent of engine GameEvent sound mappings. */
 export type AudioCue = "priority";
+export type ContestCue = "tick" | "go" | "win" | "lose" | "neutral";
 
 const CUE_NOTES: Record<AudioCue, readonly { frequency: number; offset: number }[]> = {
   priority: [
     { frequency: 659.25, offset: 0 },
     { frequency: 880, offset: 0.11 },
   ],
+};
+
+// Existing contest beeps share the same gated SFX bus rather than
+// creating an independent device/context that can outlive the page.
+const CONTEST_NOTES: Record<ContestCue, readonly { frequency: number; offset: number; duration: number }[]> = {
+  tick: [{ frequency: 440, offset: 0, duration: 0.08 }],
+  go: [{ frequency: 880, offset: 0, duration: 0.25 }],
+  win: [{ frequency: 523, offset: 0, duration: 0.12 }, { frequency: 659, offset: 0.12, duration: 0.12 }, { frequency: 784, offset: 0.24, duration: 0.25 }],
+  lose: [{ frequency: 392, offset: 0, duration: 0.15 }, { frequency: 330, offset: 0.15, duration: 0.15 }, { frequency: 262, offset: 0.3, duration: 0.3 }],
+  neutral: [{ frequency: 440, offset: 0, duration: 0.12 }, { frequency: 440, offset: 0.18, duration: 0.12 }],
 };
 
 class AudioManager {
@@ -62,6 +73,17 @@ class AudioManager {
   private generation = 0;
   /** Separate element for victory/defeat stingers, so setContext can stop them. */
   private stingerAudio: HTMLAudioElement | null = null;
+  private lifecycleInstalled = false;
+  private pageAway = false;
+  private frozen = false;
+  private backgrounded = false;
+  private lifecycleGeneration = 0;
+  private needsForegroundRecovery = false;
+  private musicWanted = false;
+  private readonly fadingAudio = new Set<HTMLAudioElement>();
+  private readonly musicTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly activeSfx = new Map<AudioScheduledSourceNode, () => void>();
+
 
   // Theme & context state
   private activeTheme: ResolvedTheme = resolveTheme(PLANESWALKER_THEME);
@@ -127,11 +149,12 @@ class AudioManager {
    */
   armDeviceOpen(): void {
     this.deviceOpenArmed = true;
+    this.installLifecycle();
   }
 
   /** Create AudioContext and gain nodes. Apply saved volume preferences. */
   warmUp(): void {
-    if (this.disabled || !this.deviceOpenArmed || this.isWarmedUp) return;
+    if (this.disabled || !this.deviceOpenArmed || this.isWarmedUp || this.outputBlocked()) return;
     this.ctx = new AudioContext();
     this.sfxGain = this.ctx.createGain();
     this.sfxGain.connect(this.ctx.destination);
@@ -224,7 +247,7 @@ class AudioManager {
     // `disabled` can latch after warm-up with buffers already decoded, so the
     // ctx/gain guards below do not cover it: starting a source node on a
     // latched-off host would push audio at a stack we just declared dead.
-    if (this.disabled || !this.ctx || !this.sfxGain) return;
+    if (this.disabled || this.outputBlocked() || !this.ctx || this.ctx.state !== "running" || !this.sfxGain) return;
 
     const buffer = this.sfxBuffers.get(eventType);
     if (!buffer) {
@@ -239,8 +262,10 @@ class AudioManager {
     source.buffer = buffer;
 
     const level = volume * (this.activeTheme.sfxVolumes[eventType] ?? 1);
+    let envelope: GainNode | undefined;
     if (level !== 1.0) {
       const gain = this.ctx.createGain();
+      envelope = gain;
       gain.gain.value = level;
       source.connect(gain);
       gain.connect(this.sfxGain);
@@ -248,6 +273,7 @@ class AudioManager {
       source.connect(this.sfxGain);
     }
 
+    this.trackSfx(source, envelope);
     source.start();
   }
 
@@ -256,36 +282,51 @@ class AudioManager {
    * deferred behind a suspended context is dropped if `signal` aborts first.
    */
   playCue(cue: AudioCue, signal?: AbortSignal): void {
-    if (this.disabled || !this.ctx || !this.sfxGain || signal?.aborted) return;
+    this.playNotes(CUE_NOTES[cue], signal);
+  }
+
+  playContestCue(cue: ContestCue): void {
+    this.playNotes(CONTEST_NOTES[cue]);
+  }
+
+  private playNotes(notes: readonly { frequency: number; offset: number; duration?: number }[], signal?: AbortSignal): void {
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.sfxGain || signal?.aborted) return;
     if (this.computeEffectiveSfxGain(usePreferencesStore.getState()) <= 0) return;
 
     const ctx = this.ctx;
     const sfxGain = this.sfxGain;
+    // A blocked foreground recovery is not permission to queue fresh beeps
+    // behind the next gesture. Prior cues are already invalidated by life.
+    if (this.needsForegroundRecovery && ctx.state !== "running") return;
+    const life = this.lifecycleGeneration;
     const play = () => {
       // A resume can settle after disable, teardown, a volume change, or the
       // caller no longer wanting the cue.
-      if (this.disabled || this.ctx !== ctx || this.sfxGain !== sfxGain) return;
+      if (this.disabled || this.outputBlocked() || this.lifecycleGeneration !== life || this.ctx !== ctx || this.sfxGain !== sfxGain) return;
       if (signal?.aborted) return;
       if (ctx.state === "closed") return;
       if (this.computeEffectiveSfxGain(usePreferencesStore.getState()) <= 0) return;
 
       const now = ctx.currentTime;
-      for (const { frequency, offset } of CUE_NOTES[cue]) {
+      for (const { frequency, offset, duration } of notes) {
         const start = now + offset;
-        const end = start + 0.24;
+        const end = start + (duration ?? 0.24);
         const oscillator = ctx.createOscillator();
         const envelope = ctx.createGain();
         oscillator.type = "sine";
         oscillator.frequency.setValueAtTime(frequency, start);
-        envelope.gain.setValueAtTime(0, start);
-        envelope.gain.linearRampToValueAtTime(0.13, start + 0.012);
-        envelope.gain.linearRampToValueAtTime(0, end);
+        if (duration === undefined) {
+          envelope.gain.setValueAtTime(0, start);
+          envelope.gain.linearRampToValueAtTime(0.13, start + 0.012);
+          envelope.gain.linearRampToValueAtTime(0, end);
+        } else {
+          // Preserve the existing contest note envelope and durations.
+          envelope.gain.setValueAtTime(0.15, start);
+          envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+        }
         oscillator.connect(envelope);
         envelope.connect(sfxGain);
-        oscillator.onended = () => {
-          oscillator.disconnect();
-          envelope.disconnect();
-        };
+        this.trackSfx(oscillator, envelope);
         oscillator.start(start);
         oscillator.stop(end);
       }
@@ -310,6 +351,7 @@ class AudioManager {
     effects: readonly StepEffect[],
     scheduleDraw?: (delayMs: number) => void,
   ): void {
+    if (this.outputBlocked()) return;
     let draws = 0;
     const typeCounts = new Map<string, number>();
     for (const effect of effects) {
@@ -359,13 +401,19 @@ class AudioManager {
     this.activeContext = context;
     this.generation++;
     this.stopStinger();
+    if (this.outputBlocked()) {
+      this.stopMusic(0);
+      this.musicWanted = true;
+      return;
+    }
 
     if (this.currentAudio) {
       // Crossfade: fade out old track, then fade in new track after overlap
       const fadeDuration = 1.5;
       const gen = this.generation;
       this.stopMusic(fadeDuration);
-      setTimeout(() => {
+      this.musicWanted = true;
+      this.scheduleMusic(() => {
         // Bail if context changed again during fade
         if (this.generation !== gen) return;
         this.resetMusicGain();
@@ -405,8 +453,13 @@ class AudioManager {
       this.crossfadeInProgress = true;
       this.generation++;
       const gen = this.generation;
-      this.stopMusic(2.5);
-      setTimeout(() => {
+      this.stopMusic(this.outputBlocked() ? 0 : 2.5);
+      this.musicWanted = true;
+      if (this.outputBlocked()) {
+        this.crossfadeInProgress = false;
+        return;
+      }
+      this.scheduleMusic(() => {
         this.crossfadeInProgress = false;
         // Another generation-bumping call (setContext, playStinger, etc.)
         // interrupted us — restore gain so music isn't left silenced, then
@@ -449,7 +502,8 @@ class AudioManager {
     // Stop current music immediately
     this.stopMusic(0);
 
-    if (this.disabled || !this.ctx || !this.musicGain) return;
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain ||
+        this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) return;
 
     // Reset music gain — cancelScheduledValues first so .value assignment
     // takes effect (WebAudio spec: automation overrides direct .value writes)
@@ -476,7 +530,9 @@ class AudioManager {
       if (this.stingerAudio === audio) this.stingerAudio = null;
     });
 
-    audio.play().catch(() => {
+    audio.play().then(() => {
+      if (this.outputBlocked() || this.stingerAudio !== audio || this.disabled) audio.pause();
+    }).catch(() => {
       /* stinger playback failed — silent fallback */
     });
   }
@@ -487,10 +543,11 @@ class AudioManager {
 
   /** Start music playback with shuffled track rotation for the active context. */
   startMusic(): void {
-    if (this.disabled || !this.ctx || !this.musicGain) return;
+    this.musicWanted = true;
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain) return;
 
     const prefs = usePreferencesStore.getState();
-    if (prefs.musicMuted || prefs.masterMuted) return;
+    if (this.computeEffectiveMusicGain(prefs) <= 0) return;
 
     let tracks = this.activeTheme.musicByContext[this.activeContext];
 
@@ -514,7 +571,7 @@ class AudioManager {
 
   /** Start music with a fade-in from silence. */
   fadeInMusic(duration = 1.5): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (this.outputBlocked() || !this.ctx || !this.musicGain) return;
 
     const prefs = usePreferencesStore.getState();
     const targetVolume = this.computeEffectiveMusicGain(prefs);
@@ -530,12 +587,13 @@ class AudioManager {
 
   /** Stop music with optional fade-out. */
   stopMusic(fadeOut = 2.0): void {
+    this.musicWanted = false;
     if (!this.ctx || !this.musicGain || !this.currentAudio) return;
 
     const audio = this.currentAudio;
     this.currentAudio = null;
 
-    if (fadeOut <= 0) {
+    if (fadeOut <= 0 || this.outputBlocked()) {
       // Immediate stop — no deferred pause that can race with new playback
       audio.pause();
     } else {
@@ -544,8 +602,10 @@ class AudioManager {
       this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
       this.musicGain.gain.linearRampToValueAtTime(0, now + fadeOut);
 
-      setTimeout(() => {
+      this.fadingAudio.add(audio);
+      this.scheduleMusic(() => {
         audio.pause();
+        this.fadingAudio.delete(audio);
       }, fadeOut * 1000);
     }
   }
@@ -561,7 +621,7 @@ class AudioManager {
    * straight back into the media path boot just declared dead.
    */
   ensurePlayback(): void {
-    if (this.disabled) return;
+    if (this.disabled || this.outputBlocked()) return;
     this.resumeOnGesture();
     void this.preloadSfx();
 
@@ -575,12 +635,10 @@ class AudioManager {
    * A blocked context remains retryable on the next explicit gesture.
    */
   resumeOnGesture(): void {
-    if (this.disabled) return;
+    if (this.disabled || this.outputBlocked()) return;
     this.warmUp();
-    const ctx = this.ctx;
-    if (ctx && ctx.state !== "running" && ctx.state !== "closed") {
-      void ctx.resume().catch(() => {});
-    }
+    this.resumeContext();
+    if (this.needsForegroundRecovery) this.resumeForegroundMusic();
   }
 
   /** Read current preferences and update gain node values. */
@@ -590,18 +648,23 @@ class AudioManager {
     const now = this.ctx.currentTime;
 
     this.sfxGain.gain.cancelScheduledValues(now);
-    this.sfxGain.gain.setValueAtTime(this.sfxGain.gain.value, now);
-
     this.musicGain.gain.cancelScheduledValues(now);
-    this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
-
     this.applySavedGains();
+    // Explicit automation, not just .value: a previously scheduled ramp can
+    // otherwise override the hidden-page silence on some audio clocks.
+    this.sfxGain.gain.setValueAtTime(this.sfxGain.gain.value, now);
+    this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
   }
 
   /** Stop music, close AudioContext. */
   dispose(): void {
     this.generation++;
+    this.lifecycleGeneration++;
     this.crossfadeInProgress = false;
+    this.musicWanted = false;
+    this.needsForegroundRecovery = this.outputBlocked();
+    this.cancelMusicTimers();
+    this.stopTransientSfx();
     this.stopStinger();
     if (this.currentAudio) {
       this.currentAudio.pause();
@@ -652,6 +715,162 @@ class AudioManager {
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
+
+  private visiblePage(): boolean {
+    return !this.pageAway && !this.frozen &&
+      (typeof document === "undefined" || !document.hidden);
+  }
+
+  private outputBlocked(): boolean {
+    return this.backgrounded || !this.visiblePage();
+  }
+
+  /** Installed only after the native device safety verdict, once per app. */
+  private installLifecycle(): void {
+    if (this.lifecycleInstalled || typeof document === "undefined") return;
+    this.lifecycleInstalled = true;
+    document.addEventListener("visibilitychange", this.syncLifecycle);
+    document.addEventListener("freeze", () => { this.frozen = true; this.syncLifecycle(); });
+    document.addEventListener("resume", () => { this.frozen = false; this.syncLifecycle(); });
+    window.addEventListener("pagehide", () => { this.pageAway = true; this.syncLifecycle(); });
+    window.addEventListener("pageshow", () => { this.pageAway = false; this.frozen = false; this.syncLifecycle(); });
+    // If Chromium's autoplay policy denies an automatic foreground resume,
+    // the next genuine interaction can unlock it synchronously, without
+    // reloading the whole audio theme or altering preferences.
+    const gesture = (event: Event) => {
+      if (event.isTrusted && !this.outputBlocked() &&
+          this.needsForegroundRecovery) this.resumeOnGesture();
+    };
+    for (const name of ["pointerdown", "pointerup", "touchstart", "touchend", "click", "keydown"]) {
+      document.addEventListener(name, gesture, true);
+    }
+    this.syncLifecycle();
+  }
+
+  private syncLifecycle = (): void => {
+    const hidden = !this.visiblePage();
+    if (hidden === this.backgrounded) return;
+    this.backgrounded = hidden;
+    this.lifecycleGeneration++;
+    this.needsForegroundRecovery = true;
+    if (hidden) {
+      // Immediate media-element pause, including any detached fade-out.
+      // Stop (don't merely suspend) scheduled SFX and synthesized notes so
+      // their tails cannot resume in a burst on the next foreground frame.
+      this.currentAudio?.pause();
+      this.stopStinger();
+      this.cancelMusicTimers();
+      this.crossfadeInProgress = false;
+      this.stopTransientSfx();
+      this.updateVolumes();
+      const ctx = this.ctx;
+      if (!this.disabled && ctx && ctx.state !== "closed" && typeof ctx.suspend === "function") {
+        void ctx.suspend().then(() => {
+          // A quick app switch can return before the suspend promise settles.
+          if (this.ctx === ctx && !this.outputBlocked() && !this.disabled) this.resumeContext();
+        }).catch(() => {});
+      }
+      return;
+    }
+    this.updateVolumes();
+    this.resumeContext();
+    this.resumeForegroundMusic();
+  };
+
+  private resumeContext(): void {
+    const ctx = this.ctx;
+    if (this.disabled || this.outputBlocked() || !ctx || ctx.state === "closed") return;
+    const prefs = usePreferencesStore.getState();
+    if (this.computeEffectiveMusicGain(prefs) <= 0 && this.computeEffectiveSfxGain(prefs) <= 0) return;
+    if (ctx.state !== "running") {
+      const life = this.lifecycleGeneration;
+      void ctx.resume().then(() => {
+        if (this.ctx !== ctx || this.outputBlocked() || this.lifecycleGeneration !== life) return;
+        if (ctx.state === "running" && (!this.musicWanted || this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0)) {
+          this.needsForegroundRecovery = false;
+        }
+      }).catch(() => {});
+    } else if (!this.musicWanted || this.computeEffectiveMusicGain(prefs) <= 0) {
+      this.needsForegroundRecovery = false;
+    }
+  }
+
+  private resumeForegroundMusic(): void {
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicWanted ||
+        this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) return;
+    if (this.currentAudio && !this.currentAudio.ended) {
+      this.tryPlayMusic(this.currentAudio, this.generation);
+    } else {
+      this.currentAudio = null;
+      this.startMusic();
+    }
+  }
+
+  private tryPlayMusic(audio: HTMLAudioElement, gen: number): void {
+    const life = this.lifecycleGeneration;
+    const ctx = this.ctx;
+    const allowed = () => !this.disabled && !this.outputBlocked() &&
+      this.lifecycleGeneration === life && this.generation === gen &&
+      this.currentAudio === audio && this.ctx === ctx &&
+      this.computeEffectiveMusicGain(usePreferencesStore.getState()) > 0;
+    if (!allowed()) return;
+    audio.play().then(() => {
+      // A play promise may finish after pagehide, even after pause().
+      if (this.outputBlocked() || this.currentAudio !== audio || this.disabled ||
+          this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) audio.pause();
+      else if (allowed() && ctx?.state === "running") this.needsForegroundRecovery = false;
+    }).catch(() => {
+      if (!allowed()) return;
+      // Keep the track positioned for a real gesture; don't enqueue a retry
+      // across a visibility change. The ordinary foreground autoplay retry
+      // remains possible while this exact request is still current.
+      this.needsForegroundRecovery = true;
+      if (ctx?.state === "suspended") {
+        void ctx.resume().then(() => {
+          if (!allowed()) return;
+          void audio.play().then(() => {
+            if (this.outputBlocked() || this.currentAudio !== audio || this.disabled ||
+                this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) audio.pause();
+            else if (allowed() && ctx.state === "running") this.needsForegroundRecovery = false;
+          }).catch(() => {});
+        }).catch(() => {});
+      }
+    });
+  }
+
+  private scheduleMusic(callback: () => void, delayMs: number): void {
+    const life = this.lifecycleGeneration;
+    const timer = setTimeout(() => {
+      this.musicTimers.delete(timer);
+      if (this.outputBlocked() || this.lifecycleGeneration !== life) return;
+      callback();
+    }, delayMs);
+    this.musicTimers.add(timer);
+  }
+
+  private cancelMusicTimers(): void {
+    for (const timer of this.musicTimers) clearTimeout(timer);
+    this.musicTimers.clear();
+    for (const audio of this.fadingAudio) audio.pause();
+    this.fadingAudio.clear();
+  }
+
+  private trackSfx(source: AudioScheduledSourceNode, envelope?: GainNode): void {
+    const cleanup = () => {
+      if (!this.activeSfx.delete(source)) return;
+      try { source.disconnect(); } catch { /* audio best effort */ }
+      try { envelope?.disconnect(); } catch { /* audio best effort */ }
+    };
+    this.activeSfx.set(source, cleanup);
+    source.onended = cleanup;
+  }
+
+  private stopTransientSfx(): void {
+    for (const [source, cleanup] of this.activeSfx) {
+      try { source.stop(); } catch { /* it may have already ended */ }
+      cleanup();
+    }
+  }
 
   private stopStinger(): void {
     if (this.stingerAudio) {
@@ -739,7 +958,8 @@ class AudioManager {
   }
 
   private playTrack(): void {
-    if (this.disabled || !this.ctx || !this.musicGain) return;
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain ||
+        this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) return;
 
     const track = this.trackOrder[this.trackIndex];
     if (!track) return;
@@ -755,28 +975,15 @@ class AudioManager {
     // change or stopMusic has occurred since this track started.
     const gen = this.generation;
     audio.addEventListener("ended", () => {
-      if (this.disabled || this.generation !== gen) return;
+      if (this.disabled || this.outputBlocked() || this.generation !== gen || this.currentAudio !== audio) return;
       this.crossfadeTo(this.nextTrackIndex());
     });
 
-    // The guard at the top of this method is synchronous and stale by the time
-    // a rejection arrives: `disabled` can latch, and the generation can move,
-    // between initiating playback and hearing back. Neither `resume()` nor the
-    // retry reaches a guarded entry point, so each async step rechecks both.
-    audio.play().catch((err) => {
-      console.warn("[music] play() rejected:", err);
-      if (this.disabled || this.generation !== gen) return;
-      if (this.ctx?.state === "suspended") {
-        this.ctx.resume().then(() => {
-          if (this.disabled || this.generation !== gen) return;
-          audio.play().catch(() => {});
-        });
-      }
-    });
+    this.tryPlayMusic(audio, gen);
   }
 
   private crossfadeTo(nextIndex: number, duration = 2.5): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain) return;
 
     this.crossfadeInProgress = true;
 
@@ -792,7 +999,7 @@ class AudioManager {
     const oldAudio = this.currentAudio;
     const gen = this.generation;
 
-    setTimeout(() => {
+    this.scheduleMusic(() => {
       oldAudio?.pause();
       this.crossfadeInProgress = false;
 
@@ -856,7 +1063,7 @@ class AudioManager {
     this.musicGain.gain.cancelScheduledValues(now);
     const prefs = usePreferencesStore.getState();
     this.musicGain.gain.setValueAtTime(
-      this.computeEffectiveMusicGain(prefs),
+      this.outputBlocked() ? 0 : this.computeEffectiveMusicGain(prefs),
       now,
     );
   }
@@ -864,8 +1071,8 @@ class AudioManager {
   private applySavedGains(): void {
     if (!this.sfxGain || !this.musicGain) return;
     const prefs = usePreferencesStore.getState();
-    this.sfxGain.gain.value = this.computeEffectiveSfxGain(prefs);
-    this.musicGain.gain.value = this.computeEffectiveMusicGain(prefs);
+    this.sfxGain.gain.value = this.outputBlocked() ? 0 : this.computeEffectiveSfxGain(prefs);
+    this.musicGain.gain.value = this.outputBlocked() ? 0 : this.computeEffectiveMusicGain(prefs);
   }
 }
 

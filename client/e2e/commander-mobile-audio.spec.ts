@@ -39,6 +39,11 @@ async function installAudioObserver(page: Page) {
       const context = this;
       return resume.call(context).then(() => { evidence.contexts.push(context.state); });
     };
+    const suspend = AudioContext.prototype.suspend;
+    AudioContext.prototype.suspend = function () {
+      const context = this;
+      return suspend.call(context).then(() => { evidence.contexts.push(context.state); });
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
       const buffer = this.buffer;
@@ -134,4 +139,41 @@ test("Android initial SFX outage boots, then the real volume control retries wit
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.masterMuted)).toBe(false);
   await expect.poll(async () => (await readEvidence(page)).decoded.length).toBeGreaterThanOrEqual(14);
   await expect.poll(async () => (await readEvidence(page)).contexts).toContain("running");
+});
+
+test("Android lifecycle pauses real audio when leaving and resumes only in foreground without changing preferences", async ({ page }) => {
+  await stopUnrelatedMedia(page);
+  await installAudioObserver(page);
+  await openScene(page, "board", 4, "split", {
+    masterVolume: 73, sfxVolume: 42, musicMuted: true, masterMuted: false, sfxMuted: false,
+  });
+  await expect.poll(async () => (await readEvidence(page)).decoded.length, { timeout: 20000 }).toBeGreaterThanOrEqual(14);
+  const hand = page.getByRole("button", { name: /^View full hand/ }).first();
+  await hand.tap();
+  const land = page.locator('[data-drawer-card][data-object-id="904"]');
+  await expect(land).toBeVisible();
+  const before = (await readEvidence(page)).starts.length;
+  // Android's pagehide may arrive before the hidden visibility callback.
+  // Keep the UI available to drive a deterministic action while the lifecycle
+  // gate itself says away; this tests the real manager, not a mock audio API.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await expect.poll(async () => (await readEvidence(page)).contexts).toContain("suspended");
+  await land.tap();
+  await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 30000 }).toBe("Battlefield");
+  await page.waitForTimeout(1000);
+  expect((await readEvidence(page)).starts.length).toBe(before);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  // A legitimate touch also supplies the allowed browser gesture.
+  if (!(await page.locator('[data-drawer-card][data-object-id="900"]').isVisible())) await hand.tap();
+  await expect.poll(async () => (await readEvidence(page)).contexts.at(-1)).toBe("running");
+  expect((await readEvidence(page)).starts.length).toBe(before); // no deferred hidden land sound
+  const bolt = page.locator('[data-drawer-card][data-object-id="900"]');
+  await expect(bolt).toBeVisible();
+  await bolt.tap();
+  await expect.poll(async () => (await readEvidence(page)).starts.some(
+    e => e.url.endsWith("/sfx_spell_cast_001.m4a") && e.running && e.duration > 0 && e.peak > 0 && e.ended,
+  ), { timeout: 30000 }).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state)).toMatchObject({
+    masterVolume: 73, sfxVolume: 42, musicMuted: true, masterMuted: false, sfxMuted: false,
+  });
 });

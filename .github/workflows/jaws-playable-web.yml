@@ -244,7 +244,13 @@ jobs:
             src/audio/__tests__/AudioManagerDisabled.test.ts \
             src/audio/__tests__/themeRegistry.test.ts \
             src/components/chrome/__tests__/VolumeControl.test.tsx \
-            src/startup/__tests__/preloadAssets.test.ts
+            src/startup/__tests__/preloadAssets.test.ts \
+            src/components/board/__tests__/ActionRailStatusRow.test.tsx \
+            src/components/board/__tests__/ActionButton.test.tsx \
+            src/components/controls/__tests__/MobilePhaseChip.test.tsx \
+            src/components/hud/__tests__/PlayerHud.test.tsx \
+            src/animation/__tests__/hiddenDocumentMotion.test.tsx \
+            src/game/__tests__/promptAnswerSound.test.ts
           pnpm build
       - name: Test iPhone WebKit snapshot recovery and Android Chrome resume against the packaged app
         working-directory: client
@@ -255,6 +261,7 @@ jobs:
           pnpm exec playwright test --config playwright.commander-safari.config.ts
           pnpm exec playwright test --config playwright.commander-reopen.config.ts
           pnpm exec playwright test --config playwright.commander-audio.config.ts
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts
       - name: Verify the exact packaged engine and card database
         shell: bash
         run: |

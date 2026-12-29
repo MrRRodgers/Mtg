@@ -1182,6 +1182,7 @@ function GamePageContent({
   const slimBar = useIsSlimBar();
   const isCompactHeight = useIsCompactHeight();
   // The query the rail strip's CSS reads (`max-lg:landscape`), so the copy that shows is the one with the tick.
+  const compactTouchRail = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
   const railStripShown = useMediaQuery("(width < 64rem) and (orientation: landscape)");
   const cardCarried = useUiStore((s) => s.isDragging || s.cardCarrySettleOwners.size > 0);
   useGameViewportLock();
@@ -2497,6 +2498,7 @@ function GamePageContent({
         <div
           data-mobile-action-right
           data-corner-controls=""
+          data-stable-phone-rail={compactTouchRail && !slimBar ? "" : undefined}
           data-slim-corner={slimBar ? "" : undefined}
           data-tap-through
           // Beside the slim bar the column's width is fixed, since the bar is
@@ -2521,12 +2523,13 @@ function GamePageContent({
             </div>
           ) : (
             <>
-              <div data-tap-through className="hidden max-lg:portrait:block max-lg:portrait:w-full">
-                <TurnStatusLine />
+              <div data-tap-through data-phone-portrait-status={compactTouchRail ? "" : undefined} data-phone-rail-footprint={compactTouchRail ? "" : undefined} className="hidden max-lg:portrait:block max-lg:portrait:w-full">
+                <TurnStatusLine compact={compactTouchRail} className={compactTouchRail ? "w-full" : undefined} />
               </div>
               <ActionRailStatusRow playerHud={playerHudElement} railMaxScale={drawnRailScale} />
               <div
                 data-testid="action-column"
+                data-phone-rail-footprint={compactTouchRail && !slimBar ? "" : undefined}
                 data-tap-through
                 // Beside the slim bar the column is one width whatever the button
                 // says: the bar is placed from it.

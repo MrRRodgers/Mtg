@@ -391,8 +391,7 @@ export function quietCuesEnded(step: AnimationStep): void {
 }
 
 /** A hidden tab renders no frames and nobody hears it: settle the presentation at once. */
-function handleVisibilityChange(): void {
-  if (!isDocumentHidden()) return;
+function handleBackgroundPresentation(): void {
   cancelPresentationTails();
   cancelDrawCues();
   // Keep an idle store's flight veils and landed life totals: those have
@@ -405,6 +404,10 @@ function handleVisibilityChange(): void {
   }
 }
 
+function handleVisibilityChange(): void {
+  if (isDocumentHidden()) handleBackgroundPresentation();
+}
+
 const unsubscribeClock = useAnimationStore.subscribe(handleStepChange);
 const unsubscribeSpeed = usePreferencesStore.subscribe((next, previous) => {
   if (next.animationSpeedMultiplier > 0 || previous.animationSpeedMultiplier <= 0) return;
@@ -414,6 +417,8 @@ const unsubscribeSpeed = usePreferencesStore.subscribe((next, previous) => {
 });
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", handleVisibilityChange);
+  document.addEventListener("freeze", handleBackgroundPresentation);
+  window.addEventListener("pagehide", handleBackgroundPresentation);
 }
 // A hot update re-evaluates this module; without this the old subscription
 // would keep running as a second clock and advance every step twice.
@@ -425,6 +430,8 @@ import.meta.hot?.dispose(() => {
   clearStepTimer();
   if (typeof document !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
+    document.removeEventListener("freeze", handleBackgroundPresentation);
+    window.removeEventListener("pagehide", handleBackgroundPresentation);
   }
 });
 // Adopt a step that was already active before this module loaded (a dynamic
