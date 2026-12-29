@@ -2267,6 +2267,14 @@ pub(crate) fn parse_trigger_line_with_index_ir(
     // below retains the second live-object check against the same referent.
     let text = if is_turn_face_up_creature_pump(&printed_text) {
         "Whenever a creature you control is turned face up, it gets +2/+2 until end of turn.".to_string()
+    } else if let Some(body) = printed_text.strip_prefix(
+        "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, ",
+    ) {
+        // CR 508.3d + CR 603.4: "if they attacked" reads the historical
+        // declaration, which cannot change before resolution. Normalize the
+        // event predicate into the existing once-per-declaration defender
+        // gate, not a separate per-creature or current-combat test.
+        format!("Whenever an opponent attacks you and/or one or more planeswalkers you control, {body}")
     } else {
         printed_text.clone()
     };
@@ -3866,7 +3874,21 @@ pub(crate) fn lower_trigger_ir_with_provenance(
     // spell-cast scope remap and the attack "that player" rebind above), so the
     // bound quantity is the finished condition's own quantity, never a
     // pre-remap copy of it.
-    if let Some(gate_qty) = def.condition.as_ref().and_then(positive_count_gate_qty) {
+    let gate_qty = def.condition.as_ref().and_then(|condition| {
+        positive_count_gate_qty(condition).or_else(|| {
+            // CR 603.4 + 608.2h: a phase trigger with a positive, bare
+            // population threshold ("if you control five or more Deserts")
+            // establishes the *actual* object count as the anaphor. A phase
+            // event carries no competing quantity. Do not bind comparisons
+            // on event triggers or ambiguous compound gates.
+            if def.mode == TriggerMode::Phase {
+                positive_phase_object_threshold_qty(condition)
+            } else {
+                None
+            }
+        })
+    });
+    if let Some(gate_qty) = gate_qty {
         if let Some(execute) = def.execute.as_deref_mut() {
             rebind_event_context_amount_counts_in_ability(execute, &gate_qty);
         }
@@ -4784,6 +4806,20 @@ fn positive_count_gate_qty(condition: &TriggerCondition) -> Option<QuantityRef> 
         // Coverage's `extract_trigger_condition_features` does descend here; it asks a
         // different question (whether the quantity resolves at all).
         TriggerCondition::EventTime { .. } => None,
+        _ => None,
+    }
+}
+
+/// CR 603.4: a positive at-least threshold over an object population can
+/// name the re-evaluated count on a phase trigger. No other relation, amount,
+/// compound gate, or nonpositive threshold establishes this specific binding.
+fn positive_phase_object_threshold_qty(condition: &TriggerCondition) -> Option<QuantityRef> {
+    match condition {
+        TriggerCondition::QuantityComparison {
+            lhs: QuantityExpr::Ref { qty: qty @ QuantityRef::ObjectCount { .. } },
+            comparator: Comparator::GE,
+            rhs: QuantityExpr::Fixed { value },
+        } if *value > 0 => Some(qty.clone()),
         _ => None,
     }
 }

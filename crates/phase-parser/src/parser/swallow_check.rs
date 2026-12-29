@@ -5375,6 +5375,46 @@ fn distributed_x_cost_if_is_only_if_marker(stripped: &str, evidence: &UnitEviden
     !has_other_if
 }
 
+/// CR 508.3d + CR 603.4: "if they attacked you and/or a planeswalker you
+/// control" is a historical declaration-time fact. The trigger lowers that
+/// exact guard into its batched, opponent-only, controller-defender event
+/// predicate. Require both the printed clause and all typed axes; never let
+/// this event carrier vouch for a second condition in the same audit unit.
+fn historical_attack_defender_if_is_only_if_marker(
+    cleaned: &str,
+    parsed: &ParsedAbilities,
+) -> bool {
+    use crate::types::ability::ControllerRef;
+    use crate::types::triggers::AttackTargetFilter;
+
+    let Some(body) = cleaned.trim().strip_prefix(
+        "whenever an opponent attacks, if they attacked you and/or a planeswalker you control, ",
+    ) else {
+        return false;
+    };
+    if body.is_empty()
+        || scan_contains(body, "if ")
+        || split_sentence_units(body).len() != 1
+    {
+        return false;
+    }
+    let [trigger] = parsed.triggers.as_slice() else {
+        return false;
+    };
+    trigger.mode == TriggerMode::AttackersDeclared
+        && trigger.batched
+        && trigger.valid_target == Some(TargetFilter::Controller)
+        && trigger.attack_target_filter == Some(AttackTargetFilter::PlayerOrPlaneswalker)
+        && matches!(
+            &trigger.valid_source,
+            Some(TargetFilter::Typed(filter))
+                if filter.type_filters.is_empty()
+                    && filter.controller == Some(ControllerRef::Opponent)
+                    && filter.properties.is_empty()
+        )
+        && trigger.execute.is_some()
+}
+
 // ── Detector G: Condition_If ────────────────────────────────────────────
 
 /// CR 707.9b: the copy modification removes Legendary. The printed guard
@@ -5495,6 +5535,9 @@ fn detect_condition_if(
     parsed: &ParsedAbilities,
     diagnostics: &mut Vec<OracleDiagnostic>,
 ) {
+    if historical_attack_defender_if_is_only_if_marker(cleaned, parsed) {
+        return;
+    }
     // CR 608.2b/c: the exact paired sacrifice/return node itself enforces
     // the printed all-targets-legal gate. Do not waive a different condition,
     // a partially parsed instruction, or any untyped target-only chain.
@@ -8086,6 +8129,52 @@ mod tests {
             parsed.parse_warnings
         );
         found[0]
+    }
+
+    #[test]
+    fn historical_attack_defender_if_requires_exact_typed_carrier_and_only_guard() {
+        use super::{detect_condition_if, historical_attack_defender_if_is_only_if_marker};
+        use crate::types::triggers::AttackTargetFilter;
+        const TEXT: &str = "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw a card.";
+        let mut parsed = parse_named(TEXT, "Ever-Watching Threshold", &["Enchantment"]);
+        let lower = TEXT.to_ascii_lowercase();
+        assert!(
+            historical_attack_defender_if_is_only_if_marker(&lower, &parsed),
+            "the exact declaration-time defender guard must be present in the AST"
+        );
+        assert!(!has_swallowed_detector(&parsed, "Condition_If"), "{:?}", parsed.parse_warnings);
+        let original_trigger = parsed.triggers[0].clone();
+
+        // A player-only filter silently loses the planeswalker guard.
+        parsed.triggers[0].attack_target_filter = Some(AttackTargetFilter::Player);
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        let mut findings = Vec::new();
+        detect_condition_if(&lower, TEXT, &UnitEvidence::of(&parsed), &parsed, &mut findings);
+        assert!(findings.iter().any(|warning| matches!(
+            warning, OracleDiagnostic::SwallowedClause { detector, .. } if detector == "Condition_If"
+        )), "{findings:?}");
+
+        parsed.triggers[0] = original_trigger.clone();
+        parsed.triggers[0].batched = false;
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        parsed.triggers[0] = original_trigger.clone();
+        parsed.triggers[0].valid_source = None;
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        parsed.triggers[0] = original_trigger;
+        assert!(!historical_attack_defender_if_is_only_if_marker(
+            &format!("{lower} if the moon is bright, draw a card."),
+            &parsed
+        ));
+        assert!(!historical_attack_defender_if_is_only_if_marker(
+            &lower.replace("they attacked you", "they did not attack you"),
+            &parsed
+        ));
+        let compound = parse_named(
+            &format!("{TEXT}\nTap target creature if the moon is bright."),
+            "Threshold Compound Fixture",
+            &["Enchantment"],
+        );
+        assert!(has_swallowed_detector(&compound, "Condition_If"), "{:?}", compound.parse_warnings);
     }
 
     /// `Condition_If` reports the first `if`-guard its ladder rejects, in both

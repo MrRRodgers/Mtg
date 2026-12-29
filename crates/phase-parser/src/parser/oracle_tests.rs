@@ -47446,3 +47446,34 @@ fn chosen_opponent_land_deficit_search_preserves_quantity_and_split() {
         r.parse_warnings
     );
 }
+
+/// CR 105.4 + CR 115.1 + CR 611.2c + CR 702.16: this protection
+/// spell must name one resolution-time color, one declared creature, and
+/// a separate untargeted population sharing a color with the chosen target.
+#[test]
+fn bathe_in_light_has_one_color_choice_and_nontargeted_radiance_population() {
+    use crate::types::ability::{SharedQuality, SharedQualityRelation};
+    use crate::types::keywords::ProtectionTarget;
+    let parsed = parse_oracle_text(
+        "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+        "Bathe in Light", &[], &["Instant".into()], &[],
+    );
+    let [root] = parsed.abilities.as_slice() else { panic!("one printed spell") };
+    assert!(matches!(root.effect.as_ref(), Effect::Choose { choice_type: ChoiceType::Color { .. }, persist: true, .. }));
+    let grant = root.sub_ability.as_deref().expect("targeted grant");
+    let fanout = grant.sub_ability.as_deref().expect("radiance fanout");
+    let Effect::GenericEffect { static_abilities, target, duration, .. } = grant.effect.as_ref() else { panic!("targeted protection") };
+    assert_eq!(target, &Some(TargetFilter::Typed(TypedFilter::creature())));
+    assert_eq!(duration, &Some(Duration::UntilEndOfTurn));
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::ParentTarget));
+    assert!(matches!(static_abilities[0].modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Protection(ProtectionTarget::ChosenColor) }]));
+    let Effect::GenericEffect { static_abilities: shared, target, duration, .. } = fanout.effect.as_ref() else { panic!("untargeted protection") };
+    assert!(target.is_none());
+    assert_eq!(duration, &Some(Duration::UntilEndOfTurn));
+    assert_eq!(shared[0].modifications, static_abilities[0].modifications);
+    assert_eq!(shared[0].affected, Some(TargetFilter::Typed(TypedFilter::creature().properties(vec![
+        FilterProp::SharesQuality { quality: SharedQuality::Color, reference: Some(Box::new(TargetFilter::ParentTarget)), relation: SharedQualityRelation::Shares },
+        FilterProp::DistinctFrom { reference: Box::new(TargetFilter::ParentTarget) },
+    ]))));
+    assert!(fanout.sub_ability.is_none());
+}

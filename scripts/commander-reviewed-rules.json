@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "4bd28893167d4d2278a74bcab74d620cbbb6512e23384409a44c33351e359a24",
+  "generated_export_sha256": "6bdbd552df7b77e49d20bff718649a21b0a5f3fde3315c6f46f6144d2a25bbda",
   "patches": [
     {
       "key": "angrath's fury",
@@ -36650,6 +36650,1327 @@
           }
         ],
         "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "bathe in light",
+      "identity": {
+        "name": "Bathe in Light",
+        "scryfall_oracle_id": "8e862a8e-7954-43ad-9bc0-09ce7b9859f0",
+        "oracle_text": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Choose",
+              "choice_type": "Color",
+              "persist": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "modifications": [
+                      {
+                        "type": "AddKeyword",
+                        "keyword": {
+                          "Protection": "ChosenColor"
+                        }
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "gain protection from the chosen color"
+                  }
+                ],
+                "duration": "UntilEndOfTurn",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "UntilEndOfTurn",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "duration": null,
+            "effect": {
+              "choice_type": "Color",
+              "persist": true,
+              "type": "Choose"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": "UntilEndOfTurn",
+              "effect": {
+                "duration": "UntilEndOfTurn",
+                "static_abilities": [
+                  {
+                    "active_zones": [],
+                    "affected": {
+                      "type": "ParentTarget"
+                    },
+                    "affected_zone": null,
+                    "characteristic_defining": false,
+                    "condition": null,
+                    "description": "gain protection from the chosen color",
+                    "effect_zone": null,
+                    "mode": "Continuous",
+                    "modifications": [
+                      {
+                        "keyword": {
+                          "Protection": "ChosenColor"
+                        },
+                        "type": "AddKeyword"
+                      }
+                    ]
+                  }
+                ],
+                "target": {
+                  "controller": null,
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "GenericEffect"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": "UntilEndOfTurn",
+                "effect": {
+                  "duration": "UntilEndOfTurn",
+                  "static_abilities": [
+                    {
+                      "active_zones": [],
+                      "affected": {
+                        "controller": null,
+                        "properties": [
+                          {
+                            "quality": "Color",
+                            "reference": {
+                              "type": "ParentTarget"
+                            },
+                            "type": "SharesQuality"
+                          },
+                          {
+                            "reference": {
+                              "type": "ParentTarget"
+                            },
+                            "type": "DistinctFrom"
+                          }
+                        ],
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ]
+                      },
+                      "affected_zone": null,
+                      "characteristic_defining": false,
+                      "condition": null,
+                      "description": "gain protection from the chosen color",
+                      "effect_zone": null,
+                      "mode": "Continuous",
+                      "modifications": [
+                        {
+                          "keyword": {
+                            "Protection": "ChosenColor"
+                          },
+                          "type": "AddKeyword"
+                        }
+                      ]
+                    }
+                  ],
+                  "target": null,
+                  "type": "GenericEffect"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": null,
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
+    },
+    {
+      "key": "desert warfare",
+      "identity": {
+        "name": "Desert Warfare",
+        "scryfall_oracle_id": "de301ef8-8ba0-423d-9117-a8492a58d01b",
+        "oracle_text": "Whenever you sacrifice a Desert and whenever a Desert card is put into your graveyard from your hand or library, put that card onto the battlefield under your control at the beginning of your next end step.\nAt the beginning of combat on your turn, if you control five or more Deserts, create that many 1/1 red, green, and white Sand Warrior creature tokens. They gain haste.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Sacrificed",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CreateDelayedTrigger",
+                "condition": {
+                  "type": "AtNextPhaseForPlayer",
+                  "phase": "End",
+                  "player": 0
+                },
+                "effect": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": null,
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enters_under": "You",
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "uses_tracked_set": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Desert"
+                }
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever you sacrifice a Desert, put that card onto the battlefield under your control at the beginning of your next end step.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CreateDelayedTrigger",
+                "condition": {
+                  "type": "AtNextPhaseForPlayer",
+                  "phase": "End",
+                  "player": 0
+                },
+                "effect": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": null,
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enters_under": "You",
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "uses_tracked_set": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Desert"
+                },
+                "Card"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Owned",
+                  "controller": "You"
+                }
+              ]
+            },
+            "origin": null,
+            "origin_zones": [
+              "Hand",
+              "Library"
+            ],
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "You",
+              "properties": []
+            },
+            "valid_source": null,
+            "description": "Whenever a Desert card is put into your graveyard from your hand or library, put that card onto the battlefield under your control at the beginning of your next end step.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Sand Warrior",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Sand",
+                  "Warrior"
+                ],
+                "colors": [
+                  "Red",
+                  "Green",
+                  "White"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "EventContextAmount"
+                  }
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GenericEffect",
+                  "static_abilities": [
+                    {
+                      "mode": "Continuous",
+                      "affected": {
+                        "type": "LastCreated"
+                      },
+                      "modifications": [
+                        {
+                          "type": "AddKeyword",
+                          "keyword": "Haste"
+                        }
+                      ],
+                      "condition": null,
+                      "affected_zone": null,
+                      "effect_zone": null,
+                      "active_zones": [],
+                      "characteristic_defining": false,
+                      "description": "gain haste"
+                    }
+                  ],
+                  "duration": "Permanent",
+                  "target": {
+                    "type": "LastCreated"
+                  }
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "BeginCombat",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of combat on your turn, if you control five or more Deserts, create that many 1/1 red, green, and white Sand Warrior creature tokens. They gain haste.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "ObjectCount",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      {
+                        "Subtype": "Desert"
+                      }
+                    ],
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Battlefield"
+                      }
+                    ]
+                  }
+                }
+              },
+              "comparator": "GE",
+              "rhs": {
+                "type": "Fixed",
+                "value": 5
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever you sacrifice a Desert, put that card onto the battlefield under your control at the beginning of your next end step.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "condition": {
+                  "phase": "End",
+                  "player": 0,
+                  "type": "AtNextPhaseForPlayer"
+                },
+                "effect": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "destination": "Battlefield",
+                    "enter_tapped": false,
+                    "enter_transformed": false,
+                    "enters_attacking": false,
+                    "enters_under": "You",
+                    "origin": null,
+                    "owner_library": false,
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "type": "ChangeZone"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                "type": "CreateDelayedTrigger",
+                "uses_tracked_set": false
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "Sacrificed",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "controller": "You",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Desert"
+                }
+              ]
+            },
+            "valid_source": null,
+            "valid_target": null
+          },
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever a Desert card is put into your graveyard from your hand or library, put that card onto the battlefield under your control at the beginning of your next end step.",
+            "destination": "Graveyard",
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "condition": {
+                  "phase": "End",
+                  "player": 0,
+                  "type": "AtNextPhaseForPlayer"
+                },
+                "effect": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "destination": "Battlefield",
+                    "enter_tapped": false,
+                    "enter_transformed": false,
+                    "enters_attacking": false,
+                    "enters_under": "You",
+                    "origin": null,
+                    "owner_library": false,
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "type": "ChangeZone"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                "type": "CreateDelayedTrigger",
+                "uses_tracked_set": false
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "ChangesZone",
+            "optional": false,
+            "origin": null,
+            "origin_zones": [
+              "Hand",
+              "Library"
+            ],
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "controller": null,
+              "properties": [
+                {
+                  "controller": "You",
+                  "type": "Owned"
+                }
+              ],
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Desert"
+                },
+                "Card"
+              ]
+            },
+            "valid_source": null,
+            "valid_target": {
+              "controller": "You",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": []
+            }
+          },
+          {
+            "batched": false,
+            "condition": {
+              "comparator": "GE",
+              "lhs": {
+                "qty": {
+                  "filter": {
+                    "controller": "You",
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Battlefield"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": [
+                      {
+                        "Subtype": "Desert"
+                      }
+                    ]
+                  },
+                  "type": "ObjectCount"
+                },
+                "type": "Ref"
+              },
+              "rhs": {
+                "type": "Fixed",
+                "value": 5
+              },
+              "type": "QuantityComparison"
+            },
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "damage_kind": "Any",
+            "description": "At the beginning of combat on your turn, if you control five or more Deserts, create that many 1/1 red, green, and white Sand Warrior creature tokens. They gain haste.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "colors": [
+                  "Red",
+                  "Green",
+                  "White"
+                ],
+                "count": {
+                  "qty": {
+                    "filter": {
+                      "controller": "You",
+                      "properties": [
+                        {
+                          "type": "InZone",
+                          "zone": "Battlefield"
+                        }
+                      ],
+                      "type": "Typed",
+                      "type_filters": [
+                        {
+                          "Subtype": "Desert"
+                        }
+                      ]
+                    },
+                    "type": "ObjectCount"
+                  },
+                  "type": "Ref"
+                },
+                "enters_attacking": false,
+                "keywords": [],
+                "name": "Sand Warrior",
+                "owner": {
+                  "type": "Controller"
+                },
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "tapped": false,
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "Token",
+                "types": [
+                  "Creature",
+                  "Sand",
+                  "Warrior"
+                ]
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "duration": "Permanent",
+                  "static_abilities": [
+                    {
+                      "active_zones": [],
+                      "affected": {
+                        "type": "LastCreated"
+                      },
+                      "affected_zone": null,
+                      "characteristic_defining": false,
+                      "condition": null,
+                      "description": "gain haste",
+                      "effect_zone": null,
+                      "mode": "Continuous",
+                      "modifications": [
+                        {
+                          "keyword": "Haste",
+                          "type": "AddKeyword"
+                        }
+                      ]
+                    }
+                  ],
+                  "target": {
+                    "type": "LastCreated"
+                  },
+                  "type": "GenericEffect"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": null,
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "Phase",
+            "optional": false,
+            "origin": null,
+            "phase": "BeginCombat",
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": null,
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
+    },
+    {
+      "key": "druidic satchel",
+      "identity": {
+        "name": "Druidic Satchel",
+        "scryfall_oracle_id": "75a4ddf5-1b3c-4dde-a6e4-4346e46cebf1",
+        "oracle_text": "{2}, {T}: Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Artifact"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "RevealTop",
+              "player": {
+                "type": "Controller"
+              },
+              "count": 1
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Saproling",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Saproling"
+                ],
+                "colors": [
+                  "Green"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": "Battlefield",
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "LastCreated"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enters_under": "You",
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Unimplemented",
+                    "name": "unrecognized_clause_head",
+                    "description": "nonland card, you gain 2 life"
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "RevealedHasCardType",
+                  "card_types": [
+                    "Land"
+                  ]
+                },
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": {
+                "type": "RevealedHasCardType",
+                "card_types": [
+                  "Creature"
+                ]
+              },
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{2}, {T}: Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "cost": {
+                    "generic": 2,
+                    "shards": [],
+                    "type": "Cost"
+                  },
+                  "type": "Mana"
+                },
+                {
+                  "type": "Tap"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{2}, {T}: Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.",
+            "duration": null,
+            "effect": {
+              "count": 1,
+              "player": {
+                "type": "Controller"
+              },
+              "type": "RevealTop"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": {
+                "card_types": [
+                  "Creature"
+                ],
+                "type": "RevealedHasCardType"
+              },
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "colors": [
+                  "Green"
+                ],
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "enters_attacking": false,
+                "keywords": [],
+                "name": "Saproling",
+                "owner": {
+                  "type": "Controller"
+                },
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "tapped": false,
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "Token",
+                "types": [
+                  "Creature",
+                  "Saproling"
+                ]
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": {
+                  "card_types": [
+                    "Land"
+                  ],
+                  "type": "RevealedHasCardType"
+                },
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "destination": "Battlefield",
+                  "enter_tapped": false,
+                  "enter_transformed": false,
+                  "enters_attacking": false,
+                  "enters_under": "You",
+                  "origin": "Library",
+                  "owner_library": false,
+                  "target": {
+                    "type": "LastRevealed"
+                  },
+                  "type": "ChangeZone"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": {
+                    "condition": {
+                      "card_types": [
+                        "Creature",
+                        "Land"
+                      ],
+                      "type": "RevealedHasCardType"
+                    },
+                    "type": "Not"
+                  },
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 2
+                    },
+                    "type": "GainLife"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "sub_link": "SequentialSibling",
+                  "target_prompt": null
+                },
+                "sub_link": "SequentialSibling",
+                "target_choice_timing": "Resolution",
+                "target_prompt": null
+              },
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "ever-watching threshold",
+      "identity": {
+        "name": "Ever-Watching Threshold",
+        "scryfall_oracle_id": "c6639b52-b51d-46e7-a83c-c4621b1cecaa",
+        "oracle_text": "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw a card.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "if they attacked you and/or a planeswalker you control, draw a card"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "description": "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw a card.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "attack_target_filter": "PlayerOrPlaneswalker",
+            "batched": true,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw a card.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Controller"
+                },
+                "type": "Draw"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "AttackersDeclared",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": null,
+            "valid_source": {
+              "controller": "Opponent",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": []
+            },
+            "valid_target": {
+              "type": "Controller"
+            }
+          }
+        ],
         "static_abilities": [],
         "replacements": [],
         "parse_warnings": []

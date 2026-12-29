@@ -12492,6 +12492,39 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 105.4 + CR 608.2c + CR 611.2c + CR 702.16: the Radiance
+    // protection grant chooses one color only during resolution. Only the
+    // printed target is selected on announcement; all other creatures sharing
+    // any current color are a non-targeted, resolution-frozen population.
+    if oracle_text.trim() == "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn." {
+        use crate::types::ability::{SharedQuality, SharedQualityRelation};
+        use crate::types::keywords::ProtectionTarget;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let Effect::Choose { choice_type: ChoiceType::Color { .. }, persist, .. } = root.effect.as_mut() {
+                if let Some(grant) = root.sub_ability.as_deref_mut().filter(|node| node.sub_ability.is_none() && node.else_ability.is_none()) {
+                    if matches!(grant.effect.as_ref(), Effect::GenericEffect { static_abilities, target: Some(TargetFilter::Typed(typed)), .. }
+                        if *typed == TypedFilter::creature() && matches!(static_abilities.as_slice(), [definition]
+                            if definition.affected == Some(TargetFilter::ParentTarget)
+                                && matches!(definition.modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Protection(ProtectionTarget::ChosenColor) }]))) {
+                        // Use the existing injected-color resolver binding. The
+                        // current resolution slot is cleared before the next top-level resolution;
+                        // each granted keyword snapshots the concrete color.
+                        *persist = true;
+                        let mut fanout = grant.clone();
+                        if let Effect::GenericEffect { static_abilities, target, .. } = fanout.effect.as_mut() {
+                            *target = None;
+                            static_abilities[0].affected = Some(TargetFilter::Typed(TypedFilter::creature().properties(vec![
+                                FilterProp::SharesQuality { quality: SharedQuality::Color, reference: Some(Box::new(TargetFilter::ParentTarget)), relation: SharedQualityRelation::Shares },
+                                FilterProp::DistinctFrom { reference: Box::new(TargetFilter::ParentTarget) },
+                            ])));
+                        }
+                        fanout.sub_link = SubAbilityLink::SequentialSibling;
+                        grant.sub_ability = Some(Box::new(fanout));
+                    }
+                }
+            }
+        }
+    }
     // CR 118.12 + CR 500.8: this strictly matched payment-gated compound
     // resolves untap, then the additional combat. Keep both as children of
     // the existing optional payment node; declining must execute neither.

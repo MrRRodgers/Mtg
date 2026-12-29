@@ -132929,3 +132929,27 @@ fn targeted_tap_and_for_each_sacrifice_keep_their_readings() {
         "{sacrifice:#?}"
     );
 }
+
+
+#[test]
+fn druidic_satchel_independent_reveal_type_gates_and_subject() {
+    let body = "Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.";
+    let def = parse_effect_chain(body, AbilityKind::Activated);
+    assert!(matches!(&*def.effect, Effect::RevealTop { player: TargetFilter::Controller, count: 1 }));
+    let creature = def.sub_ability.as_ref().expect("creature gate");
+    assert!(matches!(&*creature.effect, Effect::Token { name, .. } if name == "Saproling"));
+    assert!(matches!(&creature.condition, Some(AbilityCondition::RevealedHasCardType { card_types, .. }) if card_types == &[CoreType::Creature]));
+    let land = creature.sub_ability.as_ref().expect("independent land gate");
+    assert!(matches!(&*land.effect, Effect::ChangeZone {
+        origin: Some(Zone::Library), destination: Zone::Battlefield,
+        target: TargetFilter::LastRevealed, enters_under: Some(ControllerRef::You), ..
+    }));
+    assert!(matches!(&land.condition, Some(AbilityCondition::RevealedHasCardType { card_types, .. }) if card_types == &[CoreType::Land]));
+    assert_eq!(land.sub_link, SubAbilityLink::SequentialSibling);
+    let life = land.sub_ability.as_ref().expect("life gate");
+    assert!(matches!(&*life.effect, Effect::GainLife { amount: QuantityExpr::Fixed { value: 2 }, player: TargetFilter::Controller }));
+    assert!(matches!(&life.condition, Some(AbilityCondition::Not { condition })
+        if matches!(condition.as_ref(), AbilityCondition::RevealedHasCardType { card_types, .. } if card_types == &[CoreType::Creature, CoreType::Land])));
+    assert_eq!(life.sub_link, SubAbilityLink::SequentialSibling);
+    assert!(life.sub_ability.is_none());
+}

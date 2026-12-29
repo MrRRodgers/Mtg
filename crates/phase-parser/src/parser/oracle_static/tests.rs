@@ -49091,6 +49091,6 @@ fn drach_nyen_attachment_power_reads_all_linked_exile_cards() {
     )));
     // A transient spell cost is not the linked static. Preserve that parse.
     assert!(matches!(parse_event_context_quantity("the exiled card's power"),
-        Some(QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject } })
+        Some(QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject, target_slot: crate::types::ability::PowerTargetSlot::Derived } })
     ));
 }

@@ -23582,6 +23582,106 @@ fn parse_color_of_objects_mana_ir(
     })
 }
 
+
+// CR 608.2c + CR 205.2: a single revealed card may satisfy both positive
+// creature and land gates. Preserve that subject across the token creation,
+// and parse "noncreature, nonland" as one negative disjunction rather than a
+// comma-separated instruction. The whole-body grammar prevents this from
+// changing another token or reveal chain with a different subject.
+fn parse_reveal_creature_land_benefits_ir(
+    text: &str,
+    kind: AbilityKind,
+    ctx: &ParseContext,
+) -> Option<EffectChainIr> {
+    let prefix = "reveal the top card of your library. ";
+    if !text.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix)) {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let (gain, _) = nom_on_lower(text, &lower, |input| {
+        let (input, _) = tag("reveal the top card of your library. ").parse(input)?;
+        let (input, _) = tag("if it's a creature card, create a 1/1 green saproling creature token. ").parse(input)?;
+        let (input, _) = tag("if it's a land card, put that card onto the battlefield under your control. ").parse(input)?;
+        let (input, _) = tag("if it's a noncreature, nonland card, you gain ").parse(input)?;
+        let (input, gain) = nom_primitives::parse_number(input)?;
+        let (input, _) = tag(" life").parse(input)?;
+        let (input, _) = opt(tag(".")).parse(input)?;
+        let (input, _) = eof.parse(input)?;
+        Ok((input, gain))
+    })?;
+    let sentences: Vec<_> = text.trim_end_matches('.').split(". ").collect();
+    let [reveal_text, token_text, land_text, life_text] = sentences.as_slice() else {
+        return None;
+    };
+    let token_body = token_text.get("if it's a creature card, ".len()..)?;
+    let mut token_ctx = ctx.clone_throwaway();
+    let token = parse_effect_clause(token_body, &mut token_ctx);
+    if !matches!(&token.effect, Effect::Token { .. }) || token.sub_ability.is_some() {
+        return None;
+    }
+    let gate = |card_types| AbilityCondition::RevealedHasCardType {
+        card_types,
+        additional_filter: None,
+        subtype_filter: None,
+    };
+    let reveal = parsed_clause(Effect::RevealTop {
+        player: TargetFilter::Controller,
+        count: 1,
+    });
+    let land = parsed_clause(Effect::ChangeZone {
+        actor: crate::types::ability::LibraryInstructionActor::Controller,
+        origin: Some(Zone::Library),
+        destination: Zone::Battlefield,
+        target: TargetFilter::LastRevealed,
+        owner_library: false,
+        library_shuffle: Default::default(),
+        enter_transformed: false,
+        enters_under: Some(ControllerRef::You),
+        enter_tapped: crate::types::zones::EtbTapState::Unspecified,
+        enters_attacking: false,
+        up_to: false,
+        enter_with_counters: vec![],
+        conditional_enter_with_counters: vec![],
+        face_down_profile: None,
+        enters_modified_if: None,
+    });
+    let life = parsed_clause(Effect::GainLife {
+        amount: QuantityExpr::Fixed { value: i32::try_from(gain).ok()? },
+        player: TargetFilter::Controller,
+    });
+    let clauses = [
+        (*reveal_text, reveal, None),
+        (*token_text, token, Some(gate(vec![CoreType::Creature]))),
+        (*land_text, land, Some(gate(vec![CoreType::Land]))),
+        (*life_text, life, Some(AbilityCondition::Not {
+            condition: Box::new(gate(vec![CoreType::Creature, CoreType::Land])),
+        })),
+    ];
+    let mut builder = ClauseIrBuilder::new(text);
+    for (index, (source, parsed, condition)) in clauses.into_iter().enumerate() {
+        builder
+            .clause(
+                source,
+                parsed,
+                (index < 3).then_some(ClauseBoundary::Sentence),
+                ClauseDisposition::Emit { followup: None, intrinsic: None },
+            )
+            .condition(condition)
+            .push();
+    }
+    Some(EffectChainIr {
+        clauses: builder.finish(),
+        kind,
+        continuation_kind: None,
+        player_scope_rewrite: PlayerScopeRewrite::Apply,
+        chain_rounding: None,
+        actor: ctx.actor.clone(),
+        in_trigger: ctx.in_trigger,
+        repeat_until: None,
+        injected_color_choice: InjectedColorChoice::Permitted,
+    })
+}
+
 /// CR 611.2a: the same recognizer, packaged as a whole ability for the two LINE
 /// dispatchers (`oracle::parse_normalized_oracle_ir`, `oracle_dispatch`) and for
 /// the spell-body join gate (`oracle::is_spell_resolution_instruction_line`).
@@ -54191,6 +54291,16 @@ fn parse_ability_ir_with_damage_context(
     // names, so the two sentences are read together before clause dispatch
     // would split them.
     if let Some(body) = parse_color_of_objects_mana_ir(text, kind, ctx) {
+        return AbilityIr {
+            source_text: text.to_string(),
+            body,
+            shell: AbilityShellIr::default(),
+            die_results: vec![],
+            root_transforms: vec![],
+            modal: None,
+        };
+    }
+    if let Some(body) = parse_reveal_creature_land_benefits_ir(text, kind, ctx) {
         return AbilityIr {
             source_text: text.to_string(),
             body,

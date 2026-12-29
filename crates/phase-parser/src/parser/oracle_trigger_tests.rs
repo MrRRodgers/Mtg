@@ -54995,3 +54995,33 @@ fn other_group_and_singular_trigger_bodies_are_not_event_batch_picks() {
         }
     }
 }
+
+
+#[test]
+fn desert_warfare_phase_threshold_binds_actual_population() {
+    let trigger = the_only_trigger(
+        "At the beginning of combat on your turn, if you control five or more Deserts, create that many 1/1 red, green, and white Sand Warrior creature tokens. They gain haste.",
+        "Desert Warfare",
+        &["Enchantment"],
+        &[],
+    );
+    let Some(condition @ TriggerCondition::QuantityComparison {
+        lhs, comparator: Comparator::GE, rhs: QuantityExpr::Fixed { value: 5 }
+    }) = trigger.condition.as_ref() else {
+        panic!("expected a positive threshold, got {:?}", trigger.condition);
+    };
+    let QuantityExpr::Ref { qty: qty @ QuantityRef::ObjectCount { .. } } = lhs else {
+        panic!("expected object count, got {lhs:?}");
+    };
+    assert_eq!(positive_phase_object_threshold_qty(condition), Some(qty.clone()));
+    let execute = trigger.execute.as_deref().expect("trigger body");
+    assert!(matches!(&*execute.effect, Effect::Token { count, .. } if count == lhs));
+    assert_eq!(positive_phase_object_threshold_qty(&TriggerCondition::QuantityComparison {
+        lhs: lhs.clone(), comparator: Comparator::LE,
+        rhs: QuantityExpr::Fixed { value: 5 },
+    }), None);
+    assert_eq!(positive_phase_object_threshold_qty(&TriggerCondition::QuantityComparison {
+        lhs: lhs.clone(), comparator: Comparator::GE,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }), None);
+}
