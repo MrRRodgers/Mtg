@@ -381,14 +381,15 @@ export function PreferencesModal({
       maxWidthClassName="max-w-5xl"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden pl-4 pt-4 pr-1.5 pb-8 sm:pl-6 sm:pt-6 sm:pr-2 sm:pb-10 lg:h-[36rem]"
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4 md:min-h-[28rem] md:flex-row md:overflow-hidden">
-            <aside className="flex shrink-0 flex-col md:w-[200px] md:justify-between">
-              <nav className="flex snap-x gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row md:overflow-hidden landscape:flex-row landscape:overflow-hidden">
+            <aside className="flex shrink-0 flex-col md:min-h-0 md:w-[200px] md:justify-between md:overflow-y-auto md:pr-2 landscape:min-h-0 landscape:w-[clamp(9.5rem,23vw,12.5rem)] landscape:overflow-y-auto landscape:pr-2 thin-scrollbar overscroll-contain">
+              <nav className="flex shrink-0 snap-x gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0 landscape:flex-col landscape:overflow-visible landscape:pb-0">
                 {SETTINGS_TABS.map((tab) => (
                   <button
                     key={tab.id}
                     ref={tab.id === "visual" ? visualTabRef : tab.id === "data" ? dataTabRef : undefined}
                     onClick={() => setActiveTab(tab.id)}
+                    aria-current={activeTab === tab.id ? "true" : undefined}
                     className={`min-h-11 shrink-0 snap-start rounded-[16px] border px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors md:w-full md:px-4 md:text-xs md:tracking-[0.18em] ${
                       activeTab === tab.id
                         ? "border-sky-400/60 bg-sky-500/14 text-sky-100"
@@ -399,7 +400,7 @@ export function PreferencesModal({
                   </button>
                 ))}
               </nav>
-              <button ref={troubleshootingButtonRef} type="button" onClick={() => setTroubleshootingOpen(true)} className="mt-2 min-h-11 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-200 hover:bg-white/10 active:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">{t("common:troubleshooting.title")}</button>
+              <button ref={troubleshootingButtonRef} type="button" onClick={() => setTroubleshootingOpen(true)} className="mt-2 min-h-11 shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-200 hover:bg-white/10 active:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">{t("common:troubleshooting.title")}</button>
               <div className="hidden shrink-0 border-t border-white/5 pt-6 pb-8 md:block">
                 <ResetAllFooter resetAllPreferences={resetAllPreferences} />
               </div>
