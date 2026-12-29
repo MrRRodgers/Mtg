@@ -1,0 +1,126 @@
+name: Verify combined Commander five card repairs
+on:
+  push:
+    branches: [commander-fivecard-review]
+    paths: ['.github/workflows/commander-fivecard-review.yml','review/commander-fivecard.patch.gz.b64']
+permissions:
+  contents: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Materialize exact independently reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/combined"; mkdir -p "$out"
+          cp review/commander-fivecard.patch.gz.b64 "$out/source.b64"
+          printf '%s  %s\n' '7354d07d0dfe45eeb7ae1c1ec36289f6e696ec9bfa6454b3cb59ff61ffc9d121' "$out/source.b64" | sha256sum -c -
+          base64 -d "$out/source.b64" | gzip -d > "$out/source.patch"
+          printf '%s  %s\n' '39c6a694e15383ebc247e9d7e3fc6dfaa1de4822f97b465e16c4cfb9cc5c3114' "$out/source.patch" | sha256sum -c -
+          git fetch --no-tags --depth 1 origin 47d0d31c106489f4bf3934aca6e9cc760ce4d420
+          git checkout --detach 47d0d31c106489f4bf3934aca6e9cc760ce4d420
+          git apply --check "$out/source.patch"
+          git apply "$out/source.patch"
+          git add client crates scripts protocol
+          test "$(git write-tree)" = 2340e94c51a3972912261f37e306fc33346bb800
+          git diff --cached --name-only | LC_ALL=C sort > "$out/approved-paths.txt"
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          rustflags: ""
+          cache-shared-key: rust-commander-fivecard
+      - name: Format exact touched Rust files only
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/combined"
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff --name-only | LC_ALL=C sort > "$out/format-paths.txt"
+          test -z "$(comm -23 "$out/format-paths.txt" "$out/approved-paths.txt")"
+          git diff --binary > "$out/format-only.patch"
+          git add crates
+          git diff --cached --check
+          git write-tree > "$out/source-tree.txt"
+      - name: Run all five genuine printed-card regressions together plus existing controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > crates/engine/tests/commander_fivecard_ci.rs <<'RS'
+          #[path="integration/commander_wayta.rs"]
+          mod commander_wayta;
+          #[path="integration/conditional_cost_reduction_3223.rs"]
+          mod conditional_cost_reduction;
+          #[path="integration/issue_2439_wayta_trigger_doubling.rs"]
+          mod damage_doubler;
+          #[path="integration/battle_for_bretagard.rs"]
+          mod battle_for_bretagard;
+          #[path="integration/love_song_read_ahead.rs"]
+          mod love_song_read_ahead;
+          #[path="integration/commander_stalking_leonin.rs"]
+          mod commander_stalking_leonin;
+          #[path="integration/commander_calix.rs"]
+          mod commander_calix;
+          #[path="integration/palace_jailer.rs"]
+          mod palace_jailer;
+          RS
+          cargo test --locked -p phase-engine --features test-support --test commander_fivecard_ci -- --nocapture
+          rm crates/engine/tests/commander_fivecard_ci.rs
+          cargo test --locked -p phase-engine --features test-support --lib committed_activation_target_population_counts_only_current_distinct_announced_objects -- --nocapture
+          cargo test --locked -p phase-ai --test stalking_leonin_private -- --nocapture
+          cargo check --locked -p phase-ai
+      - name: Compare fresh combined Oracle exports to exact reviewed pinned data
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/combined"
+          curl --fail --silent --show-error --location --retry 3 https://mtgjson.com/api/v5/AtomicCards.json -o "$out/AtomicCards.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$out/upstream.json"
+          printf '%s  %s\n' '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8' "$out/upstream.json" | sha256sum -c -
+          python scripts/commander-card-data-patch_tests.py
+          db="$(python scripts/commander-card-data-patch.py apply --base "$out/upstream.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$out")"
+          printf '%s  %s\n' '73415627265698f42fd7f11afc53c105544a1ff7244b1165b6ff28bfc2ab2eff' "$out/$db" | sha256sum -c -
+          for card in 'Wayta, Trainer Prodigy' 'Battle for Bretagard' 'Love Song of Night and Day' 'Stalking Leonin' "Calix, Destiny's Hand"; do
+            path="$(printf '%s' "$card" | tr '[:upper:] ' '[:lower:]-')"
+            cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$out/AtomicCards.json" --filter "$card" --output "$out/$path.json"
+          done
+          python - "$out" "$db" <<'PY'
+          import importlib.util,json,sys
+          from pathlib import Path
+          out=Path(sys.argv[1])
+          spec=importlib.util.spec_from_file_location('patcher','scripts/commander-card-data-patch.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          db=json.load((out/sys.argv[2]).open())
+          fields=p.IDENTITY_FIELDS+p.RULE_FIELDS+p.OPTIONAL_RULE_FIELDS
+          for name in ['Wayta, Trainer Prodigy','Battle for Bretagard','Love Song of Night and Day','Stalking Leonin',"Calix, Destiny's Hand"]:
+              key=name.lower();path=out/(key.replace(' ','-')+'.json')
+              record=json.load(path.open())[key]
+              assert p.fields(record,fields)==p.fields(db[key],fields), f'Combined fresh rules mismatch: {name}'
+              print('Exact reviewed identity and rules:',name)
+          PY
+      - name: Materialize source-only verified combined candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/combined"
+          test "$(git write-tree)" = "$(cat "$out/source-tree.txt")"
+          git diff --cached --binary > "$out/verified.patch"
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Integrate five independently verified Commander card repairs'
+          git push origin HEAD:refs/heads/commander-fivecard-materialized
+          (cd "$out" && sha256sum verified.patch format-only.patch source-tree.txt > SHA256SUMS)
+          rm "$out/AtomicCards.json" "$out/upstream.json" "$out/card-data-73415627265698f4.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-fivecard-combined-review
+          path: ${{ runner.temp }}/combined/
+          retention-days: 7
