@@ -200,6 +200,8 @@ const {
   );
   const multiplayerState = {
     displayName: "Player",
+    playerNames: new Map<number, string>(),
+    playerAvatars: new Map<number, import("../../services/playerAvatars").PlayerAvatarIdentity>(),
     setActionPending: vi.fn(),
     setActivePlayerId: vi.fn(),
     setConnectionStatus: vi.fn(),
@@ -332,7 +334,12 @@ vi.mock("../../audio/AudioManager", () => ({
 }));
 
 vi.mock("../../stores/multiplayerStore", () => ({
-  useMultiplayerStore: Object.assign(vi.fn(), { getState: multiplayerGetState, setState: vi.fn() }),
+  useMultiplayerStore: Object.assign(vi.fn(), {
+    getState: multiplayerGetState,
+    setState: vi.fn((patch: Partial<typeof multiplayerState>) => {
+      Object.assign(multiplayerState, patch);
+    }),
+  }),
 }));
 
 vi.mock("../../stores/multiplayerDraftStore", () => ({
@@ -516,6 +523,8 @@ describe("GameProvider native AI routing", () => {
     multiplayerDraftGetState.mockReset();
     multiplayerDraftGetState.mockReturnValue({ matchPairing: null });
     multiplayerGetState.mockReset();
+    multiplayerState.playerNames = new Map();
+    multiplayerState.playerAvatars = new Map();
     multiplayerGetState.mockReturnValue(multiplayerState);
     preferences.aiSeats = [{ difficulty: "Medium", deckId: "Random" }];
     preferences.cedhMode = false;
