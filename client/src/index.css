@@ -4348,14 +4348,18 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
    full-width row's 45% summary cap a second time: it hid the drawer beside
    the AUTO selector. Give both controls their own bounded columns. The
    compact tile retains its total and interaction badges; the drawer shows
-   the individual artifact/enchantment/planeswalker cards. */
+   the individual artifact/enchantment/planeswalker cards. A wider combat
+   lane also uses the same compact count and drawer for collapsed lands. */
 @media (orientation: landscape) {
+  [data-phone-dock] [data-viewer-wide-creatures] [data-flex-zone="lands-col"]:has([data-zone-summary]) {
+    padding-inline: 0;
+  }
   [data-phone-dock] [data-viewer-compact-support] [data-flex-zone="support-col"]:has([data-zone-summary]) {
     flex: 1 1 0 !important;
     max-width: none;
     align-self: stretch;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     align-items: center;
@@ -4363,13 +4367,13 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     width: 100%;
     min-width: 0;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > div:first-child {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] > div:first-child {
     grid-column: 2;
     grid-row: 1;
     min-width: 0;
     width: 100%;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] select {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] select {
     width: 100%;
     min-width: 0;
     min-height: calc(44px / var(--screen-scale, 1)) !important;
@@ -4378,7 +4382,7 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     font-size: 9px;
     letter-spacing: 0;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] > button {
     grid-column: 1;
     grid-row: 1;
     min-width: 0 !important;
@@ -4386,12 +4390,12 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     width: 100%;
     padding: 3px;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:first-child {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] > button > span:first-child {
     flex-wrap: wrap;
     gap: 1px;
     justify-content: center;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:first-child > span:first-child {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] > button > span:first-child > span:first-child {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -4399,8 +4403,83 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
     font-size: clamp(8px, 1.3vw, 10px);
     letter-spacing: 0;
   }
-  [data-phone-dock] [data-viewer-compact-support] [data-zone-summary] > button > span:nth-child(2) {
+  [data-phone-dock] :is([data-viewer-compact-support], [data-viewer-wide-creatures] [data-flex-zone="lands-col"]) [data-zone-summary] > button > span:nth-child(2) {
     display: none;
+  }
+}
+/* Landscape combat: the wider creature lane keeps six individual faces
+   legible; a narrow horizontal land/support strip keeps every card reachable
+   without changing the player's explicit collapse preference. */
+@media (orientation: landscape) {
+  [data-phone-dock] [data-viewer-wide-creatures] {
+    grid-template-columns: minmax(0, .75fr) minmax(0, 2.35fr) minmax(0, .9fr);
+  }
+  [data-phone-dock]:has([data-viewer-wide-creatures]) [data-focused-opponent] {
+    flex-grow: .85;
+  }
+  [data-phone-dock] [data-opponent-wide-creatures] {
+    grid-template-columns: minmax(0, .78fr) minmax(0, 2.34fr) minmax(0, .88fr);
+  }
+  [data-phone-dock] [data-viewer-wide-creatures] [data-flex-zone="lands-col"] {
+    scrollbar-width: thin;
+  }
+  [data-phone-dock] [data-opponent-wide-creatures] [data-opponent-compact-command] {
+    align-self: stretch;
+    min-height: 0;
+  }
+  [data-phone-dock] [data-opponent-wide-creatures] [data-opponent-compact-command] > [data-debug-label="Support"] {
+    align-self: stretch;
+    min-height: 0;
+    align-items: center;
+    padding-inline: 3px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  [data-phone-dock] [data-opponent-wide-creatures] [data-opponent-compact-command] [data-battlefield-row="support"] {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    width: max-content;
+    min-width: 100%;
+  }
+  [data-phone-dock] [data-opponent-wide-creatures] [data-opponent-compact-command] [data-battlefield-row="support"] > [data-board-surface] {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+  /* On the one-line combat layout put constraint labels below their own
+     face, not across the opponent's creatures. Other layouts retain the
+     established above-card label positioning. */
+  body:has([data-phone-dock] [data-viewer-compact-lanes]) [data-attack-requirement-badge] {
+    --tw-translate-y: calc(var(--attack-badge-anchor-height) + 2px);
+  }
+  body:has([data-phone-dock] [data-viewer-compact-lanes]) [data-attack-requirement-badge] > span {
+    font-size: 9px;
+  }
+  /* Combat decisions use the same compact, safe two-target row as priority.
+     Confirmation remains in the primary slot, not where Attack All was. */
+  [data-phone-dock] [data-stable-phone-rail] .corner-action-panel:has(> button:is([data-corner-press="attackNone"], [data-corner-press="attackNoneConfirm"], [data-corner-press="confirmAttackers"], [data-corner-press="confirmBlockers"])):not(:has(> .corner-action-note)) {
+    width: min(100%, 192px);
+    --corner-pad: 3px;
+    --corner-gap: 3px;
+    --corner-primary-height: 44px;
+    --corner-secondary-height: 44px;
+    --corner-target-width: 44px;
+    --corner-font: 11px;
+    --corner-primary-font: 11px;
+    min-height: calc(2 * var(--corner-pad) + 2px + var(--corner-primary-height));
+    flex-direction: row;
+    align-items: stretch;
+  }
+  [data-phone-dock] [data-stable-phone-rail] .corner-action-panel:has(> button:is([data-corner-press="attackNone"], [data-corner-press="attackNoneConfirm"], [data-corner-press="confirmAttackers"], [data-corner-press="confirmBlockers"])):not(:has(> .corner-action-note)) > :is(.corner-action-primary, .corner-action-secondary) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+/* A very narrow phone still needs a whole opposing support face next
+   to an inline commander. Give that scrollable wing a little of the
+   opposing land wing, never any of the centre creature lane. */
+@media (orientation: landscape) and (max-width: 700px) {
+  [data-phone-dock] [data-opponent-wide-creatures] {
+    grid-template-columns: minmax(0, .62fr) minmax(0, 2.34fr) minmax(0, 1.04fr);
   }
 }
 /* An empty local creature lane should not consume half of a short phone

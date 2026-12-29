@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -60,8 +60,9 @@ export function AttackRequirementBadges() {
         return (
           <div
             key={req.objectId}
+            data-attack-requirement-badge=""
             className="absolute -translate-x-1/2 -translate-y-[120%]"
-            style={{ left: anchor.left + anchor.width / 2, top: anchor.top }}
+            style={{ left: anchor.left + anchor.width / 2, top: anchor.top, "--attack-badge-anchor-height": `${anchor.height}px` } as CSSProperties}
           >
             <span
               title={title}

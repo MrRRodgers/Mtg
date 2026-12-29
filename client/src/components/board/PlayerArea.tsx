@@ -516,9 +516,10 @@ export function PlayerArea({
   // support/command on the right, rather than spending two vertical
   // bands on a handful of creatures. A support-heavy board retains the
   // ordinary stacked layout.
+  const opponentCreatureCount = battlefieldView?.creatures.length ?? 0;
   const compactOpponentLanes = phoneDock && shortTouchLandscape && isPhone && constrainOpponentRows
-    && getSeatCount(gameState) > 2 && (battlefieldView?.creatures.length ?? 0) >= 1
-    && (battlefieldView?.creatures.length ?? 0) <= 6
+    && (getSeatCount(gameState) > 2 || opponentCreatureCount >= 5) && opponentCreatureCount >= 1
+    && opponentCreatureCount <= 6
     && supportGroups.length <= 5 && (battlefieldView?.other.length ?? 0) === 0;
   const opponentRowsHeightFraction = compactOpponentLanes ? 1 : sparsePhoneOpponent ? 0.8 : isCompactHeight ? 0.4 : 0.5;
   const tapPadding = (groups: GroupedPermanent[]): CSSProperties => {
@@ -598,8 +599,11 @@ export function PlayerArea({
   // Match the opponent's compact geometry on a sparse local board, but
   // retain the separate rows for crowded/support-heavy boards or editing.
   const compactViewerLanes = phoneDock && shortTouchLandscape && isPhone && isOwnArea
-    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 4
-    && landCount <= 6 && supportCount <= 5 && (partitioned?.other.length ?? 0) === 0;
+    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 6
+    && supportCount <= 5 && (partitioned?.other.length ?? 0) === 0;
+  // Diverse lands can scroll in their own narrow wing without stealing the
+  // entire second band from a six-creature combat line.
+  const wideViewerCreatures = compactViewerLanes && (creatures.length >= 5 || landCount > 6);
 
   // Divider sits at the enchantment/artifact → planeswalker boundary within the
   // single combined support row, but only when both sub-clusters are present.
@@ -790,7 +794,7 @@ export function PlayerArea({
       : { kind: "opponentHud", tableSize: "oneVsOne" };
   const hudBand = hud ? (
     <div
-      className={`absolute left-1/2 z-20 -translate-x-1/2 ${isMirrored ? "bottom-[130%] translate-y-full" : "top-[165%] -translate-y-full"}`}
+      className={`absolute left-1/2 z-20 -translate-x-1/2 ${isMirrored ? compactOpponentLanes ? "top-0 -translate-y-[83%]" : "bottom-[130%] translate-y-full" : "top-[165%] -translate-y-full"}`}
       data-debug-label="HUD"
       {...(mode === "full" ? { "data-player-hud-anchor": "" } : {})}
       // The local plate is centred on the hand, which reserves the corner
@@ -854,7 +858,9 @@ export function PlayerArea({
         ref={seatContentRef}
         data-viewer-battlefield={mode === "full" ? "" : undefined}
         data-opponent-compact-lanes={compactOpponentLanes ? "" : undefined}
+        data-opponent-wide-creatures={compactOpponentLanes && opponentCreatureCount >= 5 ? "" : undefined}
         data-viewer-compact-lanes={compactViewerLanes ? "" : undefined}
+        data-viewer-wide-creatures={wideViewerCreatures ? "" : undefined}
         data-viewer-crowded-creatures={mode === "full" && creatures.length >= 10 ? "" : undefined}
         data-tap-through={mode === "full" ? "" : undefined}
         className={`flex min-w-0 flex-1 flex-col px-1 ${constrainOpponentRows ? "min-h-0 " : ""}${areaGap} ${verticalPlacement}`}
@@ -880,7 +886,7 @@ export function PlayerArea({
                   {middleRow}
                 </OpponentRowsScroller>
               ) : middleRow}
-              {hudBand}
+              {!compactOpponentLanes && hudBand}
             </div>
             <div
               className={`flex min-h-0 flex-1 ${mirroredCreatureAlign} px-2`}
@@ -929,6 +935,9 @@ export function PlayerArea({
           </>
         )}
       </div>
+      {/* In compact 1v1 view the lands occupy only the left grid track.
+          Anchor the inline opponent HUD to the whole seat, not that track. */}
+      {isMirrored && compactOpponentLanes && hudBand}
       {/* Eliminated badge */}
       {isEliminated && (
         <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">

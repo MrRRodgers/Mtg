@@ -144,7 +144,10 @@ export function BattlefieldZoneOverflow({
   // Creatures never vanish behind a button alone: a multiplayer opponent seat,
   // or a crowded row, fits its cards and falls back to the pile.
   const crowded = collapseMetric > threshold;
-  const fitted = isCreatures && (multiplayerOpponent || crowded || compactViewerLane);
+  // A focused 1v1 opponent's compact landscape lane also needs measured
+  // fitting. Otherwise the ordinary wrapped row can leave its fifth creature
+  // below the short lane even though a single fitted line would fit.
+  const fitted = isCreatures && (multiplayerOpponent || crowded || compactViewerLane || compactOpponentLane);
   // The auto-collapse decision remembers its current state (hysteresis): group
   // counts jitter as cards tap/untap, take damage, or gain/lose counters, and
   // a pure threshold compare would flip a crowded row between inline cards and

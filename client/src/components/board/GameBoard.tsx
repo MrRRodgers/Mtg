@@ -319,6 +319,7 @@ export const GameBoard = memo(function GameBoard({
               battlefieldView={focusedBattlefieldView ?? undefined}
               playerId={opponents[0]}
               mode="focused"
+              phoneDock={phoneDock}
               hud={oppHud}
               commandReserve={commandUnderPilesFor === opponents[0] ? commandReserve : null}
             />
