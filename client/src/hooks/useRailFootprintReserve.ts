@@ -88,6 +88,11 @@ export function useRailFootprintReserve(areaRef: RefObject<HTMLElement | null>, 
     if (!enabled || !area) return;
     const rows = () => area.querySelectorAll<HTMLElement>("[data-rail-yield]");
     let rail: HTMLElement | null = null;
+    // A padding write can itself wrap cards, change the row's height and move
+    // its neighbours. Cache the decision against inputs independent of that
+    // write, including the empty decision. Never use the resulting row top or
+    // height as an invalidation signal.
+    const decisions = new WeakMap<HTMLElement, string>();
     let frame = 0;
     const schedule = () => {
       frame ||= window.requestAnimationFrame(() => {
@@ -117,23 +122,44 @@ export function useRailFootprintReserve(areaRef: RefObject<HTMLElement | null>, 
       }
       // A part can change width inside a column that keeps its own (the status line's words).
       for (const part of rail?.querySelectorAll(RAIL_PARTS) ?? []) resized.observe(part);
-      const footprints = rail ? railFootprints(rail, area.getBoundingClientRect()) : [];
+      const areaBox = area.getBoundingClientRect();
+      const footprints = rail ? railFootprints(rail, areaBox) : [];
+      // Changes elsewhere in the seat can shift this row even when its own
+      // number of cards is unchanged. Include identities, grouping, tap state
+      // and authored card-size variables, not measured animated card boxes.
+      const seatCards = Array.from(area.querySelectorAll<HTMLElement>(CARD_SURFACES), (card) => [
+        card.dataset.permanentCard, card.dataset.objectId, card.dataset.groupedIds,
+        card.dataset.tapAngle, card.dataset.fanReserve, card.dataset.objectIncarnation,
+        card.dataset.groupedOccurrences, card.querySelectorAll("[data-exile-ghost]").length,
+      ].join(":"));
+      const seatColumns = Array.from(area.querySelectorAll<HTMLElement>("[data-flex-zone], [data-debug-label='Middle Row'] > *"),
+        (column) => `${column.className} ${column.style.flexGrow}`);
+      const areaCss = getComputedStyle(area);
+      const seatQuestion = [
+        ...[areaBox.left, areaBox.top, areaBox.width, areaBox.height, ...footprints.flatMap(Object.values)].map(Math.round),
+        ...seatCards, ...seatColumns,
+        ...["--card-base", "--card-size-scale", "--card-viewport-scale", "--art-crop-w", "--seat-zoom"]
+          .map((name) => areaCss.getPropertyValue(name)),
+      ].join();
       for (const row of rows()) {
         resized.observe(row);
         const cards = row.querySelectorAll(CARD_SURFACES);
         for (const card of cards) resized.observe(card);
         const box = row.getBoundingClientRect();
-        // Making room shrinks and moves the cards, which would then look clear of the rail. So a
-        // padded row is decided again only when the rail, the row, its columns or its cards have changed.
-        const question = [
-          ...[box.width, box.height, box.top, cards.length, ...footprints.flatMap(Object.values)].map(Math.round),
-          ...Array.from(row.querySelectorAll<HTMLElement>("[data-flex-zone], [data-debug-label='Middle Row'] > *"),
-            (column) => `${column.className} ${column.style.flexGrow}`),
-          row.querySelectorAll("[data-exile-ghost]").length,
-        ].join();
-        if (row.dataset.railPadded === question) continue;
-        row.style.paddingRight = "";
-        row.style.paddingLeft = "";
+        const question = `${seatQuestion}:${Math.round(box.width)}:${cards.length}`;
+        const sameQuestion = decisions.get(row) === question;
+        // Once a row has yielded, its new wrap and the still-moving cards do
+        // not release the reservation that caused them. A clear row can still
+        // acquire a reservation if a neighbour's new layout moves it under
+        // the rail; it needs no speculative padding reset to check that.
+        if (sameQuestion && row.dataset.railPadded !== undefined) continue;
+        if (!sameQuestion) {
+          row.style.paddingRight = "";
+          row.style.paddingLeft = "";
+          delete row.dataset.railPadded;
+          delete row.dataset.railCrowded;
+        }
+        decisions.set(row, question);
         // A zoomed seat (split view) paints its pixels smaller than it lays them out.
         const zoom = row.offsetWidth ? row.getBoundingClientRect().width / row.offsetWidth : 1;
         const boxes = Array.from(cards, painted);
@@ -148,7 +174,7 @@ export function useRailFootprintReserve(areaRef: RefObject<HTMLElement | null>, 
         const side = fromLeft < fromRight ? "paddingLeft" : "paddingRight";
         const reach = Math.min(fromLeft, fromRight);
         const padding = reach > RAIL_GAP_PX ? `${Math.ceil(reach / zoom)}px` : "";
-        row.style[side] = padding;
+        if (row.style[side] !== padding) row.style[side] = padding;
         if (padding) row.dataset.railPadded = question;
         else delete row.dataset.railPadded;
         // Whatever changed may have left room for the support cards' own width again.
@@ -219,6 +245,8 @@ export function useRailFootprintReserve(areaRef: RefObject<HTMLElement | null>, 
       // Flashes and effects mount and leave all game long: only cards and columns matter here.
       if (!records.some((record) => record.type === "attributes"
         ? (record.target as Element).matches("[data-flex-zone]")
+          || (record.attributeName !== "style" && record.attributeName !== "class"
+            && (record.target as Element).matches(CARD_SURFACES))
         // The columns themselves changing places moves cards without adding or removing one.
         : (record.target as Element).matches("[data-debug-label='Middle Row']") ||
           [...record.addedNodes, ...record.removedNodes].some(holdsCard))) return;
@@ -226,7 +254,7 @@ export function useRailFootprintReserve(areaRef: RefObject<HTMLElement | null>, 
       window.clearTimeout(settle);
       settle = window.setTimeout(schedule, SETTLE_MS);
     });
-    arrived.observe(area, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    arrived.observe(area, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "data-tap-angle", "data-fan-reserve", "data-grouped-ids", "data-grouped-occurrences", "data-object-incarnation"] });
 
     resized.observe(area);
     reserve();
