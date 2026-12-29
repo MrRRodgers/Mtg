@@ -455,6 +455,103 @@ html body [data-flex-zone="actionRail"]:has([data-commander-rail-tab] .commander
   }
 }
 
+/* Phone status rail: absolute dock, two fixed status rows and a fixed corner
+   action-column width. The board measures the slots, NOT their changing labels.
+   Desktop/tablet rails and explicit long engine offers retain their layouts. */
+[data-stable-phone-status] {
+  display: grid;
+  width: 264px;
+  max-width: 100%;
+  gap: 2px;
+  pointer-events: none;
+}
+[data-phone-status-top], [data-phone-status-bottom] {
+  display: grid;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+  min-width: 0;
+}
+[data-phone-status-top] {
+  grid-template-columns: 110px 88px 58px;
+  height: 44px;
+}
+[data-phone-status-bottom] {
+  grid-template-columns: 70px 24px 79px 79px;
+  height: 30px;
+}
+[data-phone-status-slot], [data-phone-status-summary] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+[data-phone-status-slot] > button,
+[data-phone-status-summary] > button {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-phone-status-top] > [data-phone-status-slot]:first-child > button { width: 100%; }
+[data-phone-status-top] > [data-phone-status-slot]:first-child > button > span:last-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-phone-status-summary] > button {
+  width: 100%;
+  padding-inline: 4px;
+  gap: 2px;
+  font-size: 10px;
+  justify-content: center;
+}
+[data-phone-status-summary] > button > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+[data-phone-status-summary] > button > span:last-of-type { flex-shrink: 0; }
+/* The hand chip's old oversized invisible hit area was for a different row:
+   keep it clear of the other fixed slots. */
+[data-phone-status-top] > [data-phone-status-slot]:last-child > button {
+  min-height: 44px;
+}
+[data-phone-status-top] > [data-phone-status-slot]:last-child > button::before { inset: 0 !important; }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 699px) {
+  [data-stable-phone-rail] { width: 264px; }
+  [data-stable-phone-rail] > [data-testid="action-column"] {
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+  }
+  [data-stable-phone-rail] .corner-action-panel:not(:has(.corner-action-offers)):has(> .corner-action-primary:only-child) {
+    width: 168px;
+    min-height: 52px;
+    --corner-pad: 3px;
+    --corner-primary-height: 44px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 699px) {
+  [data-phone-portrait-status] { height: 26px; }
+  [data-phone-portrait-status] > [data-testid="turn-status-line"] {
+    height: 100%;
+  }
+  [data-stable-phone-rail] > [data-testid="action-column"] {
+    min-height: 99px;
+  }
+}
+
+/* The local compact life plate used to shrink when the active seat changed
+   (active padding/name font were larger). Keep its metrics fixed on phones;
+   seat colors, border, glow and the current-turn indicator remain distinct. */
+@media (pointer: coarse) and (max-width: 699px),
+       (pointer: coarse) and (max-height: 699px) {
+  [data-player-hud] [data-hud-plate] { padding: 0.25rem 0.375rem; }
+  [data-player-hud] [data-hud-name-row] > span[title] {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+}
 /* ============================================================================
    Design-system theme — the "modern client" redesign vocabulary, registered as
    Tailwind v4 @theme tokens so they generate first-class utilities

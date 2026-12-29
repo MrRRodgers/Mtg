@@ -35,6 +35,7 @@ const audioContextSpy = vi.fn().mockImplementation(function () {
     })),
     decodeAudioData: vi.fn().mockImplementation(() => decodeAudioData()),
     createBufferSource: createBufferSourceSpy,
+    state: "running", // a decoded, foreground media context can start a sound
     close: vi.fn(),
     destination: {},
     currentTime: 0,

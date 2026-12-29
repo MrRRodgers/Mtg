@@ -5,7 +5,7 @@ import { choosePlateSpot } from "./railPlateSpot.ts";
 /** What the action rail draws over the board. */
 const RAIL_PARTS =
   "[data-testid='turn-status-line'], button:not(.corner-action-offers button, .corner-action-fading button), .corner-action-offers, " +
-  ".corner-action-panel, [data-combat-phase-indicator], [data-commander-home] [data-command-dock]";
+  ".corner-action-panel, [data-combat-phase-indicator], [data-commander-home] [data-command-dock], [data-phone-rail-footprint]";
 /** Clear board kept between a card and the rail. */
 const RAIL_GAP_PX = 8;
 /** Long enough for a card that is sliding into place to arrive. */
@@ -46,6 +46,9 @@ function railFootprints(rail: HTMLElement, area: DOMRect): Footprint[] {
   const x = (at: number) => box.right - (box.right - at) * unscale;
   const y = (at: number) => box.bottom - (box.bottom - at) * unscale;
   return Array.from(rail.querySelectorAll(RAIL_PARTS)).flatMap((part) => {
+    // The fixed phone slots own their entire footprint, even while a chip is absent.
+    // Reading their changing children would reintroduce status-driven board motion.
+    if (!part.matches("[data-phone-rail-footprint]") && part.closest("[data-phone-rail-footprint]")) return [];
     const rect = part.getBoundingClientRect();
     // A first-run hint is transient: the board does not make room for it.
     if (!rect.width || !rect.height || part.closest("[data-rail-nudge]")) return [];
