@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "a46e98894ce93853365060f08febbf4e28c9a00397cd1a685509b068adbff07a",
+  "generated_export_sha256": "b93867b7180cea7bb707c0dbfbe40ecf164ca9550ba5e3fba64845301957609c",
   "patches": [
     {
       "key": "angrath's fury",
@@ -33580,6 +33580,246 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "study hall",
+      "identity": {
+        "name": "Study Hall",
+        "scryfall_oracle_id": "eb735501-19e7-4910-aa6a-6667fff6f4e5",
+        "oracle_text": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color. When you spend this mana to cast your commander, scry X, where X is the number of times it's been cast from the command zone this game.",
+        "mana_cost": {
+          "type": "NoCost"
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Land"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Mana",
+              "produced": {
+                "type": "Colorless",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              }
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: Add {C}.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "is_mana_ability": true
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Mana",
+              "produced": {
+                "type": "AnyOneColor",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "color_options": [
+                  "White",
+                  "Blue",
+                  "Black",
+                  "Red",
+                  "Green"
+                ]
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_quantity",
+                "description": "When you spend this mana to cast your commander, scry X, where X is the number of times it's been cast from the command zone this game"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{1}, {T}: Add one mana of any color. When you spend this mana to cast your commander, scry X, where X is the number of times it's been cast from the command zone this game.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "is_mana_ability": true
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "type": "Tap"
+            },
+            "description": "{T}: Add {C}.",
+            "duration": null,
+            "effect": {
+              "produced": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "Colorless"
+              },
+              "type": "Mana"
+            },
+            "forward_result": false,
+            "is_mana_ability": true,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          },
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "cost": {
+                    "generic": 1,
+                    "shards": [],
+                    "type": "Cost"
+                  },
+                  "type": "Mana"
+                },
+                {
+                  "type": "Tap"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{1}, {T}: Add one mana of any color. When you spend this mana to cast your commander, scry X, where X is the number of times it's been cast from the command zone this game.",
+            "duration": null,
+            "effect": {
+              "grants": [
+                {
+                  "TriggerOnSpend": {
+                    "ability": {
+                      "condition": null,
+                      "cost": null,
+                      "description": null,
+                      "duration": null,
+                      "effect": {
+                        "count": {
+                          "qty": {
+                            "type": "PaidCommanderCastFromCommandZoneCount"
+                          },
+                          "type": "Ref"
+                        },
+                        "target": {
+                          "type": "Controller"
+                        },
+                        "type": "Scry"
+                      },
+                      "forward_result": false,
+                      "kind": "Activated",
+                      "optional": false,
+                      "optional_targeting": false,
+                      "sub_ability": null,
+                      "target_prompt": null
+                    },
+                    "filter": {
+                      "controller": null,
+                      "properties": [
+                        {
+                          "type": "IsCommander"
+                        },
+                        {
+                          "controller": "You",
+                          "type": "Owned"
+                        }
+                      ],
+                      "type": "Typed",
+                      "type_filters": []
+                    }
+                  }
+                }
+              ],
+              "produced": {
+                "color_options": [
+                  "White",
+                  "Blue",
+                  "Black",
+                  "Red",
+                  "Green"
+                ],
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "AnyOneColor"
+              },
+              "type": "Mana"
+            },
+            "forward_result": false,
+            "is_mana_ability": true,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
     }
   ],
   "reviewed_exports": [
@@ -33999,6 +34239,15 @@
         "hooded horror"
       ],
       "tested_raw_export_sha256": "6e2e0143436d67e4fbf192a37473770233cebcbcbc4ea2a42e2db36b9cda6d88"
+    },
+    {
+      "generated_export_sha256": "6bceef01e95a68b69bb64c73f8570d2b6c28f048d2c36757cddc76b696c711f3",
+      "keys": [
+        "study hall"
+      ],
+      "parser_compiled": true,
+      "fresh_browser_regression_required": true,
+      "native_compilation_required": true
     }
   ],
   "verified_stale_markers": [

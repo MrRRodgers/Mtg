@@ -5277,7 +5277,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
         | QuantityRef::PlayerChosenNumber { .. }
         | QuantityRef::NotedNumber
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::CostXPaid
@@ -5745,6 +5745,7 @@ fn quantity_ref_reads_player_state(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }

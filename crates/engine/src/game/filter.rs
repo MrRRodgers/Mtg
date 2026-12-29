@@ -3998,6 +3998,7 @@ fn quantity_ref_contains_input(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }

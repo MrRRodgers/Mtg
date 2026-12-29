@@ -33800,8 +33800,22 @@ fn apply_mana_spell_grants(
                 continue;
             }
             let timestamp = state.next_timestamp() as u32;
-            let resolved =
+            let mut resolved =
                 super::ability_utils::build_resolved_from_def(ability, unit.source_id, caster);
+            // Bind the exact commander whose cast spent this mana, without
+            // sampling its count before the cast is committed. This is a
+            // durable card ID, not a hypothetical cast event or object target.
+            resolved.effect.for_each_quantity_expr_mut(&mut |expr| {
+                expr.each_ref_mut(&mut |reference| {
+                    if let QuantityRef::PaidCommanderCastFromCommandZoneCount { commander } =
+                        reference
+                    {
+                        if commander.is_none() {
+                            *commander = Some(spell_id);
+                        }
+                    }
+                });
+            });
             super::triggers::defer_pending_trigger(
                 state,
                 super::triggers::PendingTrigger {
@@ -44342,7 +44356,7 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }

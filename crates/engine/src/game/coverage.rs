@@ -2495,6 +2495,9 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
         QuantityRef::CommanderCastFromCommandZoneCount => {
             "# of commander casts from command zone".into()
         }
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => {
+            "# of casts of the commander this mana paid for".into()
+        }
         QuantityRef::CommanderManaValue { .. } => "mana value of a commander".into(),
         QuantityRef::AttachmentsOnLeavingObject { kind, controller } => {
             let kind_s = match kind {
@@ -12939,6 +12942,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DistinctColorsAmong { .. }
         | QuantityRef::DistinctCounterKindsAmong { .. }
@@ -13574,6 +13578,9 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         }
         QuantityRef::CommanderCastFromCommandZoneCount => {
             ("CommanderCastFromCommandZoneCount", Handled)
+        }
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => {
+            ("PaidCommanderCastFromCommandZoneCount", Handled)
         }
         QuantityRef::CommanderManaValue { .. } => ("CommanderManaValue", Handled),
         QuantityRef::AttachmentsOnLeavingObject { .. } => ("AttachmentsOnLeavingObject", Handled),

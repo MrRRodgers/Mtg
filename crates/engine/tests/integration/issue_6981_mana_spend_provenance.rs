@@ -199,6 +199,104 @@ fn tap_for_green(runner: &mut GameRunner, source: ObjectId, ability_index: usize
     );
 }
 
+const STUDY_HALL_ORACLE: &str = "{T}: Add {C}.\n{1}, {T}: Add one mana of any color. When you spend this mana to cast your commander, scry X, where X is the number of times it's been cast from the command zone this game.";
+
+/// CR 903.8: each partner's command-zone casts are tracked separately. Real
+/// mana activation and spell payment must scry for the paid commander's own
+/// count, including the ongoing command-zone cast, not the partner total.
+#[test]
+fn study_hall_mana_scries_only_for_the_exact_commander_paid_for() {
+    for (is_commander, from_command, old_cast_count, expected_scry) in [
+        (true, true, 0, 1),
+        (true, true, 1, 2),
+        (true, false, 2, 2),
+        (false, false, 0, 0),
+    ] {
+        let mut scenario = GameScenario::new();
+        scenario.at_phase(Phase::PreCombatMain);
+        let hall = scenario
+            .add_land_from_oracle(P0, "Study Hall", STUDY_HALL_ORACLE)
+            .id();
+        let partner = scenario.add_creature(P0, "Partner A", 2, 2).id();
+        scenario.with_commander(partner);
+        let spell = scenario
+            .add_creature_to_hand(P0, "Partner B", 2, 2)
+            .with_mana_cost(green_pip())
+            .id();
+        if from_command {
+            scenario.with_commander(spell);
+        }
+        for i in 0..7 {
+            scenario.add_card_to_library_top(P0, &format!("Scry card {i}"));
+        }
+        // One colorless pays Study Hall's {1} activation, plus the precise
+        // commander tax only when casting again from command.
+        let generic = 1 + if from_command { 2 * old_cast_count } else { 0 };
+        scenario.with_mana_pool(
+            P0,
+            (0..generic)
+                .map(|_| ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]))
+                .collect(),
+        );
+        let mut runner = scenario.build();
+        runner.state_mut().format_config.command_zone = true;
+        if is_commander && !from_command {
+            runner
+                .state_mut()
+                .objects
+                .get_mut(&spell)
+                .unwrap()
+                .is_commander = true;
+        }
+        record_commander_cast(runner.state_mut(), partner);
+        record_commander_cast(runner.state_mut(), partner);
+        record_commander_cast(runner.state_mut(), partner);
+        for _ in 0..old_cast_count {
+            record_commander_cast(runner.state_mut(), spell);
+        }
+
+        tap_for_green(&mut runner, hall, 1);
+        assert!(runner.state().objects[&hall].tapped);
+        let top_before = runner.state().players[0].library.clone();
+        runner.cast(spell).commit();
+        assert_eq!(
+            runner.state().stack.len(),
+            if expected_scry > 0 { 2 } else { 1 }
+        );
+        assert_eq!(
+            runner
+                .state()
+                .commander_cast_count
+                .get(&spell)
+                .copied()
+                .unwrap_or(0),
+            old_cast_count + u32::from(from_command)
+        );
+        runner.resolve_top();
+        if expected_scry > 0 {
+            let WaitingFor::ScryChoice { player, cards } = &runner.state().waiting_for else {
+                panic!(
+                    "expected Study Hall scry {expected_scry}, got {:?}",
+                    runner.state().waiting_for
+                );
+            };
+            assert_eq!(*player, P0);
+            assert_eq!(cards.as_slice(), &top_before[..expected_scry]);
+            runner
+                .act(GameAction::SelectCards { cards: vec![] })
+                .unwrap();
+        } else {
+            assert!(!matches!(
+                runner.state().waiting_for,
+                WaitingFor::ScryChoice { .. }
+            ));
+        }
+        runner.advance_until_stack_empty();
+        assert_eq!(runner.state().objects[&spell].zone, Zone::Battlefield);
+        assert!(runner.state().stack.is_empty());
+    }
+}
+
 /// Cast `creature` (cost {G}) from the pool, resolve it, and return its
 /// +1/+1 counter count on the battlefield. Asserts the pool paid the cost.
 fn cast_and_count_counters(runner: &mut GameRunner, creature: ObjectId) -> u32 {

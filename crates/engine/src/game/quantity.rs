@@ -2745,7 +2745,8 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
         | QuantityRef::DistinctCounterKindsAmong { .. }
         | QuantityRef::EnteredThisTurn { .. }
         | QuantityRef::CommanderManaValue { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -3104,7 +3105,7 @@ fn quantity_ref_uses_object_count(qty: &QuantityRef) -> bool {
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -3446,7 +3447,7 @@ fn quantity_ref_characteristic_reads(qty: &QuantityRef, depth: u32) -> Character
         | QuantityRef::ManaSpentToCast { .. }
         // CR 903.4: color identity is fixed by the printed card.
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
@@ -3757,7 +3758,7 @@ fn entered_object_perturbs_quantity_ref(
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -7358,6 +7359,15 @@ fn resolve_ref_exact(
         QuantityRef::CommanderCastFromCommandZoneCount => u32_to_i32_saturating(
             super::commander::commander_casts_from_command_zone(state, controller),
         ),
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { commander } => {
+            // Read now, not at payment: the current cast is committed after
+            // costs are paid, and another cast may occur before this trigger resolves.
+            u32_to_i32_saturating(
+                commander
+                    .and_then(|id| state.commander_cast_count.get(&id).copied())
+                    .unwrap_or(0),
+            )
+        }
         // CR 903.3d / CR 903.3e: mana value of a commander the owner owns,
         // read live (CR 903.3e "current characteristics", CR 202.3). The sync
         // reader takes the first candidate by `ObjectId`, else 0: inside a
@@ -16922,6 +16932,35 @@ mod tests {
         };
         assert_eq!(resolve_quantity(&state, &expr, PlayerId(0), ObjectId(0)), 3);
         assert_eq!(resolve_quantity(&state, &expr, PlayerId(1), ObjectId(0)), 1);
+        // Existing serialized aggregate readers stay byte-compatible.
+        let legacy = serde_json::to_value(&expr).unwrap();
+        assert_eq!(legacy["qty"]["type"], "CommanderCastFromCommandZoneCount");
+        assert_eq!(
+            serde_json::from_value::<QuantityExpr>(legacy).unwrap(),
+            expr
+        );
+
+        let exact = QuantityExpr::Ref {
+            qty: QuantityRef::PaidCommanderCastFromCommandZoneCount {
+                commander: Some(commander_b),
+            },
+        };
+        assert_eq!(
+            resolve_quantity(&state, &exact, PlayerId(0), ObjectId(0)),
+            1
+        );
+        // The exact card's count is evaluated at resolution, not sampled when
+        // its mana-spend trigger was created.
+        record_commander_cast(&mut state, commander_b);
+        assert_eq!(
+            resolve_quantity(&state, &exact, PlayerId(0), ObjectId(0)),
+            2
+        );
+        let saved = serde_json::to_value(&exact).unwrap();
+        assert_eq!(
+            serde_json::from_value::<QuantityExpr>(saved).unwrap(),
+            exact
+        );
     }
 
     #[test]

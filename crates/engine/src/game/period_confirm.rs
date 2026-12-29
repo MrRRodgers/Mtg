@@ -6203,6 +6203,9 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::TokensCreatedThisTurn { .. }
         | Q::PlayerActionsThisTurn { .. }
         | Q::CommanderCastFromCommandZoneCount => true,
+        // A specific paid commander is a live count, but conservatively do
+        // not certify loop arithmetic for this newly bound quantity.
+        Q::PaidCommanderCastFromCommandZoneCount { .. } => false,
         Q::StartingLifeTotal { .. }
         | Q::StartingDeckSize { .. }
         | Q::TriggeringDiscoverValue
