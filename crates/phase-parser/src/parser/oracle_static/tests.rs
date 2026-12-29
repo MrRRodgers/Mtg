@@ -49063,3 +49063,34 @@ fn spell_cost_and_cant_be_countered_line_fails_closed_on_untyped_half() {
         );
     }
 }
+
+
+#[test]
+fn drach_nyen_attachment_power_reads_all_linked_exile_cards() {
+    use crate::types::ability::{AggregateFunction, CardTypeSetSource, ObjectProperty};
+    let def = parse_static_line(
+        "Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
+    )
+    .expect("equipment static must parse");
+    assert!(def.affected.as_ref().is_some_and(TargetFilter::contains_source_attachment_host));
+    let power = def.modifications.iter().find_map(|modification| match modification {
+        ContinuousModification::AddDynamicPower { value } => Some(value),
+        _ => None,
+    }).expect("linked dynamic power modifier");
+    let QuantityExpr::ClampMin { inner, minimum: 0 } = power else {
+        panic!("expected signed adjustment clamp, got {power:?}");
+    };
+    let QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(aggregate) } = inner.as_ref() else {
+        panic!("expected linked exile property aggregate, got {inner:?}");
+    };
+    assert_eq!(aggregate.function(), AggregateFunction::Sum);
+    assert_eq!(aggregate.property(), ObjectProperty::Power);
+    assert_eq!(aggregate.source(), &CardTypeSetSource::ExiledBySource);
+    assert!(def.modifications.iter().any(|m| matches!(m,
+        ContinuousModification::AddKeyword { keyword: Keyword::Menace }
+    )));
+    // A transient spell cost is not the linked static. Preserve that parse.
+    assert!(matches!(parse_event_context_quantity("the exiled card's power"),
+        Some(QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject } })
+    ));
+}

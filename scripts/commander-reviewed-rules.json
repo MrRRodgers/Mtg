@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "b93867b7180cea7bb707c0dbfbe40ecf164ca9550ba5e3fba64845301957609c",
+  "generated_export_sha256": "f918f184d9fcf4786e8db6df42b40b429f04dd0e5645f79bcbd201f44dba7e4a",
   "patches": [
     {
       "key": "angrath's fury",
@@ -33820,6 +33820,2305 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "adarkar valkyrie",
+      "identity": {
+        "name": "Adarkar Valkyrie",
+        "scryfall_oracle_id": "2932baae-bdf1-455a-9ac4-23ba1f83e7e1",
+        "oracle_text": "Flying, vigilance\n{T}: When target creature other than this creature dies this turn, return that card to the battlefield under your control.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White",
+            "White"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [
+            "Snow"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Angel"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying",
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "CreateDelayedTrigger",
+              "condition": {
+                "type": "WhenDies",
+                "filter": {
+                  "type": "ParentTarget"
+                },
+                "lifetime": "ThisTurn"
+              },
+              "effect": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": null,
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enters_under": "You",
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "uses_tracked_set": false
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{T}: When target creature other than ~ dies this turn, return that card to the battlefield under your control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "type": "Tap"
+            },
+            "declares_chosen_group": 0,
+            "description": "{T}: When target creature other than ~ dies this turn, return that card to the battlefield under your control.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Another"
+                  }
+                ],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "TargetOnly"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "condition": {
+                  "filter": {
+                    "type": "ParentTarget"
+                  },
+                  "lifetime": "ThisTurn",
+                  "type": "WhenDies"
+                },
+                "effect": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "destination": "Battlefield",
+                    "enter_tapped": false,
+                    "enter_transformed": false,
+                    "enters_attacking": false,
+                    "enters_under": "You",
+                    "origin": null,
+                    "owner_library": false,
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "type": "ChangeZone"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                "type": "CreateDelayedTrigger",
+                "uses_tracked_set": false
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "target_wrong"
+    },
+    {
+      "key": "drach'nyen",
+      "identity": {
+        "name": "Drach'Nyen",
+        "scryfall_oracle_id": "aaf4a72b-9606-4d8c-a286-fbce4aa08f97",
+        "oracle_text": "Echo of the First Murder — When Drach'Nyen enters, exile up to one target creature.\nDaemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Red"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Artifact"
+          ],
+          "subtypes": [
+            "Equipment"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Attach",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              },
+              "selection": {
+                "at_resolution": {}
+              }
+            },
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 2
+              }
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "Equip {2}",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "ability_tag": {
+              "type": "Equip"
+            },
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Exile",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ enters, exile up to one target creature.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "EquippedBy"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "AddDynamicPower",
+                "value": {
+                  "type": "ClampMin",
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "Power",
+                      "scope": {
+                        "type": "CostPaidObject"
+                      }
+                    }
+                  },
+                  "minimum": 0
+                }
+              },
+              {
+                "type": "AddKeyword",
+                "keyword": "Menace"
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "ability_tag": {
+              "type": "Equip"
+            },
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "condition": null,
+            "cost": {
+              "cost": {
+                "generic": 2,
+                "shards": [],
+                "type": "Cost"
+              },
+              "type": "Mana"
+            },
+            "description": "Equip {2}",
+            "duration": null,
+            "effect": {
+              "selection": {
+                "at_resolution": {}
+              },
+              "target": {
+                "controller": "You",
+                "properties": [],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "Attach"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          }
+        ],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "When ~ enters, exile up to one target creature.",
+            "destination": "Battlefield",
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "destination": "Exile",
+                "enter_tapped": false,
+                "enter_transformed": false,
+                "enters_attacking": false,
+                "origin": null,
+                "owner_library": false,
+                "target": {
+                  "controller": null,
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "ChangeZone"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "multi_target": {
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "min": 0
+              },
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "ChangesZone",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [
+          {
+            "active_zones": [],
+            "affected": {
+              "controller": null,
+              "properties": [
+                {
+                  "type": "EquippedBy"
+                }
+              ],
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ]
+            },
+            "affected_zone": null,
+            "characteristic_defining": false,
+            "condition": null,
+            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
+            "effect_zone": null,
+            "mode": "Continuous",
+            "modifications": [
+              {
+                "type": "AddDynamicPower",
+                "value": {
+                  "inner": {
+                    "qty": {
+                      "function": "Sum",
+                      "property": "Power",
+                      "source": {
+                        "type": "ExiledBySource"
+                      },
+                      "type": "PropertyAggregate"
+                    },
+                    "type": "Ref"
+                  },
+                  "minimum": 0,
+                  "type": "ClampMin"
+                }
+              },
+              {
+                "keyword": "Menace",
+                "type": "AddKeyword"
+              }
+            ]
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "endless detour",
+      "identity": {
+        "name": "Endless Detour",
+        "scryfall_oracle_id": "d65728cf-e9ce-46d8-a890-e1295b18cfbe",
+        "oracle_text": "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "White",
+            "Blue"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "PutOnTopOrBottom",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "And",
+                    "filters": [
+                      {
+                        "type": "StackSpell"
+                      },
+                      {
+                        "type": "Typed",
+                        "type_filters": [],
+                        "controller": null,
+                        "properties": [
+                          {
+                            "type": "InZone",
+                            "zone": "Graveyard"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Permanent",
+                      {
+                        "Non": "Land"
+                      }
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "And",
+                    "filters": [
+                      {
+                        "type": "StackSpell"
+                      },
+                      {
+                        "type": "Typed",
+                        "type_filters": [
+                          {
+                            "Non": "Land"
+                          }
+                        ],
+                        "controller": null,
+                        "properties": [
+                          {
+                            "type": "InZone",
+                            "zone": "Graveyard"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "description": "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "filters": [
+                  {
+                    "type": "StackSpell"
+                  },
+                  {
+                    "controller": null,
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Permanent",
+                      {
+                        "Non": "Land"
+                      }
+                    ]
+                  },
+                  {
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": []
+                  }
+                ],
+                "type": "Or"
+              },
+              "type": "PutOnTopOrBottom"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "target_wrong"
+    },
+    {
+      "key": "fumiko the lowblood",
+      "identity": {
+        "name": "Fumiko the Lowblood",
+        "scryfall_oracle_id": "cba58942-b98c-45aa-8651-7dc666e31c93",
+        "oracle_text": "Fumiko has bushido X, where X is the number of attacking creatures. (Whenever this creature blocks or becomes blocked, it gets +X/+X until end of turn.)\nCreatures your opponents control attack each combat if able.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Samurai"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": {
+                  "Bushido": 1
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "~ has bushido X, where X is the number of attacking creatures."
+          },
+          {
+            "mode": "MustAttack",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "Opponent",
+              "properties": []
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Creatures your opponents control attack each combat if able."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "Fumiko has bushido X, where X is the number of attacking creatures. (Whenever this creature blocks or becomes blocked, it gets +X/+X until e",
+            "line_index": 0,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 0,
+              "start_byte": 0,
+              "end_byte": 152,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ]
+          }
+        ]
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "~ has bushido X, where X is the number of attacking creatures.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": "UntilEndOfTurn",
+              "effect": {
+                "power": {
+                  "type": "Quantity",
+                  "value": {
+                    "qty": {
+                      "filter": {
+                        "controller": null,
+                        "properties": [
+                          {
+                            "type": "Attacking"
+                          }
+                        ],
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ]
+                      },
+                      "type": "ObjectCount"
+                    },
+                    "type": "Ref"
+                  }
+                },
+                "target": {
+                  "type": "SelfRef"
+                },
+                "toughness": {
+                  "type": "Quantity",
+                  "value": {
+                    "qty": {
+                      "filter": {
+                        "controller": null,
+                        "properties": [
+                          {
+                            "type": "Attacking"
+                          }
+                        ],
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ]
+                      },
+                      "type": "ObjectCount"
+                    },
+                    "type": "Ref"
+                  }
+                },
+                "type": "Pump"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "BlocksOrBecomesBlocked",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [
+          {
+            "active_zones": [],
+            "affected": {
+              "controller": "Opponent",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ]
+            },
+            "affected_zone": null,
+            "characteristic_defining": false,
+            "condition": null,
+            "description": "Creatures your opponents control attack each combat if able.",
+            "effect_zone": null,
+            "mode": "MustAttack",
+            "modifications": []
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "lightning runner",
+      "identity": {
+        "name": "Lightning Runner",
+        "scryfall_oracle_id": "2f82b232-21ff-44cc-bc35-0999a1d1c52f",
+        "oracle_text": "Double strike, haste\nWhenever this creature attacks, you get {E}{E} (two energy counters), then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "DoubleStrike",
+          "Haste"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GainEnergy",
+                "amount": {
+                  "type": "Fixed",
+                  "value": 2
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "PayCost",
+                  "cost": {
+                    "type": "PayEnergy",
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 8
+                    }
+                  },
+                  "payer": {
+                    "type": "Controller"
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Unimplemented",
+                    "name": "additional_phase",
+                    "description": "untap all creatures you control, and after this phase, there is an additional combat phase"
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": true,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, you get {E}{E} , then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever ~ attacks, you get {E}{E} , then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "amount": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "type": "GainEnergy"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "cost": {
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 8
+                    },
+                    "type": "PayEnergy"
+                  },
+                  "payer": {
+                    "type": "Controller"
+                  },
+                  "type": "PayCost"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": true,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": {
+                    "signal": "OptionalEffectPerformed",
+                    "type": "EffectOutcome"
+                  },
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "scope": {
+                      "type": "All"
+                    },
+                    "state": {
+                      "type": "Untap"
+                    },
+                    "target": {
+                      "controller": "You",
+                      "properties": [],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ]
+                    },
+                    "type": "SetTapState"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": {
+                    "condition": {
+                      "signal": "OptionalEffectPerformed",
+                      "type": "EffectOutcome"
+                    },
+                    "cost": null,
+                    "description": null,
+                    "duration": null,
+                    "effect": {
+                      "after": {
+                        "data": {
+                          "named": null
+                        },
+                        "type": "ThisPhase"
+                      },
+                      "attacker_restriction": null,
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "followed_by": [],
+                      "recipient": {
+                        "type": "NoPlayer"
+                      },
+                      "segment": {
+                        "data": "Combat",
+                        "type": "Phase"
+                      },
+                      "type": "AdditionalPhase"
+                    },
+                    "forward_result": false,
+                    "kind": "Spell",
+                    "optional": false,
+                    "optional_targeting": false,
+                    "sub_ability": null,
+                    "sub_link": "SequentialSibling",
+                    "target_prompt": null
+                  },
+                  "sub_link": "SequentialSibling",
+                  "target_prompt": null
+                },
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "Attacks",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "scholar of new horizons",
+      "identity": {
+        "name": "Scholar of New Horizons",
+        "scryfall_oracle_id": "3c7ea603-c985-4107-806b-a467b5fcca36",
+        "oracle_text": "This creature enters with a +1/+1 counter on it.\n{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Scout"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 1
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "SearchLibrary",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Land",
+                  {
+                    "Subtype": "Plains"
+                  }
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "reveal": true
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "RemoveCounter",
+                  "count": 1,
+                  "counter_type": {
+                    "type": "Any"
+                  },
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Permanent"
+                    ],
+                    "controller": "You",
+                    "properties": []
+                  },
+                  "selection": "SingleObject"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Library",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "Any"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": true,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": null,
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": true,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": null,
+                    "destination": "Hand",
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Shuffle",
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "sub_link": "SequentialSibling"
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "Not",
+                    "condition": {
+                      "type": "EffectOutcome",
+                      "signal": "OptionalEffectPerformed"
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "QuantityCheck",
+                  "lhs": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "PlayerCount",
+                      "filter": {
+                        "type": "ControlsCount",
+                        "relation": {
+                          "type": "Opponent"
+                        },
+                        "filter": {
+                          "type": "Typed",
+                          "type_filters": [
+                            "Land"
+                          ],
+                          "controller": null,
+                          "properties": []
+                        },
+                        "comparator": "GT",
+                        "count": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "ObjectCount",
+                            "filter": {
+                              "type": "Typed",
+                              "type_filters": [
+                                "Land"
+                              ],
+                              "controller": "You",
+                              "properties": [
+                                {
+                                  "type": "InZone",
+                                  "zone": "Battlefield"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "comparator": "GE",
+                  "rhs": {
+                    "type": "Fixed",
+                    "value": 1
+                  }
+                },
+                "optional_targeting": false,
+                "optional": true,
+                "forward_result": true,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true
+            },
+            "duration": null,
+            "description": "{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounter",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "SelfRef"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "~ enters with a +1/+1 counter on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "type": "Tap"
+                },
+                {
+                  "count": 1,
+                  "counter_type": {
+                    "type": "Any"
+                  },
+                  "selection": "SingleObject",
+                  "target": {
+                    "controller": "You",
+                    "properties": [],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Permanent"
+                    ]
+                  },
+                  "type": "RemoveCounter"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle.",
+            "duration": null,
+            "effect": {
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "filter": {
+                "controller": null,
+                "properties": [],
+                "type": "Typed",
+                "type_filters": [
+                  "Land",
+                  {
+                    "Subtype": "Plains"
+                  }
+                ]
+              },
+              "reveal": true,
+              "type": "SearchLibrary"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": {
+                "comparator": "GE",
+                "lhs": {
+                  "qty": {
+                    "filter": {
+                      "comparator": "GT",
+                      "count": {
+                        "qty": {
+                          "filter": {
+                            "controller": "You",
+                            "properties": [
+                              {
+                                "type": "InZone",
+                                "zone": "Battlefield"
+                              }
+                            ],
+                            "type": "Typed",
+                            "type_filters": [
+                              "Land"
+                            ]
+                          },
+                          "type": "ObjectCount"
+                        },
+                        "type": "Ref"
+                      },
+                      "filter": {
+                        "controller": null,
+                        "properties": [],
+                        "type": "Typed",
+                        "type_filters": [
+                          "Land"
+                        ]
+                      },
+                      "relation": {
+                        "type": "Opponent"
+                      },
+                      "type": "ControlsCount"
+                    },
+                    "type": "PlayerCount"
+                  },
+                  "type": "Ref"
+                },
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "QuantityCheck"
+              },
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "destination": "Battlefield",
+                "enter_tapped": true,
+                "enter_transformed": false,
+                "enters_attacking": false,
+                "origin": null,
+                "owner_library": false,
+                "target": {
+                  "type": "ParentTarget"
+                },
+                "type": "ChangeZone"
+              },
+              "else_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "destination": "Hand",
+                  "enter_tapped": false,
+                  "enter_transformed": false,
+                  "enters_attacking": false,
+                  "origin": null,
+                  "owner_library": false,
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "type": "ChangeZone"
+                },
+                "forward_result": false,
+                "kind": "Activated",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "target": {
+                      "type": "Controller"
+                    },
+                    "type": "Shuffle"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "sub_link": "SequentialSibling",
+                  "target_prompt": null
+                },
+                "target_prompt": null
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": true,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "target": {
+                    "type": "Controller"
+                  },
+                  "type": "Shuffle"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": null,
+                "sub_link": "SequentialSibling",
+                "target_prompt": null
+              },
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "condition": null,
+            "description": "~ enters with a +1/+1 counter on it.",
+            "destination_zone": "Battlefield",
+            "event": "Moved",
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "counter_type": "P1P1",
+                "target": {
+                  "type": "SelfRef"
+                },
+                "type": "PutCounter"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": {
+              "type": "Mandatory"
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            }
+          }
+        ],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "extra_effect"
+    },
+    {
+      "key": "trail of mystery",
+      "identity": {
+        "name": "Trail of Mystery",
+        "scryfall_oracle_id": "0e09aaba-5c32-4a45-8a07-b69e873510ef",
+        "oracle_text": "Whenever a face-down creature you control enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nWhenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "SearchLibrary",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Land"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "HasSupertype",
+                      "value": "Basic"
+                    }
+                  ]
+                },
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "reveal": true
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": "Library",
+                  "destination": "Hand",
+                  "target": {
+                    "type": "Any"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Shuffle",
+                    "target": {
+                      "type": "Controller"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ],
+              "controller": "You",
+              "properties": [
+                {
+                  "type": "FaceDown"
+                }
+              ]
+            },
+            "origin": null,
+            "destination": "Battlefield",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a face-down creature you control enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "TurnFaceUp",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_verb_arguments",
+                "description": "if it's a creature, it gets +2/+2 until end of turn"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                "Permanent"
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever a face-down creature you control enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+            "destination": "Battlefield",
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "filter": {
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "HasSupertype",
+                      "value": "Basic"
+                    }
+                  ],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Land"
+                  ]
+                },
+                "reveal": true,
+                "type": "SearchLibrary"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": true,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": null,
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "destination": "Hand",
+                  "enter_tapped": false,
+                  "enter_transformed": false,
+                  "enters_attacking": false,
+                  "origin": "Library",
+                  "owner_library": false,
+                  "target": {
+                    "type": "Any"
+                  },
+                  "type": "ChangeZone"
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": false,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": null,
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "target": {
+                      "type": "Controller"
+                    },
+                    "type": "Shuffle"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "target_prompt": null
+                },
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "ChangesZone",
+            "optional": true,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "controller": "You",
+              "properties": [
+                {
+                  "type": "FaceDown"
+                }
+              ],
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ]
+            },
+            "valid_source": null,
+            "valid_target": null
+          },
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.",
+            "destination": null,
+            "execute": {
+              "condition": {
+                "filter": {
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Battlefield"
+                    }
+                  ],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "subject": {
+                  "type": "EventSource"
+                },
+                "type": "TargetMatchesFilter",
+                "use_lki": false
+              },
+              "cost": null,
+              "description": null,
+              "duration": "UntilEndOfTurn",
+              "effect": {
+                "power": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "target": {
+                  "type": "TriggeringSource"
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "type": "Pump"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "TurnFaceUp",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "controller": "You",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                "Creature"
+              ]
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "yennett, cryptic sovereign",
+      "identity": {
+        "name": "Yennett, Cryptic Sovereign",
+        "scryfall_oracle_id": "4eec6838-3565-407f-8941-ce9421402f0b",
+        "oracle_text": "Flying, vigilance, menace\nWhenever Yennett attacks, reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd. If you don't cast it, draw a card.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White",
+            "Blue",
+            "Black"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Sphinx"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying",
+          "Menace",
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Attacks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "RevealTop",
+                "player": {
+                  "type": "Controller"
+                },
+                "count": 1
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "CastFromZone",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "without_paying_mana_cost": true,
+                  "mode": "Cast",
+                  "driver": "DuringResolution"
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Draw",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "Controller"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "Not",
+                    "condition": {
+                      "type": "EffectOutcome",
+                      "signal": "OptionalEffectPerformed"
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": true,
+                "target_choice_timing": "Resolution",
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever ~ attacks, reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd. If you don't cast it, draw a card.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever ~ attacks, reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd. If you don't cast it, draw a card.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": 1,
+                "player": {
+                  "type": "Controller"
+                },
+                "type": "RevealTop"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": {
+                "condition": {
+                  "filter": {
+                    "controller": null,
+                    "properties": [
+                      {
+                        "parity": {
+                          "type": "Fixed",
+                          "value": "Odd"
+                        },
+                        "type": "ManaValueParity"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": []
+                  },
+                  "type": "TargetMatchesFilter",
+                  "use_lki": false
+                },
+                "cost": null,
+                "description": null,
+                "duration": null,
+                "effect": {
+                  "driver": "DuringResolution",
+                  "mode": "Cast",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "type": "CastFromZone",
+                  "without_paying_mana_cost": true
+                },
+                "forward_result": false,
+                "kind": "Spell",
+                "optional": true,
+                "optional_targeting": false,
+                "sub_ability": {
+                  "condition": {
+                    "condition": {
+                      "signal": "OptionalEffectPerformed",
+                      "type": "EffectOutcome"
+                    },
+                    "type": "Not"
+                  },
+                  "cost": null,
+                  "description": null,
+                  "duration": null,
+                  "effect": {
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "Controller"
+                    },
+                    "type": "Draw"
+                  },
+                  "forward_result": false,
+                  "kind": "Spell",
+                  "optional": false,
+                  "optional_targeting": false,
+                  "sub_ability": null,
+                  "sub_link": "SequentialSibling",
+                  "target_prompt": null
+                },
+                "sub_link": "SequentialSibling",
+                "target_choice_timing": "Resolution",
+                "target_prompt": null
+              },
+              "target_prompt": null
+            },
+            "mode": "Attacks",
+            "optional": false,
+            "origin": null,
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "condition_wrong"
     }
   ],
   "reviewed_exports": [
@@ -34322,6 +36621,12 @@
       "confirmed_misparse": "dropped_qualifier",
       "identity_rules_sha256": "2960e5d6189bdf941833e9f1e103dd499bbe615fc370e014afac857030c055dd",
       "regression": "scripts/commander-bloodthirster-regression.mjs"
+    },
+    {
+      "key": "bloodspore thrinax",
+      "confirmed_misparse": "wrong_object",
+      "identity_rules_sha256": "e84ddc9ca0d8ea796b2f9b1407fddc82ebb4b6d442adaa612c42dc9450350d9d",
+      "regression": "scripts/commander-bloodspore-thrinax-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

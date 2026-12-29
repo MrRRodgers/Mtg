@@ -2260,7 +2260,16 @@ pub(crate) fn parse_trigger_line_with_index_ir(
     current_trigger_index: Option<PrintedTriggerIndex>,
     ctx: &mut ParseContext,
 ) -> TriggerIr {
-    let text = strip_reminder_text(text);
+    let printed_text = strip_reminder_text(text);
+    // CR 603.4 + CR 708.8: the creature predicate of this complete
+    // turn-face-up pump idiom is checked at the event and then again at
+    // resolution. Parse the narrowed creature event normally; lowering
+    // below retains the second live-object check against the same referent.
+    let text = if is_turn_face_up_creature_pump(&printed_text) {
+        "Whenever a creature you control is turned face up, it gets +2/+2 until end of turn.".to_string()
+    } else {
+        printed_text.clone()
+    };
     // Replace self-references: "this creature", "this enchantment", card name → ~
     let normalized = normalize_self_refs(&text, card_name);
     let lower = normalized.to_lowercase();
@@ -2884,10 +2893,16 @@ pub(crate) fn parse_trigger_line_with_index_ir(
             effect_lower: effect_lower.to_string(),
             relative_player_scope,
         },
-        source_text: text.to_string(),
+        source_text: printed_text.to_string(),
         die_results: Vec::new(),
         body_context,
     }
+}
+
+fn is_turn_face_up_creature_pump(text: &str) -> bool {
+    text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn"
+    )
 }
 
 fn has_later_sentence_if(lower: &str) -> bool {
@@ -3984,6 +3999,23 @@ pub(crate) fn lower_trigger_ir_with_provenance(
         };
     }
     constrain_triggering_spell_with_nth_filter(&mut def);
+
+    // CR 603.4 + CR 608.2c: the face-up permanent must still be a
+    // creature on the battlefield when the already-qualified trigger
+    // resolves. Event source is the turned object, not the enchantment;
+    // present tense deliberately does not consult a departed object's LKI.
+    if is_turn_face_up_creature_pump(&ir.source_text) && def.mode == TriggerMode::TurnFaceUp {
+        if let Some(execute) = def.execute.as_deref_mut() {
+            if matches!(execute.effect.as_ref(), Effect::Pump { target: TargetFilter::TriggeringSource, .. }) {
+                execute.condition = Some(AbilityCondition::TargetMatchesFilter {
+                    filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature).properties(vec![FilterProp::InZone { zone: Zone::Battlefield }])),
+                    use_lki: false,
+                    subject_slot: None,
+                    subject: ObjectScope::EventSource,
+                });
+            }
+        }
+    }
 
     // Preserve original oracle text for coverage/UI annotation.
     def.description = Some(ir.source_text.clone());

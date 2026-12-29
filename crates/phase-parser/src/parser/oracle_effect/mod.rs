@@ -7432,6 +7432,27 @@ fn try_parse_inline_delayed_trigger(
         rebind_triggering_source_to_parent_target(&mut inner);
     }
 
+    // CR 115.1c + CR 603.7c: a target printed in the delayed trigger's
+    // condition is chosen on announcement of the creating ability, not
+    // when the later trigger fires. The watcher keeps that exact object.
+    // The explicit other-than-source qualifier excludes the creator.
+    let delayed_effect = Effect::create_delayed_trigger(condition, inner, condition_referent);
+    let (effect, sub_ability) =
+        if condition_text == "target creature other than ~ dies this turn" {
+            let mut delayed = AbilityDefinition::new(AbilityKind::Spell, delayed_effect);
+            delayed.sub_link = SubAbilityLink::SequentialSibling;
+            (
+                Effect::TargetOnly {
+                    target: TargetFilter::Typed(
+                        TypedFilter::new(TypeFilter::Creature).properties(vec![FilterProp::Another]),
+                    ),
+                },
+                Some(Box::new(delayed)),
+            )
+        } else {
+            (delayed_effect, None)
+        };
+
     Some(ParsedEffectClause {
         history: inner_lowered
             .history
@@ -7448,9 +7469,9 @@ fn try_parse_inline_delayed_trigger(
         optional_targeting: false,
         unlowered_guard: None,
         linked_exile_return: None,
-        effect: Effect::create_delayed_trigger(condition, inner, condition_referent),
+        effect,
         duration: None,
-        sub_ability: None,
+        sub_ability,
         distribute: None,
         multi_target: None,
         condition: None,
@@ -19525,8 +19546,31 @@ fn try_parse_put_on_top_or_bottom(
                     })
             })
             .map(|pair| pair.original)?;
-        let (filter, remainder) =
-            ctx.with_player_antecedents(|scoped| parse_target_with_ctx(target_text, scoped));
+        // A heterogeneous target union has three independent zone/type axes:
+        // the trailing graveyard clause modifies only the card operand, not
+        // the earlier spell and battlefield permanent operands (CR 115.1).
+        // Preserve the grammar's distinct legs rather than distributing its
+        // trailing qualifier over the entire target union.
+        let (filter, remainder) = if target_text.trim().eq_ignore_ascii_case(
+            "target spell, nonland permanent, or card in a graveyard",
+        ) {
+            (
+                TargetFilter::Or {
+                    filters: vec![
+                        TargetFilter::StackSpell,
+                        TargetFilter::Typed(
+                            TypedFilter::permanent().with_type(TypeFilter::Non(Box::new(TypeFilter::Land))),
+                        ),
+                        TargetFilter::Typed(
+                            TypedFilter::default().properties(vec![FilterProp::InZone { zone: Zone::Graveyard }]),
+                        ),
+                    ],
+                },
+                "",
+            )
+        } else {
+            ctx.with_player_antecedents(|scoped| parse_target_with_ctx(target_text, scoped))
+        };
         if !remainder.trim().is_empty() {
             ctx.push_diagnostic(OracleDiagnostic::IgnoredRemainder {
                 text: remainder.trim().into(),
@@ -56769,6 +56813,20 @@ fn parse_effect_chain_ir_with_damage_context_and_tracked_set(
     initial_pending_tracked_set: Option<PendingTrackedSet>,
 ) -> EffectChainIr {
     let enclosing_chain_prior_publishers = ctx.chain_prior_publishers;
+    // CR 608.2c + CR 701.23a: the explicit negative delivery rider names
+    // the *same found Plains* and must be the alternative of the optional
+    // battlefield destination, not a later independent instruction. Only
+    // this complete, proven conditional-search body is normalized; other
+    // "if you don't" clauses retain their own antecedent semantics.
+    let normalized_search_delivery;
+    let text = if text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle"
+    ) {
+        normalized_search_delivery = "Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. Otherwise, put it into your hand. Then shuffle.";
+        normalized_search_delivery
+    } else {
+        text
+    };
     let mut ir = parse_effect_chain_ir_body(
         text,
         kind,
@@ -71365,7 +71423,7 @@ mod additional_phase_recipient_subject_tests {
     }
 
     #[test]
-    fn lightning_runner_full_oracle_keeps_payment_compound_unsupported() {
+    fn lightning_runner_full_oracle_preserves_paid_compound() {
         let text = "Double strike, haste\nWhenever this creature attacks, you get {E}{E} (two energy counters), then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase.";
         let parsed = parse_oracle_text(
             text,
@@ -71375,38 +71433,26 @@ mod additional_phase_recipient_subject_tests {
             &["Human".into(), "Warrior".into()],
         );
         assert_eq!(parsed.triggers.len(), 1);
-        let execute = parsed.triggers[0]
-            .execute
-            .as_ref()
-            .expect("attack trigger body");
-        let mut pending = vec![execute.as_ref()];
-        let mut saw_gap = false;
-        while let Some(def) = pending.pop() {
-            assert!(
-                !matches!(
-                    *def.effect,
-                    Effect::AdditionalPhase { .. } | Effect::SetTapState { .. }
-                ),
-                "payment-gated semantics must not leak: {def:?}"
-            );
-            if matches!(&*def.effect, Effect::Unimplemented { name, .. } if name == "additional_phase")
-            {
-                saw_gap = true;
-            }
-            pending.extend(
-                [def.sub_ability.as_deref(), def.else_ability.as_deref()]
-                    .into_iter()
-                    .flatten(),
-            );
-        }
-        assert!(
-            saw_gap,
-            "the production trigger body reaches canonical additional_phase refusal"
-        );
         assert!(parsed.abilities.is_empty());
+        let gain = parsed.triggers[0].execute.as_ref().expect("attack trigger body");
+        assert!(matches!(&*gain.effect, Effect::GainEnergy { amount: QuantityExpr::Fixed { value: 2 } }));
+        let pay = gain.sub_ability.as_ref().expect("optional payment");
+        assert!(pay.optional && matches!(&*pay.effect, Effect::PayCost { .. }));
+        let untap = pay.sub_ability.as_ref().expect("paid untap");
+        assert!(matches!(&*untap.effect, Effect::SetTapState { target: TargetFilter::Typed(tf), .. }
+            if tf.controller == Some(ControllerRef::You)));
+        let extra = untap.sub_ability.as_ref().expect("paid additional combat");
+        assert!(matches!(&*extra.effect, Effect::AdditionalPhase {
+            recipient: ExtraPhaseRecipient::NoPlayer,
+            segment: TurnSegment::Phase(PhaseGroup::Combat),
+            after: ExtraPhaseAnchor::ThisPhase { named: None },
+            count: QuantityExpr::Fixed { value: 1 },
+            ..
+        }));
+        assert!(extra.sub_ability.is_none());
         assert_eq!(
             recipients("Lightning Runner", "Creature", None, text),
-            vec![None]
+            vec![Some(ExtraPhaseRecipient::NoPlayer)]
         );
     }
 

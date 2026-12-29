@@ -40380,6 +40380,31 @@ fn parse_put_on_top_or_bottom_owner_of() {
 }
 
 #[test]
+fn parse_endless_detour_keeps_three_independent_target_zones() {
+    let parsed = parse_oracle_text(
+        "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+        "Endless Detour", &[], &["Instant".into()], &[],
+    );
+    assert_eq!(parsed.abilities.len(), 1);
+    let def = &parsed.abilities[0];
+    let Effect::PutOnTopOrBottom { target, chooser, .. } = &*def.effect else {
+        panic!("expected PutOnTopOrBottom, got {:?}", def.effect);
+    };
+    assert_eq!(*chooser, TargetFilter::ParentTargetOwner);
+    assert_eq!(*target, TargetFilter::Or {
+        filters: vec![
+            TargetFilter::StackSpell,
+            TargetFilter::Typed(
+                TypedFilter::permanent().with_type(TypeFilter::Non(Box::new(TypeFilter::Land))),
+            ),
+            TargetFilter::Typed(
+                TypedFilter::default().properties(vec![FilterProp::InZone { zone: Zone::Graveyard }]),
+            ),
+        ],
+    });
+}
+
+#[test]
 fn parse_put_on_top_or_bottom_with_continuation() {
     // "Target nonland permanent's owner puts it on their choice of the top or bottom of their library. Surveil 1."
     let def = parse_effect_chain(

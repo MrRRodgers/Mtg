@@ -44821,6 +44821,31 @@ fn didnt_attack_with_a_creature_intervening_if_hoists_as_zero_attack_tally() {
     }
 }
 
+/// CR 603.4 + CR 708.8: the object that turns face up has to be a creature
+/// both when the trigger fires and when it resolves. The grant is untargeted
+/// and affects the exact flipped object, never the enchantment or another.
+#[test]
+fn trail_of_mystery_turn_face_up_creature_intervening_guard() {
+    let text = "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.";
+    let def = parse_trigger_line(text, "Trail of Mystery");
+    assert_eq!(def.mode, TriggerMode::TurnFaceUp);
+    assert_eq!(def.description.as_deref(), Some(text));
+    assert_eq!(def.valid_card, Some(TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature).controller(ControllerRef::You))));
+    let execute = def.execute.as_deref().expect("face-up pump");
+    assert!(matches!(execute.effect.as_ref(), Effect::Pump {
+        target: TargetFilter::TriggeringSource,
+        power: crate::types::ability::PtValue::Fixed(2),
+        toughness: crate::types::ability::PtValue::Fixed(2),
+    }));
+    assert_eq!(execute.duration, Some(Duration::UntilEndOfTurn));
+    assert_eq!(execute.condition, Some(AbilityCondition::TargetMatchesFilter {
+        filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature).properties(vec![FilterProp::InZone { zone: Zone::Battlefield }])),
+        use_lki: false,
+        subject_slot: None,
+        subject: ObjectScope::EventSource,
+    }));
+}
+
 /// CR 603.4 + CR 608.2c: a LEADING guard has no earlier instruction to refer to.
 /// When the effect parser lowers it to a prior-instruction back-reference
 /// ("if you didn't" -> not-performed, "if it's a creature" -> revealed card type)

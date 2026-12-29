@@ -52,7 +52,7 @@ use crate::types::ability::{
     CoinFlipFilter, CoinFlipResult, Comparator, ControllerRef, CostCategory, CountScope,
     DamageChannel, DieResultFilter, DieResultTally, DigSource, Duration, Effect,
     EffectOutcomeSignal, FilterProp, GuessOutcome, LibraryPosition, ObjectProperty, ObjectScope,
-    ParsedCondition, PlayerScope, PtStat, PtValueScope, QuantityExpr, QuantityRef, SharedQuality,
+    Parity, ParitySource, ParsedCondition, PlayerScope, PtStat, PtValueScope, QuantityExpr, QuantityRef, SharedQuality,
     SpentColor, StaticCondition, TargetChoiceTiming, TargetFilter, TargetSelectionMode, TypeFilter,
     TypedFilter,
 };
@@ -5563,6 +5563,30 @@ pub(super) fn strip_mana_value_conditional(text: &str) -> (Option<AbilityConditi
                 tail[consumed..].to_string(),
             );
         }
+    }
+
+    // CR 202.3 + CR 608.2c: a trailing odd/even mana-value predicate
+    // qualifies the previous referent, not the source of the instruction.
+    // In a reveal-then-cast chain (Yennett), this is the revealed card.
+    let (parity, remainder) = strip_trailing_target_referent(text, |input| {
+        let (rest, _) = tag("its mana value is ").parse(input)?;
+        let (rest, parity) = alt((
+            value(Parity::Odd, tag("odd")),
+            value(Parity::Even, tag("even")),
+        ))
+        .parse(rest)?;
+        let filter = TargetFilter::Typed(TypedFilter::default().properties(vec![
+            FilterProp::ManaValueParity {
+                parity: ParitySource::Fixed(parity),
+            },
+        ]));
+        Ok((
+            rest,
+            ReferentClause::filter(filter, ReferentPolarity::Affirmative, ReferentTense::Present),
+        ))
+    });
+    if parity.is_some() {
+        return (parity, remainder);
     }
 
     // Suffix position: "[effect] if its mana value was N or less/greater" / "[effect] if it

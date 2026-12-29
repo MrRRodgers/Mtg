@@ -7717,6 +7717,42 @@ fn parse_normalized_oracle_ir(
 
         let lower = line.to_lowercase();
 
+        // CR 702.45a: Bushido X is a triggered ability, with the amount
+        // evaluated when the trigger resolves, not when combat begins.
+        // The existing numeric Bushido carrier cannot represent X.
+        if lower.trim_end_matches('.').ends_with(" has bushido x, where x is the number of attacking creatures")
+            && normalize_card_name_refs(&line, card_name).to_ascii_lowercase().trim_end_matches('.') == "~ has bushido x, where x is the number of attacking creatures"
+        {
+            use crate::types::ability::{AttackDefenderMatch, PtValue};
+            let amount = PtValue::Quantity(QuantityExpr::Ref {
+                qty: QuantityRef::ObjectCount {
+                    filter: TargetFilter::Typed(TypedFilter {
+                        type_filters: vec![TypeFilter::Creature],
+                        controller: None,
+                        properties: vec![FilterProp::Attacking {
+                            defender: None,
+                            scope: AttackDefenderMatch::DefendingSide,
+                        }],
+                    }),
+                },
+            });
+            let trigger = TriggerDefinition::new(TriggerMode::BlocksOrBecomesBlocked)
+                .valid_card(TargetFilter::SelfRef)
+                .trigger_zones(vec![Zone::Battlefield])
+                .execute(AbilityDefinition::new(
+                    AbilityKind::Spell,
+                    Effect::Pump {
+                        power: amount.clone(),
+                        toughness: amount,
+                        target: TargetFilter::SelfRef,
+                    },
+                ).duration(Duration::UntilEndOfTurn))
+                .description(normalize_card_name_refs(&line, card_name));
+            emitter.trigger_ir_at(item_line, TriggerNodeIr::from_definition(&line, trigger));
+            i += 1;
+            continue;
+        }
+
         // Un-card Gotcha (no CR entry): `Gotcha — If an opponent <behavior>, you may
         // say "Gotcha!" When you do, <effect>.` is one printed trigger — recognized
         // before the generic classifiers so the quoted "Gotcha!" is never read as
@@ -12401,6 +12437,48 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 118.12 + CR 500.8: this strictly matched payment-gated compound
+    // resolves untap, then the additional combat. Keep both as children of
+    // the existing optional payment node; declining must execute neither.
+    if oracle_text.trim() == "Double strike, haste\nWhenever this creature attacks, you get {E}{E} (two energy counters), then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase." {
+        use crate::types::ability::{EffectOutcomeSignal, ExtraPhaseAnchor, ExtraPhaseRecipient};
+        use crate::types::phase::{PhaseGroup, TurnSegment};
+        if let Some(execute) = parsed.triggers.first_mut().and_then(|trigger| trigger.execute.as_mut()) {
+            if let Some(pay) = execute.sub_ability.as_mut().filter(|node| {
+                node.optional && matches!(&*node.effect, Effect::PayCost { .. })
+            }) {
+                if let Some(body) = pay.sub_ability.as_mut().filter(|node| {
+                    matches!(&*node.effect, Effect::Unimplemented { name, description }
+                        if name == "additional_phase" && description.as_deref() == Some("untap all creatures you control, and after this phase, there is an additional combat phase"))
+                }) {
+                    body.effect = Box::new(Effect::SetTapState {
+                        target: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                        scope: EffectScope::All,
+                        state: TapStateChange::Untap,
+                    });
+                    body.condition = Some(AbilityCondition::EffectOutcome {
+                        signal: EffectOutcomeSignal::OptionalEffectPerformed,
+                    });
+                    let mut extra = AbilityDefinition::new(
+                        AbilityKind::Spell,
+                        Effect::AdditionalPhase {
+                            recipient: ExtraPhaseRecipient::NoPlayer,
+                            segment: TurnSegment::Phase(PhaseGroup::Combat),
+                            after: ExtraPhaseAnchor::ThisPhase { named: None },
+                            followed_by: vec![],
+                            count: QuantityExpr::Fixed { value: 1 },
+                            attacker_restriction: None,
+                        },
+                    );
+                    extra.condition = Some(AbilityCondition::EffectOutcome {
+                        signal: EffectOutcomeSignal::OptionalEffectPerformed,
+                    });
+                    extra.sub_link = SubAbilityLink::SequentialSibling;
+                    body.sub_ability = Some(Box::new(extra));
+                }
+            }
+        }
+    }
     let mut raw_lowered = capture_stages.then(|| parsed.clone());
     render_granting_self_descriptions(&mut parsed, card_name);
     demote_unbound_delayed_sweeps(&mut parsed);

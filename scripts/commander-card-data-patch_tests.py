@@ -145,7 +145,8 @@ class PatchTests(unittest.TestCase):
         ]
         prior.append(patcher.VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER)
         prior.append(patcher.VERIFIED_STRANGLEHOLD_STALE_MARKER)
-        candidate = patcher.VERIFIED_BLOODTHIRSTER_STALE_MARKER
+        prior.append(patcher.VERIFIED_BLOODTHIRSTER_STALE_MARKER)
+        candidate = patcher.VERIFIED_BLOODSPORE_THRINAX_STALE_MARKER
         approved = prior + [candidate]
         base = {}
         for item in approved:
@@ -175,7 +176,7 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unreviewed stale-marker"):
                 patcher.apply_manifest(copy.deepcopy(base), manifest(tampered))
             wrong_marker = copy.deepcopy(base)
-            wrong_marker[candidate["key"]]["metadata"]["confirmed_misparse"] = "wrong_object"
+            wrong_marker[candidate["key"]]["metadata"]["confirmed_misparse"] = "wrong_player"
             with self.assertRaisesRegex(ValueError, "expected stale marker differs"):
                 patcher.apply_manifest(wrong_marker, manifest(approved))
             wrong_hash = copy.deepcopy(base)
