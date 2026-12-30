@@ -407,6 +407,11 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
     });
   }, [inspectObject]);
 
+  const canPinPreviewOnRelease = useCallback((id: number) => {
+    const target = restingPreview.current;
+    return !target || target.id === id || !target.stillOver();
+  }, []);
+
   /**
    * Whether a mobile release arms casting. Any offered action arms — a card
    * with several of them opens the same chooser a tap does (plan §2); gating on
@@ -424,6 +429,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
     // A refusal returns visually without extending the hold.
     onReleaseToCast: commitHandPlay,
     onPreviewRelease: resumeHover,
+    canPinPreviewOnRelease,
   });
 
   useLayoutEffect(() => {
