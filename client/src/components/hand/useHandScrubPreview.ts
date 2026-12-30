@@ -9,6 +9,8 @@ import { HAND_PLAY_THRESHOLD_PX } from "../../game/cardGesture/release.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { hoverOwner, newCardGestureHoldOwner, useUiStore, type MobileHandGesture } from "../../stores/uiStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
+import { getCanActForWaitingState, getPerspectivePlayerId } from "../../hooks/usePlayerId.ts";
+import { isWatchedCardBack, shouldRenderCardBack } from "../../viewmodel/cardProps.ts";
 
 const HOLD_DELAY_MS = 400;
 const PRE_HOLD_MOVE_THRESHOLD_PX = 12;
@@ -19,6 +21,14 @@ const VERTICAL_SCRUB_TOLERANCE_PX = 28;
 const RELEASE_CLICK_SUPPRESSION_MS = 750;
 
 function cardAtPoint(container: HTMLElement, x: number, y: number, preferredCard?: HTMLElement | null) {
+  // A real visible card under the original press stays its subject even as
+  // a new phase repaints/reflows the fan. It must not be replaced by a neighbor
+  // if it left the hand or became hidden before the hold timer fires.
+  if (preferredCard) {
+    if (!container.contains(preferredCard) || preferredCard.style.visibility === "hidden"
+      || preferredCard.dataset.cardBack !== undefined || preferredCard.closest("[inert]")) return null;
+    return { card: preferredCard, rect: carryFaceRect(preferredCard) };
+  }
   let closest: { card: HTMLElement; rect: DOMRect } | null = null;
   let bestDistance = Infinity;
   for (const card of container.querySelectorAll<HTMLElement>("[data-hand-card][data-object-id]")) {
@@ -29,10 +39,6 @@ function cardAtPoint(container: HTMLElement, x: number, y: number, preferredCard
     if (x < rect.left || x > rect.right
       || y < rect.top - VERTICAL_SCRUB_TOLERANCE_PX
       || y > rect.bottom + VERTICAL_SCRUB_TOLERANCE_PX) continue;
-    // The original contact's hit-tested card wins the initial acquisition.
-    // With overlapping fan cards, nearest centre alone can select a card
-    // underneath the visible one. Scrubbing still uses the nearest face.
-    if (card === preferredCard) return { card, rect };
     const distance = Math.abs(x - (rect.left + rect.right) / 2);
     if (distance >= bestDistance) continue;
     closest = { card, rect };
@@ -85,6 +91,7 @@ export function useHandScrubPreview(
   const interleavedInputRef = useRef(false);
   const activeCardRef = useRef<HTMLElement | null>(null);
   const activeObjectIdRef = useRef<number | null>(null);
+  const pressedObjectIdRef = useRef<number | null>(null);
   const cardGrabOffsetXRef = useRef(0);
   const cardGrabOffsetYRef = useRef(0);
   const sourceOriginRef = useRef({
@@ -259,6 +266,7 @@ export function useHandScrubPreview(
     scrubbingRef.current = false;
     const pointerId = pointerIdRef.current;
     pointerIdRef.current = null;
+    pressedObjectIdRef.current = null;
     holdOwnerRef.current = null;
     // Clear ownership first: our explicit release can itself emit lostpointercapture.
     if (pointerId !== null) {
@@ -402,6 +410,7 @@ export function useHandScrubPreview(
       if (scrubbingRef.current) retireScrubPreview();
       else setMobileHandGesture(null);
       pointerIdRef.current = null;
+      pressedObjectIdRef.current = null;
       holdOwnerRef.current = null;
       scrubbingRef.current = false;
     };
@@ -469,7 +478,31 @@ export function useHandScrubPreview(
         || next.adapter !== prev.adapter
       ) {
         invalidateScrub();
-      } else if (next.waitingFor !== prev.waitingFor) {
+        if (useUiStore.getState().previewSource === "closedHand") useUiStore.getState().dismissPreview();
+        return;
+      }
+      const ui = useUiStore.getState();
+      const pinned = ui.previewSource === "closedHand";
+      if (pointerIdRef.current === null && !pinned) return;
+      // WaitingFor objects are replaced on every engine priority/phase answer,
+      // including an opponent's in-flight action. Reading one's still-visible
+      // hand card is not a decision on that stale priority window.
+      const blockingPrompt = next.waitingFor?.type === "GameOver"
+        || (next.waitingFor != null && next.waitingFor.type !== "Priority" && getCanActForWaitingState());
+      const id = activeObjectIdRef.current ?? pressedObjectIdRef.current
+        ?? (pinned ? ui.inspectedObjectId : null);
+      const state = next.gameState;
+      const object = id == null ? undefined : state?.objects[id];
+      const lostReadableCard = (prev.gameState != null && state == null)
+        || (state != null && id != null && (!object || object.zone !== "Hand"
+          || !state.players[getPerspectivePlayerId()]?.hand.includes(id)
+          || isWatchedCardBack(object, next.gameMode) || shouldRenderCardBack(object)));
+      if (blockingPrompt || lostReadableCard) {
+        cancelScrub();
+        if (pinned) ui.dismissPreview();
+      } else if (next.waitingFor !== prev.waitingFor && draggingCardRef.current) {
+        // An already-armed play belongs to its old legal-action decision.
+        // Retire the drag, never reinterpret it against a newer priority.
         cancelScrub();
       }
     });
@@ -552,6 +585,8 @@ export function useHandScrubPreview(
       interleavedInputRef.current = false;
       const pressedCard = event.target instanceof Element
         ? event.target.closest<HTMLElement>("[data-hand-card][data-object-id]") : null;
+      const pressedId = Number(pressedCard?.dataset.objectId);
+      pressedObjectIdRef.current = Number.isFinite(pressedId) ? pressedId : null;
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch {
