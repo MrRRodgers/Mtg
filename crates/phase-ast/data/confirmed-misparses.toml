@@ -2035,7 +2035,6 @@ face = [
   { key = "widow's bite", class = "wrong_count", clauses = ["Choose one. If this spell was cast using teamwork, choose both instead."] },
   { key = "wight", class = "wrong_object", clauses = ["and exile that card."] },
   { key = "wild mongrel", class = "wrong_duration", clauses = ["and becomes the color of your choice until end of turn."] },
-  { key = "wildfire devils", class = "wrong_player", clauses = ["That player exiles an instant or sorcery card from their graveyard.", "You may cast the copy without paying its mana cost."] },
   { key = "will of the naga", class = "wrong_player", clauses = ["Those creatures don't untap during their controller's next untap step."] },
   { key = "willbound quill", class = "dropped_qualifier", clauses = ["Actualize — Whenever you cast a spell that isn't from your starting deck, copy that spell."] },
   { key = "wilson, ardent bear", class = "wrong_duration", clauses = ["{1}{R}{G}, Exile Wilson, Ardent Bear from your graveyard: Target creature you control perpetually gains double strike."] },
