@@ -60,7 +60,17 @@ jobs:
           pnpm build
       - name: Phone long-press preview checks on Chromium and WebKit
         working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
         run: |
           pnpm exec playwright install --with-deps chromium webkit
           pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts
           pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts
+
+      - name: Upload failed browser evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-longpress-test-results
+          path: client/test-results
+          if-no-files-found: ignore
