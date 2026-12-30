@@ -27,7 +27,7 @@ function fakeContext() {
       return source;
     }),
   };
-  const offline = vi.fn().mockImplementation(() => ({ decodeAudioData: mock.decodeAudioData }));
+  const offline = vi.fn().mockImplementation(function () { return { decodeAudioData: mock.decodeAudioData }; });
   vi.stubGlobal("OfflineAudioContext", offline);
   return { mock, sources, offline, context: mock as unknown as AudioContext };
 }

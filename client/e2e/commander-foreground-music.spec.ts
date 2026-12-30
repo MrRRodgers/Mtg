@@ -206,3 +206,39 @@ test("Android foreground music is game audio and iPhone keeps its existing strea
   } : null);
   if (session) expect(session).toEqual({ metadata: null, playbackState: "none" });
 });
+
+test("all shipped Android soundtrack buffers fit the single-voice memory budget", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium" || process.env.COMMANDER_AUDIO_EXPECT_OLD === "1",
+    "Android-only memory diagnostic; iPhone keeps streaming");
+  await onlyPackagedMedia(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("phase-preferences", JSON.stringify({ version: 42, state: { masterMuted: true } }));
+  });
+  await page.goto("./");
+  const metrics = await page.evaluate(async () => {
+    const names = [
+      "menu-main", "menu-alt", "deck-builder", "deck-builder-alt", "lobby-waiting",
+      "battle-early-1", "battle-early-2", "battle-mid-1", "battle-mid-2", "battle-mid-3",
+      "battle-late-1", "battle-late-2", "battle-any-1", "victory", "defeat",
+    ];
+    const rows: { name: string; encoded: number; decoded: number; rate: number; duration: number; channels: number }[] = [];
+    for (const name of names) {
+      // Each buffer lives only in this iteration; no retained PCM/cache and
+      // no audio device output. Record numeric format metadata only.
+      const response = await fetch(`/Mtg/audio/music/planeswalker-${name}.m4a`);
+      if (!response.ok) throw new Error(`Missing packaged track ${name}`);
+      const input = await response.arrayBuffer();
+      const encoded = input.byteLength;
+      const decoder = new OfflineAudioContext(1, 1, 24000);
+      const buffer = await decoder.decodeAudioData(input);
+      rows.push({ name, encoded, decoded: buffer.length * buffer.numberOfChannels * 4,
+        rate: buffer.sampleRate, duration: buffer.duration, channels: buffer.numberOfChannels });
+    }
+    return rows;
+  });
+  expect(metrics).toHaveLength(15);
+  expect(metrics.every(row => row.rate === 24000 && row.encoded <= 6 * 1024 * 1024 &&
+    row.decoded > 0 && row.decoded <= 48 * 1024 * 1024)).toBe(true);
+  console.log("ACTUAL PACKAGED ANDROID SOUNDTRACK BUFFER METADATA", JSON.stringify(metrics));
+  console.log("MAXIMUM ACTUAL DECODED ANDROID TRACK", JSON.stringify([...metrics].sort((a,b) => b.decoded - a.decoded)[0]));
+});
