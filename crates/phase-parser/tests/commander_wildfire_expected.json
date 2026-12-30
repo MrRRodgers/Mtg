@@ -1,0 +1,700 @@
+{
+  "key": "wildfire devils",
+  "identity": {
+    "name": "Wildfire Devils",
+    "scryfall_oracle_id": "b446b485-c10b-4175-bb49-16ac2f9e7718",
+    "oracle_text": "When this creature enters and at the beginning of your upkeep, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "Red"
+      ],
+      "generic": 3
+    },
+    "card_type": {
+      "supertypes": [],
+      "core_types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Devil"
+      ]
+    },
+    "power": {
+      "type": "Fixed",
+      "value": 4
+    },
+    "toughness": {
+      "type": "Fixed",
+      "value": 2
+    },
+    "loyalty": null,
+    "defense": null,
+    "keywords": []
+  },
+  "before": {
+    "abilities": [],
+    "triggers": [
+      {
+        "mode": "ChangesZone",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Choose",
+            "choice_type": "Player",
+            "persist": false,
+            "selection": {
+              "type": "Random"
+            }
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "actor": {
+                "Player": {
+                  "player": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  }
+                }
+              },
+              "origin": "Graveyard",
+              "destination": "Exile",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CastCopyOfCard",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "cost": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 0
+                },
+                "count": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_choice_timing": "Resolution",
+            "forward_result": false,
+            "sub_link": "SequentialSibling"
+          },
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": {
+          "type": "SelfRef"
+        },
+        "origin": null,
+        "destination": "Battlefield",
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": null,
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "When ~ enters, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.",
+        "constraint": null,
+        "condition": null,
+        "batched": false
+      },
+      {
+        "mode": "Phase",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Choose",
+            "choice_type": "Player",
+            "persist": false,
+            "selection": {
+              "type": "Random"
+            }
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "actor": {
+                "Player": {
+                  "player": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  }
+                }
+              },
+              "origin": "Graveyard",
+              "destination": "Exile",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CastCopyOfCard",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "cost": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 0
+                },
+                "count": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_choice_timing": "Resolution",
+            "forward_result": false,
+            "sub_link": "SequentialSibling"
+          },
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": null,
+        "origin": null,
+        "destination": null,
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": "Upkeep",
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "At the beginning of your upkeep, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.",
+        "constraint": {
+          "type": "OnlyDuringYourTurn"
+        },
+        "condition": null,
+        "batched": false
+      }
+    ],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "after": {
+    "abilities": [],
+    "triggers": [
+      {
+        "mode": "ChangesZone",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Choose",
+            "choice_type": "Player",
+            "persist": false,
+            "selection": {
+              "type": "Random"
+            }
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "actor": {
+                "Player": {
+                  "player": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  }
+                }
+              },
+              "origin": "Graveyard",
+              "destination": "Exile",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CastCopyOfCard",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "cost": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 0
+                },
+                "count": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_choice_timing": "Resolution",
+            "forward_result": false,
+            "sub_link": "SequentialSibling",
+            "target_chooser": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": {
+                "ChosenPlayer": {
+                  "index": 0
+                }
+              },
+              "properties": []
+            }
+          },
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": {
+          "type": "SelfRef"
+        },
+        "origin": null,
+        "destination": "Battlefield",
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": null,
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "When ~ enters, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.",
+        "constraint": null,
+        "condition": null,
+        "batched": false
+      },
+      {
+        "mode": "Phase",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Choose",
+            "choice_type": "Player",
+            "persist": false,
+            "selection": {
+              "type": "Random"
+            }
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "actor": {
+                "Player": {
+                  "player": {
+                    "type": "Typed",
+                    "type_filters": [],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": []
+                  }
+                }
+              },
+              "origin": "Graveyard",
+              "destination": "Exile",
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Instant"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Sorcery"
+                    ],
+                    "controller": {
+                      "ChosenPlayer": {
+                        "index": 0
+                      }
+                    },
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": {
+                          "ChosenPlayer": {
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "CastCopyOfCard",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "cost": {
+                  "type": "Cost",
+                  "shards": [],
+                  "generic": 0
+                },
+                "count": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "target_choice_timing": "Resolution",
+            "forward_result": false,
+            "sub_link": "SequentialSibling",
+            "target_chooser": {
+              "type": "Typed",
+              "type_filters": [],
+              "controller": {
+                "ChosenPlayer": {
+                  "index": 0
+                }
+              },
+              "properties": []
+            }
+          },
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": null,
+        "origin": null,
+        "destination": null,
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": "Upkeep",
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "At the beginning of your upkeep, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.",
+        "constraint": {
+          "type": "OnlyDuringYourTurn"
+        },
+        "condition": null,
+        "batched": false
+      }
+    ],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "clear_confirmed_misparse": "wrong_player"
+}

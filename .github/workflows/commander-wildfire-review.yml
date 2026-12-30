@@ -1,0 +1,114 @@
+name: Commander Wildfire Devils review only (no publish)
+on:
+  workflow_dispatch:
+  push:
+    branches: [commander-wildfire-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-fresh-export-review-native
+          rustflags: ""
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Protocol and canonical oracle export
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/protocol-versions.mjs show --json
+          node scripts/protocol-versions.mjs generate
+          node scripts/check-protocol-version.mjs --base c793f0b796ddbf1ecc9116eabd28b5c34427c9ac
+          bash scripts/commander-wildfire-review.sh export "$RUNNER_TEMP/wildfire"
+      - name: Retain native canonical export and proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-wildfire-native-review
+          path: ${{ runner.temp }}/wildfire/proof/
+          if-no-files-found: error
+  wasm:
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: commander-fresh-gameplay-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-wildfire-native-review
+          path: ${{ runner.temp }}/native-proof
+      - name: Verify full database, one-card diff, and exact old c793 engine
+        run: bash scripts/commander-wildfire-review.sh prepare "$RUNNER_TEMP/review-data" "$RUNNER_TEMP/native-proof"
+      - name: Confirm old four-player legal witness is red
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/review-data"
+          mkdir -p "$RUNNER_TEMP/gameplay"
+          log="$RUNNER_TEMP/gameplay/old.log"
+          rc=0
+          timeout 900 node scripts/commander-wildfire-devils-baseline-witness.mjs "$d/old-engine.mjs" "$d/old-engine.wasm" "$d/prior.json" > "$log" 2>&1 || rc=$?
+          cat "$log"
+          test "$rc" = 1
+          grep -Fq 'exile choice 0 [ 1, 1 ]' "$log"
+          grep -Fq 'randomly chosen player must be chooser, not Wildfire controller' "$log"
+          grep -Fq '0 !== 1' "$log"
+      - name: Compile actual fresh WebAssembly
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Verify new full database legal actions and prior saves
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/review-data"
+          cp client/src/wasm/engine_wasm.js "$d/new-engine.mjs"
+          wasm="$PWD/client/src/wasm/engine_wasm_bg.wasm"
+          sha256sum "$wasm" "$d/new-engine.mjs" > "$RUNNER_TEMP/gameplay/new-wasm.sha256"
+          timeout 900 node scripts/commander-wildfire-devils-regression.mjs "$d/new-engine.mjs" "$wasm" "$d/new.json" | tee "$RUNNER_TEMP/gameplay/new.log"
+          grep -Eq '^PASS [0-9]+ decline, cast, empty$' "$RUNNER_TEMP/gameplay/new.log"
+          timeout 900 node scripts/commander-calix-save-compat-regression.mjs "$d/old-engine.mjs" "$d/old-engine.wasm" "$d/new-engine.mjs" "$wasm" "$d/prior.json" "$d/new.json" | tee "$RUNNER_TEMP/gameplay/save-compat.log"
+      - name: Retain fresh WASM and evidence (not deployment)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-wildfire-gameplay-proof
+          path: |
+            ${{ runner.temp }}/gameplay/
+            ${{ runner.temp }}/review-data/db-sha256.txt
+            ${{ runner.temp }}/review-data/regenerated-candidate.json
+            ${{ runner.temp }}/review-data/new-manifest.json
+            client/src/wasm/engine_wasm.js
+            client/src/wasm/engine_wasm_bg.wasm
+          if-no-files-found: warn
