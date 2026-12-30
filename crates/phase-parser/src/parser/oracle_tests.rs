@@ -40169,8 +40169,17 @@ fn rose_room_treasurer_first_two_resolution_range_and_paid_reflexive() {
     assert!(execute.sub_ability.is_none());
     let payment = execute.else_ability.as_deref().expect("Otherwise branch");
     assert!(payment.optional);
-    assert!(matches!(payment.effect.as_ref(), Effect::PayCost { .. }));
+    assert!(matches!(
+        payment.effect.as_ref(),
+        Effect::PayCost {
+            cost: AbilityCost::Mana { cost },
+            scale: None,
+            payer: TargetFilter::Controller,
+        } if cost.has_x()
+    ));
+    assert!(payment.else_ability.is_none());
     let damage = payment.sub_ability.as_deref().expect("reflexive damage");
+    assert!(damage.sub_ability.is_none() && damage.else_ability.is_none());
     assert_eq!(damage.condition, Some(AbilityCondition::WhenYouDo));
     assert!(matches!(
         damage.effect.as_ref(),
@@ -40180,6 +40189,36 @@ fn rose_room_treasurer_first_two_resolution_range_and_paid_reflexive() {
             ..
         } if name == "X"
     ));
+}
+
+/// CR 608.2c: a truly independent sentence after an Otherwise branch
+/// must still follow BOTH branches (the Wedding Announcement assembly rule).
+/// Use the same resolution-count and optional payment head as the reflexive
+/// regression, but an unconditional fixed damage instruction instead.
+#[test]
+fn independent_sentence_after_otherwise_still_follows_both_branches() {
+    let r = parse(
+        "Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. This creature deals 1 damage to any target.",
+        "Independent Sentence Probe",
+        &[],
+        &["Creature"],
+        &["Ogre", "Warrior"],
+    );
+    let execute = r.triggers[0].execute.as_deref().expect("trigger body");
+    let yes_tail = execute.sub_ability.as_deref().expect("independent true-branch tail");
+    let payment = execute.else_ability.as_deref().expect("Otherwise branch");
+    let no_tail = payment.sub_ability.as_deref().expect("independent false-branch tail");
+    for damage in [yes_tail, no_tail] {
+        assert!(matches!(
+            damage.effect.as_ref(),
+            Effect::DealDamage {
+                amount: QuantityExpr::Fixed { value: 1 },
+                target: TargetFilter::Any,
+                ..
+            }
+        ));
+        assert!(damage.condition.is_none());
+    }
 }
 
 /// CR 611.2 + CR 109.5: full-pipeline routing regression for Promise of

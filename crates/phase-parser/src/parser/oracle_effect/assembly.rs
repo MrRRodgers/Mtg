@@ -5624,6 +5624,61 @@ pub(crate) fn assemble_effect_chain_with_provenance(
                 chain = prev;
                 continue;
             }
+            // CR 603.12 + CR 118.12: a reflexive consequence of the optional
+            // X payment in the Otherwise branch is not an independent sentence.
+            // Rose Room Treasurer's first-two-resolution Treasure condition
+            // cannot provide the payment outcome. Bind this terminal typed
+            // damage clause exclusively to the branch that offers the payment.
+            // Keep other sequential siblings (e.g. Wedding Announcement)
+            // following both branches as before.
+            if chain.sub_link == SubAbilityLink::SequentialSibling
+                && chain.condition.as_ref() == Some(&AbilityCondition::WhenYouDo)
+                && chain.sub_ability.is_none()
+                && chain.else_ability.is_none()
+                && matches!(
+                    chain.effect.as_ref(),
+                    Effect::DealDamage {
+                        amount: QuantityExpr::Ref {
+                            qty: QuantityRef::Variable { name },
+                        },
+                        target: TargetFilter::Any,
+                        ..
+                    } if name == "X"
+                )
+                && prev.sub_ability.is_none()
+                && matches!(
+                    prev.condition.as_ref(),
+                    Some(AbilityCondition::AbilityUseCountThisTurn {
+                        tally: crate::types::ability::AbilityUseTally::Resolved,
+                        comparator: Comparator::LE,
+                        n: 2,
+                    })
+                )
+                && matches!(
+                    prev.effect.as_ref(),
+                    Effect::Token { name, count: QuantityExpr::Fixed { value: 1 }, .. }
+                        if name == "Treasure"
+                )
+            {
+                if let Some(payment) = prev.else_ability.as_mut().filter(|payment| {
+                    payment.optional
+                        && payment.condition.is_none()
+                        && payment.sub_ability.is_none()
+                        && payment.else_ability.is_none()
+                        && matches!(
+                            payment.effect.as_ref(),
+                            Effect::PayCost {
+                                cost: AbilityCost::Mana { cost },
+                                scale: None,
+                                payer: TargetFilter::Controller,
+                            } if cost.has_x()
+                        )
+                }) {
+                    payment.sub_ability = Some(Box::new(chain));
+                    chain = prev;
+                    continue;
+                }
+            }
             // CR 608.2c: an independent sentence after an if/otherwise choice
             // resolves after either branch (for example, Wedding Announcement's
             // three-counter transform also follows its Human-token branch).

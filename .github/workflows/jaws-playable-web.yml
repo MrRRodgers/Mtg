@@ -132,7 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p phase-parser --test commander_parser_batch_reviewed
-          for case in immovable_rod_lock_contains_ability_loss_and_combat_prohibition scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players rose_room_treasurer_first_two_resolution_range_and_paid_reflexive; do
+          for case in immovable_rod_lock_contains_ability_loss_and_combat_prohibition scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players rose_room_treasurer_first_two_resolution_range_and_paid_reflexive independent_sentence_after_otherwise_still_follows_both_branches; do
             cargo test --locked -p phase-parser --lib "$case" | tee "$RUNNER_TEMP/day-parser-$case.log"
             grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/day-parser-$case.log"
           done
