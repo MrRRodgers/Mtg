@@ -36,6 +36,7 @@ import { permanentPaintEnvelope, permanentTapAngle, tapSweepClearance } from "./
 import { useFitSeatZoom } from "./useFitSeatZoom.ts";
 import type { MeasuredBox } from "../../hooks/useMeasuredChild.ts";
 import { useRailFootprintReserve } from "../../hooks/useRailFootprintReserve.ts";
+import { COMPACT_SUPPORT_SCALE, sparseSupportScale } from "./sparseSupportFit.ts";
 
 /** Base scales — used when few cards; shrinks as more are added.
  *  On compact-height (landscape phones), lands shrink hard so creatures
@@ -44,7 +45,7 @@ import { useRailFootprintReserve } from "../../hooks/useRailFootprintReserve.ts"
 const LAND_BASE_SCALE = 0.82;
 const LAND_BASE_SCALE_COMPACT = 0.42;
 const OTHER_BASE_SCALE = 0.92;
-const OTHER_BASE_SCALE_COMPACT = 0.42;
+const OTHER_BASE_SCALE_COMPACT = COMPACT_SUPPORT_SCALE;
 /** Minimum scale floor */
 const MIN_ZONE_SCALE = 0.35;
 /** Smallest zoom an opponent row shrinks to when its cards wrap taller than the
@@ -451,6 +452,67 @@ export function PlayerArea({
     [battlefieldView?.support, battlefieldView?.planeswalkers],
   );
 
+  // The sparse right wing already owns a fixed grid track. Measure that
+  // track (not the support row's intrinsic height) and use only spare room.
+  // Complex piles/attachments and crowded combat keep the original compact
+  // geometry; their existing overflow/interaction paths remain unchanged.
+  const sparseSupportCell = useRef<HTMLDivElement>(null);
+  const supportSizeProbe = useRef<HTMLSpanElement>(null);
+  const [fittedSupportScale, setFittedSupportScale] = useState(COMPACT_SUPPORT_SCALE);
+  const sparseCreatureCount = (creatureOverride ?? battlefieldView?.creatures ?? []).length;
+  const fitSparseSupport = mode === "full" && phoneDock && shortTouchLandscape && isPhone && isCompactHeight
+    && !fitSeat && !splitOverview && !flexEditMode && sparseCreatureCount < 5
+    && (battlefieldView?.lands.length ?? 0) <= 6 && (battlefieldView?.other.length ?? 0) === 0
+    && supportGroups.length >= 1 && supportGroups.length <= 3
+    && supportGroups.length === (battlefieldView?.support.length ?? 0)
+    && supportGroups.every(group => group.ids.length === 1 && groupCardScale(group) === 1
+      && group.ids.every(id => {
+        const obj = gameState?.objects[id];
+        return Boolean(obj && !obj.attached_to && !obj.attachments.length
+          && !(gameState?.derived?.linked_exile_ids?.[id]?.length));
+      }));
+  useLayoutEffect(() => {
+    const cell = sparseSupportCell.current;
+    const probe = supportSizeProbe.current;
+    const wing = cell?.closest<HTMLElement>("[data-viewer-compact-support]");
+    if (!fitSparseSupport || !cell || !probe || !wing) {
+      setFittedSupportScale(COMPACT_SUPPORT_SCALE);
+      return;
+    }
+    const read = () => {
+      // A collapsed summary is not an inline card row, even if sparse.
+      if (!cell.querySelector('[data-battlefield-row="support"]')) {
+        setFittedSupportScale(COMPACT_SUPPORT_SCALE);
+        return;
+      }
+      const css = getComputedStyle(cell);
+      const px = (value: string) => Number.parseFloat(value) || 0;
+      const width = cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
+      const height = wing.clientHeight - px(css.paddingTop) - px(css.paddingBottom);
+      const face = getComputedStyle(probe);
+      setFittedSupportScale(sparseSupportScale(width, height, px(face.width), px(face.height),
+        supportGroups.length, permanentTapAngle(true, tapRotation), battlefieldCardDisplay !== "art_crop"));
+    };
+    read();
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; read(); });
+    };
+    // The wing has a fixed grid height; the cell has a flex basis of zero.
+    // Do not observe the card row: its dimensions follow our own scale.
+    const observer = new ResizeObserver(schedule);
+    observer.observe(wing);
+    observer.observe(cell);
+    observer.observe(probe);
+    const mounted = new MutationObserver(schedule);
+    mounted.observe(cell, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      mounted.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [fitSparseSupport, supportGroups.length, battlefieldCardDisplay, tapRotation]);
+
   // A split pane's lands and support cells never go narrower than one of their cards, so neither paints into the other, and they stay
   // side by side: stacking them would take the creatures' height. A cell showing its summary button shares the width as when focused, and never gets less than that button
   // takes (which a zoomed seat does not shrink), up to half the row: the other cell's cards would lie over it.
@@ -611,7 +673,7 @@ export function PlayerArea({
   const landBase = isCompactHeight ? LAND_BASE_SCALE_COMPACT : LAND_BASE_SCALE;
   const supportBase = isCompactHeight ? OTHER_BASE_SCALE_COMPACT : OTHER_BASE_SCALE;
   const landStyle = zoneStyle(zoneScale(landBase, landCount));
-  const supportStyle = zoneStyle(zoneScale(supportBase, supportCount));
+  const supportStyle = zoneStyle(fitSparseSupport ? fittedSupportScale : zoneScale(supportBase, supportCount));
 
   // Middle row of three reorderable cells — lands, support, command. The lands
   // and support tracks split the row by `landSupportRatio` (flexGrow); command
@@ -650,7 +712,10 @@ export function PlayerArea({
     // the two sub-clusters without stacking them onto a second row.
     support: {
       className: `z-10 flex gap-2 ${middleCellWidth} flex-1 ${supportAlignClass}`,
-      style: { ...supportStyle, flexGrow: 1 - landSupportRatio },
+      style: { ...supportStyle, flexGrow: 1 - landSupportRatio,
+        // The parent wing already has a fixed height. Stretch only this cell
+        // inside it so a rotated face has the measured vertical room.
+        ...(fitSparseSupport ? { alignSelf: "stretch" } : {}) },
       debugLabel: "Support",
       flexZone: isOwnArea ? "support-col" : undefined,
       labelKey: "battlefieldOverflow.support.label",
@@ -718,8 +783,22 @@ export function PlayerArea({
     const cell = middleCells[key];
     return (
       <div key={key} className={cell.className} style={cell.style}
+        ref={key === "support" ? sparseSupportCell : undefined}
         data-debug-label={cell.debugLabel} data-flex-zone={cell.flexZone}
         data-tap-through={mode === "full" ? "" : undefined}>
+        {key === "support" && fitSparseSupport && (
+          <span ref={supportSizeProbe} aria-hidden="true" className="absolute invisible pointer-events-none"
+            style={{
+              transform: "scale(0)", transformOrigin: "top left",
+              width: battlefieldCardDisplay === "art_crop"
+                ? "calc(var(--art-crop-base) * var(--card-size-scale))"
+                : "calc(var(--card-base) * var(--card-size-scale))",
+              height: battlefieldCardDisplay === "art_crop"
+                ? "calc(var(--art-crop-base) * var(--card-size-scale) * 0.85)"
+                : "calc(var(--card-base) * var(--card-size-scale) * 1.4)",
+            }}
+          />
+        )}
         {cell.content}
       </div>
     );
