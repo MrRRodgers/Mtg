@@ -262,10 +262,18 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
     interactionWasDisabledRef.current = interactionDisabled;
     if (!interactionBegan) return;
 
-    if (useUiStore.getState().previewSource === "playerHand") {
+    if (["playerHand", "closedHand"].includes(useUiStore.getState().previewSource ?? "")) {
       useUiStore.getState().dismissPreview();
     }
   }, [interactionDisabled]);
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    if (ui.previewSource !== "closedHand") return;
+    const id = ui.inspectedObjectId;
+    const obj = id == null ? null : objects?.[id];
+    if (!isMobile || interactionDisabled || id == null || !handCardIds.includes(id)
+      || !obj || isWatchedCardBack(obj, gameMode)) ui.dismissPreview();
+  }, [handCardIds, interactionDisabled, isMobile, objects, gameMode]);
   const organizer = useCardOrganizer({
     cards: handCardIds,
     objects: objects ?? EMPTY_OBJECTS,
@@ -409,7 +417,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
     handlers: handScrubHandlers,
     consumeClick: consumeHandScrubClick,
     invalidateScrub,
-  } = useHandScrubPreview(handContainerRef, isMobile, {
+  } = useHandScrubPreview(handContainerRef, isMobile && !interactionDisabled, {
     isPlayable: isMobileHandCardPlayable,
     canReleaseToCast: canReleaseMobileHandCardToCast,
     // The submission owns the held pose and auto-pass hold until it settles.

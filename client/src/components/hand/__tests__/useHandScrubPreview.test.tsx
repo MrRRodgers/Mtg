@@ -321,6 +321,60 @@ describe("useHandScrubPreview", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("keeps a stationary closed-hand hold as a readable sticky preview without opening or casting", () => {
+    vi.useFakeTimers();
+    const onOpen = vi.fn();
+    const onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={onOpen} isPlayable={() => true}
+      canReleaseToCast={() => true} onReleaseToCast={onReleaseToCast} />);
+    const hand = screen.getByTestId("hand");
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    screen.getByTestId("card-12").getBoundingClientRect = () => rect(70, 170);
+    const contact = { button: 0, clientX: 45, clientY: 100, isPrimary: true, pointerId: 61, pointerType: "touch" };
+    fireEvent.pointerDown(card, contact);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSticky: true, touchHoldObjectId: 11 });
+    fireEvent.pointerUp(hand, { ...contact, clientX: 48, clientY: 102 });
+    expect(useUiStore.getState()).toMatchObject({
+      inspectedObjectId: 11, previewSticky: true, touchHoldObjectId: null,
+      previewSource: "closedHand", mobileHandGesture: null,
+    });
+    expect(isCardGestureHeld(useUiStore.getState())).toBe(false);
+    expect(card).not.toHaveAttribute("data-hand-touch-active");
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    act(() => useUiStore.getState().dismissPreview());
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    fireEvent.pointerDown(card, { ...contact, pointerId: 62 });
+    fireEvent.pointerUp(hand, { ...contact, pointerId: 62 });
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
+  it("holds the original hit-tested visible face rather than its covered neighbour", () => {
+    vi.useFakeTimers();
+    render(<ScrubHarness onOpen={vi.fn()} />);
+    const hand = screen.getByTestId("hand");
+    const first = screen.getByTestId("card-11");
+    const front = screen.getByTestId("card-12");
+    first.getBoundingClientRect = () => rect(0, 100);
+    front.getBoundingClientRect = () => rect(50, 150);
+    // At x=60 the first card's centre is nearer, but the actual visible
+    // hit-tested DOM target is card 12. That's the face the user held.
+    const touch = { button: 0, clientX: 60, clientY: 100, isPrimary: true, pointerId: 63, pointerType: "touch" };
+    fireEvent.pointerDown(front, touch);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useUiStore.getState().inspectedObjectId).toBe(12);
+    fireEvent.pointerCancel(hand, touch);
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    expect(useUiStore.getState().mobileHandGesture).toBeNull();
+  });
+
   it("publishes the centred touch hold across a scrub and clears it on lift", () => {
     vi.useFakeTimers();
     render(<ScrubHarness onOpen={vi.fn()} />);

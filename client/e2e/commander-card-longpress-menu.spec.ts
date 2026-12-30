@@ -115,4 +115,77 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
   });
+
+  test(`closed hand hold keeps one readable card without opening or playing at ${viewport.width}x${viewport.height}`, async ({ page, browserName }) => {
+    await page.setViewportSize(viewport);
+    await openScene(page, "board", 2, "auto", {
+      battlefieldCardDisplay: "art_crop", collapseLands: "off", collapseSupport: "off",
+    });
+    const hand = page.locator("[data-player-hand]");
+    const drawer = page.locator('[data-hand-drawer-state="open"]');
+    const preview = page.locator("[data-card-preview]");
+    await expect(hand).toBeVisible();
+    const before = await savedGame(page);
+    // Pick a real painted card and a real hittable point, not a guessed
+    // coordinate in an occluded fan or the hand's opening badge.
+    const findVisible = () => hand.evaluate(root => {
+      for (const card of root.querySelectorAll<HTMLElement>("[data-hand-card][data-object-id]:not([data-card-back])")) {
+        const rect = card.getBoundingClientRect();
+        for (let fy = .15; fy <= .9; fy += .1) for (let fx = .2; fx <= .8; fx += .1) {
+          const x = rect.left + rect.width * fx, y = rect.top + rect.height * fy;
+          if (x < 1 || x >= innerWidth - 1 || y < 1 || y >= innerHeight - 1) continue;
+          if (document.elementFromPoint(x, y)?.closest("[data-hand-card]") === card) {
+            return { x, y, id: Number(card.dataset.objectId) };
+          }
+        }
+      }
+      return null;
+    });
+    await expect.poll(findVisible).not.toBeNull();
+    const at = (await findVisible())!;
+    const name = before.objects[at.id].name;
+    const card = hand.locator(`[data-hand-card][data-object-id="${at.id}"]`);
+    if (browserName === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+      await expect(card).toHaveAttribute("data-hand-touch-active", "true");
+      await expect(preview).toBeVisible();
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    } else {
+      // WebKit has no held-touch CDP API. Deliver the exact browser pointer
+      // contact to its real hit-tested fan card and exercise the hold timer.
+      const contact = { bubbles: true, pointerId: 67, pointerType: "touch", isPrimary: true,
+        button: 0, clientX: at.x, clientY: at.y };
+      await card.dispatchEvent("pointerdown", contact);
+      await expect(card).toHaveAttribute("data-hand-touch-active", "true");
+      await expect(preview).toBeVisible();
+      await hand.dispatchEvent("pointerup", contact);
+      await hand.evaluate((el, init) => el.dispatchEvent(new MouseEvent("click", { ...init, detail: 1, cancelable: true })), contact);
+    }
+    // After the lift the held-card drag pose is retired, but the ordinary
+    // modal preview stays readable and belongs to exactly the card pressed.
+    await expect(card).not.toHaveAttribute("data-hand-touch-active", "true");
+    await expect(preview).toBeVisible();
+    await expect(preview.getByRole("img", { name, exact: true })).toBeVisible();
+    expect(await preview.evaluate(el => getComputedStyle(el).pointerEvents)).not.toBe("none");
+    await expect(drawer).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await expect(preview).toBeVisible();
+    await page.touchscreen.tap(3, 3);
+    await expect(preview).not.toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    // The original short-tap affordance on the card itself still opens the
+    // full hand, not just the separate badge.
+    await expect.poll(findVisible).not.toBeNull();
+    const tap = (await findVisible())!;
+    await page.touchscreen.tap(tap.x, tap.y);
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: /close/i }).click();
+    await expect(drawer).toHaveCount(0);
+    const after = await savedGame(page);
+    expect(after.battlefield).toEqual(before.battlefield);
+    expect(after.stack).toEqual(before.stack);
+    expect(after.players.map(p => [p.hand, p.life])).toEqual(before.players.map(p => [p.hand, p.life]));
+  });
 }
