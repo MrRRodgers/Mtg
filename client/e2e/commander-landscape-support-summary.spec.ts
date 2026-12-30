@@ -161,7 +161,7 @@ for(const {width,height,count,creatures,tapped,attachment} of [
       const baseline=await page.addStyleTag({content:`${ownSupport}{--art-crop-w:calc(var(--art-crop-base)*var(--card-size-scale)*0.42)!important;--art-crop-h:calc(var(--art-crop-base)*var(--card-size-scale)*0.42*0.85)!important}`});
       await page.waitForTimeout(350);
       expect(await ordinaryGeometry(),"support size must not reflow lands, creatures, enemy, hand or rail").toEqual(before);
-      await baseline.evaluate(el=>el.remove());
+      await baseline.evaluate(el=>el.parentNode?.removeChild(el));
       await page.waitForTimeout(350);
     }
     for(const card of await cards.all()){
