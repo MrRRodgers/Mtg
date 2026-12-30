@@ -2180,6 +2180,34 @@ pub(super) fn resolve_with_arrivals(
     let filter_controller =
         crate::game::effects::controller_for_relative_filter(state, ability, target_filter);
     let performer = instruction_performer(state, ability, filter_controller);
+    // CR 608.2d: a resolution-time object choice explicitly assigned to a
+    // previously chosen player is that player's choice, independently of both
+    // the controller that scans the filter and the actor credited for the move.
+    // Existing definitions (including historical replay snapshots) have no
+    // such explicit chooser, and preserve their established filter-controller
+    // routing. In particular an empty chosen-player binding cannot silently
+    // become the ability controller.
+    let choice_player = if ability.target_choice_timing == TargetChoiceTiming::Resolution {
+        if let Some(index) = ability.target_chooser.as_ref().and_then(TargetFilter::chosen_player_index) {
+            let Some(player) = ability.chosen_players.get(index as usize).copied()
+                .filter(|player| crate::game::players::is_alive(state, *player))
+            else {
+                state.last_parent_target_missing_reason = Some(ParentTargetMissingReason::ChooseFromZone);
+                state.last_effect_count = Some(0);
+                events.push(GameEvent::EffectResolved {
+                    kind: EffectKind::ChangeZone,
+                    source_id: ability.source_id,
+                    subject: None,
+                });
+                return Ok(completed_result(0));
+            };
+            player
+        } else {
+            filter_controller
+        }
+    } else {
+        filter_controller
+    };
     let track_exiled_by_source =
         crate::game::exile_links::should_track_exiled_by_source(state, ability.source_id, ability);
 
@@ -2550,7 +2578,7 @@ pub(super) fn resolve_with_arrivals(
             });
             state.set_waiting_for(WaitingFor::EffectZoneChoice {
                 prior_choices: Default::default(),
-                player: filter_controller,
+                player: choice_player,
                 cards: eligible,
                 count: choice_count,
                 min_count,
@@ -16898,6 +16926,68 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn explicit_chosen_player_resolution_zone_choice_follows_actor_without_rewriting_legacy() {
+        let reference = TargetFilter::Typed(TypedFilter {
+            type_filters: vec![],
+            controller: Some(ControllerRef::ChosenPlayer { index: 0 }),
+            properties: vec![],
+        });
+        for explicit in [false, true] {
+            let mut state = GameState::new(crate::types::format::FormatConfig::standard(), 4, 42);
+            let a = creature_in_graveyard(&mut state, 1, PlayerId(2));
+            let b = creature_in_graveyard(&mut state, 2, PlayerId(2));
+            let near = creature_in_graveyard(&mut state, 3, PlayerId(0));
+            let target = card_leg(Some(ControllerRef::ChosenPlayer { index: 0 }), vec![
+                FilterProp::Owned { controller: ControllerRef::ChosenPlayer { index: 0 } },
+                FilterProp::InZone { zone: Zone::Graveyard },
+            ]);
+            let mut ability = performer_test_pick_exile(
+                Some(Zone::Graveyard), target, PlayerId(0),
+                LibraryInstructionActor::Player { player: reference.clone() },
+            );
+            ability.chosen_players = vec![PlayerId(2)];
+            ability.target_choice_timing = TargetChoiceTiming::Resolution;
+            if explicit {
+                ability.target_chooser = Some(reference.clone());
+            }
+            let mut events = Vec::new();
+            crate::game::effects::resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
+            let (chooser, performed_by, offered) = match &state.waiting_for {
+                WaitingFor::EffectZoneChoice { player, performed_by, cards, .. } => (*player, *performed_by, cards.clone()),
+                other => panic!("expected exact graveyard choice, got {other:?}"),
+            };
+            assert_eq!(chooser, if explicit { PlayerId(2) } else { PlayerId(0) });
+            assert_eq!(performed_by, Some(PlayerId(2)));
+            assert_eq!(offered.len(), 2);
+            assert!(offered.contains(&a) && offered.contains(&b) && !offered.contains(&near));
+            crate::game::engine::apply_as_current(&mut state, crate::types::actions::GameAction::SelectCards { cards: vec![a] }).unwrap();
+            assert_eq!(state.objects[&a].zone, Zone::Exile);
+            assert_eq!(state.objects[&a].exiled_by, Some(PlayerId(2)));
+            assert_eq!(state.objects[&b].zone, Zone::Graveyard);
+            assert_eq!(state.objects[&near].zone, Zone::Graveyard);
+        }
+        // Neither an empty binding nor a chosen player with an empty
+        // graveyard can exile the controller's own cards instead.
+        for chosen in [vec![], vec![PlayerId(2)]] {
+            let mut state = GameState::new(crate::types::format::FormatConfig::standard(), 4, 42);
+            let near = creature_in_graveyard(&mut state, 3, PlayerId(0));
+            let target = card_leg(Some(ControllerRef::ChosenPlayer { index: 0 }), vec![
+                FilterProp::Owned { controller: ControllerRef::ChosenPlayer { index: 0 } },
+            ]);
+            let mut ability = performer_test_pick_exile(Some(Zone::Graveyard), target, PlayerId(0),
+                LibraryInstructionActor::Player { player: reference.clone() });
+            ability.target_choice_timing = TargetChoiceTiming::Resolution;
+            ability.target_chooser = Some(reference.clone());
+            ability.chosen_players = chosen;
+            let mut events = Vec::new();
+            resolve(&mut state, &ability, &mut events).unwrap();
+            assert_eq!(state.objects[&near].zone, Zone::Graveyard);
+            assert!(!matches!(state.waiting_for, WaitingFor::EffectZoneChoice { .. }));
+        }
+    }
+
     /// CR 608.2c + CR 609.3: only an at-random pick that finds no card records the
     /// missing referent. A chosen pick from the same empty hand leaves it unset, and so
     /// does a random pick that exiles a card.
@@ -19819,3 +19909,4 @@ mod paused_pick_attach_host_tests {
         assert_eq!(active_host(&state), None);
     }
 }
+
