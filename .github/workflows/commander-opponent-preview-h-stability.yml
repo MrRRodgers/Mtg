@@ -1,0 +1,69 @@
+name: Commander opponent preview H stability review
+on:
+  push:
+    branches: [commander-opponent-preview-h-stability]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-menu:
+    name: Repeat exact H opponent preview on packaged game
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52855648306
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-h
+      - name: Restore exact fresh H engine and draft module
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm engine_wasm.d.ts engine_wasm_bg.wasm.d.ts draft_wasm.js draft_wasm_bg.wasm draft_wasm.d.ts draft_wasm_bg.wasm.d.ts; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-h" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' 4d88b7ee59488f1ef15e27fa6dd7d779fd5ff5e1e2e3957b5e1e053b6aa9ca95 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+      - name: Type check and run game page regressions
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Repeat exact H browser tests in both orientations
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps ${{ matrix.platform }}
+          config=playwright.commander-stable-rail.config.ts
+          if [ '${{ matrix.platform }}' = webkit ]; then config=playwright.commander-safari.config.ts; fi
+          pnpm exec playwright test --config "$config" commander-opponent-spell-preview.spec.ts --repeat-each=5 --trace on --max-failures=0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commander-opponent-preview-h-stability-proof-${{ matrix.platform }}
+          path: |
+            client/test-results
+            client/test-results-webkit
+          if-no-files-found: ignore
