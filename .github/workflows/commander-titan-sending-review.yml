@@ -1,0 +1,74 @@
+name: Commander Titan Hunter and Summoner's Sending review only (no publish)
+on:
+  workflow_dispatch:
+  push:
+    branches: [commander-titan-sending-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-fresh-export-review-native
+          rustflags: ""
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Exact canonical export and native test gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/titan-sending"
+          mkdir -p "$d/atomic" "$d/proof"
+          curl -fL --retry 4 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/MrRRodgers/Mtg/actions/artifacts/18249840927/zip" -o "$d/atomic.zip"
+          printf '%s  %s\n' 'd3d48835676585c463bb6c4a498b3cbb9b610194d818fb382cd2c9b41cb95264' "$d/atomic.zip" | sha256sum --check
+          unzip -q "$d/atomic.zip" -d "$d/atomic"
+          atomic="$d/atomic/AtomicCards.json"
+          atomic_sha="$(cat "$d/atomic/atomic.sha256")"
+          [[ "$atomic_sha" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$atomic_sha" "$atomic" | sha256sum --check
+          curl -fL --retry 4 'https://data.phase-rs.dev/card-data-18cd98e658b6572c.json' -o "$d/base.json"
+          printf '%s  %s\n' '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8' "$d/base.json" | sha256sum --check
+          git rev-parse HEAD > "$d/proof/source-commit.txt"
+          cargo test --locked -p phase-parser --test commander_titan_sending_reviewed -- --nocapture 2>&1 | tee "$d/proof/direct-native.log"
+          grep -Fq '1 passed; 0 failed' "$d/proof/direct-native.log"
+          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$atomic" --filter "Titan Hunter|Summoner's Sending" --output "$d/proof/generated-faces.json" 2>&1 | tee "$d/proof/oracle-gen.log"
+          python scripts/commander-card-data-patch.py candidate --base "$d/base.json" --generated "$d/proof/generated-faces.json" --key 'titan hunter' --key "summoner's sending" --output "$d/proof/generated-candidate.json"
+          python scripts/commander-titan-sending-native-gate.py --native "$d/proof/generated-faces.json" --manifest scripts/commander-reviewed-rules.json | tee "$d/proof/exact-native.log"
+          python - "$d/proof/generated-candidate.json" <<'PY'
+          import json,sys
+          candidates=json.load(open(sys.argv[1]))['patches']
+          manifest=json.load(open('scripts/commander-reviewed-rules.json'))['patches']
+          keys={'titan hunter',"summoner's sending"}
+          assert {p['key'] for p in candidates}==keys
+          assert {p['key']:p for p in candidates} == {p['key']:p for p in manifest if p['key'] in keys}
+          for p in candidates:
+              assert p['after'].get('parse_warnings',[]) == []
+              assert '"type":"Unimplemented"' not in json.dumps(p['after'],separators=(',',':'))
+          PY
+          for case in titan_hunter_intervening_if_no_creature_died_each_players_end_step summoners_sending_reads_exact_exiled_target_mana_value; do
+            cargo test --locked -p phase-parser --lib "$case" 2>&1 | tee "$d/proof/$case.log"
+            grep -Fq '1 passed; 0 failed' "$d/proof/$case.log"
+          done
+          (cd "$d/proof"; sha256sum generated-faces.json generated-candidate.json > output-sha256.txt)
+      - name: Retain canonical and native proof only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-titan-sending-native-review
+          path: ${{ runner.temp }}/titan-sending/proof/
+          if-no-files-found: warn

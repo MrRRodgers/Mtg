@@ -47587,3 +47587,54 @@ fn immovable_rod_lock_contains_ability_loss_and_combat_prohibition() {
     assert!(parsed.statics.iter().any(|d| d.mode == StaticMode::MayChooseNotToUntap));
     assert!(parsed.triggers.iter().any(|tr| tr.mode == TriggerMode::Untaps && tr.execute.as_ref().is_some_and(|a| matches!(a.effect.as_ref(), Effect::VentureIntoDungeon))));
 }
+
+#[test]
+fn titan_hunter_intervening_if_no_creature_died_each_players_end_step() {
+    use crate::types::ability::Comparator;
+    let parsed = parse_oracle_text(
+        "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life.",
+        "Titan Hunter", &[], &["Creature".into()], &["Human".into(), "Warrior".into()],
+    );
+    let [trigger] = parsed.triggers.as_slice() else { panic!("one end step trigger") };
+    assert_eq!(trigger.mode, TriggerMode::Phase);
+    assert_eq!(trigger.phase, Some(Phase::End));
+    assert_eq!(trigger.valid_target, Some(TargetFilter::Player));
+    assert!(trigger.constraint.is_none(), "each player's end step, not your own only");
+    assert_eq!(trigger.condition, Some(TriggerCondition::QuantityComparison {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::ZoneChangeCountThisTurn {
+            from: Some(Zone::Battlefield),
+            to: Some(Zone::Graveyard),
+            filter: TargetFilter::Typed(TypedFilter::creature()),
+        } },
+        comparator: Comparator::EQ,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }));
+    assert!(matches!(trigger.execute.as_ref().unwrap().effect.as_ref(),
+        Effect::DealDamage { amount: QuantityExpr::Fixed { value: 4 }, target: TargetFilter::ScopedPlayer, damage_source: None, excess: None }));
+    let [activation] = parsed.abilities.as_slice() else { panic!("one activated ability") };
+    assert!(matches!(activation.effect.as_ref(), Effect::GainLife { amount: QuantityExpr::Fixed { value: 4 }, .. }));
+}
+
+#[test]
+fn summoners_sending_reads_exact_exiled_target_mana_value() {
+    use crate::types::ability::{Comparator, ObjectScope};
+    let parsed = parse_oracle_text(
+        "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+        "Summoner's Sending", &[], &["Enchantment".into()], &[],
+    );
+    let [trigger] = parsed.triggers.as_slice() else { panic!("one end-step trigger") };
+    assert_eq!(trigger.phase, Some(Phase::End));
+    assert_eq!(trigger.constraint, Some(TriggerConstraint::OnlyDuringYourTurn));
+    let root = trigger.execute.as_ref().unwrap();
+    assert!(root.optional);
+    assert!(matches!(root.effect.as_ref(), Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Exile, .. }));
+    let token = root.sub_ability.as_ref().unwrap();
+    assert!(matches!(token.effect.as_ref(), Effect::Token { .. }));
+    let counter = token.sub_ability.as_ref().unwrap();
+    assert!(matches!(counter.effect.as_ref(), Effect::PutCounter { target: TargetFilter::LastCreated, .. }));
+    assert_eq!(counter.condition, Some(AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Target } },
+        comparator: Comparator::GE,
+        rhs: QuantityExpr::Fixed { value: 4 },
+    }));
+}

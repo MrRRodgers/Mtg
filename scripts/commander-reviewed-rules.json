@@ -1275,7 +1275,7 @@
       "identity": {
         "name": "Battle for Bretagard",
         "scryfall_oracle_id": "8294539d-7982-4ec9-8392-99eed78542f5",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 1/1 white Human Warrior creature token.\nII — Create a 1/1 green Elf Warrior creature token.\nIII — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Create a 1/1 white Human Warrior creature token.\nII \u2014 Create a 1/1 green Elf Warrior creature token.\nIII \u2014 Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -1583,7 +1583,7 @@
           {
             "type": "SwallowedClause",
             "detector": "DynamicQty",
-            "description": "III — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that'",
+            "description": "III \u2014 Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that'",
             "line_index": 3,
             "unit_span": {
               "first_line": 3,
@@ -2871,7 +2871,7 @@
       "identity": {
         "name": "Calix, Destiny's Hand",
         "scryfall_oracle_id": "d9f01177-2237-475e-ad91-114bfae077ce",
-        "oracle_text": "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+        "oracle_text": "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -2983,7 +2983,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
+            "description": "[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3021,7 +3021,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+            "description": "[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3168,7 +3168,7 @@
                 "slot": 1
               }
             },
-            "description": "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
+            "description": "[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3206,7 +3206,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+            "description": "[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -11255,7 +11255,7 @@
       "identity": {
         "name": "Jason Bright, Glowing Prophet",
         "scryfall_oracle_id": "5c4f1f94-9916-49aa-956a-c1c6b299b24f",
-        "oracle_text": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\nCome Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+        "oracle_text": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\nCome Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -11374,7 +11374,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "description": "Come Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -11534,7 +11534,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "description": "Come Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -13705,7 +13705,7 @@
       "identity": {
         "name": "Mob Verdict",
         "scryfall_oracle_id": "cb91e09e-f7fb-44bc-b78f-de29705bd2d6",
-        "oracle_text": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+        "oracle_text": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -13789,7 +13789,7 @@
               "forward_result": false
             },
             "duration": null,
-            "description": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+            "description": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -13834,7 +13834,7 @@
             "cost": null,
             "sub_ability": null,
             "duration": null,
-            "description": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+            "description": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -19640,7 +19640,7 @@
       "identity": {
         "name": "Selvala's Stampede",
         "scryfall_oracle_id": "9d2aea05-f55c-4355-950f-bfdc4e985e80",
-        "oracle_text": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+        "oracle_text": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -19758,7 +19758,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "description": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -19906,7 +19906,7 @@
             "cost": null,
             "sub_ability": null,
             "duration": null,
-            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "description": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -20579,7 +20579,7 @@
       "identity": {
         "name": "Strong, the Brutish Thespian",
         "scryfall_oracle_id": "f0ef48e1-c3d7-4ce2-8f7c-653342778cae",
-        "oracle_text": "Ward {2}\nEnrage — Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.",
+        "oracle_text": "Ward {2}\nEnrage \u2014 Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -20831,7 +20831,7 @@
       "identity": {
         "name": "Struggle for Project Purity",
         "scryfall_oracle_id": "5958e9e3-9457-48e1-afc1-a5c89e3b0ed0",
-        "oracle_text": "As this enchantment enters, choose Brotherhood or Enclave.\n• Brotherhood — At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.\n• Enclave — Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.",
+        "oracle_text": "As this enchantment enters, choose Brotherhood or Enclave.\n\u2022 Brotherhood \u2014 At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.\n\u2022 Enclave \u2014 Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -21854,7 +21854,7 @@
       "identity": {
         "name": "Tato Farmer",
         "scryfall_oracle_id": "71b5a3b4-31bb-44d8-a80c-36efff2a621e",
-        "oracle_text": "Landfall — Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
+        "oracle_text": "Landfall \u2014 Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -24830,7 +24830,7 @@
       "identity": {
         "name": "Vault 12: The Necropolis",
         "scryfall_oracle_id": "bc9d75e7-1f64-4376-8e19-f6622ffbeb28",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each player gets three rad counters.\nII — Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.\nIII — Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Each player gets three rad counters.\nII \u2014 Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.\nIII \u2014 Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -25295,7 +25295,7 @@
       "identity": {
         "name": "Vault 21: House Gambit",
         "scryfall_oracle_id": "8d83d816-518c-4557-a3c4-0255f772c57a",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Discard a card, then draw a card.\nIII — Reveal up to five nonland cards from your hand. For each of those cards that has the same mana value as another card revealed this way, create a Treasure token.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u2014 Discard a card, then draw a card.\nIII \u2014 Reveal up to five nonland cards from your hand. For each of those cards that has the same mana value as another card revealed this way, create a Treasure token.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -31018,7 +31018,7 @@
       "identity": {
         "name": "Tectonic Giant",
         "scryfall_oracle_id": "0e5e46e3-f9af-47cc-a740-bf808d5cb4b1",
-        "oracle_text": "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one —\n• This creature deals 3 damage to each opponent.\n• Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
+        "oracle_text": "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one \u2014\n\u2022 This creature deals 3 damage to each opponent.\n\u2022 Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -34012,7 +34012,7 @@
       "identity": {
         "name": "Drach'Nyen",
         "scryfall_oracle_id": "aaf4a72b-9606-4d8c-a286-fbce4aa08f97",
-        "oracle_text": "Echo of the First Murder — When Drach'Nyen enters, exile up to one target creature.\nDaemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        "oracle_text": "Echo of the First Murder \u2014 When Drach'Nyen enters, exile up to one target creature.\nDaemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -34183,7 +34183,7 @@
             "effect_zone": null,
             "active_zones": [],
             "characteristic_defining": false,
-            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power."
+            "description": "Daemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power."
           }
         ],
         "replacements": [],
@@ -34310,7 +34310,7 @@
             "affected_zone": null,
             "characteristic_defining": false,
             "condition": null,
-            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
+            "description": "Daemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
             "effect_zone": null,
             "mode": "Continuous",
             "modifications": [
@@ -36660,7 +36660,7 @@
       "identity": {
         "name": "Bathe in Light",
         "scryfall_oracle_id": "8e862a8e-7954-43ad-9bc0-09ce7b9859f0",
-        "oracle_text": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+        "oracle_text": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -36739,7 +36739,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "description": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -36757,7 +36757,7 @@
           {
             "condition": null,
             "cost": null,
-            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "description": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
             "duration": null,
             "effect": {
               "choice_type": "Color",
@@ -40735,7 +40735,7 @@
       "identity": {
         "name": "Rose Room Treasurer",
         "scryfall_oracle_id": "d73f02e0-53fa-4437-ab3a-89a9a1db27c5",
-        "oracle_text": "Alliance — Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.",
+        "oracle_text": "Alliance \u2014 Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -41330,7 +41330,7 @@
       "identity": {
         "name": "Call the Coppercoats",
         "scryfall_oracle_id": "73d8c33d-916a-4220-96ae-9622aad36210",
-        "oracle_text": "Strive — This spell costs {1}{W} more to cast for each target beyond the first.\nChoose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        "oracle_text": "Strive \u2014 This spell costs {1}{W} more to cast for each target beyond the first.\nChoose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -41627,6 +41627,597 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "titan hunter",
+      "identity": {
+        "name": "Titan Hunter",
+        "scryfall_oracle_id": "abd9ed47-e3ef-40f3-9c18-769228e68792",
+        "oracle_text": "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "GainLife",
+              "amount": {
+                "type": "Fixed",
+                "value": 4
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Black"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{B}, Sacrifice a creature: You gain 4 life.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "if no creatures died this turn, ~ deals 4 damage to that player"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "At the beginning of each player's end step, if no creatures died this turn, ~ deals 4 damage to that player.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "GainLife",
+              "amount": {
+                "type": "Fixed",
+                "value": 4
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Black"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{B}, Sacrifice a creature: You gain 4 life.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DealDamage",
+                "amount": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "ScopedPlayer"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "At the beginning of each player's end step, if no creatures died this turn, ~ deals 4 damage to that player.",
+            "constraint": null,
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "ZoneChangeCountThisTurn",
+                  "from": "Battlefield",
+                  "to": "Graveyard",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                }
+              },
+              "comparator": "EQ",
+              "rhs": {
+                "type": "Fixed",
+                "value": 0
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "summoner's sending",
+      "identity": {
+        "name": "Summoner's Sending",
+        "scryfall_oracle_id": "46b01055-4839-4b95-aa53-b954e9669e03",
+        "oracle_text": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    }
+                  ]
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Spirit",
+                  "power": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "toughness": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "types": [
+                    "Creature",
+                    "Spirit"
+                  ],
+                  "colors": [
+                    "White"
+                  ],
+                  "keywords": [
+                    "Flying"
+                  ],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "PutCounter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "LastCreated"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "QuantityCheck",
+                    "lhs": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "ManaValue",
+                        "source": {
+                          "type": "Objects",
+                          "filter": {
+                            "type": "And",
+                            "filters": [
+                              {
+                                "type": "ExiledBySource"
+                              },
+                              {
+                                "type": "Typed",
+                                "type_filters": [],
+                                "controller": null,
+                                "properties": [
+                                  {
+                                    "type": "Owned",
+                                    "controller": "You"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "comparator": "GE",
+                    "rhs": {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "EffectOutcome",
+                  "signal": "OptionalEffectPerformed"
+                },
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    }
+                  ]
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Spirit",
+                  "power": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "toughness": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "types": [
+                    "Creature",
+                    "Spirit"
+                  ],
+                  "colors": [
+                    "White"
+                  ],
+                  "keywords": [
+                    "Flying"
+                  ],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "PutCounter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "LastCreated"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "QuantityCheck",
+                    "lhs": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "ObjectManaValue",
+                        "scope": {
+                          "type": "Target"
+                        }
+                      }
+                    },
+                    "comparator": "GE",
+                    "rhs": {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "EffectOutcome",
+                  "signal": "OptionalEffectPerformed"
+                },
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "condition_wrong"
     }
   ],
   "reviewed_exports": [

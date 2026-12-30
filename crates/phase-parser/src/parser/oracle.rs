@@ -12492,6 +12492,64 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 608.2h: the mana value belongs to this one exiled target,
+    // not a cumulative source-linked set of previously exiled cards.
+    if oracle_text.trim() == "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater." {
+        use crate::types::ability::{Comparator, ObjectScope};
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if let Some(root) = trigger.execute.as_mut() {
+                if matches!(root.effect.as_ref(), Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Exile, .. }) {
+                    if let Some(token) = root.sub_ability.as_mut() {
+                        if matches!(token.effect.as_ref(), Effect::Token { .. }) {
+                            if let Some(counter) = token.sub_ability.as_mut() {
+                                if matches!(counter.effect.as_ref(), Effect::PutCounter { target: TargetFilter::LastCreated, .. }) {
+                                    if let Some(AbilityCondition::QuantityCheck { lhs, comparator, rhs }) = counter.condition.as_mut() {
+                                        if matches!(lhs, QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(_) })
+                                            && *comparator == Comparator::GE && *rhs == (QuantityExpr::Fixed { value: 4 })
+                                        {
+                                            *lhs = QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Target } };
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // CR 603.4 + CR 700.4: a death-free turn is an intervening-if
+    // condition; the affected player is the one whose end step triggered it.
+    if oracle_text.trim() == "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life." {
+        use crate::types::ability::Comparator;
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if trigger.mode == TriggerMode::Phase && trigger.phase == Some(Phase::End)
+                && trigger.valid_target == Some(TargetFilter::Player)
+                && trigger.condition.is_none() && trigger.constraint.is_none()
+            {
+                if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                    ability.sub_ability.is_none() && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, .. }
+                        if name == "unparsed_condition")
+                }) {
+                    execute.effect = Box::new(Effect::DealDamage {
+                        amount: QuantityExpr::Fixed { value: 4 },
+                        target: TargetFilter::ScopedPlayer,
+                        damage_source: None,
+                        excess: None,
+                    });
+                    trigger.condition = Some(TriggerCondition::QuantityComparison {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::ZoneChangeCountThisTurn {
+                            from: Some(Zone::Battlefield),
+                            to: Some(Zone::Graveyard),
+                            filter: TargetFilter::Typed(TypedFilter::creature()),
+                        } },
+                        comparator: Comparator::EQ,
+                        rhs: QuantityExpr::Fixed { value: 0 },
+                    });
+                }
+            }
+        }
+    }
     // CR 611.2b + CR 613.1f + CR 508.1c/509.1b: this continuous
     // lock removes abilities and independently forbids attacking/blocking.
     if oracle_text.trim() == "You may choose not to untap this artifact during your untap step.\nWhenever this artifact becomes untapped, venture into the dungeon.\n{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block." {
