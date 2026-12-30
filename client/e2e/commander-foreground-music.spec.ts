@@ -8,13 +8,15 @@ type Entry = {
   offset: number;
   running: boolean;
   nonzero: boolean;
+  sampleRate: number;
+  decodedBytes: number;
   stopped: boolean;
 };
-type Evidence = { mediaElements: string[]; mediaPlays: string[]; starts: Entry[]; contexts: string[]; maxActive: number; };
+type Evidence = { mediaElements: string[]; mediaPlays: string[]; mediaPauses: string[]; starts: Entry[]; contexts: string[]; maxActive: number; };
 
 async function observe(page: Page) {
   await page.addInitScript(() => {
-    const evidence: Evidence = { mediaElements: [], mediaPlays: [], starts: [], contexts: [], maxActive: 0 };
+    const evidence: Evidence = { mediaElements: [], mediaPlays: [], mediaPauses: [], starts: [], contexts: [], maxActive: 0 };
     (window as unknown as { musicEvidence: Evidence }).musicEvidence = evidence;
     const inputUrls = new WeakMap<ArrayBuffer, string>();
     const bufferUrls = new WeakMap<AudioBuffer, string>();
@@ -26,8 +28,8 @@ async function observe(page: Page) {
       if (isMusic(this.url)) inputUrls.set(result, this.url);
       return result;
     };
-    const decode = AudioContext.prototype.decodeAudioData;
-    AudioContext.prototype.decodeAudioData = function (input, success, failure) {
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData = function (input, success, failure) {
       const url = inputUrls.get(input);
       return decode.call(this, input, success, failure).then((buffer) => {
         if (url) bufferUrls.set(buffer, url);
@@ -44,6 +46,11 @@ async function observe(page: Page) {
       if (isMusic(this.src)) evidence.mediaPlays.push(this.src);
       return mediaPlay.call(this);
     };
+    const mediaPause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = function () {
+      if (isMusic(this.src)) evidence.mediaPauses.push(this.src);
+      return mediaPause.call(this);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
       const buffer = this.buffer;
@@ -56,7 +63,7 @@ async function observe(page: Page) {
         const stride = Math.max(1, Math.floor(channel.length / 2048));
         let nonzero = false;
         for (let i = 0; i < channel.length; i += stride) if (Math.abs(channel[i]) > 1e-6) { nonzero = true; break; }
-        const entry: Entry = { url, duration: buffer.duration, offset: args[1] ?? 0, running: this.context.state === "running", nonzero, stopped: false };
+        const entry: Entry = { url, duration: buffer.duration, offset: args[1] ?? 0, running: this.context.state === "running", nonzero, sampleRate: buffer.sampleRate, decodedBytes: buffer.length * buffer.numberOfChannels * 4, stopped: false };
         evidence.starts.push(entry);
         sourceEntries.set(this, entry);
         evidence.maxActive = Math.max(evidence.maxActive, evidence.starts.filter(e => !e.stopped).length);
@@ -90,10 +97,24 @@ async function onlyPackagedMedia(page: Page) {
   // Do not fetch third-party music or other external assets. The old control
   // package uses its actual bundled theme, and the fixed production-style
   // build must use the same-origin copies even if a CDN base is configured.
-  await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:4178/") ? route.continue() : route.abort());
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === "http://127.0.0.1:4178") return route.continue();
+    // The iPhone control keeps the existing streaming pipeline. Redirect
+    // its known built-in CDN track request to the identical bundled local
+    // file (including the requested byte range), without fetching music
+    // from any remote server.
+    if (url.origin === "https://data.phase-rs.dev" &&
+        /^\/audio\/planeswalker-(menu|battle|deck|lobby|victory|defeat)[a-z0-9-]*\.m4a$/.test(url.pathname)) {
+      const filename = url.pathname.split("/").pop();
+      const response = await route.fetch({ url: `http://127.0.0.1:4178/Mtg/audio/music/${filename}` });
+      return route.fulfill({ response, headers: { ...response.headers(), "access-control-allow-origin": "*" } });
+    }
+    return route.abort();
+  });
 }
 
-test("mobile foreground music is real game audio, not a seekable media player", async ({ page }) => {
+test("Android foreground music is game audio and iPhone keeps its existing streaming lifecycle", async ({ page, browserName }) => {
   await onlyPackagedMedia(page);
   await observe(page);
   await openScene(page, "board", 4, "split", {
@@ -103,17 +124,34 @@ test("mobile foreground music is real game audio, not a seekable media player", 
   // A genuine touch supplies an unlock on platforms enforcing user activation.
   if (await menu.getAttribute("aria-expanded") !== "true") await menu.tap();
 
-  if (process.env.COMMANDER_AUDIO_EXPECT_OLD === "1") {
+  if (process.env.COMMANDER_AUDIO_EXPECT_OLD === "1" || browserName === "webkit") {
     await expect.poll(async () => (await read(page)).mediaElements.some(url => url.includes("planeswalker-battle")), { timeout: 30000 }).toBe(true);
     await expect.poll(async () => (await read(page)).mediaPlays.some(url => url.includes("planeswalker-battle")), { timeout: 30000 }).toBe(true);
     expect((await read(page)).starts).toHaveLength(0);
-    console.log("Old H witness: soundtrack constructed and played a seekable HTML media element");
+    const beforePause = (await read(page)).mediaPauses.length;
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    await expect.poll(async () => (await read(page)).mediaPauses.length).toBeGreaterThan(beforePause);
+    await expect.poll(async () => (await read(page)).contexts.at(-1)).toBe("suspended");
+    const plays = (await read(page)).mediaPlays.length;
+    await page.waitForTimeout(400);
+    expect((await read(page)).mediaPlays.length).toBe(plays);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await menu.tap();
+    await expect.poll(async () => (await read(page)).mediaPlays.length, { timeout: 30000 }).toBeGreaterThan(plays);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state)).toMatchObject({
+      masterVolume: 73, sfxVolume: 42, musicVolume: 30, musicMuted: false, masterMuted: false, sfxMuted: false,
+    });
+    console.log(browserName === "webkit" ? "iPhone streaming route preserved, including pagehide/pageshow" : "Old H witness: soundtrack constructed and played a seekable HTML media element");
     return;
   }
 
   await expect.poll(async () => Boolean(activeBattle(await read(page))), { timeout: 35000 }).toBe(true);
   const first = activeBattle(await read(page))!;
   expect(new URL(first.url).pathname.startsWith("/Mtg/audio/music/")).toBe(true);
+  expect(first.sampleRate).toBe(24000);
+  expect(first.decodedBytes).toBeGreaterThan(0);
+  expect(first.decodedBytes).toBeLessThanOrEqual(48 * 1024 * 1024);
+  console.log("Android decoded soundtrack metrics", JSON.stringify(first));
   expect((await read(page)).mediaElements).toEqual([]);
   expect((await read(page)).mediaPlays).toEqual([]);
   await page.waitForTimeout(250);
@@ -159,6 +197,8 @@ test("mobile foreground music is real game audio, not a seekable media player", 
   expect(end.mediaElements).toEqual([]);
   expect(end.mediaPlays).toEqual([]);
   expect(end.maxActive).toBe(1);
+  expect(end.starts.every(x => x.sampleRate === 24000 && x.decodedBytes <= 48 * 1024 * 1024)).toBe(true);
+  console.log("Android soundtrack lifecycle maximum decoded bytes", Math.max(...end.starts.map(x => x.decodedBytes)), "max active voices", end.maxActive);
   // A site should not advertise metadata or a media playback status. The OS
   // notification UI itself is outside Playwright's emulation.
   const session = await page.evaluate(() => navigator.mediaSession ? {

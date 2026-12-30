@@ -868,8 +868,15 @@ class AudioManager {
       if (this.outputBlocked() || this.currentAudio !== audio || this.disabled ||
           this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) audio.pause();
       else if (allowed() && ctx?.state === "running") this.needsForegroundRecovery = false;
-    }).catch(() => {
+    }).catch((error) => {
       if (!allowed()) return;
+      if (audio instanceof BufferedMusic && error instanceof DOMException && error.name === "QuotaExceededError") {
+        // Never fall back to an HTML player (which brings back the phone
+        // notification), and do not repeatedly decode an over-budget track.
+        console.warn("[Music] Track skipped on Android:", error.message);
+        this.stopMusic(0);
+        return;
+      }
       // Keep the track positioned for a real gesture; don't enqueue a retry
       // across a visibility change. The ordinary foreground autoplay retry
       // remains possible while this exact request is still current.
@@ -1007,7 +1014,7 @@ class AudioManager {
   }
 
   /** Existing desktop/Tauri media pipeline stays unchanged. Mobile browsers
-   * use the already-open Web Audio context without a seekable media element. */
+   * on Android use the existing Web Audio output without a seekable media element. */
   private createMusicPlayback(url: string, allowed: () => boolean): MusicPlayback {
     const ctx = this.ctx!;
     const gain = this.musicGain!;

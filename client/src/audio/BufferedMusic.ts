@@ -1,11 +1,12 @@
 import { isTauri } from "../services/platform";
 
-/** Mobile browser soundtracks are game audio, not seekable media players. */
+/** Android browser soundtracks are game audio, not seekable media players.
+ * Leave the existing iOS/Safari and desktop/Tauri streaming pipeline intact:
+ * buffering whole tracks is deliberately not extended to memory-sensitive iOS. */
 export function usesBufferedMobileMusic(): boolean {
   if (isTauri() || typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
-  return /Android|iPhone|iPad|iPod/i.test(ua) ||
-    (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  return /Android/i.test(ua);
 }
 
 /** Shared structural contract with the desktop HTMLAudioElement. */
@@ -20,12 +21,26 @@ export interface MusicPlayback {
 // decodeAudioData itself is not abortable. Serialize soundtrack decodes so a
 // rapid route/theme change never starts several full-track decodes at once.
 // Stale work is rejected before/after decoding; no decoded-track cache.
+export const MUSIC_SAMPLE_RATE = 24000;
+export const MAX_ENCODED_MUSIC_BYTES = 6 * 1024 * 1024;
+export const MAX_DECODED_MUSIC_BYTES = 48 * 1024 * 1024;
+
+function capacityError(): DOMException {
+  return new DOMException("Soundtrack exceeds the Android game-audio memory budget", "QuotaExceededError");
+}
+
 let decodeTail: Promise<void> = Promise.resolve();
-function decodeOne(ctx: AudioContext, input: ArrayBuffer, allowed: () => boolean): Promise<AudioBuffer> {
+function decodeOne(input: ArrayBuffer, allowed: () => boolean): Promise<AudioBuffer> {
   const result = decodeTail.then(async () => {
     if (!allowed()) throw new DOMException("Playback no longer requested", "AbortError");
-    const decoded = await ctx.decodeAudioData(input);
+    // Decode music at a deliberately bounded 24 kHz in an offline context
+    // (which opens no output device). Background music is resampled by the
+    // shared live context, leaving card SFX and their quality untouched.
+    const decoder = new OfflineAudioContext(1, 1, MUSIC_SAMPLE_RATE);
+    const decoded = await decoder.decodeAudioData(input);
     if (!allowed()) throw new DOMException("Playback no longer requested", "AbortError");
+    if (decoded.sampleRate !== MUSIC_SAMPLE_RATE ||
+        decoded.length * decoded.numberOfChannels * 4 > MAX_DECODED_MUSIC_BYTES) throw capacityError();
     return decoded;
   });
   decodeTail = result.then(() => undefined, () => undefined);
@@ -93,9 +108,12 @@ export class BufferedMusic implements MusicPlayback {
     const response = await fetch(this.url, { signal });
     if (!allowed()) throw new DOMException("Playback no longer requested", "AbortError");
     if (!response.ok) throw new Error(`Music request failed: HTTP ${response.status}`);
+    const contentLength = Number(response.headers?.get("content-length"));
+    if (contentLength > MAX_ENCODED_MUSIC_BYTES) throw capacityError();
     const input = await response.arrayBuffer();
     if (!allowed()) throw new DOMException("Playback no longer requested", "AbortError");
-    const buffer = await decodeOne(this.ctx, input, allowed);
+    if (input.byteLength > MAX_ENCODED_MUSIC_BYTES) throw capacityError();
+    const buffer = await decodeOne(input, allowed);
     if (!allowed()) throw new DOMException("Playback no longer requested", "AbortError");
 
     // A near-end pause can have an offset rounded onto the very last frame.
