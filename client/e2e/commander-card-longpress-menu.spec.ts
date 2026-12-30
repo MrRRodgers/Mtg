@@ -24,27 +24,31 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     };
     expect(await tile.evaluate(selection)).toBe(true);
 
-    const rect = (await tile.boundingBox())!;
-    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    if (browserName === "chromium") {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-      await expect(preview).toBeVisible({ timeout: 5000 });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await cdp.detach();
-    } else {
-      // WebKit's Playwright touchscreen API lacks a held contact. Exercise
-      // the actual pointer-based preview handler with its own hold timer.
-      await tile.dispatchEvent("pointerdown", {
-        bubbles: true, pointerId: 17, pointerType: "touch", isPrimary: true,
-        button: 0, clientX: point.x, clientY: point.y,
-      });
-      await expect(preview).toBeVisible({ timeout: 5000 });
-      await tile.dispatchEvent("pointerup", {
-        bubbles: true, pointerId: 17, pointerType: "touch", isPrimary: true,
-        button: 0, clientX: point.x, clientY: point.y,
-      });
-    }
+    const holdTile = async () => {
+      const rect = (await tile.boundingBox())!;
+      const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      if (browserName === "chromium") {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+        await expect(preview).toBeVisible({ timeout: 5000 });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+      } else {
+        // WebKit's Playwright touchscreen API lacks a held contact. Exercise
+        // the actual pointer-based preview handler with its own hold timer.
+        await tile.dispatchEvent("pointerdown", {
+          bubbles: true, pointerId: 17, pointerType: "touch", isPrimary: true,
+          button: 0, clientX: point.x, clientY: point.y,
+        });
+        await expect(preview).toBeVisible({ timeout: 5000 });
+        await tile.dispatchEvent("pointerup", {
+          bubbles: true, pointerId: 17, pointerType: "touch", isPrimary: true,
+          button: 0, clientX: point.x, clientY: point.y,
+        });
+      }
+      return point;
+    };
+    const point = await holdTile();
 
     await expect(preview).toBeVisible();
     expect(await preview.evaluate(selection)).toBe(true);
@@ -66,11 +70,19 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     expect(cancelled).toEqual([true, true]);
     await expect(menu).toHaveCount(0);
     await expect(preview).toBeVisible();
+    // Preserve the original actual touchscreen outside-dismissal check
+    // independently of the synthetic retargeted-click reproduction below.
+    const drawer = page.locator('[data-hand-drawer-state="open"]');
+    await page.touchscreen.tap(3, 3);
+    await expect(preview).not.toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await holdTile();
+    await expect(preview).toBeVisible();
+
     // Reproduce the mobile compatibility-click failure: the contact begins
     // on the preview's backdrop, which unmounts on pointerdown; its release and
     // synthesized click can be delivered to the newly exposed hand.
     const hand = page.locator("[data-player-hand]");
-    const drawer = page.locator('[data-hand-drawer-state="open"]');
     await expect(hand).toBeVisible();
     const handRect = (await hand.boundingBox())!;
     const touch = { bubbles: true, pointerId: 31, pointerType: "touch", isPrimary: true,
