@@ -24,6 +24,14 @@ for(const viewport of [{width:852,height:393},{width:568,height:320},{width:393,
     await openSave(page,save,"auto",{collapseLands:"off",collapseSupport:"off"},{...database,...cards});
     const dialog=page.getByRole("dialog",{name:"Cast a spell for free"});
     await expect(dialog).toBeVisible();
+    // Import first writes the fixture, then WASM restores it with a fresh
+    // interaction session and persists that authoritative state. Wait for
+    // that save before requiring full equality throughout preview/dismiss.
+    const importedSession=JSON.parse(save).state.interaction_session_id as string;
+    await expect.poll(async()=>{
+      const {interaction_session_id:session}=await savedGame(page) as {interaction_session_id?:string};
+      return !!session && session!==importedSession;
+    }).toBe(true);
     const before=await savedGame(page);
     expect(before.waiting_for.type).toBe("CastOffer");
     expect(before.exile).toEqual([950,960]);
@@ -47,6 +55,7 @@ for(const viewport of [{width:852,height:393},{width:568,height:320},{width:393,
       await expect(dialog).toBeVisible();
       await expect(dialog.locator("[data-free-cast-option]")).toHaveCount(2);
       await expect(dialog.locator(`[data-free-cast-preview="${id}"]`)).toBeVisible();
+      expect(await savedGame(page)).toEqual(before);
       // Existing opponent's unrelated private hand card cannot become a preview choice.
       await expect(dialog.getByRole("button",{name:/Lightning Bolt|Hidden Card/})).toHaveCount(0);
     }
