@@ -12,7 +12,8 @@ import { usePreferencesStore } from "../../stores/preferencesStore.ts";
 import { getCanActForWaitingState, getPerspectivePlayerId } from "../../hooks/usePlayerId.ts";
 import { isWatchedCardBack, shouldRenderCardBack } from "../../viewmodel/cardProps.ts";
 
-const HOLD_DELAY_MS = 400;
+// Closed-fan inspection only: board card long-press keeps its own threshold.
+const HOLD_DELAY_MS = 250;
 const PRE_HOLD_MOVE_THRESHOLD_PX = 12;
 // A held finger naturally drifts a few CSS pixels. Require a deliberate lift
 // before replacing the large inspection preview with the movable hand card.

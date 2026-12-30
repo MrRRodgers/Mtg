@@ -1,4 +1,4 @@
-name: Commander phase-safe hand preview review (no publish)
+name: Commander phase-safe fast hand preview review (no publish)
 on:
   push:
     branches: [commander-hand-phase-review]
@@ -7,9 +7,9 @@ permissions:
   actions: read
 jobs:
   hand-phase-preview:
-    name: Verify phase-safe hand preview in actual packaged game
+    name: Verify phase-safe 250ms closed-hand preview in actual packaged game
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +47,7 @@ jobs:
             test "${#matches[@]}" -eq 1
             cp "${matches[0]}" "client/src/wasm/$f"
           done
-      - name: Baseline old H red unit witness and build
+      - name: Baseline red witness, targeted green unit tests, and build
         working-directory: client
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -57,52 +57,31 @@ jobs:
           CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
           OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
         run: |
-          set -euo pipefail
           pnpm install --frozen-lockfile
-          f=src/components/hand/useHandScrubPreview.ts
-          cp "$f" "$RUNNER_TEMP/hand-green.ts"
-          git show 27b757b614cd678a65a5429d497e337e1bda9035:client/"$f" > "$f"
+          set -euo pipefail
+          paths=(src/components/hand/useHandScrubPreview.ts)
+          mkdir -p "$RUNNER_TEMP/hand-green"
+          for f in "${paths[@]}"; do cp "$f" "$RUNNER_TEMP/hand-green/$(basename "$f")"; done
+          restore_green() { for f in "${paths[@]}"; do cp "$RUNNER_TEMP/hand-green/$(basename "$f")" "$f"; done; }
+          trap restore_green EXIT
+          for f in "${paths[@]}"; do git show 2f39af116766c0ffcbae8f08366acf600a158f20:client/"$f" > "$f"; done
           rc=0
-          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx -t 'keeps the pending closed-hand hold|keeps a held and released reading preview' > "$RUNNER_TEMP/hand-red.log" 2>&1 || rc=$?
+          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx -t 'keeps a 249ms tap as drawer activation' > "$RUNNER_TEMP/hand-red.log" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/hand-red.log"
           test "$rc" = 1
-          grep -Fq '2 failed' "$RUNNER_TEMP/hand-red.log"
           grep -Fq 'expected null to be 11' "$RUNNER_TEMP/hand-red.log"
+          grep -Fq '1 failed' "$RUNNER_TEMP/hand-red.log"
+          restore_green
+          trap - EXIT
+          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx src/components/hand/__tests__/PlayerHand.slimDrag.test.tsx src/components/hand/__tests__/cancelReturnPress.test.tsx src/components/hand/__tests__/VisualPackHandSurfaces.test.tsx src/pages/__tests__/GamePage.bracketViolation.test.tsx src/hooks/__tests__/useLongPress.test.tsx
           pnpm build
-      - name: Old H actual opponent phase red witness (Chromium both orientations)
+      - name: Phone 250ms hold, real phase transition and existing long-press/dismissal checks
         working-directory: client
         env:
           VITE_BASE_PATH: /Mtg/
         run: |
           set -euo pipefail
           pnpm exec playwright install --with-deps chromium webkit
-          rc=0
-          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts -g 'hand reading survives real opponent phase updates' --output "$RUNNER_TEMP/old-chromium-results" --trace retain-on-failure > "$RUNNER_TEMP/old-browser.log" 2>&1 || rc=$?
-          cat "$RUNNER_TEMP/old-browser.log"
-          test "$rc" = 1
-          grep -Fq '2 failed' "$RUNNER_TEMP/old-browser.log"
-          test "$(grep -c 'ACTUAL OPPONENT PHASE' "$RUNNER_TEMP/old-browser.log")" -ge 2
-          grep -Fq 'READ_PREVIEW_STAYS_AFTER_REAL_PHASE' "$RUNNER_TEMP/old-browser.log"
-      - name: Restore I and verify green unit tests and packaged build
-        working-directory: client
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-          VITE_BASE_PATH: /Mtg/
-          DATA_BASE_URL: https://data.phase-rs.dev
-          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
-          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
-          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
-        run: |
-          set -euo pipefail
-          cp "$RUNNER_TEMP/hand-green.ts" src/components/hand/useHandScrubPreview.ts
-          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx src/components/hand/__tests__/PlayerHand.slimDrag.test.tsx src/components/hand/__tests__/cancelReturnPress.test.tsx src/components/hand/__tests__/VisualPackHandSurfaces.test.tsx src/pages/__tests__/GamePage.bracketViolation.test.tsx src/hooks/__tests__/useLongPress.test.tsx
-          pnpm build
-      - name: Green real opponent phase, closed-hand hold, long-press and dismissal checks
-        working-directory: client
-        env:
-          VITE_BASE_PATH: /Mtg/
-        run: |
-          set -euo pipefail
           rc=0
           pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/chromium-results" --trace retain-on-failure || rc=1
           pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/webkit-results" --trace retain-on-failure || rc=1
@@ -114,8 +93,6 @@ jobs:
           name: commander-hand-phase-review-context
           path: |
             ${{ runner.temp }}/hand-red.log
-            ${{ runner.temp }}/old-browser.log
-            ${{ runner.temp }}/old-chromium-results/
             ${{ runner.temp }}/chromium-results/
             ${{ runner.temp }}/webkit-results/
           if-no-files-found: warn

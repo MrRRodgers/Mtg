@@ -145,6 +145,19 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     const at = (await findVisible())!;
     const name = before.objects[at.id].name;
     const card = hand.locator(`[data-hand-card][data-object-id="${at.id}"]`);
+    // Record actual browser event-to-hold latency before starting contact;
+    // no fake clock, and the attribute is written synchronously at acquisition.
+    await card.evaluate(el => {
+      let started: number | null = null;
+      el.addEventListener("pointerdown", () => { started = performance.now(); }, { capture: true, once: true });
+      const observer = new MutationObserver(() => {
+        if (started !== null && el.getAttribute("data-hand-touch-active") === "true") {
+          el.setAttribute("data-test-hold-latency", String(performance.now() - started));
+          observer.disconnect();
+        }
+      });
+      observer.observe(el, { attributes: true, attributeFilter: ["data-hand-touch-active"] });
+    });
     if (browserName === "chromium") {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
@@ -163,6 +176,12 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
       await hand.dispatchEvent("pointerup", contact);
       await hand.evaluate((el, init) => el.dispatchEvent(new MouseEvent("click", { ...init, detail: 1, cancelable: true })), contact);
     }
+    await expect.poll(async () => Number(await card.getAttribute("data-test-hold-latency"))).toBeGreaterThan(0);
+    const elapsed = Number(await card.getAttribute("data-test-hold-latency"));
+    // Allow modest real CI timer jitter, but distinguish the old 400ms hold.
+    expect(elapsed).toBeGreaterThanOrEqual(220);
+    expect(elapsed).toBeLessThan(390);
+    console.log("REAL CLOSED-HAND HOLD LATENCY", viewport.width, viewport.height, elapsed);
     // After the lift the held-card drag pose is retired, but the ordinary
     // modal preview stays readable and belongs to exactly the card pressed.
     await expect(card).not.toHaveAttribute("data-hand-touch-active", "true");
