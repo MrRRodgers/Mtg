@@ -2102,7 +2102,22 @@ function GamePageContent({
         data-card-carried={cardCarried || undefined}
         style={gamePageStyle}
       onContextMenu={(e) => {
+        const alreadyHandled = e.defaultPrevented;
         e.preventDefault();
+        // A phone can emit contextmenu after the hold preview has appeared,
+        // with the event retargeted to the board underneath it. That is not
+        // a desktop right-click, even when its target is blank board space.
+        const native = e.nativeEvent as MouseEvent & {
+          pointerType?: string;
+          sourceCapabilities?: { firesTouchEvents?: boolean } | null;
+        };
+        const touchOrPen = native.pointerType === "touch" || native.pointerType === "pen"
+          || native.sourceCapabilities?.firesTouchEvents === true;
+        // Older mobile browsers may only send a legacy MouseEvent; keep a
+        // real mouse right-click (including on a narrow/hybrid layout).
+        const legacyTouch = !native.pointerType &&
+          (isMobile || window.matchMedia?.("(any-pointer: coarse)").matches === true);
+        if (alreadyHandled || touchOrPen || legacyTouch) return;
         const target = e.target as HTMLElement | null;
         // Cards, buttons, HUD, and the menu itself "own" their right-clicks.
         // Anything else is considered the board background.

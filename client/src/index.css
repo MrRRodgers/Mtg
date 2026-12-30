@@ -1016,8 +1016,22 @@ html[data-document-hidden] *::after {
   touch-action: manipulation;
 }
 
-/* Prevent native image dragging (cards, backgrounds, etc.) */
-.game-no-select img {
+/* Card faces and previews own touch-and-hold. Set these explicitly on
+   their descendants, too: mobile browsers do not always inherit selection
+   suppression through nested rendered card text or a preview's body portal. */
+.game-no-select [data-card-hover],
+.game-no-select [data-card-hover] *,
+[data-card-preview],
+[data-card-preview] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent native image dragging (cards, backgrounds, etc.), including
+   previews rendered through portals outside the match wrapper. */
+.game-no-select img,
+[data-card-preview] img {
   -webkit-user-drag: none;
   user-drag: none;
 }
