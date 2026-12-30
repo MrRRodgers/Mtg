@@ -458,7 +458,7 @@ export function PlayerArea({
   // geometry; their existing overflow/interaction paths remain unchanged.
   const sparseSupportCell = useRef<HTMLDivElement>(null);
   const supportSizeProbe = useRef<HTMLSpanElement>(null);
-  const [fittedSupportScale, setFittedSupportScale] = useState(COMPACT_SUPPORT_SCALE);
+  const [fittedSupport, setFittedSupport] = useState({scale: COMPACT_SUPPORT_SCALE, top: 0, bottom: 0, tight: false});
   const sparseCreatureCount = (creatureOverride ?? battlefieldView?.creatures ?? []).length;
   const fitSparseSupport = mode === "full" && phoneDock && shortTouchLandscape && isPhone && isCompactHeight
     && !fitSeat && !splitOverview && !flexEditMode && sparseCreatureCount < 5
@@ -475,23 +475,42 @@ export function PlayerArea({
     const cell = sparseSupportCell.current;
     const probe = supportSizeProbe.current;
     const wing = cell?.closest<HTMLElement>("[data-viewer-compact-support]");
-    if (!fitSparseSupport || !cell || !probe || !wing) {
-      setFittedSupportScale(COMPACT_SUPPORT_SCALE);
+    const ownArea = cell?.closest<HTMLElement>("[data-play-surface]");
+    const apply = (scale: number, top = 0, bottom = 0, tight = false) =>
+      setFittedSupport(previous => previous.scale === scale && previous.top === top
+        && previous.bottom === bottom && previous.tight === tight ? previous : { scale, top, bottom, tight });
+    if (!fitSparseSupport || !cell || !probe || !wing || !ownArea) {
+      apply(COMPACT_SUPPORT_SCALE);
       return;
     }
     const read = () => {
       // A collapsed summary is not an inline card row, even if sparse.
       if (!cell.querySelector('[data-battlefield-row="support"]')) {
-        setFittedSupportScale(COMPACT_SUPPORT_SCALE);
+        apply(COMPACT_SUPPORT_SCALE);
         return;
       }
       const css = getComputedStyle(cell);
       const px = (value: string) => Number.parseFloat(value) || 0;
       const width = cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
-      const height = wing.clientHeight - px(css.paddingTop) - px(css.paddingBottom);
       const face = getComputedStyle(probe);
-      setFittedSupportScale(sparseSupportScale(width, height, px(face.width), px(face.height),
-        supportGroups.length, permanentTapAngle(true, tapRotation), battlefieldCardDisplay !== "art_crop"));
+      const fit = (height: number) => sparseSupportScale(width, height, px(face.width), px(face.height),
+        supportGroups.length, permanentTapAngle(true, tapRotation), battlefieldCardDisplay !== "art_crop");
+      if (sparseCreatureCount === 0) {
+        // The empty local creature lane deliberately gives the opponent more
+        // room. Do not change that split. Reclaim only the own area's existing
+        // vertical padding, bounded by its real painted outer rectangle. The
+        // fixed wing and every neighbouring element stay where they were.
+        const area = ownArea.getBoundingClientRect(), lane = wing.getBoundingClientRect();
+        const top = Math.max(0, Math.min(8, Math.floor(lane.top - area.top)));
+        const bottom = Math.max(0, Math.min(8, Math.floor(area.bottom - lane.bottom)));
+        // The fit itself reserves edge slack for the complete tap sweep. Its
+        // tight padding therefore substitutes for, not adds to, CSS padding.
+        const scale = fit(wing.clientHeight + top + bottom);
+        if (scale >= COMPACT_SUPPORT_SCALE + 0.04) apply(scale, top, bottom, true);
+        else apply(COMPACT_SUPPORT_SCALE);
+        return;
+      }
+      apply(fit(wing.clientHeight - px(css.paddingTop) - px(css.paddingBottom)));
     };
     read();
     let frame = 0;
@@ -502,6 +521,7 @@ export function PlayerArea({
     // Do not observe the card row: its dimensions follow our own scale.
     const observer = new ResizeObserver(schedule);
     observer.observe(wing);
+    observer.observe(ownArea);
     observer.observe(cell);
     observer.observe(probe);
     const mounted = new MutationObserver(schedule);
@@ -511,7 +531,7 @@ export function PlayerArea({
       mounted.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [fitSparseSupport, supportGroups.length, battlefieldCardDisplay, tapRotation]);
+  }, [fitSparseSupport, sparseCreatureCount, supportGroups.length, battlefieldCardDisplay, tapRotation]);
 
   // A split pane's lands and support cells never go narrower than one of their cards, so neither paints into the other, and they stay
   // side by side: stacking them would take the creatures' height. A cell showing its summary button shares the width as when focused, and never gets less than that button
@@ -673,7 +693,7 @@ export function PlayerArea({
   const landBase = isCompactHeight ? LAND_BASE_SCALE_COMPACT : LAND_BASE_SCALE;
   const supportBase = isCompactHeight ? OTHER_BASE_SCALE_COMPACT : OTHER_BASE_SCALE;
   const landStyle = zoneStyle(zoneScale(landBase, landCount));
-  const supportStyle = zoneStyle(fitSparseSupport ? fittedSupportScale : zoneScale(supportBase, supportCount));
+  const supportStyle = zoneStyle(fitSparseSupport ? fittedSupport.scale : zoneScale(supportBase, supportCount));
 
   // Middle row of three reorderable cells — lands, support, command. The lands
   // and support tracks split the row by `landSupportRatio` (flexGrow); command
@@ -715,7 +735,10 @@ export function PlayerArea({
       style: { ...supportStyle, flexGrow: 1 - landSupportRatio,
         // The parent wing already has a fixed height. Stretch only this cell
         // inside it so a rotated face has the measured vertical room.
-        ...(fitSparseSupport ? { alignSelf: "stretch" } : {}) },
+        ...(fitSparseSupport ? { alignSelf: "stretch" } : {}),
+        ...(fitSparseSupport && sparseCreatureCount === 0 && fittedSupport.tight ? {
+          marginTop: -fittedSupport.top, marginBottom: -fittedSupport.bottom, paddingBlock: 0,
+        } : {}) },
       debugLabel: "Support",
       flexZone: isOwnArea ? "support-col" : undefined,
       labelKey: "battlefieldOverflow.support.label",

@@ -45,7 +45,7 @@ jobs:
           printf '%s  %s\n' 04ec4308688645ce6fc616912973c4a34dd35a3619d3998e8c17c8c47bdf7f62 "client/public/$filename" | sha256sum --check
           echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
           echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
-      - name: Install and prove old H is red on sparse support sizing
+      - name: Install and prove reviewed L is red on empty sparse support sizing
         working-directory: client
         shell: bash
         run: |
@@ -55,15 +55,15 @@ jobs:
           path=src/components/board/PlayerArea.tsx
           cp "$path" "$RUNNER_TEMP/PlayerArea-new.tsx"
           trap 'cp "$RUNNER_TEMP/PlayerArea-new.tsx" "$path"' EXIT
-          git show 27b757b614cd678a65a5429d497e337e1bda9035:client/src/components/board/PlayerArea.tsx > "$path"
+          git show e745ffb0d4aefda2d7f3b5779722006b0e15e2b4:client/src/components/board/PlayerArea.tsx > "$path"
           pnpm build
           set +e
-          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-landscape-support-summary.spec.ts --grep 'adaptive support 852x393 2 cards 1 creatures tapped=false attachment=false' > "$RUNNER_TEMP/old-red.log" 2>&1
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-landscape-support-summary.spec.ts --grep 'adaptive support 852x393 2 cards 0 creatures tapped=false attachment=false' > "$RUNNER_TEMP/old-red.log" 2>&1
           code=$?
           set -e
           cat "$RUNNER_TEMP/old-red.log"
           test "$code" -ne 0
-          grep -Fq 'SPARSE_SUPPORT_MUST_GROW' "$RUNNER_TEMP/old-red.log"
+          grep -Fq 'EMPTY_SUPPORT_MUST_GROW' "$RUNNER_TEMP/old-red.log"
       - name: New candidate unit and packaged browser gates
         working-directory: client
         shell: bash
