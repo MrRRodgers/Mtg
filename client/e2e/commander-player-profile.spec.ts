@@ -17,22 +17,25 @@ test("profile backup round-trips between separate device contexts and keeps genu
   test.setTimeout(180_000);
   const baseURL=String(info.project.use.baseURL);
   const iphone=browser.browserType().name()==="webkit"?devices["iPhone 13"]:{};
-  const source=await browser.newContext({...iphone,baseURL,viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:"block",acceptDownloads:true});
+  // Seed a previously saved legacy browser profile before the first app boot.
+  // Avoid writing storage after goto and starting a second navigation while
+  // app startup is in progress (WebKit reported an interrupted frame load on
+  // that synthetic reload). These are synthetic records, not user data.
+  const source=await browser.newContext({
+    ...iphone,baseURL,viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:"block",acceptDownloads:true,
+    storageState:{cookies:[],origins:[{origin:new URL(baseURL).origin,localStorage:[
+      {name:"phase-deck:"+deckName,value:deckRaw},
+      {name:"phase-deck-metadata",value:JSON.stringify({[deckName]:{addedAt:1,matchRecordId:"portable-deck-id"}})},
+      {name:"phase-solo-deck-match:legacy-win",value:JSON.stringify({deckId:"portable-deck-id",outcome:"win"})},
+      {name:"phase-llm-endpoints",value:"not-exportable"},
+      {name:"phase-preferences",value:JSON.stringify({state:{language:"en",masterVolume:0.23},version:43})},
+    ]}]},
+  });
   const dest=await browser.newContext({...iphone,baseURL,viewport:{width:852,height:393},isMobile:true,hasTouch:true,serviceWorkers:"block",acceptDownloads:true});
   const fresh=await browser.newContext({...iphone,baseURL,viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:"block",acceptDownloads:true});
   try {
     const p=await source.newPage();await offlineCards(p);
     await p.goto("./");
-    // A real legacy local ledger shape from the pre-profile game. This is
-    // synthetic test data, never written to a user's profile.
-    await p.evaluate(({deckName,deckRaw})=>{
-      localStorage.setItem("phase-deck:"+deckName,deckRaw);
-      localStorage.setItem("phase-deck-metadata",JSON.stringify({[deckName]:{addedAt:1,matchRecordId:"portable-deck-id"}}));
-      localStorage.setItem("phase-solo-deck-match:legacy-win",JSON.stringify({deckId:"portable-deck-id",outcome:"win"}));
-      localStorage.setItem("phase-llm-endpoints","not-exportable");
-      localStorage.setItem("phase-preferences",JSON.stringify({state:{language:"en",masterVolume:0.23},version:43}));
-    },{deckName,deckRaw});
-    await p.reload();
     const beforeOpen=Date.now();
     const dialog=await profileDialog(p);
     console.log("Profile open + visible (ms):",Date.now()-beforeOpen);
