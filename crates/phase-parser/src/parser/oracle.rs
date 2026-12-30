@@ -12492,6 +12492,21 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 611.2b + CR 613.1f + CR 508.1c/509.1b: this continuous
+    // lock removes abilities and independently forbids attacking/blocking.
+    if oracle_text.trim() == "You may choose not to untap this artifact during your untap step.\nWhenever this artifact becomes untapped, venture into the dungeon.\n{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block." {
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let Effect::GenericEffect { static_abilities, .. } = root.effect.as_mut() {
+                if let [definition] = static_abilities.as_mut_slice() {
+                    if definition.affected == Some(TargetFilter::ParentTarget)
+                        && matches!(definition.modifications.as_slice(), [ContinuousModification::RemoveAllAbilities])
+                    {
+                        definition.modifications.push(ContinuousModification::AddStaticMode { mode: StaticMode::CantAttackOrBlock });
+                    }
+                }
+            }
+        }
+    }
     // CR 115.1/601.2c: the first instruction targets a player; the
     // optional second target is a creature, chosen on announcement.
     // CR 608.2c: count that announced player's Zombies only after token creation.

@@ -12471,6 +12471,14 @@ fn parse_nth_resolution_clause(
     input: &str,
 ) -> OracleResult<'_, (AbilityUseTally, Comparator, u32)> {
     let (rest, _) = alt((tag("this is the "), tag("it's the "), tag("it is the "))).parse(input)?;
+    // CR 608.2c: the inclusive first/second-resolution range is printed by
+    // Rose Room Treasurer. Since resolution counts include the currently
+    // resolving ability, the reachable tally starts at one.
+    if let Some(rest) =
+        rest.strip_prefix("first or second time this ability has resolved this turn")
+    {
+        return Ok((rest, (AbilityUseTally::Resolved, Comparator::LE, 2)));
+    }
     let (rest, n) = parse_ordinal_word(rest)?;
     let (rest, _) = tag(" time").parse(rest)?;
     let (rest, _) = opt(tag(" this ability has resolved this turn")).parse(rest)?;

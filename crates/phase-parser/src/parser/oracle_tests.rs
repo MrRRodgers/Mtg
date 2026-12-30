@@ -40142,20 +40142,12 @@ fn rent_is_due_if_you_do_binds_otherwise() {
     );
 }
 
-/// CR 608.2c coverage honesty control, and the blast-radius guard for the
-/// CR 603.4 hoist suppression: Rose Room Treasurer — "Alliance — Whenever
-/// another creature you control enters, create a Treasure token if this is the
-/// first or second time this ability has resolved this turn. Otherwise, you may
-/// pay {X}. When you do, this creature deals X damage to any target."
-///
-/// Same SURFACE as Bogardan Phoenix (trailing `if` + `Otherwise`), so the hoist
-/// suppression applies to it too — but its antecedent condition ("the first or
-/// second time this ability has resolved this turn") is a genuine Mode-A parser
-/// gap, and its else branch contains a CR 603.12 reflexive trigger. Nothing here
-/// is supported, so the card must keep an honest `Effect::Unimplemented` marker
-/// rather than silently reporting as covered.
+/// CR 608.2c + CR 603.12: Rose Room Treasurer's resolution tally gates the
+/// Treasure branch, and the Otherwise branch is optional payment followed by
+/// a separate reflexive target-selection/damage trigger.
 #[test]
-fn rose_room_treasurer_otherwise_remains_fallback() {
+fn rose_room_treasurer_first_two_resolution_range_and_paid_reflexive() {
+    use crate::types::ability::AbilityUseTally;
     let r = parse(
         "Alliance — Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.",
         "Rose Room Treasurer",
@@ -40163,18 +40155,31 @@ fn rose_room_treasurer_otherwise_remains_fallback() {
         &["Creature"],
         &["Ogre", "Warrior"],
     );
-
-    let alliance = r
-        .triggers
-        .iter()
-        .find(|t| t.execute.is_some())
-        .unwrap_or_else(|| panic!("no Alliance trigger parsed: {r:#?}"));
-    let execute = alliance.execute.as_deref().expect("trigger has a body");
-    assert!(
-        has_unimplemented(execute),
-        "an unparsed antecedent must keep the honest gap marker rather than \
-         binding an Otherwise it cannot evaluate: {execute:#?}"
+    let execute = r.triggers[0].execute.as_deref().expect("Alliance body");
+    assert!(!has_unimplemented(execute), "{execute:#?}");
+    assert_eq!(
+        execute.condition,
+        Some(AbilityCondition::AbilityUseCountThisTurn {
+            tally: AbilityUseTally::Resolved,
+            comparator: Comparator::LE,
+            n: 2,
+        })
     );
+    assert!(matches!(execute.effect.as_ref(), Effect::Token { .. }));
+    assert!(execute.sub_ability.is_none());
+    let payment = execute.else_ability.as_deref().expect("Otherwise branch");
+    assert!(payment.optional);
+    assert!(matches!(payment.effect.as_ref(), Effect::PayCost { .. }));
+    let damage = payment.sub_ability.as_deref().expect("reflexive damage");
+    assert_eq!(damage.condition, Some(AbilityCondition::WhenYouDo));
+    assert!(matches!(
+        damage.effect.as_ref(),
+        Effect::DealDamage {
+            amount: QuantityExpr::Ref { qty: QuantityRef::Variable { name } },
+            target: TargetFilter::Any,
+            ..
+        } if name == "X"
+    ));
 }
 
 /// CR 611.2 + CR 109.5: full-pipeline routing regression for Promise of
@@ -47525,4 +47530,21 @@ fn wand_of_orcus_grants_deathtouch_to_event_creature_and_your_zombies() {
     assert_eq!(damage.valid_source, Some(TargetFilter::AttachedTo));
     assert_eq!(damage.valid_target, Some(TargetFilter::Player));
     assert!(matches!(damage.execute.as_ref().unwrap().effect.as_ref(), Effect::Token { count: QuantityExpr::Ref { qty: QuantityRef::EventContextAmount }, .. }));
+}
+
+#[test]
+fn immovable_rod_lock_contains_ability_loss_and_combat_prohibition() {
+    let parsed = parse_oracle_text(
+        "You may choose not to untap this artifact during your untap step.\nWhenever this artifact becomes untapped, venture into the dungeon.\n{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block.",
+        "Immovable Rod", &[], &["Artifact".into()], &[],
+    );
+    let [root] = parsed.abilities.as_slice() else { panic!("one activated ability") };
+    let Effect::GenericEffect { static_abilities, target, duration, .. } = root.effect.as_ref() else { panic!("continuous lock") };
+    assert_eq!(target, &Some(TargetFilter::Typed(TypedFilter::permanent().properties(vec![FilterProp::Another]))));
+    assert_eq!(root.duration.as_ref(), duration.as_ref());
+    assert!(duration.is_some());
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::ParentTarget));
+    assert!(matches!(static_abilities[0].modifications.as_slice(), [ContinuousModification::RemoveAllAbilities, ContinuousModification::AddStaticMode { mode: StaticMode::CantAttackOrBlock }]));
+    assert!(parsed.statics.iter().any(|d| d.mode == StaticMode::MayChooseNotToUntap));
+    assert!(parsed.triggers.iter().any(|tr| tr.mode == TriggerMode::Untaps && tr.execute.as_ref().is_some_and(|a| matches!(a.effect.as_ref(), Effect::VentureIntoDungeon))));
 }

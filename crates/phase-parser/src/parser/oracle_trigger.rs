@@ -4359,11 +4359,68 @@ pub(crate) fn lower_trigger_ir_with_provenance(
     if let Some(execute) = def.execute.as_deref_mut() {
         lower_optional_land_choice_batch(execute, &modifiers.effect_lower);
     }
+    if let Some(execute) = def.execute.as_deref_mut() {
+        bind_discarded_greatest_mana_value_loss(execute, &modifiers.effect_lower);
+    }
     crate::parser::oracle_ir::history_provenance::Lowered {
         value: def,
         history,
     }
 }
+
+/// CR 101.4a + CR 608.2c + CR 701.9c: compare each opponent's known discarded
+/// mana value against the maximum over the settled simultaneous discard
+/// receipt. Ties retain every matching opponent, not merely the first one.
+/// The explicit positive count limits this to actual discarding players.
+/// Recognize the entire ordered instruction, not a free-standing "who".
+fn bind_discarded_greatest_mana_value_loss(execute: &mut AbilityDefinition, text: &str) {
+    use crate::types::ability::{AggregateFunction, ObjectProperty, SubAbilityLink, ThisWayCause, TrackedAnaphorSource};
+    if text.trim().trim_end_matches('.') != "each opponent discards a card. each player who discarded a card with the greatest mana value among cards discarded this way loses life equal to that mana value" {
+        return;
+    }
+    if execute.player_scope.as_ref() != Some(&PlayerFilter::Opponent)
+        || !matches!(&*execute.effect, Effect::Discard { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller, .. })
+    {
+        return;
+    }
+    let Some(tail) = execute.sub_ability.as_deref_mut() else { return; };
+    if !matches!(&*tail.effect, Effect::Unimplemented { name, .. } if name == "unbound_subject") {
+        return;
+    }
+    let owned = TargetFilter::Typed(TypedFilter {
+        type_filters: vec![TypeFilter::Card],
+        controller: None,
+        properties: vec![FilterProp::Owned { controller: ControllerRef::ScopedPlayer }],
+    });
+    let aggregate = |filter| QuantityExpr::Ref {
+        qty: QuantityRef::PropertyAggregate(PropertyAggregate::new(
+            AggregateFunction::Max, ObjectProperty::ManaValue,
+            CardTypeSetSource::TrackedSet {
+                set: TrackedAnaphorSource::ChainSet,
+                caused_by: Some(ThisWayCause::Discarded),
+                filter,
+            },
+        ).expect("discard-receipt mana-value aggregation is valid")),
+    };
+    let greatest = aggregate(None);
+    tail.condition = Some(AbilityCondition::And { conditions: vec![
+        AbilityCondition::QuantityCheck {
+            lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+                filter: Box::new(owned.clone()),
+                caused_by: Some(ThisWayCause::Discarded),
+                destination: None,
+            }},
+            comparator: Comparator::GE, rhs: QuantityExpr::Fixed { value: 1 },
+        },
+        AbilityCondition::QuantityCheck {
+            lhs: aggregate(Some(owned)), comparator: Comparator::EQ, rhs: greatest.clone(),
+        },
+    ]});
+    *tail.effect = Effect::LoseLife { amount: greatest, target: Some(TargetFilter::ScopedPlayer) };
+    tail.player_scope = Some(PlayerFilter::Opponent);
+    tail.sub_link = SubAbilityLink::SequentialSibling;
+}
+
 
 /// CR 101.4a + CR 608.2c: collect every seat's optional hidden land choice
 /// before moving the selected objects as a single batch. The draw population

@@ -55060,3 +55060,34 @@ fn each_player_hidden_land_choice_batch_then_declining_opponents_draw() {
     lower_optional_land_choice_batch(&mut unrelated, "draw a card. each player may put a land card from their hand onto the battlefield, then each opponent who didn't loses life");
     assert!(unrelated.sub_ability.is_none(), "do not bind ambiguous or unrelated text");
 }
+
+#[test]
+fn scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players() {
+    use crate::types::ability::{AggregateFunction, ObjectProperty, ThisWayCause, SubAbilityLink};
+    let trigger = the_only_trigger(
+        "Whenever this creature deals combat damage to a player, each opponent discards a card. Each player who discarded a card with the greatest mana value among cards discarded this way loses life equal to that mana value.",
+        "Scythe Specter", &["Creature"], &["Specter"],
+    );
+    let discard = trigger.execute.as_deref().expect("discard head");
+    assert_eq!(discard.player_scope, Some(PlayerFilter::Opponent));
+    let lose = discard.sub_ability.as_deref().expect("life loss tail");
+    assert_eq!(lose.player_scope, Some(PlayerFilter::Opponent));
+    assert_eq!(lose.sub_link, SubAbilityLink::SequentialSibling);
+    let Effect::LoseLife { amount, target: Some(TargetFilter::ScopedPlayer) } = &*lose.effect else { panic!("missing scoped life loss"); };
+    assert!(matches!(amount, QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(a) }
+        if a.function() == AggregateFunction::Max && a.property() == ObjectProperty::ManaValue
+        && matches!(a.source(), CardTypeSetSource::TrackedSet { caused_by: Some(ThisWayCause::Discarded), filter: None, .. })));
+    let Some(AbilityCondition::And { conditions }) = &lose.condition else { panic!("missing actual discard and tie checks"); };
+    assert_eq!(conditions.len(), 2);
+    assert!(matches!(&conditions[0], AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+            filter, caused_by: Some(ThisWayCause::Discarded), destination: None,
+        }}, comparator: Comparator::GE, rhs: QuantityExpr::Fixed { value: 1 },
+    } if matches!(filter.as_ref(), TargetFilter::Typed(f) if f.properties.contains(&FilterProp::Owned { controller: ControllerRef::ScopedPlayer }))));
+    assert!(matches!(&conditions[1], AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(a) },
+        comparator: Comparator::EQ, rhs,
+    } if rhs == amount && matches!(a.source(), CardTypeSetSource::TrackedSet {
+        caused_by: Some(ThisWayCause::Discarded), filter: Some(TargetFilter::Typed(f)), ..
+    } if f.properties.contains(&FilterProp::Owned { controller: ControllerRef::ScopedPlayer }))));
+}
