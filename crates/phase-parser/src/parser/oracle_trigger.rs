@@ -794,6 +794,7 @@ fn rewrite_cost_x_in_condition(cond: &mut crate::types::ability::AbilityConditio
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -3312,6 +3313,7 @@ fn condition_binds_scoped_player(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ControllerControlsMatching { .. }
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::ZoneChangedThisWay { .. }
         | AbilityCondition::CostPaidObjectMatchesFilter { .. }

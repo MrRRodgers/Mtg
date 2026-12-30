@@ -32927,3 +32927,45 @@ mod intensity_tests {
         );
     }
 }
+
+/// CR 608.2b/c: an object count bound to a declared group must read every
+/// selected live player, never another opponent or an absent declaration.
+#[cfg(test)]
+#[test]
+fn object_count_controller_matches_declared_group_is_ability_local() {
+    use crate::types::ability::ChosenGroupId;
+    use crate::types::format::FormatConfig;
+    use crate::types::identifiers::CardId;
+    use crate::game::zones::create_object;
+    let mut state = GameState::new(FormatConfig::commander(), 4, 42);
+    for (seat, total) in [(0, 4), (1, 1), (2, 2), (3, 3)] {
+        for n in 0..total {
+            let id = create_object(&mut state, CardId((seat * 10 + n) as u64),
+                PlayerId(seat as u8), format!("Seat {seat} creature {n}"), Zone::Battlefield);
+            state.objects.get_mut(&id).unwrap().card_types.core_types.push(CoreType::Creature);
+        }
+    }
+    let group = ChosenGroupId(0);
+    let expr = QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+        filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![
+            FilterProp::ControllerMatches { player: Box::new(PlayerFilter::DeclaredPlayers { group }) },
+        ])),
+    }};
+    let source = create_object(&mut state, CardId(99), PlayerId(0),
+        "Count source".to_string(), Zone::Stack);
+    let mut ability = ResolvedAbility::new(Effect::TargetOnly { target: TargetFilter::Player },
+        vec![TargetRef::Player(PlayerId(1)), TargetRef::Player(PlayerId(3))], source, PlayerId(0));
+    ability.declares_chosen_group = Some(group);
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 4);
+    state.players[3].is_eliminated = true;
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 1);
+    state.players[3].is_eliminated = false;
+    assert_eq!(resolve_quantity(&state, &expr, PlayerId(0), source), 0);
+    ability.targets = vec![TargetRef::Player(PlayerId(2))];
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 2);
+    ability.targets.clear();
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 0);
+    ability.targets = vec![TargetRef::Player(PlayerId(3))];
+    ability.declares_chosen_group = None;
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 0);
+}

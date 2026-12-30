@@ -5600,6 +5600,9 @@ fn fmt_ability_condition(cond: &AbilityCondition) -> String {
         }
         AbilityCondition::IsYourTurn => "is your turn".into(),
         AbilityCondition::WasStartingPlayer { .. } => "was the starting player".into(),
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn => {
+            "you cast a spell or activated a card ability from a graveyard this turn".into()
+        }
         AbilityCondition::SpellCastWithVariantThisTurn { .. } => {
             "a spell was cast with this variant this turn".into()
         }
@@ -12627,6 +12630,7 @@ fn extract_ability_condition_features(
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -13079,6 +13083,9 @@ fn condition_feature(cond: &AbilityCondition) -> (&'static str, FeatureSupport) 
         AbilityCondition::WasStartingPlayer { .. } => ("WasStartingPlayer", Handled),
         // CR 702.185c: "a spell was warped this turn"; handled by
         // `evaluate_condition` (effects/mod.rs).
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn => {
+            ("ControllerCastOrActivatedFromGraveyardThisTurn", Handled)
+        }
         AbilityCondition::SpellCastWithVariantThisTurn { .. } => {
             ("SpellCastWithVariantThisTurn", Handled)
         }

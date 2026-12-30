@@ -4631,6 +4631,7 @@ pub(crate) fn rebind_declared_groups_in_condition(
         | AbilityCondition::TargetHasKeywordInstead { .. }
         | AbilityCondition::HasObjectTarget
         | AbilityCondition::IsYourTurn
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -13707,6 +13708,14 @@ fn matches_filter_prop(
         // (obj.controller as the candidate; source controller/id for opponent-relative
         // inner filters like OpponentDealtDamage).
         FilterProp::ControllerMatches { player } => {
+            // CR 608.2b/c: plural declared player targets are local to the
+            // resolving ability, not the trigger event. Never widen an absent
+            // or empty declaration to all opponents.
+            if let PlayerFilter::DeclaredPlayers { group } = player.as_ref() {
+                return source.ability.is_some_and(|ability|
+                    crate::game::targeting::live_declared_group_players(state, ability, *group)
+                        .contains(&obj.controller));
+            }
             crate::game::effects::matches_player_scope_in_trigger_context(
                 state,
                 obj.controller,

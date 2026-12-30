@@ -22211,6 +22211,7 @@ pub(crate) fn gate_binding_diverges(condition: &AbilityCondition, reader: Bindin
         | AbilityCondition::HasMaxSpeed
         | AbilityCondition::CompletedDungeon { .. }
         | AbilityCondition::ControlsCommander { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         // CR 400.7 + CR 301.5: reads of the CR 400.7 source object the fire-time
         // `TriggerSourceContext` carries — the same authority

@@ -1,0 +1,7 @@
+{
+  "surfaces": [
+    "full",
+    "wire"
+  ],
+  "reason": "Add a resolution-time controller graveyard spell/activation history condition for rules and stack serialization"
+}

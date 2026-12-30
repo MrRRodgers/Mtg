@@ -7029,6 +7029,7 @@ fn detect_duration_this_turn(
         matches!(
             x,
             AbilityCondition::SourceEnteredThisTurn
+                | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
                 | AbilityCondition::SpellCastWithVariantThisTurn { .. }
                 | AbilityCondition::AbilityUseCountThisTurn { .. }
                 | AbilityCondition::TriggerEventTargetDamagedBySourceThisTurn

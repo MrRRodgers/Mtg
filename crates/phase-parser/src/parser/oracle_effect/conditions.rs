@@ -6189,6 +6189,12 @@ pub(super) fn strip_routed_suffix_conditional(
     };
 
     let condition_text = lower[if_pos + " if ".len()..].trim_end_matches('.').trim();
+    // CR 603.4 + CR 608.2h: a post-effect guard is checked on resolution,
+    // so the end-step trigger exists even before a qualifying action occurs.
+    if ctx.in_trigger && condition_text == "you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn" {
+        return (general(AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn), text[..if_pos].trim().to_string());
+    }
+
     // CR 202.3 + CR 701.9c + CR 608.2c: read the exact completed
     // coordinated discard, requiring a known controller-owned discard.
     if ctx.in_trigger
@@ -7288,6 +7294,7 @@ pub(super) fn reads_cast_time_snapshot(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ZoneChangeObjectMatchesFilter { .. }
         | AbilityCondition::ControllerControlsMatching { .. }
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::ZoneChangedThisWay { .. }
         | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -9561,6 +9568,7 @@ pub fn ability_condition_to_static_condition(ac: &AbilityCondition) -> Option<St
         | AbilityCondition::HasEnduringStory
         | AbilityCondition::IsRingBearer
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::SourceIsTapped
         | AbilityCondition::SourceMatchesFilter { .. }

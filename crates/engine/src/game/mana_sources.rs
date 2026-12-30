@@ -8923,7 +8923,7 @@ mod tests {
         assert!(flexible_outputs.iter().all(|output| output.len() == 1));
         assert!(ManaColor::ALL.iter().all(|color| flexible_outputs
             .iter()
-            .any(|output| output[0].mana_type == mana_color_to_type(*color))));
+            .any(|output| output[0].mana_type == mana_color_to_type(color))));
 
         runner.state_mut().objects.get_mut(&ring).unwrap().tapped = true;
         assert!(preview_mana_ability_outputs(runner.state(), ring, 0).is_empty());

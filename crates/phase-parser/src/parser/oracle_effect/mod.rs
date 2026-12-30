@@ -957,6 +957,7 @@ fn condition_compares_only_event_amount(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -1042,6 +1043,7 @@ fn condition_refs_source_object(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -1123,6 +1125,7 @@ fn rebind_source_counter_condition(condition: &mut AbilityCondition, to: ObjectS
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -3769,6 +3772,7 @@ fn condition_reads_the_event_subject(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -53916,8 +53920,38 @@ pub(crate) fn lower_ability_ir_with_provenance(
     refuse_linked_paid_cast_in_activated_mana_ability(&mut def, &ir.source_text);
     let mut lowered = transport.finish(def);
     bind_milled_graveyard_exile_power_token(&mut lowered.value, &ir.source_text);
+    bind_declared_opponents_creature_count_token(&mut lowered.value, &ir.source_text);
     lowered.history.extend(mode_history);
     lowered
+}
+
+/// CR 608.2b/c + CR 601.2c: a plural declared opponent group supplies the
+/// live creature population counted by the subsequent token instruction.
+/// No player declaration means no such quantity; never use all opponents.
+fn bind_declared_opponents_creature_count_token(def: &mut AbilityDefinition, text: &str) {
+    const BODY: &str = "choose any number of target opponents. create x 1/1 white human soldier creature tokens, where x is the number of creatures those opponents control";
+    let lower = text.trim().trim_end_matches('.').to_ascii_lowercase();
+    if lower != BODY || !matches!(&*def.effect, Effect::TargetOnly { target: TargetFilter::Typed(filter) }
+        if filter.type_filters.is_empty() && filter.controller == Some(ControllerRef::Opponent))
+    {
+        return;
+    }
+    let Some(group) = def.declares_chosen_group else { return; };
+    let Some(token) = def.sub_ability.as_deref_mut() else { return; };
+    if !matches!(&*token.effect, Effect::Unimplemented { name, .. } if name == "unparsed_quantity") {
+        return;
+    }
+    // Reuse the ordinary token grammar for the fixed noun phrase, then bind
+    // its count through the exact announced group, including zero targets.
+    let parsed = parse_effect_chain("Create a 1/1 white Human Soldier creature token.", AbilityKind::Spell);
+    let mut effect = parsed.effect;
+    let Effect::Token { count, .. } = &mut *effect else { return; };
+    *count = QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+        filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![
+            FilterProp::ControllerMatches { player: Box::new(PlayerFilter::DeclaredPlayers { group }) },
+        ])),
+    }};
+    token.effect = effect;
 }
 
 /// CR 701.17c + CR 608.2c: a mill followed by the exact bounded exile-from-
