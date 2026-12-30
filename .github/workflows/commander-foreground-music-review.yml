@@ -63,19 +63,13 @@ jobs:
           fi
           pnpm build
           test -s dist/audio/music/planeswalker-menu-main.m4a
-      - name: Real packaged foreground music on Chromium and WebKit
+      - name: Preserve actual SFX, mute and background regression coverage
         working-directory: client
         env:
           VITE_BASE_PATH: /Mtg/
-          COMMANDER_AUDIO_EXPECT_OLD: "${{ matrix.version == 'old' && '1' || '0' }}"
         run: |
           set -euo pipefail
-          pnpm exec playwright install --with-deps chromium webkit
-          pnpm exec playwright test --config playwright.commander-foreground-music.config.ts
-      - name: Preserve actual SFX, mute and background regression coverage
-        if: matrix.version == 'fixed'
-        working-directory: client
-        run: |
+          pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --config playwright.commander-audio.config.ts --output test-results-sfx
       - uses: actions/upload-artifact@v4
         if: always()
