@@ -25,7 +25,7 @@ function fixture(crowded: boolean) {
     for (let i = 0; i < 9; i++) {
       const id = 300 + i, owner = 1 + Math.floor(i / 3), name = names[i % names.length];
       cards[name.toLowerCase()] = {
-        ...database["sol ring"], name, card_type: types, loyalty: 3, oracle_text: null,
+        ...database["sol ring"], name, card_type: types, loyalty: "3", oracle_text: null,
       };
       objects[id] = {
         ...objects[114], id, card_id: id, owner, controller: owner, name, base_name: name,
