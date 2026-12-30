@@ -29,7 +29,8 @@ for(const viewport of [{width:852,height:393},{width:568,height:320},{width:393,
     // that save before requiring full equality throughout preview/dismiss.
     const importedSession=JSON.parse(save).state.interaction_session_id as string;
     await expect.poll(async()=>{
-      const {interaction_session_id:session}=await savedGame(page) as {interaction_session_id?:string};
+      const state=await savedGame(page);
+      const {interaction_session_id:session}=state as typeof state & {interaction_session_id?:string};
       return !!session && session!==importedSession;
     }).toBe(true);
     const before=await savedGame(page);
