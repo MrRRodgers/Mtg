@@ -121,3 +121,21 @@ test.describe("Multiple real choice sources", () => {
     await page.screenshot({path:test.info().outputPath("hand-mana-numeric.png")});
   });
 });
+
+test("real tapped Forest moves from source to pool without double counting", async ({page})=>{
+  await page.setViewportSize({width:852,height:393});
+  await page.route("**/audio/**", route => route.abort());
+  await openSave(page, JSON.stringify(manaState()));
+  const opener=page.getByRole("button",{name:/^View full hand/});
+  await opener.tap();
+  let summary=page.getByRole("group",{name:"Available mana and mana pool"});
+  await expect(summary.locator('[data-mana-color="G"] [data-mana-count]')).toHaveText("2");
+  await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 1");
+  await page.getByRole("dialog",{name:/^Hand \(/}).getByRole("button",{name:"Close"}).tap();
+  await page.locator('[data-permanent-card="101"]').tap();
+  await opener.tap();
+  await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 2");
+  await expect(summary.locator('[data-mana-color="G"] [data-mana-count]')).toHaveText("2");
+  await summary.locator("summary").click();
+  await expect(summary.locator('[data-hand-mana-kind="land"] [data-mana-output="{G}"]')).toHaveCount(0);
+});
