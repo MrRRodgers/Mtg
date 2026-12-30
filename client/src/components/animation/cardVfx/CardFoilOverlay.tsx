@@ -78,7 +78,7 @@ type ImageProps = ComponentPropsWithoutRef<"img"> & {
 /** Wrap the observation lifecycle around the original image and keep its layout intact. */
 export function CardFoilImage({ ownerFace, foilHidden, foilObjectId, foilTilt, ...image }: ImageProps) {
   const overlayEnabled = usePreferencesStore((state) => !!ownerFace && !foilHidden && state.showFoilEffects);
-  if (!ownerFace) return <img {...image} />;
+  if (!ownerFace) return <img {...image} data-card-native-surface="" />;
   const finish = displayFinish(ownerFace.printing);
   const { source } = ownerFace;
   const asset = source.kind === "installed" ? [source.packId, source.catalogRoot, source.assetKey] : source.kind;
@@ -377,6 +377,7 @@ function ObservedFace({ image, finish, overlayEnabled, source, objectId, tilt }:
     <>
       <img
         {...image}
+        data-card-native-surface=""
         ref={imageRef}
         onLoad={(event) => {
           if (!finish || observer.current("load")) image.onLoad?.(event);

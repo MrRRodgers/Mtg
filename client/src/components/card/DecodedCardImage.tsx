@@ -76,6 +76,7 @@ function DecodedImage({ fallback, onReady, onFailure, style, ...attributes }: Pr
     <span style={{ display: "contents" }} data-card-image-pending={!ready ? "" : undefined}>
       <img
         {...attributes}
+        data-card-native-surface=""
         ref={ref}
         style={{ ...style, opacity: ready ? style?.opacity : 0 }}
         onLoad={(event) => load(event.currentTarget)}
