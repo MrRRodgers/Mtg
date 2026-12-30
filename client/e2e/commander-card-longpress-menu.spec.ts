@@ -129,7 +129,7 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     // Pick a real painted card and a real hittable point, not a guessed
     // coordinate in an occluded fan or the hand's opening badge.
     const findVisible = () => hand.evaluate(root => {
-      for (const card of root.querySelectorAll<HTMLElement>("[data-hand-card][data-object-id]:not([data-card-back])")) {
+      for (const card of Array.from(root.querySelectorAll<HTMLElement>("[data-hand-card][data-object-id]:not([data-card-back])"))) {
         const rect = card.getBoundingClientRect();
         for (let fy = .15; fy <= .9; fy += .1) for (let fx = .2; fx <= .8; fx += .1) {
           const x = rect.left + rect.width * fx, y = rect.top + rect.height * fy;
