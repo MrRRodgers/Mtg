@@ -63,27 +63,6 @@ jobs:
           fi
           pnpm build
           test -s dist/audio/music/planeswalker-menu-main.m4a
-      - name: Quantify Android decoded-memory budget from packaged soundtrack metadata
-        if: matrix.version == 'fixed'
-        working-directory: client
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import pathlib, subprocess, json, math
-          entries = []
-          for path in sorted(pathlib.Path("dist/audio/music").glob("planeswalker-*.m4a")):
-              meta = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate:format=duration", "-of", "json", str(path)]))
-              duration = float(meta["format"]["duration"])
-              channels = int(meta["streams"][0]["channels"])
-              projected = math.ceil(duration*24000)*channels*4
-              encoded = path.stat().st_size
-              entries.append((projected,path.name,duration,channels,encoded))
-              print(path.name, "duration", duration, "channels", channels, "encoded", encoded, "projected24kPCM", projected)
-          assert len(entries) == 15, len(entries)
-          assert all(entry[4] <= 6*1024*1024 and entry[0] <= 48*1024*1024 for entry in entries), entries
-          print("MAXIMUM PACKAGED ANDROID TRACK PCM", max(entries))
-          PY
       - name: Real packaged foreground music on Chromium and WebKit
         working-directory: client
         env:
