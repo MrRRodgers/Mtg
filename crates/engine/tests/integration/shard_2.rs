@@ -404,6 +404,7 @@ mod commander_grothama_damage_history;
 mod commander_hot_pursuit;
 mod commander_ian;
 mod commander_jason_bright;
+mod commander_laboratory_drudge;
 mod commander_marcus;
 mod commander_project_purity;
 mod commander_rain_of_riches;

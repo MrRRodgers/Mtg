@@ -5000,7 +5000,8 @@ fn scan_ability_condition(x: &AbilityCondition, mode: ScanMode) -> Axes<'_> {
             acc = acc.or(scan_player_scope(defender));
             acc
         }
-        AbilityCondition::SpellCastWithVariantThisTurn { variant: _ } => Axes {
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
+        | AbilityCondition::SpellCastWithVariantThisTurn { variant: _ } => Axes {
             event: false,
             sibling: SiblingReads::None,
             projected: true,
@@ -12446,6 +12447,7 @@ fn ability_condition_comparators(condition: &AbilityCondition, out: &mut Vec<Com
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn

@@ -3513,6 +3513,7 @@ pub(crate) fn payment_outcome_condition(condition: &AbilityCondition) -> bool {
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn

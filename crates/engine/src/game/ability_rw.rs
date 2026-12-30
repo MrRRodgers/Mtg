@@ -2189,6 +2189,7 @@ fn legacy_ability_condition(x: &AbilityCondition) -> bool {
         | AbilityCondition::EventOutcomeWon
         | AbilityCondition::CoinFlipOutcome { .. }
         | AbilityCondition::ChosenLabelIs { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::AbilityUseCountThisTurn { .. }
         | AbilityCondition::RevealedHasCardType { .. }
@@ -7967,7 +7968,8 @@ fn rw_ability_condition(x: &AbilityCondition) -> RwProfile {
         // different KIND or SCOPE of state, so the profile is unchanged by the
         // tally axis; both are destructured without `..` so a future field
         // forces re-classification.
-        AbilityCondition::SpellCastWithVariantThisTurn { variant: _ }
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
+        | AbilityCondition::SpellCastWithVariantThisTurn { variant: _ }
         | AbilityCondition::AbilityUseCountThisTurn {
             tally: _,
             comparator: _,

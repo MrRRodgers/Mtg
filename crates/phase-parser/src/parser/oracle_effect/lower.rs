@@ -10047,7 +10047,9 @@ pub(crate) fn strip_trailing_duration(text: &str) -> (&str, Option<Duration>) {
     let text = text.trim();
     let duration_text = text.trim_end_matches('.').trim();
     let lower = duration_text.to_lowercase();
-    if target_relative_clause_owns_suffix(lower.as_str())
+    // CR 608.2h: this turn describes the completed actions, not a lasting draw effect.
+    if lower.ends_with(" if you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn")
+        || target_relative_clause_owns_suffix(lower.as_str())
         || zone_provenance_owns_suffix(lower.as_str())
         || bare_dealt_damage_relative_clause_owns_suffix(lower.as_str())
         || player_lookback_relative_clause_owns_suffix(lower.as_str())

@@ -133007,3 +133007,26 @@ fn stitcher_geralf_binds_milled_creatures_then_exiled_power_sum() {
     bind_milled_graveyard_exile_power_token(&mut unrelated, "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X artifact creature token.");
     assert_eq!(unrelated, prior);
 }
+
+#[test]
+fn coppercoats_counts_live_creatures_of_declared_opponent_group() {
+    let parsed = parse_oracle_text(
+        "Strive — This spell costs {1}{W} more to cast for each target beyond the first.\nChoose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        "Call the Coppercoats", &[], &["Instant".to_string()], &[],
+    );
+    let def = &parsed.abilities[0];
+    let group = def.declares_chosen_group.expect("declared opponent group");
+    let token = def.sub_ability.as_ref().expect("token instruction");
+    assert!(matches!(&*token.effect, Effect::Token { count: QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount { filter: TargetFilter::Typed(filter) },
+    }, .. } if filter.type_filters == vec![TypeFilter::Creature]
+        && filter.controller.is_none()
+        && filter.properties == vec![FilterProp::ControllerMatches {
+            player: Box::new(PlayerFilter::DeclaredPlayers { group }),
+        }]));
+    let unbound = parse_effect_chain(
+        "Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        AbilityKind::Spell,
+    );
+    assert!(matches!(&*unbound.effect, Effect::Unimplemented { .. }));
+}

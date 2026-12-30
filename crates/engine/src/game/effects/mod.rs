@@ -13280,6 +13280,7 @@ fn condition_reads_filter_population(
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -16413,6 +16414,7 @@ fn should_resolve_subability_on_optional_decline(ability: &ResolvedAbility) -> b
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::IsYourTurn
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::FirstCombatPhaseOfTurn
             | AbilityCondition::FirstEndStepOfTurn
@@ -42609,6 +42611,16 @@ fn evaluate_condition_for_reader(
                 _ => ability.controller,
             };
             state.current_starting_player == subject
+        }
+        // CR 601.2a, 602.2 and 608.2h: qualifying completed actions belong
+        // to the ability controller and are checked at resolution, independently
+        // of the card's current zone and the active player.
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn => {
+            state.spells_cast_this_turn_by_player.get(&ability.controller).is_some_and(|spells| {
+                spells.iter().any(|record| record.from_zone == Zone::Graveyard && !record.from_outside_game)
+            }) || state.abilities_activated_this_turn_by_player.get(&ability.controller).is_some_and(|records| {
+                records.iter().any(|record| record.source_zone == Zone::Graveyard)
+            })
         }
         // CR 702.185c: True when any player cast a spell using `variant` (e.g.
         // Warp) this turn. Plasma Bolt's Void clause is a spell-effect

@@ -44347,6 +44347,8 @@ pub enum AbilityCondition {
     SpellCastWithVariantThisTurn {
         variant: crate::types::game_state_kinds::CastingVariant,
     },
+    /// CR 601.2a, 602.2 and 608.2h: controller cast a spell from a graveyard or activated a card's ability in a graveyard this turn, evaluated at resolution.
+    ControllerCastOrActivatedFromGraveyardThisTurn,
     /// CR 500.8 + CR 506.1 + CR 608.2c: "if it's the first combat phase of the turn".
     /// Gates a follow-up effect on whether this is the first combat phase started this turn.
     FirstCombatPhaseOfTurn,
@@ -44574,6 +44576,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -44674,6 +44677,7 @@ impl AbilityCondition {
             | AbilityCondition::HasObjectTarget
             | AbilityCondition::IsYourTurn
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::FirstCombatPhaseOfTurn
             | AbilityCondition::FirstEndStepOfTurn
@@ -44822,6 +44826,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -44906,6 +44911,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
             | AbilityCondition::ConditionInstead { .. }
@@ -45067,6 +45073,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -45142,6 +45149,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }

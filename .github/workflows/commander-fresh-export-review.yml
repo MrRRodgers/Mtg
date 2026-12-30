@@ -1,0 +1,86 @@
+name: Commander fresh rules export review (no publish)
+on:
+  workflow_dispatch:
+    inputs:
+      atomic_sha256:
+        description: "Optional exact AtomicCards SHA-256; blank captures and archives exact input"
+        required: false
+        type: string
+      atomic_artifact_run_id:
+        description: "Optional prior isolated run containing pinned AtomicCards artifact"
+        required: false
+        type: string
+  push:
+    branches: [commander-fresh-engine-review]
+    paths:
+      - 'crates/**'
+      - 'protocol/**'
+      - 'scripts/commander-fresh-export-review.sh'
+      - '.github/workflows/commander-fresh-export-review.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+      EXPECTED_ATOMIC_SHA256: ${{ inputs.atomic_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-fresh-export-review-native
+          rustflags: ""
+      - name: Restore pinned AtomicCards artifact
+        if: inputs.atomic_artifact_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-fresh-atomic-input
+          run-id: ${{ inputs.atomic_artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/fresh-input
+      - name: Acquire and pin source corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fresh-input"
+          atomic="$RUNNER_TEMP/fresh-input/AtomicCards.json"
+          if [[ ! -s "$atomic" ]]; then
+            source scripts/lib/mtgjson-fetch.sh
+            mtgjson_download "AtomicCards.json" "$atomic"
+          fi
+          sha="$(sha256sum "$atomic" | cut -d' ' -f1)"
+          if [[ -n "$EXPECTED_ATOMIC_SHA256" ]]; then
+            [[ "$EXPECTED_ATOMIC_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            test "$sha" = "$EXPECTED_ATOMIC_SHA256"
+          fi
+          printf '%s\n' "$sha" > "$RUNNER_TEMP/fresh-input/atomic.sha256"
+          curl -fL --retry 4 'https://data.phase-rs.dev/card-data-18cd98e658b6572c.json' -o "$RUNNER_TEMP/pinned-card-data.json"
+          printf '%s  %s\n' '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8' "$RUNNER_TEMP/pinned-card-data.json" | sha256sum --check
+      - name: Save exact source corpus for reproducibility
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-fresh-atomic-input
+          path: ${{ runner.temp }}/fresh-input/
+          if-no-files-found: error
+      - name: Fresh production card export and full native comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/commander-fresh-export-review.sh \
+            "$RUNNER_TEMP/fresh-input/AtomicCards.json" \
+            "$(cat "$RUNNER_TEMP/fresh-input/atomic.sha256")" \
+            "$RUNNER_TEMP/pinned-card-data.json" "$RUNNER_TEMP/fresh-review"
+      - name: Upload generated candidate and machine-readable proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-fresh-export-review
+          path: ${{ runner.temp }}/fresh-review/
+          if-no-files-found: warn
