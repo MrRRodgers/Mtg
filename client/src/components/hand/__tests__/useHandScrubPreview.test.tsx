@@ -322,6 +322,33 @@ describe("useHandScrubPreview", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("keeps a 249ms tap as drawer activation and opens a 250ms held card preview", () => {
+    vi.useFakeTimers();
+    const onOpen = vi.fn(), onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={onOpen} isPlayable={() => true}
+      canReleaseToCast={() => true} onReleaseToCast={onReleaseToCast} />);
+    const hand = screen.getByTestId("hand");
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    const touch = { button: 0, pointerId: 79, pointerType: "touch", isPrimary: true, clientX: 45, clientY: 100 };
+    fireEvent.pointerDown(card, touch);
+    act(() => vi.advanceTimersByTime(249));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    fireEvent.pointerUp(hand, touch);
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(card, { ...touch, pointerId: 80 });
+    act(() => vi.advanceTimersByTime(249));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    fireEvent.pointerUp(hand, { ...touch, pointerId: 80 });
+    fireEvent.click(hand, { detail: 1 });
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSource: "closedHand", previewSticky: true });
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
   it("keeps a stationary closed-hand hold as a readable sticky preview without opening or casting", () => {
     vi.useFakeTimers();
     const onOpen = vi.fn();
@@ -378,7 +405,7 @@ describe("useHandScrubPreview", () => {
     act(() => useGameStore.setState({ gameState: { ...st, phase: "End", waiting_for: wait }, waitingFor: wait }));
     // Phase reflow can move the visible card without changing its identity.
     card.getBoundingClientRect = () => rect(100, 200);
-    act(() => vi.advanceTimersByTime(250));
+    act(() => vi.advanceTimersByTime(100));
     expect(useUiStore.getState().inspectedObjectId).toBe(11);
     fireEvent.pointerUp(hand, finger);
     expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSource: "closedHand", previewSticky: true });
@@ -480,7 +507,7 @@ describe("useHandScrubPreview", () => {
       pointerId: 31,
       pointerType: "touch",
     });
-    act(() => vi.advanceTimersByTime(399));
+    act(() => vi.advanceTimersByTime(249));
     expect(useUiStore.getState().touchHoldObjectId).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(useUiStore.getState().touchHoldObjectId).toBe(11);
