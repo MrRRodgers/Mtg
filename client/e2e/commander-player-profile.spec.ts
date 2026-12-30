@@ -33,11 +33,17 @@ test("profile backup round-trips between separate device contexts and keeps genu
       localStorage.setItem("phase-preferences",JSON.stringify({state:{language:"en",masterVolume:0.23},version:43}));
     },{deckName,deckRaw});
     await p.reload();
+    const beforeOpen=Date.now();
     const dialog=await profileDialog(p);
+    console.log("Profile open + visible (ms):",Date.now()-beforeOpen);
+    await dialog.getByRole("button",{name:"Edit profile"}).click();
     await dialog.getByLabel("Display name").fill("Portable Ryan");
     await dialog.getByRole("button",{name:"wave",exact:true}).click();
+    await expect(dialog.getByRole("button",{name:"wave",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect.poll(()=>dialog.getByRole("button",{name:"wave",exact:true}).locator("img").evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(320);
     await dialog.getByRole("button",{name:"Save profile"}).click();
     await expect(dialog.getByRole("status")).toHaveText("Profile saved.");
+    await expect(dialog.getByRole("heading",{name:"Portable Ryan",exact:true})).toBeInViewport();
     await expect(dialog.getByText("100 XP · 400 XP to next level · 100% win rate",{exact:true})).toBeVisible();
     const downloaded=await Promise.all([p.waitForEvent("download"),dialog.getByRole("button",{name:"Export profile backup"}).click()]).then(([d])=>d);
     const stream=await downloaded.createReadStream();
@@ -95,12 +101,13 @@ test("profile backup round-trips between separate device contexts and keeps genu
     expect(await savedGame(q)).toEqual(previousSave);
   } finally {await source.close();await dest.close();await fresh.close();}
 });
-for(const viewport of [{width:568,height:320},{width:393,height:852},{width:1440,height:900}]) {
+for(const viewport of [{width:568,height:320},{width:852,height:393},{width:393,height:852},{width:1440,height:900}]) {
   test.describe("profile viewport "+viewport.width+"x"+viewport.height,()=>{
   test.use({viewport});
   test("profile controls remain reachable at "+viewport.width+"x"+viewport.height,async({page})=>{
     await page.setViewportSize(viewport);await offlineCards(page);await page.goto("./");
     const dlg=await profileDialog(page);
+    await dlg.getByRole("button",{name:"Edit profile"}).click();
     for(const button of [dlg.getByRole("button",{name:"Save profile"}),dlg.getByRole("button",{name:"Export profile backup"}),dlg.getByRole("button",{name:"Import profile backup"})]){
       await button.scrollIntoViewIfNeeded();await expect(button).toBeInViewport({ratio:0.9});
     }

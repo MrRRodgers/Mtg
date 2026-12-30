@@ -21,6 +21,8 @@ interface ModalPanelShellProps {
   returnFocusRef?: RefObject<HTMLElement | SVGElement | null>;
   /** Controls shown in the header, before the close button. */
   headerActions?: React.ReactNode;
+  /** Avoid a whole-screen compositing animation on lightweight utility panels. */
+  instant?: boolean;
 }
 
 export function ModalPanelShell({
@@ -35,6 +37,7 @@ export function ModalPanelShell({
   overlayClassName = "z-50",
   returnFocusRef,
   headerActions,
+  instant = false,
 }: ModalPanelShellProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -59,10 +62,10 @@ export function ModalPanelShell({
                 // A moved-aside dialog's restore tab yields while a panel is open over the board.
                 data-peek-yields=""
                 className={`fixed inset-0 flex items-stretch px-0 py-0 lg:items-center lg:justify-center lg:px-4 lg:py-6 ${overlayClassName}`}
-                initial={{ opacity: 0 }}
+                initial={instant ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: instant ? 0 : 0.18 }}
                 onKeyDown={onKeyDown}
               >
                 <button
@@ -79,10 +82,10 @@ export function ModalPanelShell({
                   aria-labelledby={titleId}
                   tabIndex={-1}
                   className={`card-scale-reset relative z-10 flex h-full w-full flex-col overflow-hidden border-white/10 bg-[#0b1020] pt-[env(safe-area-inset-top)] shadow-[0_18px_48px_rgba(0,0,0,0.48)] lg:h-auto lg:max-h-[calc(100vh_-_3rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] lg:rounded-[12px] lg:border lg:pt-0 ${maxWidthClassName}`}
-                  initial={{ scale: 0.97, opacity: 0, y: 10 }}
+                  initial={instant ? false : { scale: 0.97, opacity: 0, y: 10 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   exit={{ scale: 0.97, opacity: 0, y: 10 }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  transition={{ duration: instant ? 0 : 0.2, ease: "easeOut" }}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-4 lg:gap-4 lg:px-6 lg:py-5">
