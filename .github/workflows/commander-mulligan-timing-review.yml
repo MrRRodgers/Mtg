@@ -1,0 +1,64 @@
+name: Commander opening hand timing diagnostic (no publish)
+on:
+  push:
+    branches: [commander-mulligan-timing-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-h-timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52855648306
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/h-wasm
+      - name: Restore exact H modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm draft_wasm.js draft_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/h-wasm" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+      - name: Repeated unchanged H mulligan test
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          mkdir -p "$RUNNER_TEMP/mulligan-log"
+          fail=0
+          for attempt in 1 2 3 4 5; do
+            rc=0
+            pnpm exec vitest run --coverage.enabled=false src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx > "$RUNNER_TEMP/mulligan-log/attempt-$attempt.log" 2>&1 || rc=$?
+            cat "$RUNNER_TEMP/mulligan-log/attempt-$attempt.log"
+            printf 'EXACT_H MULLIGAN ATTEMPT %s EXIT %s\n' "$attempt" "$rc"
+            if [[ "$rc" != 0 ]]; then fail=$((fail+1)); fi
+          done
+          printf 'EXACT_H MULLIGAN FAILED RUNS %s/5\n' "$fail"
+          test "$fail" = 0
+      - name: Retain all diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-mulligan-timing-evidence
+          path: ${{ runner.temp }}/mulligan-log/
+          if-no-files-found: warn
