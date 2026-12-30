@@ -242,3 +242,31 @@ test("all shipped Android soundtrack buffers fit the single-voice memory budget"
   console.log("ACTUAL PACKAGED ANDROID SOUNDTRACK BUFFER METADATA", JSON.stringify(metrics));
   console.log("MAXIMUM ACTUAL DECODED ANDROID TRACK", JSON.stringify([...metrics].sort((a,b) => b.decoded - a.decoded)[0]));
 });
+
+test("Android custom soundtrack retains existing streaming and never buffers arbitrary tracks", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium" || process.env.COMMANDER_AUDIO_EXPECT_OLD === "1",
+    "Android custom-theme preservation check");
+  await onlyPackagedMedia(page);
+  await observe(page);
+  // A custom manifest using the provided local music as a stand-in. The
+  // custom path must remain streaming, so no arbitrary full-track decode.
+  const url = "http://127.0.0.1:4178/Mtg/review-custom-audio-theme.json";
+  const track = "/Mtg/audio/music/planeswalker-battle-early-1.m4a";
+  await page.route(url, route => route.fulfill({ json: {
+    id: "review-custom", name: "Review custom", version: 1, sfx: [],
+    music: {
+      menu: [{ id: "custom-menu", url: track }],
+      battlefield: [{ id: "custom-battle", url: track }],
+    },
+  } }));
+  await openScene(page, "board", 4, "split", {
+    masterVolume: 73, sfxVolume: 42, musicVolume: 30, musicMuted: false, masterMuted: false, sfxMuted: false,
+    audioThemeId: "review-custom", customThemeUrls: [{ id: "review-custom", url }],
+  });
+  const menu = page.getByRole("button", { name: "Game menu", exact: true });
+  if (await menu.getAttribute("aria-expanded") !== "true") await menu.tap();
+  await expect.poll(async () => (await read(page)).mediaElements.some(x => x.endsWith(track)), { timeout: 35000 }).toBe(true);
+  await expect.poll(async () => (await read(page)).mediaPlays.some(x => x.endsWith(track)), { timeout: 35000 }).toBe(true);
+  expect((await read(page)).starts.filter(x => !x.stopped)).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.audioThemeId)).toBe("review-custom");
+});

@@ -135,7 +135,7 @@ class AudioManager {
    */
   disable(): void {
     this.disabled = true;
-    if (usesBufferedMobileMusic()) {
+    if (this.usesBufferedTheme() || this.currentAudio instanceof BufferedMusic) {
       this.currentAudio?.pause();
       this.stopStinger();
       this.cancelMusicTimers();
@@ -416,7 +416,7 @@ class AudioManager {
       return;
     }
 
-    if (usesBufferedMobileMusic()) {
+    if (this.usesBufferedTheme() || this.currentAudio instanceof BufferedMusic) {
       // A mobile soundtrack owns at most one decoded track. Retire the
       // previous route immediately rather than overlapping two full buffers.
       this.stopMusic(0);
@@ -469,7 +469,7 @@ class AudioManager {
     }
 
     // Rebuild and restart with phase-appropriate tracks
-    if (this.currentAudio && usesBufferedMobileMusic()) {
+    if (this.currentAudio instanceof BufferedMusic) {
       this.generation++;
       this.stopMusic(0);
       this.resetMusicGain();
@@ -687,7 +687,7 @@ class AudioManager {
     // otherwise override the hidden-page silence on some audio clocks.
     this.sfxGain.gain.setValueAtTime(this.sfxGain.gain.value, now);
     this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
-    if (usesBufferedMobileMusic()) {
+    if (this.usesBufferedTheme() || this.currentAudio instanceof BufferedMusic) {
       const prefs = usePreferencesStore.getState();
       const silent = this.computeEffectiveMusicGain(prefs) <= 0;
       const wasSilent = this.mobileMusicSilent;
@@ -1013,20 +1013,27 @@ class AudioManager {
     }
   }
 
-  /** Existing desktop/Tauri media pipeline stays unchanged. Mobile browsers
-   * on Android use the existing Web Audio output without a seekable media element. */
+  /** Only the known, packaged built-in soundtrack has a measured memory
+   * budget. Custom manifests retain their existing streaming playback (and
+   * browser notification behavior), regardless of track length or encoding. */
+  private usesBufferedTheme(): boolean {
+    return usesBufferedMobileMusic() && this.activeTheme.manifest === PLANESWALKER_THEME;
+  }
+
+  /** Desktop/Tauri/iOS and custom music keep their existing media pipeline.
+   * Android's built-in theme uses Web Audio without a seekable element. */
   private createMusicPlayback(url: string, allowed: () => boolean): MusicPlayback {
     const ctx = this.ctx!;
     const gain = this.musicGain!;
-    if (usesBufferedMobileMusic()) {
-      // The reviewed built-in tracks already ship in public/audio/music.
-      // Prefer the same-origin packaged copies instead of a CDN fetch for
-      // these tracks; custom manifest URLs keep their existing semantics.
+    if (this.usesBufferedTheme()) {
+      // The reviewed built-in tracks are all known packaged files. Never
+      // buffer an arbitrary custom or external track, and never fall back
+      // to an HTML player for the built-in Android soundtrack.
       const name = url.split("/").pop();
-      const bundled = this.activeTheme.manifest.id === PLANESWALKER_THEME.id &&
-        Object.values(PLANESWALKER_THEME.music).some((tracks) => tracks?.some((track) => track.url === name));
-      const musicUrl = bundled ? `${import.meta.env.BASE_URL}audio/music/${name}` : url;
-      return new BufferedMusic(ctx, gain, musicUrl, allowed);
+      const known = Object.values(PLANESWALKER_THEME.music).some((tracks) =>
+        tracks?.some((track) => track.url === name));
+      const musicUrl = known ? `${import.meta.env.BASE_URL}audio/music/${name}` : "";
+      return new BufferedMusic(ctx, gain, musicUrl, () => known && allowed());
     }
     const audio = new Audio(url);
     audio.crossOrigin = "anonymous";
@@ -1037,7 +1044,16 @@ class AudioManager {
 
   private releaseMusic(audio: MusicPlayback): void {
     if (audio instanceof BufferedMusic) audio.dispose();
-    else audio.pause();
+    else {
+      audio.pause();
+      // Retiring a prior custom media element when switching into the
+      // built-in Android theme also removes its source/timeline. The active
+      // custom theme itself retains its established streaming behavior.
+      if (this.usesBufferedTheme() && audio instanceof HTMLMediaElement) {
+        audio.removeAttribute("src");
+        audio.load();
+      }
+    }
   }
 
   private playTrack(): void {
@@ -1069,7 +1085,7 @@ class AudioManager {
   private crossfadeTo(nextIndex: number, duration = 2.5): void {
     if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain) return;
 
-    if (usesBufferedMobileMusic()) {
+    if (this.currentAudio instanceof BufferedMusic) {
       if (this.currentAudio) this.releaseMusic(this.currentAudio);
       this.currentAudio = null;
       this.trackIndex = nextIndex;
