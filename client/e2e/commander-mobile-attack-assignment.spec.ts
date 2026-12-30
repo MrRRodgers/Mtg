@@ -50,7 +50,7 @@ async function observe(page: Page) {
     const sent: unknown[] = [];
     (window as unknown as { __attackAssignmentCommands: unknown[] }).__attackAssignmentCommands = sent;
     const original = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (...args: Parameters<typeof original>) {
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<typeof original>) {
       const message = args[0] as {request?: {command?: {action?: {type?: string;data?: {attacks?: unknown}}}}};
       const action = message?.request?.command?.action;
       if (action?.type === "DeclareAttackers") sent.push(action.data?.attacks);
