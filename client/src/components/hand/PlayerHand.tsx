@@ -24,6 +24,7 @@ import { elementInCardPreview } from "../../utils/cardHoverProbe.ts";
 import { useClickPointerType } from "../../hooks/useClickPointerType.ts";
 import { useLongPress } from "../../hooks/useLongPress.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
+import { useHandOpenPressGuard } from "../../hooks/useHandOpenPressGuard.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useStateDisplay } from "../../hooks/useStateDisplay.ts";
 import { getPlayerId, useCanActForWaitingState, usePerspectivePlayerId } from "../../hooks/usePlayerId.ts";
@@ -202,6 +203,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
   const setPendingAbilityChoice = useUiStore((s) => s.setPendingAbilityChoice);
   const setMobileHandOpen = useUiStore((s) => s.setMobileHandOpen);
   const isMobile = useIsMobile();
+  const canOpenMobileHand = useHandOpenPressGuard(isMobile);
   const isCompactHeight = useIsCompactHeight();
   const [expanded, setExpanded] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
@@ -681,6 +683,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
         return;
       }
       if (isMobile) {
+        if (interactionDisabled || !canOpenMobileHand(e)) return;
         setMobileHandOpen(true);
         return;
       }
@@ -689,7 +692,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
       setSelectedCardId(objectId);
       requestInspect(objectId, undefined, "hover", "cursor", "playerHand", pointerType);
     },
-    [isMobile, hasPriority, requestInspect, setMobileHandOpen],
+    [isMobile, interactionDisabled, canOpenMobileHand, hasPriority, requestInspect, setMobileHandOpen],
   );
 
   const handleCardDoubleClick = useCallback(
@@ -714,6 +717,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
       // guard below: the lift wrapper makes `e.target` the wrapper rather than the
       // container, so the guard alone would swallow taps that land over a card.
       if (isMobile) {
+        if (interactionDisabled || !canOpenMobileHand(e)) return;
         setMobileHandOpen(true);
         return;
       }
@@ -724,7 +728,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
         setExpanded((prev) => !prev);
       }
     },
-    [consumeHandScrubClick, isMobile, setMobileHandOpen],
+    [consumeHandScrubClick, isMobile, interactionDisabled, canOpenMobileHand, setMobileHandOpen],
   );
 
   const lowerHand = useCallback(() => {
@@ -886,6 +890,7 @@ export function PlayerHand({ interactionDisabled = false, slimBar = false }: Pla
       <div
       ref={handContainerRef}
       data-player-hand
+      data-hand-open-control
       data-tap-through={stripTapThrough ? "" : undefined}
       data-slim-player-hand={slimBar || undefined}
       data-hand-raised={slimBar && expanded ? "" : undefined}

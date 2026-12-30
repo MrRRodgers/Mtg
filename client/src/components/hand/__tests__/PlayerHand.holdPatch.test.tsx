@@ -8,6 +8,7 @@ import { gameObjectFactory } from "../../../test/factories/gameObjectFactory.ts"
 import { gameStateFactory } from "../../../test/factories/gameStateFactory.ts";
 import { handHoldPatchGeometry } from "../handFanPresentation.ts";
 import { PlayerHand } from "../PlayerHand.tsx";
+import { HandBadge } from "../HandBadge.tsx";
 
 vi.mock("../../../hooks/useCardImage.ts", () => ({
   useCardImage: () => ({ src: "card.png", isLoading: false, isRotated: false, isFlip: false }),
@@ -273,6 +274,63 @@ describe("PlayerHand slim hold patch", () => {
     expect(useUiStore.getState().mobileHandOpen).toBe(true);
     useUiStore.getState().setMobileHandOpen(false);
   });
+
+  it.each([{ width: 393, slimBar: false }, { width: 852, slimBar: true }])(
+    "does not open the phone hand from a dismissed-window touch at width $width", ({ width, slimBar }) => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      setFifteenCardHand();
+      const { container } = render(<><PlayerHand slimBar={slimBar} /><HandBadge /></>);
+      const hand = container.querySelector<HTMLElement>("[data-player-hand]")!;
+      const badge = container.querySelector<HTMLButtonElement>("button[data-hand-open-control]")!;
+      const touch = { pointerType: "touch", button: 0, isPrimary: true, pointerId: 31 };
+      useUiStore.getState().setMobileHandOpen(false);
+
+      // Modal backdrop goes away at pointerdown; a compatibility click can
+      // land on a newly exposed hand, rather than where the contact started.
+      const backdrop = document.createElement("div");
+      backdrop.setAttribute("data-card-preview", "");
+      document.body.append(backdrop);
+      fireEvent.pointerDown(backdrop, touch);
+      backdrop.remove();
+      fireEvent.pointerUp(hand, touch);
+      fireEvent.click(hand, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(false);
+      fireEvent.click(badge, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(false);
+
+      // Compact preview dismisses on an outside press through to the blank
+      // hand surface. It must not open the drawer as part of the same contact.
+      const compact = document.createElement("div");
+      compact.setAttribute("data-card-preview", "");
+      document.body.append(compact);
+      fireEvent.pointerDown(hand, touch);
+      compact.remove();
+      fireEvent.pointerUp(hand, touch);
+      fireEvent.click(hand, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(false);
+
+      // A fresh intentional tap is allowed immediately, not after a timeout.
+      fireEvent.pointerDown(hand, touch);
+      fireEvent.pointerUp(hand, touch);
+      fireEvent.click(hand, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(true);
+      useUiStore.getState().setMobileHandOpen(false);
+      fireEvent.pointerDown(badge, touch);
+      fireEvent.pointerUp(badge, touch);
+      fireEvent.click(badge, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(true);
+      useUiStore.getState().setMobileHandOpen(false);
+
+      // A cancelled hold cannot open the hand; keyboard still can.
+      fireEvent.pointerDown(hand, touch);
+      fireEvent.pointerCancel(hand, touch);
+      fireEvent.click(hand, { detail: 1 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(false);
+      fireEvent.click(badge, { detail: 0 });
+      expect(useUiStore.getState().mobileHandOpen).toBe(true);
+      useUiStore.getState().setMobileHandOpen(false);
+    },
+  );
 
   it("opens no hold from a press still waiting when the layout flips", () => {
     vi.useFakeTimers();

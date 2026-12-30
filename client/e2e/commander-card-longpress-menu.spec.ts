@@ -66,8 +66,29 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     expect(cancelled).toEqual([true, true]);
     await expect(menu).toHaveCount(0);
     await expect(preview).toBeVisible();
-    await page.touchscreen.tap(3, 3);
+    // Reproduce the mobile compatibility-click failure: the contact begins
+    // on the preview's backdrop, which unmounts on pointerdown; its release and
+    // synthesized click can be delivered to the newly exposed hand.
+    const hand = page.locator("[data-player-hand]");
+    const drawer = page.locator('[data-hand-drawer-state="open"]');
+    await expect(hand).toBeVisible();
+    const handRect = (await hand.boundingBox())!;
+    const touch = { bubbles: true, pointerId: 31, pointerType: "touch", isPrimary: true,
+      button: 0, clientX: handRect.x + handRect.width / 2, clientY: handRect.y + handRect.height / 2 };
+    await preview.evaluate((el, init) => el.dispatchEvent(new PointerEvent("pointerdown", init)), touch);
     await expect(preview).not.toBeVisible();
+    await hand.evaluate((el, init) => {
+      el.dispatchEvent(new PointerEvent("pointerup", init));
+      el.dispatchEvent(new MouseEvent("click", { ...init, detail: 1, cancelable: true }));
+    }, touch);
+    await expect(drawer).toHaveCount(0);
+    // A genuine new touchscreen tap on the hand's opener must still work.
+    const badge = page.locator("button[data-hand-open-control]").filter({ visible: true }).first();
+    await expect(badge).toBeVisible();
+    await badge.tap();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: /close/i }).click();
+    await expect(drawer).toHaveCount(0);
     // Looking at a card and dismissing it must not take a game action.
     const after = await savedGame(page);
     expect(after.battlefield).toEqual(before.battlefield);
