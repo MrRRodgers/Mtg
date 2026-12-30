@@ -21,7 +21,7 @@ it("keeps the career ledger cached while opening and editing the identity", () =
   expect(modal.queryByLabelText("Display name")).toBeNull();
   fireEvent.click(modal.getByRole("button",{name:"Edit profile"}));
   fireEvent.change(modal.getByLabelText("Display name"),{target:{value:"New name"}});
-  fireEvent.click(modal.getByRole("button",{name:"wave",exact:true}));
+  fireEvent.click(modal.getByRole("button",{name:/^wave$/}));
   fireEvent.click(modal.getByRole("button",{name:"Save profile"}));
   expect(modal.getByRole("heading",{name:"New name"})).toBeVisible();
   expect(modal.getByText("100 XP · 400 XP to next level · 100% win rate")).toBeVisible();
