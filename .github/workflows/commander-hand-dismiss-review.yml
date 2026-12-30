@@ -1,0 +1,83 @@
+name: Commander hand-dismiss press review (no publish)
+on:
+  push:
+    branches: [commander-hand-dismiss-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  hand-dismiss:
+    name: Verify hand dismissal in actual packaged game
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: commander-wildfire-gameplay-proof
+          run-id: 52808453140
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52818671065
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-draft
+      - name: Restore already-reviewed rules engine and draft module
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-engine" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' ffcaee7177b7a6f2677fbf6f12ff449c3e8aaa70b60e1a0d96116fe02d33cd82 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          for f in draft_wasm.js draft_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-draft" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+      - name: Baseline red witness, targeted green unit tests, and build
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          set -euo pipefail
+          paths=(src/components/hand/PlayerHand.tsx src/components/hand/HandBadge.tsx)
+          mkdir -p "$RUNNER_TEMP/hand-green"
+          for f in "${paths[@]}"; do cp "$f" "$RUNNER_TEMP/hand-green/$(basename "$f")"; done
+          restore_green() { for f in "${paths[@]}"; do cp "$RUNNER_TEMP/hand-green/$(basename "$f")" "$f"; done; }
+          trap restore_green EXIT
+          for f in "${paths[@]}"; do git show 9d655356ac11e8448be1f10811ee705e45d5c88c:client/"$f" > "$f"; done
+          rc=0
+          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx -t 'does not open the phone hand' > "$RUNNER_TEMP/hand-red.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/hand-red.log"
+          test "$rc" = 1
+          grep -Fq 'expected true to be false' "$RUNNER_TEMP/hand-red.log"
+          grep -Fq '2 failed' "$RUNNER_TEMP/hand-red.log"
+          restore_green
+          trap - EXIT
+          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx src/components/hand/__tests__/PlayerHand.slimDrag.test.tsx src/components/hand/__tests__/cancelReturnPress.test.tsx src/components/hand/__tests__/VisualPackHandSurfaces.test.tsx src/pages/__tests__/GamePage.bracketViolation.test.tsx src/hooks/__tests__/useLongPress.test.tsx
+          pnpm build
+      - name: Phone dismissal and long-press checks on Chromium and WebKit
+        working-directory: client
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts
