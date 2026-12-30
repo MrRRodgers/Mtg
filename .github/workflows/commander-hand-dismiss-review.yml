@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 5
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -77,7 +77,22 @@ jobs:
           pnpm build
       - name: Phone dismissal and long-press checks on Chromium and WebKit
         working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
         run: |
+          set -euo pipefail
           pnpm exec playwright install --with-deps chromium webkit
-          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts
-          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts
+          rc=0
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/chromium-results" --trace retain-on-failure || rc=1
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/webkit-results" --trace retain-on-failure || rc=1
+          test "$rc" = 0
+      - name: Retain review failure context
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-hand-dismiss-review-context
+          path: |
+            ${{ runner.temp }}/hand-red.log
+            ${{ runner.temp }}/chromium-results/
+            ${{ runner.temp }}/webkit-results/
+          if-no-files-found: warn
