@@ -41627,6 +41627,597 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "titan hunter",
+      "identity": {
+        "name": "Titan Hunter",
+        "scryfall_oracle_id": "abd9ed47-e3ef-40f3-9c18-769228e68792",
+        "oracle_text": "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "GainLife",
+              "amount": {
+                "type": "Fixed",
+                "value": 4
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Black"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{B}, Sacrifice a creature: You gain 4 life.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_condition",
+                "description": "if no creatures died this turn, ~ deals 4 damage to that player"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "At the beginning of each player's end step, if no creatures died this turn, ~ deals 4 damage to that player.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "GainLife",
+              "amount": {
+                "type": "Fixed",
+                "value": 4
+              }
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Black"
+                    ],
+                    "generic": 1
+                  }
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "count": 1
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{1}{B}, Sacrifice a creature: You gain 4 life.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DealDamage",
+                "amount": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "ScopedPlayer"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "At the beginning of each player's end step, if no creatures died this turn, ~ deals 4 damage to that player.",
+            "constraint": null,
+            "condition": {
+              "type": "QuantityComparison",
+              "lhs": {
+                "type": "Ref",
+                "qty": {
+                  "type": "ZoneChangeCountThisTurn",
+                  "from": "Battlefield",
+                  "to": "Graveyard",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                }
+              },
+              "comparator": "EQ",
+              "rhs": {
+                "type": "Fixed",
+                "value": 0
+              }
+            },
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "summoner's sending",
+      "identity": {
+        "name": "Summoner's Sending",
+        "scryfall_oracle_id": "46b01055-4839-4b95-aa53-b954e9669e03",
+        "oracle_text": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "White"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Enchantment"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    }
+                  ]
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Spirit",
+                  "power": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "toughness": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "types": [
+                    "Creature",
+                    "Spirit"
+                  ],
+                  "colors": [
+                    "White"
+                  ],
+                  "keywords": [
+                    "Flying"
+                  ],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "PutCounter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "LastCreated"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "QuantityCheck",
+                    "lhs": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "ManaValue",
+                        "source": {
+                          "type": "Objects",
+                          "filter": {
+                            "type": "And",
+                            "filters": [
+                              {
+                                "type": "ExiledBySource"
+                              },
+                              {
+                                "type": "Typed",
+                                "type_filters": [],
+                                "controller": null,
+                                "properties": [
+                                  {
+                                    "type": "Owned",
+                                    "controller": "You"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "comparator": "GE",
+                    "rhs": {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "EffectOutcome",
+                  "signal": "OptionalEffectPerformed"
+                },
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "InZone",
+                      "zone": "Graveyard"
+                    }
+                  ]
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Spirit",
+                  "power": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "toughness": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "types": [
+                    "Creature",
+                    "Spirit"
+                  ],
+                  "colors": [
+                    "White"
+                  ],
+                  "keywords": [
+                    "Flying"
+                  ],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "PutCounter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "LastCreated"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": {
+                    "type": "QuantityCheck",
+                    "lhs": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "ObjectManaValue",
+                        "scope": {
+                          "type": "Target"
+                        }
+                      }
+                    },
+                    "comparator": "GE",
+                    "rhs": {
+                      "type": "Fixed",
+                      "value": 4
+                    }
+                  },
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": {
+                  "type": "EffectOutcome",
+                  "signal": "OptionalEffectPerformed"
+                },
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": true,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": true,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "condition_wrong"
     }
   ],
   "reviewed_exports": [
@@ -42094,6 +42685,17 @@
       "native_exact_reparse_required": true,
       "fresh_browser_regression_required": true,
       "generated_export_sha256": "25ea4c374be1caff9c3a896f171503d668adb9bd894a35f2ab51a2b410e72f2e"
+    },
+    {
+      "candidate_snapshot_sha256": "025f3b647310d2ed79d0ccf736ce6936ed83f7f0fdddf87fde6d3be5a45ef8a1",
+      "keys": [
+        "summoner's sending",
+        "titan hunter"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true,
+      "generated_export_sha256": "03cc24f34e118dd55bfa792e6c64c3e09d637e2d741c6283cc139ef057d2e66a"
     }
   ],
   "verified_stale_markers": [
