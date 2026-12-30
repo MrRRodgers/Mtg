@@ -49116,6 +49116,6 @@ fn zombie_master_swampwalk_creature_and_regenerate_any_zombie_permanent() {
     assert!(walk.modifications.contains(&ContinuousModification::AddKeyword { keyword: Keyword::Landwalk("Swamp".to_string()) }));
     assert!(regen.modifications.iter().any(|m| matches!(m,
         ContinuousModification::GrantAbility { definition }
-            if matches!(definition.effect, Effect::Regenerate { target: TargetFilter::SelfRef, .. })
+            if matches!(definition.effect.as_ref(), Effect::Regenerate { target: TargetFilter::SelfRef, .. })
     )));
 }

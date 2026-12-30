@@ -17826,6 +17826,9 @@ this spell's mana cost.\nDestroy target attacking creature without flying.",
 
     #[test]
     fn ghouls_night_out_chooses_each_graveyard_and_grants_permanent_decayed() {
+        use super::per_player_graveyard_creature_choice_covers_marker;
+        use crate::types::ability::{Duration, PerPlayerScope};
+
         let text = "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed.";
         let parsed = parse_named(text, "Ghouls' Night Out", &["Sorcery"]);
         assert!(!any_ability_has_unimplemented(&parsed));

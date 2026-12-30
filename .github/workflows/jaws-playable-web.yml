@@ -136,7 +136,7 @@ jobs:
           fixture=crates/engine/tests/overnight_marker_ci.rs
           test ! -e "$fixture"
           trap 'rm -f "$fixture"' EXIT
-          printf '#[path = "integration/confirmed_misparse_coverage.rs"]\nmod confirmed_misparse_coverage;\n' > "$fixture"
+          printf '#[path = "integration/support.rs"]\npub mod support;\n#[path = "integration/confirmed_misparse_coverage.rs"]\nmod confirmed_misparse_coverage;\n' > "$fixture"
           cargo test --locked -p phase-engine --features test-support --test overnight_marker_ci confirmed_misparse_coverage::sunforger_wrong_zone_marker_is_retired_without_relaxing_other_markers -- --exact | tee "$RUNNER_TEMP/overnight-marker.log"
           grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/overnight-marker.log"
       - name: Reparse Reins of Power and Deathmist Raptor
