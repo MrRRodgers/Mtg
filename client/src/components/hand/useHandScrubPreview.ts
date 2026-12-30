@@ -59,6 +59,9 @@ export function useHandScrubPreview(
   enabled: boolean,
   options: {
     onPreviewRelease?: (objectId: number) => void;
+    /** A real mouse/pen hover on another fan card retains its handoff when
+     *  the finger lifts, rather than competing with a new modal. */
+    canPinPreviewOnRelease?: (objectId: number) => boolean;
     isPlayable?: (objectId: number) => boolean;
     canReleaseToCast?: (objectId: number) => boolean;
     /** Returns the submission's settlement when one is sent: the held pose and
@@ -66,7 +69,7 @@ export function useHandScrubPreview(
     onReleaseToCast?: (objectId: number) => Promise<DispatchOutcome | null | void> | void;
   } = {},
 ) {
-  const { isPlayable, canReleaseToCast, onReleaseToCast, onPreviewRelease } = options;
+  const { isPlayable, canReleaseToCast, onReleaseToCast, onPreviewRelease, canPinPreviewOnRelease } = options;
   const inspectObjectSticky = useUiStore((s) => s.inspectObjectSticky);
   const scrubMark = useRef(0);
   const setMobileHandGesture = useUiStore((s) => s.setMobileHandGesture);
@@ -79,6 +82,7 @@ export function useHandScrubPreview(
   const startRef = useRef({ x: 0, y: 0 });
   const scrubbingRef = useRef(false);
   const changedCardRef = useRef(false);
+  const interleavedInputRef = useRef(false);
   const activeCardRef = useRef<HTMLElement | null>(null);
   const activeObjectIdRef = useRef<number | null>(null);
   const cardGrabOffsetXRef = useRef(0);
@@ -272,7 +276,8 @@ export function useHandScrubPreview(
         && ui.touchHoldObjectId === heldGesture.objectId
         && ui.inspectedObjectId === heldGesture.objectId
         && ui.deliberateInspection?.mark === scrubMark.current
-        && ui.cardReturnPreviewOwners.size === 0;
+        && ui.cardReturnPreviewOwners.size === 0
+        && (canPinPreviewOnRelease?.(heldGesture.objectId) ?? true);
       if (pinned) {
         const id = heldGesture.objectId;
         // A new deliberate request outlives endTouchHold. The distinct source
@@ -362,7 +367,7 @@ export function useHandScrubPreview(
     void pending.then(settle, (error: unknown) => settle({ status: "refused", error }));
   }, [
     clearActiveCard, clearClickSuppression, clearHoldTimer, containerRef, retireScrubPreview,
-    endGlide, onReleaseToCast, onPreviewRelease, releaseHold, setMobileHandGesture,
+    endGlide, onReleaseToCast, onPreviewRelease, canPinPreviewOnRelease, releaseHold, setMobileHandGesture,
   ]);
 
   // An outside dismissal can remove the visual without going through this
@@ -416,7 +421,12 @@ export function useHandScrubPreview(
       // A wing or companion card has its own drag: a mouse or pen working one is
       // not a second finger, and leaves the held card shown.
       if (event.pointerType !== "touch" && event.target instanceof Element
-        && event.target.closest("[data-zone-fan-card], [data-companion-fan-card], [data-companion-hold-patch]")) return;
+        && event.target.closest("[data-zone-fan-card], [data-companion-fan-card], [data-companion-hold-patch]")) {
+        // Keep the existing held view while that independent pointer works
+        // the wing, but don't open a new modal on its eventual handoff.
+        interleavedInputRef.current = true;
+        return;
+      }
       finishScrub("cancel");
     };
     // Capture is best-effort. An up/cancel routed outside the hand must
@@ -539,6 +549,7 @@ export function useHandScrubPreview(
       pointerIdRef.current = event.pointerId;
       startRef.current = { x: event.clientX, y: event.clientY };
       changedCardRef.current = false;
+      interleavedInputRef.current = false;
       const pressedCard = event.target instanceof Element
         ? event.target.closest<HTMLElement>("[data-hand-card][data-object-id]") : null;
       try {
@@ -619,7 +630,7 @@ export function useHandScrubPreview(
       const dx = event.clientX - startRef.current.x;
       const dy = event.clientY - startRef.current.y;
       const readOnRelease = scrubbingRef.current && !draggingCardRef.current
-        && !changedCardRef.current && activeCardRef.current?.isConnected
+        && !changedCardRef.current && !interleavedInputRef.current && activeCardRef.current?.isConnected
         && dx * dx + dy * dy <= PRE_HOLD_MOVE_THRESHOLD_PX * PRE_HOLD_MOVE_THRESHOLD_PX;
       finishScrub("release", releasedAbovePlayLine, readOnRelease ? event.pointerType : undefined);
     },

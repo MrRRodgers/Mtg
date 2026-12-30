@@ -810,7 +810,7 @@ describe("slim hand drag band", () => {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: 1100 });
       Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
       setHand();
-      const { container } = render(<PlayerHand />);
+      const { container, rerender } = render(<PlayerHand />);
       const card = (id: number) => container.querySelector<HTMLElement>(`[data-hand-card][data-object-id="${id}"]`)!;
       const previous = card(HAND[0]);
       vi.useFakeTimers();
@@ -832,7 +832,15 @@ describe("slim hand drag band", () => {
       expect(useUiStore.getState().touchHoldObjectId).toBe(HAND[1]);
       fireEvent.pointerUp(held, finger);
       act(() => vi.advanceTimersByTime(600));
+      // The old compact hover must not return; the fresh, stationary
+      // phone hold now intentionally pins only the newly inspected card.
+      expect(useUiStore.getState()).toMatchObject({
+        inspectedObjectId: HAND[1], previewSource: "closedHand", previewSticky: true, touchHoldObjectId: null,
+      });
+      // A board target prompt immediately retires this hand-owned modal.
+      rerender(<PlayerHand interactionDisabled />);
       expect(useUiStore.getState().inspectedObjectId).toBeNull();
+      expect(useUiStore.getState().mobileHandGesture).toBeNull();
     });
 
     it.each(["wait", "inspect"])("retires a delayed compact handoff on switching to phone layout: %s", (action) => {
