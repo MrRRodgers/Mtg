@@ -1,0 +1,113 @@
+/// <reference lib="dom" />
+import { readFileSync } from "node:fs";
+import { devices, expect, test, type Page } from "@playwright/test";
+import { savedGame } from "./phoneLayoutState";
+import { expectReach44 } from "./hitTargetReach";
+
+test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
+const cardId = 110;
+const save = readFileSync(new URL("./fixtures/opponentSpellPreviewSave.json", import.meta.url), "utf8");
+const cards = JSON.parse(readFileSync(new URL("./fixtures/opponentSpellPreviewCards.json", import.meta.url), "utf8"));
+
+declare global { interface Window { opponentPreviewMutationCount: number } }
+
+// This is a genuine engine-produced Commander pending cast. Starting on the
+// required AI target choice avoids a Medium bot declining an optional cast.
+async function openBotSave(page: Page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, route => route.fulfill({ json: cards }));
+  await page.route("**/scryfall-data.json", route => route.fulfill({ json: {} }));
+  await page.route("**/scryfall-sets.json", route => route.fulfill({ json: {} }));
+  await page.route("https://api.scryfall.com/**", route => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
+  await page.addInitScript(() => {
+    localStorage.setItem("phase-preferences", JSON.stringify({
+      version: 42,
+      state: { language: "en", nativeEngineEnabled: false, boardBackground: "none",
+        animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 },
+        masterVolume: 0, sfxVolume: 0, musicVolume: 0, priorityPassingMode: "FullControl",
+        dismissedFlowHelpNudge: true, dismissedSandboxToolsNudge: true,
+        dismissedReportCardNudge: true, multiplayerSplitLayoutNudgeDismissed: true,
+        logPanelLastChoice: "closed", multiplayerBoardLayout: "auto", collapseSupport: "off" },
+    }));
+    // Observe actual engine mutation submissions, never synthesize a result.
+    window.opponentPreviewMutationCount = 0;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: { type?: string }, options?: Transferable[] | StructuredSerializeOptions) {
+      if (message?.type === "mutateLocal" || message?.type === "submitAction") window.opponentPreviewMutationCount++;
+      Reflect.apply(post, this, [message, options]);
+    };
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Load Game State", exact: true }).click();
+  await page.getByRole("textbox").fill(save);
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
+}
+
+async function openPreview(page: Page) {
+  await openBotSave(page);
+  const preview = page.getByTestId("opponent-spell-preview");
+  // The saved pending cast was never artificially made public. The real AI
+  // chooses a target, completes the cast and hands actual priority to seat 0.
+  await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.locator(`[data-stack-entry="${cardId}"]`)).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  const mutationBeforePass = await page.evaluate(() => window.opponentPreviewMutationCount);
+  await page.getByRole("button", { name: "Pass Priority", exact: true }).tap();
+  await expect(preview).toBeVisible({ timeout: 20_000 });
+  await expect(preview.getByText("Lightning Bolt", { exact: true }).first()).toBeVisible();
+  await expect(preview).toContainText(/deals 3 damage to any target/);
+  await expect(preview).toBeInViewport({ ratio: 0.98 });
+  await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBeGreaterThan(mutationBeforePass);
+  return preview;
+}
+
+for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }]) {
+  test(`bot preview skips without dispatching or replaying at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const preview = await openPreview(page);
+    const skip = preview.getByRole("button", { name: "Skip opponent card preview" });
+    await expectReach44(skip);
+    await expect(skip).toBeInViewport({ ratio: 0.98 });
+    expect(await skip.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+    const before = await page.evaluate(() => window.opponentPreviewMutationCount);
+    await skip.tap({ timeout: 1500 });
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);
+    // The automatic bot pass need not be immediately persisted; real human
+    // action and actual live priority above are the authority, not stale saves.
+    await expect.poll(async () => {
+      const game = await savedGame(page);
+      return { zone: game.objects[String(cardId)]?.zone, stack: game.stack.length };
+    }).toEqual({ zone: "Graveyard", stack: 0 });
+    await page.reload();
+    await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
+    await expect(preview).toHaveCount(0);
+  });
+
+  test(`bot preview stays readable and does not overlap its card at ${viewport.width}×${viewport.height}`, async ({ page, browserName }) => {
+    await page.setViewportSize(viewport);
+    const preview = await openPreview(page);
+    const skip = preview.getByRole("button", { name: "Skip opponent card preview" });
+    const before = await skip.boundingBox();
+    const geometry = await preview.evaluate(el => {
+      const art = el.querySelector("[data-opponent-preview-art]")!.getBoundingClientRect();
+      const text = el.querySelector("[data-opponent-preview-text]")!.getBoundingClientRect();
+      const notice = el.getBoundingClientRect();
+      return { gap: text.left - art.right, within: text.right <= notice.right && art.bottom <= notice.bottom };
+    });
+    expect(geometry.gap).toBeGreaterThanOrEqual(4);
+    expect(geometry.within).toBe(true);
+    await page.waitForTimeout(1000);
+    await expect(preview).toBeVisible();
+    expect(await skip.boundingBox()).toEqual(before);
+    await page.screenshot({ path: `test-results/opponent-spell-preview-${browserName}-${viewport.width}.png` });
+    await expect(preview).toHaveCount(0, { timeout: 4500 });
+    await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
+  });
+}

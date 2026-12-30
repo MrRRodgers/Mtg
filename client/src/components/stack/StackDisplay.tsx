@@ -11,6 +11,7 @@ import { useAnimationStore } from "../../stores/animationStore.ts";
 import { stackCalloutFitsBeside } from "./stackCalloutArea.ts";
 import { deriveHeldStack, emptyHeldStackMemory, type DrawnStackItem, type HeldStackCard, type HeldStackMemory, type LiveStackItem } from "./heldStackEntries.ts";
 import { StackEntry } from "./StackEntry.tsx";
+import { OpponentSpellPreview } from "./OpponentSpellPreview.tsx";
 import { incomingCopyIds, settleArrivingCopies, useArrivingCopies } from "./useCopyPeel.ts";
 import {
   STACK_STAGGER_X_PX, STACK_TOGGLE_ROOM_QUERY, stackCalloutToggleBox, stackCalloutToggleHitBox, stackFanStepPx, stackToggleHolesClipPath,
@@ -340,7 +341,11 @@ function StackPileScroller({ nextToResolveId, pileHeight, scrollEnd, children }:
   );
 }
 
-export function StackDisplay({
+export function StackDisplay(props: { effectiveMultiplayerBoardLayout: MultiplayerBoardLayout }) {
+  return <><LiveStackDisplay {...props} /><OpponentSpellPreview /></>;
+}
+
+function LiveStackDisplay({
   effectiveMultiplayerBoardLayout,
 }: {
   effectiveMultiplayerBoardLayout: MultiplayerBoardLayout;

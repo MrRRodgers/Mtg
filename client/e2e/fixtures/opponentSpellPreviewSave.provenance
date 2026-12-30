@@ -1,0 +1,22 @@
+Exact engine-generated legal Commander two-seat game, seed 8, first player seat 1.
+Reviewed WASM SHA256 ffcaee7177b7a6f2677fbf6f12ff449c3e8aaa70b60e1a0d96116fe02d33cd82.
+The database is five unmodified committed engine integration-card records in
+opponentSpellPreviewCards.json. Both decks passed actual engine Commander legality and coverage.
+Decks: Isamaru, Hound of Konda plus 99 Plains (seat 0); Torbran, Thane of Red Fell
+plus 98 Mountain and 1 Lightning Bolt (seat 1). Both players start at 40 life.
+Legal actions, in order:
+1. Seat 1 Keep.
+2. Seat 0 Keep.
+3. Seat 1 PassPriority.
+4. Seat 0 SetPriorityPassingMode FullControl (engine-authorized preference action).
+5. Seat 0 PassPriority.
+6. Seat 1 PlayLand (Mountain).
+7. Seat 1 CastSpell (Lightning Bolt, id 110).
+Exported directly from the engine at mandatory TargetSelection for seat 1.
+No state fields, cards or private identities were modified.
+The browser resumes the actual save, the bot chooses its own legal target, then
+real SpellCast controller 1, card_id/object_id 110, cast_incarnation 2 publishes.
+The second legal priority pass from the active opponent yields Priority to seat 0.
+Direct verification of the saved fixture showed projected object Hidden Card,
+zone Hand, before mandatory target, and public Lightning Bolt, zone Stack,
+display_visible_to_viewer true, afterward.
