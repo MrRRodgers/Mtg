@@ -204,6 +204,24 @@ describe("BattlefieldRow fixed grid that wraps", () => {
   });
 });
 
+describe("BattlefieldRow horizontally scrolling creature strip", () => {
+  it("does not squeeze gaps to fit a viewport narrower than its nowrap content", () => {
+    size(852, 393);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(75);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(230);
+    const names = ["Savannah Lions", "Grizzly Bears", "Isamaru, Hound of Konda", "Elvish Mystic", "Birds of Paradise", "Serra Angel"];
+    const built = names.map((name, i) => creature(name, 101 + i).tapped().build());
+    const state = gameStateFactory.withPlayers(0, 1).withObjects(...built).priority(0).build();
+    useGameStore.setState({ gameState: state, waitingFor: state.waiting_for });
+    usePreferencesStore.setState({ battlefieldCardDisplay: "art_crop", tapRotation: "mtga" });
+    const { container } = render(<div data-creature-scroll-x=""><BattlefieldRow groups={buildPlayerBattlefieldView(state, 0, false).creatures} rowType="creatures" fixedSize /></div>);
+    const row = container.querySelector<HTMLElement>("[data-battlefield-row]")!;
+    expect(row.querySelectorAll("[data-permanent-card]")).toHaveLength(6);
+    expect(row.style.columnGap).toBe("");
+  });
+});
+
 describe("BattlefieldRow fixed grid that wraps beside an open pile", () => {
   // Eight pieces: six cards, an open tapped pile of three (it wraps as one piece) and a tapped card, 100px faces. At 600px the first line
   // holds five cards and the second the rest whether or not each keeps its tilt's room; at 560px only with the gaps closed, and at 260px

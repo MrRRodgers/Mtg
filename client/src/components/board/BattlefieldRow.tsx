@@ -246,6 +246,14 @@ export function BattlefieldRow({
   useLayoutEffect(() => {
     const row = containerRef.current;
     const parent = row?.parentElement;
+    // The nowrap creature strip grows horizontally and scrolls. Measuring its
+    // intrinsic width to fit a wrapped line feeds our own gap changes back
+    // into this layout effect. Every tilt has room without shrinking gaps.
+    if (rowType === "creatures" && fixedSize && parent?.hasAttribute("data-creature-scroll-x")) {
+      setTapGapPx(null);
+      setLineHasRoom(true);
+      return;
+    }
     const face = row?.querySelector<HTMLElement>("[data-permanent-card]");
     if ((rowType === "creatures" && !fixedSize) || !row || !parent || !face || face.offsetWidth === 0) return;
     const { slots, extraPx, pileGaps, items, angle, artCrop, uniform } = lineRef.current;

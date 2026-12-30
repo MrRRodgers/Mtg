@@ -94,13 +94,23 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 1440, height: 900 
       expect(await nav.evaluate(el => getComputedStyle(el).flexDirection)).toBe(viewport.width < 768 ? "row" : "column");
       const initial = await sidebar.boundingBox();
       expect(initial).not.toBeNull();
+      // Gameplay has consistently long content; Data can legitimately fit on
+      // a desktop. Exercise real scrolling where overflow actually exists.
+      await expect.poll(() => content.evaluate(el => getComputedStyle(el).overflowY)).toBe("auto");
+      await expect.poll(() => content.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(15);
+      const leftStart = await sidebar.evaluate(el => el.scrollTop);
+      await content.hover();
+      await page.mouse.wheel(0, 240);
+      await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(15);
+      expect(await sidebar.evaluate(el => el.scrollTop)).toBe(leftStart);
       for (const name of categories) {
         const button = nav.getByRole("button", { name, exact: true });
         await hitButton(button);
         await button.click();
         await expect(button).toHaveAttribute("aria-current", "true");
       }
-      expect(await content.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await hitButton(content.getByRole("button", { name: /^Export backup/ }));
+      await hitButton(content.getByRole("button", { name: /^Import backup/ }));
       const close = dialog.getByRole("button", { name: "Close Settings", exact: true });
       await hitButton(close);
       await close.click();

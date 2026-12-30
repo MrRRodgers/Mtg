@@ -54,6 +54,7 @@ for(const viewport of [{width:852,height:393},{width:568,height:320},{width:393,
     await reachable(sleuth);
     await sleuth.tap();
     // Actual rules engine cast has not required mana, and the other legal offer remains.
+    await expect(page.getByText("Something went wrong",{exact:true})).toHaveCount(0);
     await expect(dialog.getByRole("button",{name:"View full card: Angelic Sleuth",exact:true})).toHaveCount(0);
     await expect(dialog.getByRole("button",{name:"View full card: Generous Gift",exact:true})).toBeVisible();
     await expect.poll(async()=>{
