@@ -408,6 +408,8 @@ jobs:
             src/stores/__tests__/gameStore.test.ts \
             src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx \
             src/pages/__tests__/GamePage.bracketViolation.test.tsx \
+            src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx \
+            src/components/stack/__tests__/OpponentSpellPreview.test.tsx \
             src/components/animation/cardVfx/__tests__/cardAnchors.test.ts \
             src/pwa/__tests__/multiplayerGuard.test.ts \
             src/pwa/__tests__/chunkReloadHandler.test.ts \

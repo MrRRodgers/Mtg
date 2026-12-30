@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["commander-card-longpress-menu.spec.ts", "commander-safari-resume.spec.ts", "commander-player-profile.spec.ts"],
+  testMatch: ["commander-card-longpress-menu.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-safari-resume.spec.ts", "commander-player-profile.spec.ts"],
   workers: 1,
   timeout: 120000,
   use: { browserName: "webkit", locale: "en-US", baseURL: "http://127.0.0.1:4178/Mtg/" },
