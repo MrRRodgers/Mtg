@@ -1,0 +1,152 @@
+name: Commander fresh engine gameplay review (no publish)
+on:
+  workflow_dispatch:
+  push:
+    branches: [commander-fresh-engine-review]
+    paths:
+      - '.github/workflows/commander-fresh-gameplay-review.yml'
+      - 'scripts/commander-fresh-gameplay-inputs.sh'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: commander-fresh-export-review-native
+          rustflags: ""
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify exact protocol and generate reviewed data (temporary only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/protocol-versions.mjs show --json | tee "$RUNNER_TEMP/protocol.json"
+          node -e 'const v=require(process.argv[1]);if(v.full!==677||v.wire!==647||v.lobby!==30)throw Error(JSON.stringify(v))' "$RUNNER_TEMP/protocol.json"
+          node scripts/protocol-versions.mjs generate
+          node scripts/check-protocol-version.mjs --base bb38be844f6e9c4569495e697cc62d555b9beeee
+          bash scripts/commander-fresh-gameplay-inputs.sh "$RUNNER_TEMP/review-data"
+      - name: Reparse exact export and compile native test modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMMANDER_FRESH_REVIEWED_MANIFEST="$RUNNER_TEMP/review-data/regenerated-candidate.json" cargo test --locked -p phase-parser --test commander_fresh_engine_reviewed -- --nocapture
+          cargo check --locked -p phase-parser --lib --tests
+          cargo test --locked -p phase-parser --lib coppercoats_counts_live_creatures_of_declared_opponent_group | tee "$RUNNER_TEMP/copper-parser.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/copper-parser.log"
+          cargo test --locked -p phase-engine --features test-support --lib object_count_controller_matches_declared_group_is_ability_local | tee "$RUNNER_TEMP/copper-native.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/copper-native.log"
+          fixture=crates/engine/tests/commander_drudge_ci.rs
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf '#![recursion_limit="512"]\n#[path="integration/commander_laboratory_drudge.rs"]\nmod commander_laboratory_drudge;\n' > "$fixture"
+          cargo test --locked -p phase-engine --features test-support --test commander_drudge_ci -- --nocapture | tee "$RUNNER_TEMP/drudge-native.log"
+          grep -Fq '5 passed; 0 failed' "$RUNNER_TEMP/drudge-native.log"
+      - name: Retain native proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-fresh-native-review
+          path: |
+            ${{ runner.temp }}/protocol.json
+            ${{ runner.temp }}/copper-parser.log
+            ${{ runner.temp }}/copper-native.log
+            ${{ runner.temp }}/drudge-native.log
+            ${{ runner.temp }}/review-data/db-sha256.txt
+            ${{ runner.temp }}/review-data/regenerated-candidate.json
+            ${{ runner.temp }}/review-data/new-manifest.json
+  wasm:
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: commander-fresh-gameplay-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Exact full card database and old baseline
+        run: bash scripts/commander-fresh-gameplay-inputs.sh "$RUNNER_TEMP/review-data"
+      - name: Compile actual fresh WebAssembly (no binary reuse)
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Verify real legal four-player card regressions and save compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/review-data"
+          mkdir -p "$RUNNER_TEMP/gameplay"
+          cp client/src/wasm/engine_wasm.js "$d/new-engine.mjs"
+          old_js="$d/old-wasm/engine_wasm.mjs"
+          old_wasm="$d/old-wasm/engine_wasm_bg.wasm"
+          new_js="$d/new-engine.mjs"
+          new_wasm="$PWD/client/src/wasm/engine_wasm_bg.wasm"
+          sha256sum "$new_wasm" > "$RUNNER_TEMP/gameplay/new-wasm.sha256"
+          for card in commander-laboratory-drudge-regression commander-laboratory-drudge-response-regression commander-laboratory-drudge-unearth-regression; do
+            timeout 900 node "scripts/$card.mjs" "$old_js" "$old_wasm" "$d/old.json" --old | tee "$RUNNER_TEMP/gameplay/$card-old.log"
+            timeout 900 node "scripts/$card.mjs" "$new_js" "$new_wasm" "$d/new.json" | tee "$RUNNER_TEMP/gameplay/$card-new.log"
+          done
+          script=scripts/commander-call-the-coppercoats-regression.mjs
+          timeout 900 node "$script" "$old_js" "$old_wasm" "$d/old.json" baseline | tee "$RUNNER_TEMP/gameplay/copper-old.log"
+          timeout 900 node "$script" "$old_js" "$old_wasm" "$d/old-copper.json" old-engine | tee "$RUNNER_TEMP/gameplay/copper-old-engine.log"
+          timeout 900 node "$script" "$new_js" "$new_wasm" "$d/new.json" verified | tee "$RUNNER_TEMP/gameplay/copper-new.log"
+          timeout 900 node scripts/commander-calix-save-compat-regression.mjs "$old_js" "$old_wasm" "$new_js" "$new_wasm" "$d/old.json" "$d/new.json" | tee "$RUNNER_TEMP/gameplay/save-compat.log"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - name: Client protocol and build verification
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          set -euo pipefail
+          hash="$(sha256sum "$RUNNER_TEMP/review-data/new.json" | cut -c1-16)"
+          export CARD_DATA_FILENAME="card-data-$hash.json"
+          export CARD_DATA_URL="/Mtg/$CARD_DATA_FILENAME"
+          cp "$RUNNER_TEMP/review-data/new.json" "public/$CARD_DATA_FILENAME"
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/network/__tests__/protocol.test.ts src/providers/__tests__/GameProvider.p2pHostLifecycle.test.tsx
+          pnpm build
+          test -s "dist/$CARD_DATA_FILENAME"
+      - name: Retain fresh gameplay artifacts (not a Pages deployment)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-fresh-gameplay-proof
+          path: |
+            ${{ runner.temp }}/gameplay/
+            ${{ runner.temp }}/review-data/db-sha256.txt
+            ${{ runner.temp }}/review-data/regenerated-candidate.json
+            ${{ runner.temp }}/review-data/new-manifest.json
+            client/src/wasm/engine_wasm.js
+            client/src/wasm/engine_wasm_bg.wasm
