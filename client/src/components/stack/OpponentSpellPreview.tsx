@@ -142,7 +142,7 @@ function CastNotice({ preview, onSkip }: { preview: CastPreview; onSkip: () => v
       <div data-opponent-preview-art="" className="relative min-w-0 self-start overflow-hidden rounded-md border border-slate-600/80 bg-slate-800"
         style={{ aspectRatio: "5 / 7" }}>
         {src ? (
-          <img src={src} {...getCardImageSrcSetProps(src, rungs)} alt={preview.name}
+          <img data-card-native-surface="" src={src} {...getCardImageSrcSetProps(src, rungs)} alt={preview.name}
             className="block h-full w-full object-contain" draggable={false}
             onError={() => advanceFailedSource?.(src)} />
         ) : (

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { usePreviewDismiss } from "../../hooks/usePreviewDismiss.ts";
+import { useCardNativeContextMenuGuard } from "../../hooks/useCardNativeContextMenuGuard.ts";
 import { cardImageLookup } from "../../services/cardImageLookup.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
@@ -27,6 +28,7 @@ export function GameCardPreview() {
   // subscriptions don't re-render the whole page on every hover. This component
   // is always mounted, so the dismiss listeners run for the game's full life.
   usePreviewDismiss();
+  useCardNativeContextMenuGuard();
 
   const inspectedObjectId = useUiStore((s) => s.inspectedObjectId);
   const inspectedCardName = useUiStore((s) => s.inspectedCardName);

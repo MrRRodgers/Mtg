@@ -32,6 +32,7 @@ export function CardBackFallback({ sleeve, className = "", style }: CardBackFall
   if (sleeveSrc && sleeveSrc !== failedSleeveSrc) {
     return (
       <img
+        data-card-native-surface=""
         src={sleeveSrc}
         alt={label}
         draggable={false}
@@ -45,6 +46,7 @@ export function CardBackFallback({ sleeve, className = "", style }: CardBackFall
   if (src) {
     return (
       <img
+        data-card-native-surface=""
         src={src}
         alt={label}
         draggable={false}
@@ -58,6 +60,7 @@ export function CardBackFallback({ sleeve, className = "", style }: CardBackFall
   return (
     <div
       role="img"
+      data-card-native-surface=""
       aria-label={label}
       className={`aspect-[488/680] overflow-hidden bg-[#17191d] p-[6%] ${className}`}
       style={style}
