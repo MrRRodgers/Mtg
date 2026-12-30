@@ -3,14 +3,16 @@ import { readFileSync } from "node:fs";
 import { devices, expect, test } from "@playwright/test";
 import { openSave, sceneState } from "./phoneLayoutState";
 
-function abilitiesOf(letter: string, name: string): object[] {
+function fixtureCard(letter: string, name: string) {
   const fixture = readFileSync(new URL(`../../crates/engine/tests/fixtures/integration_cards/${letter}.jsonl`, import.meta.url), "utf8");
   const row = fixture.split("\n").find(line => line.startsWith(`{"key":"${name}",`));
   if (!row) throw new Error(`No fixture for ${name}`);
-  return JSON.parse(row).card.abilities;
+  return JSON.parse(row).card;
 }
 
-function manaState() {
+function abilitiesOf(letter: string, name: string): object[] { return fixtureCard(letter, name).abilities; }
+
+function manaState(extended = false) {
   const state = sceneState("board", 4);
   const objects = state.objects as Record<number, Record<string, unknown>>;
   const solRing = abilitiesOf("s", "sol ring");
@@ -31,21 +33,40 @@ function manaState() {
     mana: [{ color: "Blue", source_id: 100, pip_id: 1, snow: false, restrictions: [] }],
   };
   state.next_pip_id = 2;
+  if (extended) {
+    // Genuine card definitions from the shipped engine fixture; no frontend
+    // legal-action stubs. Include a flexible three-mana rock, B/G dual, a
+    // costed filter land, and a restricted-output land.
+    for (const [id, key, template] of [[181, "gilded lotus", 103], [182, "wooded bastion", 101], [183, "ancient ziggurat", 101], [184, "woodland cemetery", 101]] as const) {
+      const card = fixtureCard(key[0], key);
+      objects[id] = { ...objects[template], id, card_id: id, name: card.name, base_name: card.name,
+        card_types: card.card_type, base_card_types: card.card_type, mana_cost: card.mana_cost, base_mana_cost: card.mana_cost,
+        abilities: card.abilities, base_abilities: card.abilities, tapped: false };
+      (state.battlefield as number[]).push(id);
+    }
+  }
   return state;
 }
 
 test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
 
-for (const viewport of [{ width: 839, height: 387 }, { width: 568, height: 320 }, { width: 412, height: 839 }]) {
+for (const viewport of [{ width: 839, height: 387 }, { width: 852, height: 393 }, { width: 568, height: 320 }, { width: 412, height: 839 }, { width: 393, height: 852 }, { width: 1440, height: 900 }]) {
   test.describe(`Hand mana ${viewport.width}x${viewport.height}`, () => {
-    test.use({ viewport });
+    test.use({ viewport, ...(viewport.width === 1440 ? {isMobile:false, hasTouch:false} : {}) });
     test("live legal mana appears in the hand header without counting tapped sources", async ({ page }) => {
       await page.route("**/audio/**", route => route.abort());
       await openSave(page, JSON.stringify(manaState()));
-      await page.getByRole("button", { name: /^View full hand/ }).tap();
+      const opener = page.getByRole("button", { name: /^View full hand/ });
+      if (viewport.width === 1440) await opener.click(); else await opener.tap();
       const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
       const summary = drawer.getByRole("group", { name: "Available mana and mana pool" });
       await expect(summary).toBeVisible();
+      const counts = {W:1,U:2,B:1,R:2,G:2,C:2};
+      for (const [color, amount] of Object.entries(counts)) await expect(summary.locator(`[data-mana-color="${color}"] [data-mana-count]`)).toHaveText(String(amount));
+      await expect(summary.locator(`[data-mana-color="C"] [data-artifact-count]`)).toHaveText("A2");
+      await expect(summary.getByText("Up to each · choose colors")).toBeVisible();
+      const details = summary.locator("summary");
+      await details.click();
       const lands = summary.locator('[data-hand-mana-kind="land"]');
       await expect(lands.locator('[data-mana-output="{G}"]')).toHaveCount(1);
       await expect(lands.locator('[data-mana-output="{R}"]')).toHaveCount(1);
@@ -58,6 +79,7 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 568, height: 320 }
       await expect(other.locator('[data-hand-mana-source]')).toHaveCount(1);
       await expect(other.locator('[data-hand-mana-source]')).toHaveAttribute("title", /Birds of Paradise/);
       await expect(summary.locator("[data-hand-mana-pool]")).toContainText("1");
+      await details.click();
       const rect = (await summary.boundingBox())!;
       expect(rect.x).toBeGreaterThanOrEqual(0);
       expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width + 1);
@@ -71,8 +93,31 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 568, height: 320 }
         const headerRect = header.getBoundingClientRect();
         return cardRect.top >= headerRect.bottom - 1 && cardRect.top + 44 <= innerHeight;
       })).toBe(true);
-      await drawer.getByRole("button", { name: "Close" }).tap();
+      const close = drawer.getByRole("button", { name: "Close" });
+      if (viewport.width === 1440) await close.click(); else await close.tap();
       await expect(drawer).not.toBeVisible();
     });
   });
 }
+
+test.describe("Multiple real choice sources", () => {
+  test.use({viewport: {width:852,height:393}});
+  test("separates possible colors and artifact contributions without inflating costed or restricted mana", async ({page}) => {
+    await page.route("**/audio/**", route => route.abort());
+    await openSave(page, JSON.stringify(manaState(true)));
+    await page.getByRole("button",{name:/^View full hand/}).tap();
+    const summary = page.getByRole("group",{name:"Available mana and mana pool"});
+    const totals = {W:4,U:5,B:5,R:5,G:6,C:3};
+    for (const [color, amount] of Object.entries(totals)) {
+      await expect(summary.locator(`[data-mana-color="${color}"] [data-mana-count]`)).toHaveText(String(amount));
+      await expect(summary.locator(`[data-mana-color="${color}"] [data-artifact-count]`)).toHaveText(color==="C"?"A2":"A3");
+    }
+    await expect(summary.locator("[data-mana-excluded]")).toHaveText("Conditional extra not counted");
+    await summary.locator("summary").click();
+    await expect(summary.locator('[data-hand-mana-source][title*="Wooded Bastion"]')).toBeVisible();
+    await expect(summary.locator('[data-hand-mana-source][title*="Ancient Ziggurat"]')).toBeVisible();
+    await summary.locator("summary").click();
+    await expect(summary.locator("[data-hand-mana-scroll]")).not.toBeVisible();
+    await page.screenshot({path:test.info().outputPath("hand-mana-numeric.png")});
+  });
+});
