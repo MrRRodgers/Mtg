@@ -1,0 +1,90 @@
+name: Commander balanced interleaved WebKit hold timing (diagnostic only)
+on:
+  push:
+    branches: [commander-webkit-timing-paired]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: commander-wildfire-gameplay-proof
+          run-id: 52808453140
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52855648306
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-draft
+      - name: Restore same verified raw modules
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-engine" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' ffcaee7177b7a6f2677fbf6f12ff449c3e8aaa70b60e1a0d96116fe02d33cd82 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          for f in draft_wasm.js draft_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-draft" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+      - name: Build old and new packaged clients in isolated output folders
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm protocol:generate
+          pnpm protocol:check
+          f=src/components/hand/useHandScrubPreview.ts
+          cp "$f" "$RUNNER_TEMP/fast.ts"
+          git show 2f39af116766c0ffcbae8f08366acf600a158f20:client/"$f" > "$f"
+          pnpm exec vite build --outDir dist-paired-old
+          cp "$RUNNER_TEMP/fast.ts" "$f"
+          pnpm exec vite build --outDir dist-paired-new
+      - name: One balanced same-WebKit interleaved measurement; no retries
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --with-deps webkit
+          pnpm exec playwright test --config playwright.commander-webkit-paired.config.ts --output "$RUNNER_TEMP/paired-results" --trace retain-on-failure | tee "$RUNNER_TEMP/paired.log"
+          python - "$RUNNER_TEMP/paired.log" <<'PY'
+          import json,sys
+          rows=[json.loads(l.split('WEBKIT_INTERLEAVED_SUMMARY ',1)[1]) for l in open(sys.argv[1]) if 'WEBKIT_INTERLEAVED_SUMMARY ' in l]
+          assert len(rows)==2 and all(len(r['callbackGains'])==len(r['observerGains'])==6 for r in rows)
+          print('WEBKIT INTERLEAVED TIMING VERIFIED BOTH:',all(r['timingVerified'] for r in rows))
+          PY
+      - name: Retain all timing data, regardless of finding
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-webkit-interleaved-evidence
+          path: |
+            ${{ runner.temp }}/paired.log
+            ${{ runner.temp }}/paired-results/
+          if-no-files-found: warn
