@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/commander-fresh-gameplay-review.yml'
       - 'scripts/commander-fresh-gameplay-inputs.sh'
+      - 'crates/engine/src/game/mana_sources.rs'
 permissions:
   contents: read
   actions: read
