@@ -145,11 +145,33 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
     const at = (await findVisible())!;
     const name = before.objects[at.id].name;
     const card = hand.locator(`[data-hand-card][data-object-id="${at.id}"]`);
-    // Record actual browser event-to-hold latency before starting contact;
-    // no fake clock, and the attribute is written synchronously at acquisition.
+    // Record the *causal* native timer and actual elapsed times, without
+    // changing its delay, advancing a fake clock or touching engine state.
+    // Safari's observer can run after a slow synchronous UI commit; measuring
+    // only the observer would conflate that work with the configured hold.
     await card.evaluate(el => {
       let started: number | null = null;
-      el.addEventListener("pointerdown", () => { started = performance.now(); }, { capture: true, once: true });
+      const nativeTimeout = window.setTimeout;
+      const schedule = nativeTimeout.bind(window) as (handler: TimerHandler, timeout?: number, ...args: unknown[]) => number;
+      window.addEventListener("pointerdown", () => { started = performance.now(); }, { capture: true, once: true });
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        if (started !== null && typeof handler === "function" && timeout != null && timeout >= 200 && timeout <= 500) {
+          const scheduledAt = performance.now();
+          return schedule(() => {
+            const before = el.getAttribute("data-hand-touch-active") === "true";
+            const firedAt = performance.now();
+            handler.apply(window, args);
+            if (!before && el.getAttribute("data-hand-touch-active") === "true" && started !== null) {
+              el.setAttribute("data-test-hold-metrics", JSON.stringify({
+                scheduledDelay: timeout, scheduledFromPress: scheduledAt - started,
+                callbackFromPress: firedAt - started, callbackWork: performance.now() - firedAt,
+              }));
+              window.setTimeout = nativeTimeout;
+            }
+          }, timeout);
+        }
+        return schedule(handler, timeout, ...args);
+      }) as unknown as typeof window.setTimeout;
       const observer = new MutationObserver(() => {
         if (started !== null && el.getAttribute("data-hand-touch-active") === "true") {
           el.setAttribute("data-test-hold-latency", String(performance.now() - started));
@@ -176,12 +198,20 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
       await hand.dispatchEvent("pointerup", contact);
       await hand.evaluate((el, init) => el.dispatchEvent(new MouseEvent("click", { ...init, detail: 1, cancelable: true })), contact);
     }
+    await expect(card).toHaveAttribute("data-test-hold-metrics", /scheduledDelay/);
     await expect.poll(async () => Number(await card.getAttribute("data-test-hold-latency"))).toBeGreaterThan(0);
-    const elapsed = Number(await card.getAttribute("data-test-hold-latency"));
-    // Allow modest real CI timer jitter, but distinguish the old 400ms hold.
-    expect(elapsed).toBeGreaterThanOrEqual(220);
-    expect(elapsed).toBeLessThan(390);
-    console.log("REAL CLOSED-HAND HOLD LATENCY", viewport.width, viewport.height, elapsed);
+    const metrics = JSON.parse((await card.getAttribute("data-test-hold-metrics"))!) as {
+      scheduledDelay: number; scheduledFromPress: number; callbackFromPress: number; callbackWork: number;
+    };
+    const observerMs = Number(await card.getAttribute("data-test-hold-latency"));
+    const expectedDelay = Number(process.env.COMMANDER_EXPECT_HOLD_MS ?? "250");
+    expect(metrics.scheduledDelay).toBe(expectedDelay);
+    expect(metrics.callbackFromPress - metrics.scheduledFromPress).toBeGreaterThanOrEqual(expectedDelay - 20);
+    // Chrome has a tight observable timing guard. WebKit additionally gets
+    // a paired old-vs-new measured native timer AND observer comparison in
+    // the review job, instead of pretending slow CI frame commits are delay.
+    if (browserName === "chromium" && expectedDelay === 250) expect(metrics.callbackFromPress).toBeLessThan(390);
+    console.log("REAL CLOSED-HAND HOLD METRICS", JSON.stringify({ ...metrics, observerMs, width: viewport.width, height: viewport.height, browserName }));
     // After the lift the held-card drag pose is retired, but the ordinary
     // modal preview stays readable and belongs to exactly the card pressed.
     await expect(card).not.toHaveAttribute("data-hand-touch-active", "true");

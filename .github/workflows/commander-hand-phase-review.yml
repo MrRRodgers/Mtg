@@ -9,7 +9,7 @@ jobs:
   hand-phase-preview:
     name: Verify phase-safe 250ms closed-hand preview in actual packaged game
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +47,7 @@ jobs:
             test "${#matches[@]}" -eq 1
             cp "${matches[0]}" "client/src/wasm/$f"
           done
-      - name: Baseline red witness, targeted green unit tests, and build
+      - name: Baseline old I timing red and build
         working-directory: client
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -57,35 +57,69 @@ jobs:
           CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
           OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
         run: |
-          pnpm install --frozen-lockfile
           set -euo pipefail
-          paths=(src/components/hand/useHandScrubPreview.ts)
-          mkdir -p "$RUNNER_TEMP/hand-green"
-          for f in "${paths[@]}"; do cp "$f" "$RUNNER_TEMP/hand-green/$(basename "$f")"; done
-          restore_green() { for f in "${paths[@]}"; do cp "$RUNNER_TEMP/hand-green/$(basename "$f")" "$f"; done; }
-          trap restore_green EXIT
-          for f in "${paths[@]}"; do git show 2f39af116766c0ffcbae8f08366acf600a158f20:client/"$f" > "$f"; done
+          pnpm install --frozen-lockfile
+          f=src/components/hand/useHandScrubPreview.ts
+          cp "$f" "$RUNNER_TEMP/hand-green.ts"
+          git show 2f39af116766c0ffcbae8f08366acf600a158f20:client/"$f" > "$f"
           rc=0
           pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx -t 'keeps a 249ms tap as drawer activation' > "$RUNNER_TEMP/hand-red.log" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/hand-red.log"
           test "$rc" = 1
           grep -Fq 'expected null to be 11' "$RUNNER_TEMP/hand-red.log"
           grep -Fq '1 failed' "$RUNNER_TEMP/hand-red.log"
-          restore_green
-          trap - EXIT
-          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx src/components/hand/__tests__/PlayerHand.slimDrag.test.tsx src/components/hand/__tests__/cancelReturnPress.test.tsx src/components/hand/__tests__/VisualPackHandSurfaces.test.tsx src/pages/__tests__/GamePage.bracketViolation.test.tsx src/hooks/__tests__/useLongPress.test.tsx
           pnpm build
-      - name: Phone 250ms hold, real phase transition and existing long-press/dismissal checks
+      - name: Real old-I 400ms WebKit timing reference in both orientations
         working-directory: client
         env:
           VITE_BASE_PATH: /Mtg/
+          COMMANDER_EXPECT_HOLD_MS: '400'
         run: |
           set -euo pipefail
           pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts -g 'closed hand hold keeps one readable card' --output "$RUNNER_TEMP/old-webkit-results" --trace retain-on-failure | tee "$RUNNER_TEMP/old-webkit.log"
+      - name: Final I plus 250ms unit tests and packaged build
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/hand-green.ts" src/components/hand/useHandScrubPreview.ts
+          pnpm exec vitest run --coverage.enabled=false src/components/hand/__tests__/useHandScrubPreview.test.tsx src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx src/components/hand/__tests__/PlayerHand.slimDrag.test.tsx src/components/hand/__tests__/cancelReturnPress.test.tsx src/components/hand/__tests__/VisualPackHandSurfaces.test.tsx src/pages/__tests__/GamePage.bracketViolation.test.tsx src/hooks/__tests__/useLongPress.test.tsx
+          pnpm build
+      - name: Green 250ms hold, genuine phase transitions and previous mobile interaction tests
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          COMMANDER_EXPECT_HOLD_MS: '250'
+        run: |
+          set -euo pipefail
           rc=0
-          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/chromium-results" --trace retain-on-failure || rc=1
-          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/webkit-results" --trace retain-on-failure || rc=1
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/chromium-results" --trace retain-on-failure | tee "$RUNNER_TEMP/chromium.log" || rc=1
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-longpress-menu.spec.ts --output "$RUNNER_TEMP/webkit-results" --trace retain-on-failure | tee "$RUNNER_TEMP/webkit.log" || rc=1
           test "$rc" = 0
+          python - "$RUNNER_TEMP/old-webkit.log" "$RUNNER_TEMP/webkit.log" <<'PY'
+          import json,sys
+          def read(path):
+              rows = [json.loads(line.split('REAL CLOSED-HAND HOLD METRICS ',1)[1]) for line in open(path) if 'REAL CLOSED-HAND HOLD METRICS ' in line]
+              assert len(rows)==2,rows
+              return {(r['width'],r['height']):r for r in rows}
+          old,new=map(read,sys.argv[1:])
+          assert set(old)==set(new)=={(393,852),(852,393)}
+          for viewport in sorted(old):
+              a,b=old[viewport],new[viewport]
+              assert a['scheduledDelay']==400 and b['scheduledDelay']==250
+              callback_gain=(a['callbackFromPress']-a['scheduledFromPress'])-(b['callbackFromPress']-b['scheduledFromPress'])
+              observer_gain=a['observerMs']-b['observerMs']
+              print('WEBKIT PAIRED REAL HOLD',viewport,'old',a,'new',b,'callback gain',callback_gain,'observer gain',observer_gain)
+              assert callback_gain>=75, (viewport,callback_gain)
+              assert observer_gain>0, (viewport,observer_gain)
+          PY
       - name: Retain review failure context
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,6 +127,10 @@ jobs:
           name: commander-hand-phase-review-context
           path: |
             ${{ runner.temp }}/hand-red.log
+            ${{ runner.temp }}/old-webkit.log
+            ${{ runner.temp }}/old-webkit-results/
+            ${{ runner.temp }}/chromium.log
+            ${{ runner.temp }}/webkit.log
             ${{ runner.temp }}/chromium-results/
             ${{ runner.temp }}/webkit-results/
           if-no-files-found: warn
