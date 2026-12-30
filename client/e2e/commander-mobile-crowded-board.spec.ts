@@ -391,3 +391,111 @@ test.describe("sparse boards on both sides", () => {
     await page.screenshot({path:`test-results/landscape-${enemyCount}-enemy-creatures.png`});
   });
 });
+
+// Screenshot-shaped three-seat combat: fourteen own creatures beneath an
+// opposing three-creature summary, seven land groups and nine cards in hand.
+function shortCreatureLaneState() {
+  const state = crowdedState(true);
+  const objects = state.objects as Record<number, Record<string, unknown>>;
+  const players = state.players as { hand: number[] }[];
+  state.players = players.slice(0, 3);
+  state.seat_order = [0, 1, 2];
+  state.battlefield = (state.battlefield as number[]).filter(id =>
+    ![230, 231, 232, 221, 222, 224, 225].includes(id) && objects[id].controller !== 3).concat([114, 115, 116]);
+  for (const id of [978, 979]) {
+    objects[id] = { ...objects[900], id, card_id: id };
+    players[0].hand.push(id);
+  }
+  state.phase = "BeginCombat";
+  delete state.priority_yields;
+  delete state.day_night;
+  delete state.may_trigger_auto_choices;
+  return state;
+}
+
+for (const viewport of [{width:852,height:393},{width:568,height:320},{width:393,height:852}]) {
+  test(`short creature lane retains complete cards or a real drawer at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openSave(page, JSON.stringify(shortCreatureLaneState()), "auto", {collapseLands:"off",collapseSupport:"off"});
+    const own = page.locator('[data-testid="player-area-0"]');
+    const overview = own.locator("[data-creature-overview]");
+    const launcher = overview.getByRole("button", {name:"Open creatures drawer (14 creatures)"});
+    const scroller = overview.locator("[data-creature-scroll-x]");
+    await expect(overview).toBeVisible();
+    await expect(launcher).toBeVisible();
+    const hit = async (card: import("@playwright/test").Locator) => {
+      await card.scrollIntoViewIfNeeded();
+      expect(await card.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      })).toBe(true);
+    };
+    const geometry = async () => overview.evaluate(el => {
+      const bounds=el.getBoundingClientRect();
+      const header=el.firstElementChild!.getBoundingClientRect();
+      const childBounds=Array.from(el.firstElementChild!.children).map(c=>c.getBoundingClientRect());
+      const scroll=el.querySelector("[data-creature-scroll-x]");
+      const strip=scroll?.getBoundingClientRect();
+      return {
+        headerFits:childBounds.every(r=>r.left>=header.left-1&&r.right<=header.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1),
+        separated:!strip || header.right<=strip.left+1 || header.bottom<=strip.top+1,
+        scrollFits:!strip || Array.from(scroll!.querySelectorAll("[data-permanent-card]")).every(card=>{
+          const r=card.getBoundingClientRect();
+          return r.top>=strip.top-1&&r.bottom<=strip.bottom+1&&r.height>=26;
+        }),
+        lane:[bounds.x,bounds.y,bounds.width,bounds.height],
+      };
+    });
+    await expect.poll(async()=>{const g=await geometry();return g.headerFits&&g.separated&&g.scrollFits;}).toBe(true);
+    if(viewport.width===852){
+      await expect(scroller).toHaveCount(1);
+      const cards=scroller.locator("[data-permanent-card]");
+      await expect(cards).toHaveCount(14);
+      const r=(await scroller.boundingBox())!;
+      // A real touch drag must reveal the right end of the row.
+      const cdp=await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:r.x+r.width*.8,y:r.y+r.height*.5}]});
+      for(let i=1;i<=10;i++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:r.x+r.width*(.8-.6*i/10),y:r.y+r.height*.5}]});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      await cdp.detach();
+      await expect.poll(()=>scroller.evaluate(el=>el.scrollLeft)).toBeGreaterThan(10);
+      for(const card of await cards.all()) await hit(card);
+      await scroller.evaluate(el=>{el.scrollLeft=0;});
+    } else if(viewport.width===568) {
+      await expect(overview).toHaveAttribute("data-creature-summary-only","");
+      await expect(scroller).toHaveCount(0);
+    } else {
+      await expect(overview.locator("[data-permanent-card]")).toHaveCount(14);
+      await expect(scroller).toHaveCount(0);
+    }
+    const lane=(await geometry()).lane;
+    for(let i=0;i<30;i++){
+      await page.waitForTimeout(33);
+      expect((await geometry()).lane).toEqual(lane);
+    }
+    const lands=own.locator('[data-debug-label="Lands"] [data-permanent-card]');
+    await expect(lands).toHaveCount(7);
+    for(const land of await lands.all())await hit(land);
+    await hit(launcher);
+    await launcher.tap();
+    const drawer=page.getByRole("dialog",{name:"Creatures (14)"});
+    await expect(drawer).toBeVisible();
+    const all=drawer.locator("[data-permanent-card]");
+    await expect(all).toHaveCount(14);
+    for(const card of await all.all())await hit(card);
+    await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+    await expect(drawer).toBeHidden();
+    await page.getByRole("button",{name:"Go to Attackers",exact:true}).tap();
+    await expect(page.getByRole("button",{name:"Attack with All",exact:true})).toBeVisible();
+    const currentLauncher=own.getByRole("button",{name:"Open creatures drawer (14 creatures)"});
+    await expect(currentLauncher).toBeVisible();
+    await currentLauncher.tap();
+    await expect(drawer).toBeVisible();
+    const attacker=drawer.locator('[data-permanent-card="104"]');
+    await hit(attacker);
+    await attacker.tap();
+    await expect(page.locator("[data-card-preview]:not(.pointer-events-none)")).toHaveCount(0);
+    await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+    await expect(page.getByRole("button",{name:"Confirm Attackers (1)",exact:true})).toBeVisible();
+  });
+}

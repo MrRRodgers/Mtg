@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -297,6 +297,24 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
   // creature in half. Scroll a whole row sideways instead.
   const landscapeTouch = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
   const horizontal = isPhone && landscapeTouch;
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const [landscapeHeight, setLandscapeHeight] = useState(0);
+  // Measure the externally allocated lane, not the intrinsic card strip.
+  // A short landscape lane has room for either a header above a clipped row,
+  // or a header beside a complete row. Below one minimum tapped card, only
+  // the count/drawer is useful. Never render unreachable partial cards.
+  useLayoutEffect(() => {
+    if (!horizontal) return;
+    const el = overviewRef.current;
+    if (!el) return;
+    const measure = () => setLandscapeHeight(Math.round(el.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [horizontal]);
+  const summaryOnly = horizontal && landscapeHeight < 44;
+  const sideHeader = horizontal && landscapeHeight < 70 && !summaryOnly;
 
   // Float every combat participant to the front for priority visibility: chosen
   // and committed attackers, assigned blockers, and creatures with incoming
@@ -333,7 +351,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     const observer = new ResizeObserver(updateEdges);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [updateEdges, sortedGroups]);
+  }, [updateEdges, sortedGroups, summaryOnly, sideHeader]);
 
   return (
     // data-creature-overview scopes the collapsed row's own "Open creatures
@@ -341,16 +359,16 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     // layout test can tell that intentional overlap apart from the launcher
     // reaching an unrelated card elsewhere in the same seat (Astra round 5
     // R5-F6, 2026-12-14).
-    <div className="flex h-full w-full flex-col gap-1" data-creature-overview="" data-creature-scroll-horizontal={horizontal ? "" : undefined}>
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-0.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-200" data-board-surface="">
+    <div ref={overviewRef} className={`flex h-full w-full gap-1 ${sideHeader ? "flex-row" : "flex-col"}`} data-creature-overview="" data-creature-scroll-horizontal={horizontal ? "" : undefined} data-creature-summary-only={summaryOnly ? "" : undefined}>
+      <div className={`shrink-0 ${sideHeader ? "grid w-[208px] grid-cols-[auto_auto_auto] grid-rows-[auto_auto] place-content-center place-items-center gap-x-1 gap-y-0 px-1" : `flex flex-wrap items-center justify-center ${summaryOnly ? "gap-1 px-2" : "gap-2 px-2 pt-0.5"}`}`}>
+        <span className={`whitespace-nowrap text-[11px] font-bold uppercase text-slate-200 ${sideHeader ? "tracking-normal" : "tracking-[0.18em]"}`} data-board-surface="">
           {t("battlefieldOverflow.creatures.label")}
         </span>
         <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-black tabular-nums text-white" data-board-surface="">
           {objectIds.length}
         </span>
         <CreatureSummary groups={groups} inHeader />
-        {edges.bottom && (
+        {edges.bottom && !summaryOnly && !sideHeader && (
           <span data-board-surface="" className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 ring-1 ring-cyan-300/40">
             <span aria-hidden className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "↔" : "↓"}</span>
             {t("battlefieldOverflow.creatures.scrollHint")}
@@ -361,18 +379,18 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
           onClick={onOpen}
           style={KEEP_TAP_SIZE}
           aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-          className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white"
+          className={`whitespace-nowrap rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : ""}`}
         >
           {t("battlefieldOverflow.creatures.viewAll")}
         </button>
       </div>
       {/* Floor the scroll region at one full card row (+ the pb-1 padding) so a
           cramped half-row never clips the first row of creatures; flex-1 still
-          lets it grow to fill the available space. A phone's band can be shorter
-          than header + card, where the floor would push into the lands below:
-          there a cut first row is reached by scrolling. */}
+          lets it grow to fill the available space. Portrait phones retain the
+          vertical scroll, while landscape uses a complete horizontal row or
+          the drawer-only fallback above. */}
       {/* While something is tapped the row inside pads its top for the tilt; the region takes the header's gap back for it. */}
-      <div className={`relative flex-1 ${isPhone ? "min-h-0" : "min-h-[calc(var(--card-h)_+_0.25rem)] has-[[data-tap-angle]]:-mt-1"}`} style={CREATURE_GRID_VARS}>
+      {!summaryOnly && <div className={`relative min-w-0 flex-1 ${isPhone ? "min-h-0" : "min-h-[calc(var(--card-h)_+_0.25rem)] has-[[data-tap-angle]]:-mt-1"}`} style={CREATURE_GRID_VARS}>
         <div
           aria-hidden
           className={`pointer-events-none absolute z-10 from-slate-950 to-transparent transition-opacity ${horizontal ? "inset-y-0 left-0 w-3 bg-gradient-to-r" : "inset-x-0 top-0 h-5 bg-gradient-to-b"} ${edges.top ? "opacity-100" : "opacity-0"}`}
@@ -394,7 +412,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
         >
           <span className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "›" : "⌄"}</span>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
