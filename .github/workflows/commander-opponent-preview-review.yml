@@ -1,0 +1,76 @@
+name: Commander opponent preview review
+on:
+  push:
+    branches: [commander-opponent-preview-review-v3]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  opponent-preview:
+    name: Verify opponent preview on actual packaged game
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: commander-wildfire-gameplay-proof
+          run-id: 52808453140
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52818671065
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-draft
+      - name: Restore already-reviewed rules engine and draft module
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-engine" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' ffcaee7177b7a6f2677fbf6f12ff449c3e8aaa70b60e1a0d96116fe02d33cd82 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          for f in draft_wasm.js draft_wasm_bg.wasm; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-draft" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+      - name: Type check and run game page regressions
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/components/stack/__tests__/OpponentSpellPreview.test.tsx
+          pnpm build
+      - name: Phone opponent-spell preview checks on Chromium and WebKit
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-opponent-preview.config.ts
+          COMMANDER_PREVIEW_WEBKIT=1 pnpm exec playwright test --config playwright.commander-opponent-preview.config.ts --output test-results-webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commander-opponent-preview-proof
+          path: |
+            client/test-results
+            client/test-results-webkit
+          if-no-files-found: ignore
