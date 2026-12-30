@@ -1275,7 +1275,7 @@
       "identity": {
         "name": "Battle for Bretagard",
         "scryfall_oracle_id": "8294539d-7982-4ec9-8392-99eed78542f5",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 1/1 white Human Warrior creature token.\nII — Create a 1/1 green Elf Warrior creature token.\nIII — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Create a 1/1 white Human Warrior creature token.\nII \u2014 Create a 1/1 green Elf Warrior creature token.\nIII \u2014 Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -1583,7 +1583,7 @@
           {
             "type": "SwallowedClause",
             "detector": "DynamicQty",
-            "description": "III — Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that'",
+            "description": "III \u2014 Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that'",
             "line_index": 3,
             "unit_span": {
               "first_line": 3,
@@ -2871,7 +2871,7 @@
       "identity": {
         "name": "Calix, Destiny's Hand",
         "scryfall_oracle_id": "d9f01177-2237-475e-ad91-114bfae077ce",
-        "oracle_text": "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+        "oracle_text": "[+1]: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.\n[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.\n[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -2983,7 +2983,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
+            "description": "[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3021,7 +3021,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+            "description": "[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3168,7 +3168,7 @@
                 "slot": 1
               }
             },
-            "description": "[−3]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
+            "description": "[\u22123]: Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -3206,7 +3206,7 @@
             },
             "sub_ability": null,
             "duration": null,
-            "description": "[−7]: Return all enchantment cards from your graveyard to the battlefield.",
+            "description": "[\u22127]: Return all enchantment cards from your graveyard to the battlefield.",
             "target_prompt": null,
             "activation_restrictions": [
               {
@@ -11255,7 +11255,7 @@
       "identity": {
         "name": "Jason Bright, Glowing Prophet",
         "scryfall_oracle_id": "5c4f1f94-9916-49aa-956a-c1c6b299b24f",
-        "oracle_text": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\nCome Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+        "oracle_text": "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\nCome Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -11374,7 +11374,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "description": "Come Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -11534,7 +11534,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            "description": "Come Fly With Me \u2014 {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -13705,7 +13705,7 @@
       "identity": {
         "name": "Mob Verdict",
         "scryfall_oracle_id": "cb91e09e-f7fb-44bc-b78f-de29705bd2d6",
-        "oracle_text": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+        "oracle_text": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -13789,7 +13789,7 @@
               "forward_result": false
             },
             "duration": null,
-            "description": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+            "description": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -13834,7 +13834,7 @@
             "cost": null,
             "sub_ability": null,
             "duration": null,
-            "description": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+            "description": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, ~ deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -19640,7 +19640,7 @@
       "identity": {
         "name": "Selvala's Stampede",
         "scryfall_oracle_id": "9d2aea05-f55c-4355-950f-bfdc4e985e80",
-        "oracle_text": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+        "oracle_text": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -19758,7 +19758,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "description": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -19906,7 +19906,7 @@
             "cost": null,
             "sub_ability": null,
             "duration": null,
-            "description": "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
+            "description": "Council's dilemma \u2014 Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -20579,7 +20579,7 @@
       "identity": {
         "name": "Strong, the Brutish Thespian",
         "scryfall_oracle_id": "f0ef48e1-c3d7-4ce2-8f7c-653342778cae",
-        "oracle_text": "Ward {2}\nEnrage — Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.",
+        "oracle_text": "Ward {2}\nEnrage \u2014 Whenever Strong is dealt damage, you get three rad counters and put three +1/+1 counters on Strong.\nYou gain life rather than lose life from radiation.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -20831,7 +20831,7 @@
       "identity": {
         "name": "Struggle for Project Purity",
         "scryfall_oracle_id": "5958e9e3-9457-48e1-afc1-a5c89e3b0ed0",
-        "oracle_text": "As this enchantment enters, choose Brotherhood or Enclave.\n• Brotherhood — At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.\n• Enclave — Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.",
+        "oracle_text": "As this enchantment enters, choose Brotherhood or Enclave.\n\u2022 Brotherhood \u2014 At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.\n\u2022 Enclave \u2014 Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -21854,7 +21854,7 @@
       "identity": {
         "name": "Tato Farmer",
         "scryfall_oracle_id": "71b5a3b4-31bb-44d8-a80c-36efff2a621e",
-        "oracle_text": "Landfall — Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
+        "oracle_text": "Landfall \u2014 Whenever a land you control enters, you may get two rad counters.\n{T}: Put target land card in a graveyard that was milled this turn onto the battlefield tapped under your control.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -24830,7 +24830,7 @@
       "identity": {
         "name": "Vault 12: The Necropolis",
         "scryfall_oracle_id": "bc9d75e7-1f64-4376-8e19-f6622ffbeb28",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each player gets three rad counters.\nII — Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.\nIII — Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Each player gets three rad counters.\nII \u2014 Create X 2/2 black Zombie Mutant creature tokens, where X is the total number of rad counters among players.\nIII \u2014 Put two +1/+1 counters on each creature you control that's a Zombie or Mutant.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -25295,7 +25295,7 @@
       "identity": {
         "name": "Vault 21: House Gambit",
         "scryfall_oracle_id": "8d83d816-518c-4557-a3c4-0255f772c57a",
-        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Discard a card, then draw a card.\nIII — Reveal up to five nonland cards from your hand. For each of those cards that has the same mana value as another card revealed this way, create a Treasure token.",
+        "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u2014 Discard a card, then draw a card.\nIII \u2014 Reveal up to five nonland cards from your hand. For each of those cards that has the same mana value as another card revealed this way, create a Treasure token.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -31018,7 +31018,7 @@
       "identity": {
         "name": "Tectonic Giant",
         "scryfall_oracle_id": "0e5e46e3-f9af-47cc-a740-bf808d5cb4b1",
-        "oracle_text": "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one —\n• This creature deals 3 damage to each opponent.\n• Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
+        "oracle_text": "Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one \u2014\n\u2022 This creature deals 3 damage to each opponent.\n\u2022 Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -34012,7 +34012,7 @@
       "identity": {
         "name": "Drach'Nyen",
         "scryfall_oracle_id": "aaf4a72b-9606-4d8c-a286-fbce4aa08f97",
-        "oracle_text": "Echo of the First Murder — When Drach'Nyen enters, exile up to one target creature.\nDaemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        "oracle_text": "Echo of the First Murder \u2014 When Drach'Nyen enters, exile up to one target creature.\nDaemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -34183,7 +34183,7 @@
             "effect_zone": null,
             "active_zones": [],
             "characteristic_defining": false,
-            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power."
+            "description": "Daemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power."
           }
         ],
         "replacements": [],
@@ -34310,7 +34310,7 @@
             "affected_zone": null,
             "characteristic_defining": false,
             "condition": null,
-            "description": "Daemon Sword — Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
+            "description": "Daemon Sword \u2014 Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
             "effect_zone": null,
             "mode": "Continuous",
             "modifications": [
@@ -36660,7 +36660,7 @@
       "identity": {
         "name": "Bathe in Light",
         "scryfall_oracle_id": "8e862a8e-7954-43ad-9bc0-09ce7b9859f0",
-        "oracle_text": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+        "oracle_text": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
         "mana_cost": {
           "type": "Cost",
           "shards": [
@@ -36739,7 +36739,7 @@
               "sub_link": "SequentialSibling"
             },
             "duration": null,
-            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "description": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
             "target_prompt": null,
             "condition": null,
             "optional_targeting": false,
@@ -36757,7 +36757,7 @@
           {
             "condition": null,
             "cost": null,
-            "description": "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+            "description": "Radiance \u2014 Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
             "duration": null,
             "effect": {
               "choice_type": "Color",
@@ -37975,6 +37975,2458 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "altered ego",
+      "identity": {
+        "name": "Altered Ego",
+        "scryfall_oracle_id": "7c35f3fd-c64e-4944-a4d5-37ce916d23c3",
+        "oracle_text": "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Green",
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Shapeshifter"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "CantBeCountered",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "This spell can't be countered."
+          }
+        ],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "BecomeCopy",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "You may have ~ enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Optional",
+              "decline": null
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "You may have ~ enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "CantBeCountered",
+            "affected": {
+              "type": "SelfRef"
+            },
+            "modifications": [],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "This spell can't be countered."
+          }
+        ],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "BecomeCopy",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "additional_modifications": [
+                  {
+                    "type": "AddCounterOnEnter",
+                    "counter_type": "P1P1",
+                    "count": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "CostXPaid"
+                      }
+                    },
+                    "if_type": null
+                  }
+                ]
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "You may have ~ enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Optional",
+              "decline": null
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "You may have ~ enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
+    },
+    {
+      "key": "dark salvation",
+      "identity": {
+        "name": "Dark Salvation",
+        "scryfall_oracle_id": "f5c2b700-da52-4436-b234-e32ba7759e17",
+        "oracle_text": "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "X",
+            "Black"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Pump",
+              "power": {
+                "type": "Quantity",
+                "value": {
+                  "type": "Multiply",
+                  "factor": -1,
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "ObjectCount",
+                      "filter": {
+                        "type": "Typed",
+                        "type_filters": [
+                          {
+                            "Subtype": "Zombie"
+                          }
+                        ],
+                        "controller": "TargetPlayer",
+                        "properties": []
+                      }
+                    }
+                  }
+                }
+              },
+              "toughness": {
+                "type": "Quantity",
+                "value": {
+                  "type": "Multiply",
+                  "factor": -1,
+                  "inner": {
+                    "type": "Ref",
+                    "qty": {
+                      "type": "ObjectCount",
+                      "filter": {
+                        "type": "Typed",
+                        "type_filters": [
+                          {
+                            "Subtype": "Zombie"
+                          }
+                        ],
+                        "controller": "TargetPlayer",
+                        "properties": []
+                      }
+                    }
+                  }
+                }
+              },
+              "target": {
+                "type": "Player"
+              }
+            },
+            "declares_chosen_group": 2147483648,
+            "cost": null,
+            "sub_ability": null,
+            "duration": "UntilEndOfTurn",
+            "description": "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Token",
+              "name": "Zombie",
+              "power": {
+                "type": "Fixed",
+                "value": 2
+              },
+              "toughness": {
+                "type": "Fixed",
+                "value": 2
+              },
+              "types": [
+                "Creature",
+                "Zombie"
+              ],
+              "colors": [
+                "Black"
+              ],
+              "keywords": [],
+              "tapped": false,
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "owner": {
+                "type": "Player"
+              },
+              "enters_attacking": false
+            },
+            "declares_chosen_group": 2147483648,
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Pump",
+                "power": {
+                  "type": "Quantity",
+                  "value": {
+                    "type": "Multiply",
+                    "factor": -1,
+                    "inner": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "ObjectCount",
+                        "filter": {
+                          "type": "Typed",
+                          "type_filters": [
+                            {
+                              "Subtype": "Zombie"
+                            }
+                          ],
+                          "controller": {
+                            "DeclaredPlayer": {
+                              "group": 2147483648
+                            }
+                          },
+                          "properties": []
+                        }
+                      }
+                    }
+                  }
+                },
+                "toughness": {
+                  "type": "Quantity",
+                  "value": {
+                    "type": "Multiply",
+                    "factor": -1,
+                    "inner": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "ObjectCount",
+                        "filter": {
+                          "type": "Typed",
+                          "type_filters": [
+                            {
+                              "Subtype": "Zombie"
+                            }
+                          ],
+                          "controller": {
+                            "DeclaredPlayer": {
+                              "group": 2147483648
+                            }
+                          },
+                          "properties": []
+                        }
+                      }
+                    }
+                  }
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "UntilEndOfTurn",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": true,
+              "optional": false,
+              "forward_result": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 1
+                }
+              },
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "missing_effect"
+    },
+    {
+      "key": "empty the laboratory",
+      "identity": {
+        "name": "Empty the Laboratory",
+        "scryfall_oracle_id": "84f3736f-5b2a-40f9-8c3b-c18f8c637c22",
+        "oracle_text": "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Blue",
+            "Blue"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Sacrifice",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  {
+                    "Subtype": "Zombie"
+                  }
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "RevealUntil",
+                "player": {
+                  "type": "Controller"
+                },
+                "filter": {
+                  "type": "Any"
+                },
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "kept_destination": "Battlefield",
+                "rest_destination": "Library",
+                "rest_order": "random"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "Sacrifice",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  {
+                    "Subtype": "Zombie"
+                  }
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              }
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "RevealUntil",
+                "player": {
+                  "type": "Controller"
+                },
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature",
+                    {
+                      "Subtype": "Zombie"
+                    }
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "PreviousEffectCount"
+                  }
+                },
+                "kept_destination": "Battlefield",
+                "rest_destination": "Library",
+                "rest_order": "random"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
+    },
+    {
+      "key": "ghouls' night out",
+      "identity": {
+        "name": "Ghouls' Night Out",
+        "scryfall_oracle_id": "cc9f9f14-a11c-4e33-9e11-8bf6ef13cf2b",
+        "oracle_text": "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed. (A creature with decayed can't block. When it attacks, sacrifice it at end of combat.)",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Black"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChooseFromZone",
+              "count": 1,
+              "zone": "Graveyard",
+              "zone_owner": {
+                "Each": "AllPlayers"
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "chooser": "Controller",
+              "candidate_source": "Direct",
+              "up_to": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZoneAll",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "enters_under": "You"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GenericEffect",
+                  "static_abilities": [
+                    {
+                      "mode": "Continuous",
+                      "affected": {
+                        "type": "ParentTarget"
+                      },
+                      "modifications": [
+                        {
+                          "type": "AddColor",
+                          "color": "Black"
+                        },
+                        {
+                          "type": "AddSubtype",
+                          "subtype": "Zombie"
+                        }
+                      ],
+                      "condition": null,
+                      "affected_zone": null,
+                      "effect_zone": null,
+                      "active_zones": [],
+                      "characteristic_defining": false,
+                      "description": "are black Zombies in addition to their other colors and types"
+                    }
+                  ],
+                  "duration": "Permanent",
+                  "target": null
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GenericEffect",
+                    "static_abilities": [
+                      {
+                        "mode": "Continuous",
+                        "affected": {
+                          "type": "ParentTarget"
+                        },
+                        "modifications": [
+                          {
+                            "type": "AddKeyword",
+                            "keyword": "Decayed"
+                          }
+                        ],
+                        "condition": null,
+                        "affected_zone": null,
+                        "effect_zone": null,
+                        "active_zones": [],
+                        "characteristic_defining": false,
+                        "description": "gain decayed"
+                      }
+                    ],
+                    "duration": null,
+                    "target": null
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": "Permanent",
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling",
+                "entry_onset": "WithEntry"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DynamicQty",
+            "description": "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Z",
+            "line_index": 0,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 0,
+              "start_byte": 0,
+              "end_byte": 300,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ],
+            "gap": {
+              "kind": "unparsed_quantity",
+              "operand": "player"
+            }
+          }
+        ]
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChooseFromZone",
+              "count": 1,
+              "zone": "Graveyard",
+              "zone_owner": {
+                "Each": "AllPlayers"
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "chooser": "Controller",
+              "candidate_source": "Direct",
+              "up_to": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZoneAll",
+                "origin": "Graveyard",
+                "destination": "Battlefield",
+                "target": {
+                  "type": "TrackedSet",
+                  "id": 0
+                },
+                "enters_under": "You"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "GenericEffect",
+                  "static_abilities": [
+                    {
+                      "mode": "Continuous",
+                      "affected": {
+                        "type": "ParentTarget"
+                      },
+                      "modifications": [
+                        {
+                          "type": "AddColor",
+                          "color": "Black"
+                        },
+                        {
+                          "type": "AddSubtype",
+                          "subtype": "Zombie"
+                        }
+                      ],
+                      "condition": null,
+                      "affected_zone": null,
+                      "effect_zone": null,
+                      "active_zones": [],
+                      "characteristic_defining": false,
+                      "description": "are black Zombies in addition to their other colors and types"
+                    }
+                  ],
+                  "duration": "Permanent",
+                  "target": null
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "GenericEffect",
+                    "static_abilities": [
+                      {
+                        "mode": "Continuous",
+                        "affected": {
+                          "type": "ParentTarget"
+                        },
+                        "modifications": [
+                          {
+                            "type": "AddKeyword",
+                            "keyword": "Decayed"
+                          }
+                        ],
+                        "condition": null,
+                        "affected_zone": null,
+                        "effect_zone": null,
+                        "active_zones": [],
+                        "characteristic_defining": false,
+                        "description": "gain decayed"
+                      }
+                    ],
+                    "duration": "Permanent",
+                    "target": null
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": "Permanent",
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                },
+                "duration": "Permanent",
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling",
+                "entry_onset": "WithEntry"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": true,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "kynaios and tiro of meletis",
+      "identity": {
+        "name": "Kynaios and Tiro of Meletis",
+        "scryfall_oracle_id": "53ee4254-fef7-49ec-aafc-0320987764e6",
+        "oracle_text": "At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Green",
+            "White",
+            "Blue"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Soldier"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": "Hand",
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Land"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Owned",
+                        "controller": "ScopedPlayer"
+                      },
+                      {
+                        "type": "InZone",
+                        "zone": "Hand"
+                      }
+                    ]
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Unimplemented",
+                    "name": "unbound_subject",
+                    "description": "who didn't draws a card"
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "Opponent"
+                  }
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": true,
+                "target_choice_timing": "Resolution",
+                "forward_result": false,
+                "player_scope": {
+                  "type": "All"
+                },
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Draw",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Controller"
+                }
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChooseFromZone",
+                  "count": 1,
+                  "zone": "Hand",
+                  "zone_owner": {
+                    "Each": "AllPlayers"
+                  },
+                  "chooser": "OwningPlayer",
+                  "candidate_source": "Direct",
+                  "up_to": true,
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Land"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZoneAll",
+                    "origin": "Hand",
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "TrackedSet",
+                      "id": 0
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Draw",
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "player_scope": {
+                      "type": "AllExcept",
+                      "relation": {
+                        "type": "Opponent"
+                      },
+                      "exclude": {
+                        "type": "TrackedSetPossessor",
+                        "relation": {
+                          "type": "All"
+                        },
+                        "possession": "Owner",
+                        "filter": {
+                          "type": "Typed",
+                          "type_filters": [],
+                          "controller": null,
+                          "properties": [
+                            {
+                              "type": "InZone",
+                              "zone": "Battlefield"
+                            }
+                          ]
+                        },
+                        "caused_by": "Returned"
+                      }
+                    },
+                    "sub_link": "SequentialSibling"
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "stitcher geralf",
+      "identity": {
+        "name": "Stitcher Geralf",
+        "scryfall_oracle_id": "da394a25-79c9-4b75-9ce6-741f64ae6913",
+        "oracle_text": "{2}{U}, {T}: Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Blue"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Wizard"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Mill",
+              "count": {
+                "type": "Fixed",
+                "value": 3
+              },
+              "target": {
+                "type": "Controller"
+              },
+              "destination": "Graveyard"
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Blue"
+                    ],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unparsed_verb_arguments",
+                "description": "Exile creature cards put into graveyards this way"
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Zombie",
+                  "power": {
+                    "type": "Quantity",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "Power",
+                        "source": {
+                          "type": "TrackedSet"
+                        }
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "type": "Quantity",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "Power",
+                        "source": {
+                          "type": "TrackedSet"
+                        }
+                      }
+                    }
+                  },
+                  "types": [
+                    "Creature",
+                    "Zombie"
+                  ],
+                  "colors": [
+                    "Blue"
+                  ],
+                  "keywords": [],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 2
+                }
+              },
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{2}{U}, {T}: Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "player_scope": {
+              "type": "All"
+            }
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Mill",
+              "count": {
+                "type": "Fixed",
+                "value": 3
+              },
+              "target": {
+                "type": "Controller"
+              },
+              "destination": "Graveyard"
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Blue"
+                    ],
+                    "generic": 2
+                  }
+                },
+                {
+                  "type": "Tap"
+                }
+              ]
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "TrackedSetFiltered",
+                  "id": 0,
+                  "caused_by": "Milled",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      }
+                    ]
+                  }
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false,
+                "up_to": true
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "Token",
+                  "name": "Zombie",
+                  "power": {
+                    "type": "Quantity",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "Power",
+                        "source": {
+                          "type": "TrackedSet",
+                          "caused_by": "Exiled"
+                        }
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "type": "Quantity",
+                    "value": {
+                      "type": "Ref",
+                      "qty": {
+                        "type": "PropertyAggregate",
+                        "function": "Sum",
+                        "property": "Power",
+                        "source": {
+                          "type": "TrackedSet",
+                          "caused_by": "Exiled"
+                        }
+                      }
+                    }
+                  },
+                  "types": [
+                    "Creature",
+                    "Zombie"
+                  ],
+                  "colors": [
+                    "Blue"
+                  ],
+                  "keywords": [],
+                  "tapped": false,
+                  "count": {
+                    "type": "Fixed",
+                    "value": 1
+                  },
+                  "owner": {
+                    "type": "Controller"
+                  },
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "multi_target": {
+                "min": 0,
+                "max": {
+                  "type": "Fixed",
+                  "value": 2
+                }
+              },
+              "forward_result": false,
+              "sub_link": "SequentialSibling",
+              "target_choice_timing": "Resolution"
+            },
+            "duration": null,
+            "description": "{2}{U}, {T}: Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "player_scope": {
+              "type": "All"
+            }
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "dropped_qualifier"
+    },
+    {
+      "key": "vizier of many faces",
+      "identity": {
+        "name": "Vizier of Many Faces",
+        "scryfall_oracle_id": "55bceb83-bbba-477f-98ce-6e0a80b91080",
+        "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.\nEmbalm {3}{U}{U}",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Blue",
+            "Blue"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Shapeshifter",
+            "Cleric"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 0
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          {
+            "Embalm": {
+              "type": "Mana",
+              "data": {
+                "type": "Cost",
+                "shards": [
+                  "Blue",
+                  "Blue"
+                ],
+                "generic": 3
+              }
+            }
+          }
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "CopyTokenOf",
+              "target": {
+                "type": "SelfRef"
+              },
+              "owner": {
+                "type": "Controller"
+              },
+              "enters_attacking": false,
+              "tapped": false,
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "additional_modifications": [
+                {
+                  "type": "SetColor",
+                  "colors": [
+                    "White"
+                  ]
+                },
+                {
+                  "type": "RemoveManaCost"
+                },
+                {
+                  "type": "AddSubtype",
+                  "subtype": "Zombie"
+                }
+              ]
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Blue",
+                      "Blue"
+                    ],
+                    "generic": 3
+                  }
+                },
+                {
+                  "type": "Exile",
+                  "count": 1,
+                  "zone": "Graveyard",
+                  "filter": {
+                    "type": "SelfRef"
+                  }
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "activation_zone": "Graveyard",
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "BecomeCopy",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "additional_modifications": [
+                  {
+                    "type": "AddSubtype",
+                    "subtype": "Zombie"
+                  }
+                ]
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "You may have ~ enter as a copy of any creature on the battlefield, except if ~ was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Optional",
+              "decline": null
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "You may have ~ enter as a copy of any creature on the battlefield, except if ~ was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "CopyTokenOf",
+              "target": {
+                "type": "SelfRef"
+              },
+              "owner": {
+                "type": "Controller"
+              },
+              "enters_attacking": false,
+              "tapped": false,
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "additional_modifications": [
+                {
+                  "type": "SetColor",
+                  "colors": [
+                    "White"
+                  ]
+                },
+                {
+                  "type": "RemoveManaCost"
+                },
+                {
+                  "type": "AddSubtype",
+                  "subtype": "Zombie"
+                }
+              ]
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Blue",
+                      "Blue"
+                    ],
+                    "generic": 3
+                  }
+                },
+                {
+                  "type": "Exile",
+                  "count": 1,
+                  "zone": "Graveyard",
+                  "filter": {
+                    "type": "SelfRef"
+                  }
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "activation_zone": "Graveyard",
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [
+          {
+            "event": "Moved",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "BecomeCopy",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": "You may have ~ enter as a copy of any creature on the battlefield, except if ~ was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.",
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "mode": {
+              "type": "Optional",
+              "decline": null
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "description": "You may have ~ enter as a copy of any creature on the battlefield, except if ~ was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.",
+            "condition": null,
+            "destination_zone": "Battlefield"
+          }
+        ],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "condition_wrong"
+    },
+    {
+      "key": "wand of orcus",
+      "identity": {
+        "name": "Wand of Orcus",
+        "scryfall_oracle_id": "9fd521d5-baa3-4054-a990-d23265863c71",
+        "oracle_text": "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nWhenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.\nEquip {3}",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Artifact"
+          ],
+          "subtypes": [
+            "Equipment"
+          ]
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Attach",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              },
+              "selection": {
+                "at_resolution": {}
+              }
+            },
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 3
+              }
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "Equip {3}",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "ability_tag": {
+              "type": "Equip"
+            },
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "AttacksOrBlocks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "unbound_subject",
+                "description": "it and Zombies you control gain deathtouch until end of turn"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "AttachedTo"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Zombie",
+                "power": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "types": [
+                  "Creature",
+                  "Zombie"
+                ],
+                "colors": [
+                  "Black"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "EventContextAmount"
+                  }
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "AttachedTo"
+            },
+            "description": "Whenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "Attach",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              },
+              "selection": {
+                "at_resolution": {}
+              }
+            },
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [],
+                "generic": 3
+              }
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "Equip {3}",
+            "target_prompt": null,
+            "activation_restrictions": [
+              {
+                "type": "AsSorcery"
+              }
+            ],
+            "ability_tag": {
+              "type": "Equip"
+            },
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [
+          {
+            "mode": "AttacksOrBlocks",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "TriggeringSource"
+                    },
+                    "modifications": [
+                      {
+                        "type": "AddKeyword",
+                        "keyword": "Deathtouch"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "gain deathtouch"
+                  },
+                  {
+                    "mode": "Continuous",
+                    "affected": {
+                      "type": "Typed",
+                      "type_filters": [
+                        {
+                          "Subtype": "Zombie"
+                        }
+                      ],
+                      "controller": "You",
+                      "properties": []
+                    },
+                    "modifications": [
+                      {
+                        "type": "AddKeyword",
+                        "keyword": "Deathtouch"
+                      }
+                    ],
+                    "condition": null,
+                    "affected_zone": null,
+                    "effect_zone": null,
+                    "active_zones": [],
+                    "characteristic_defining": false,
+                    "description": "gain deathtouch"
+                  }
+                ],
+                "duration": "UntilEndOfTurn",
+                "target": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": "UntilEndOfTurn",
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "AttachedTo"
+            },
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Zombie",
+                "power": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 2
+                },
+                "types": [
+                  "Creature",
+                  "Zombie"
+                ],
+                "colors": [
+                  "Black"
+                ],
+                "keywords": [],
+                "tapped": false,
+                "count": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "EventContextAmount"
+                  }
+                },
+                "owner": {
+                  "type": "Controller"
+                },
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "AttachedTo"
+            },
+            "description": "Whenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
+      "key": "zombie master",
+      "identity": {
+        "name": "Zombie Master",
+        "scryfall_oracle_id": "5446c92f-ff22-4e9b-a2f6-e64c8560c1e0",
+        "oracle_text": "Other Zombie creatures have swampwalk. (They can't be blocked as long as defending player controls a Swamp.)\nOther Zombies have \"{B}: Regenerate this permanent.\"",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Black"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Zombie"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature",
+                {
+                  "Subtype": "Zombie"
+                }
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": {
+                  "Landwalk": "Swamp"
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other Zombie creatures have swampwalk."
+          },
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature",
+                {
+                  "Subtype": "Zombie"
+                }
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantAbility",
+                "definition": {
+                  "kind": "Activated",
+                  "effect": {
+                    "type": "Regenerate",
+                    "target": {
+                      "type": "SelfRef"
+                    }
+                  },
+                  "cost": {
+                    "type": "Mana",
+                    "cost": {
+                      "type": "Cost",
+                      "shards": [
+                        "Black"
+                      ],
+                      "generic": 0
+                    }
+                  },
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "{B}: Regenerate ~.",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other Zombies have \"{B}: Regenerate ~.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature",
+                {
+                  "Subtype": "Zombie"
+                }
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": {
+                  "Landwalk": "Swamp"
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other Zombie creatures have swampwalk."
+          },
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Zombie"
+                }
+              ],
+              "controller": null,
+              "properties": [
+                {
+                  "type": "Another"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "type": "GrantAbility",
+                "definition": {
+                  "kind": "Activated",
+                  "effect": {
+                    "type": "Regenerate",
+                    "target": {
+                      "type": "SelfRef"
+                    }
+                  },
+                  "cost": {
+                    "type": "Mana",
+                    "cost": {
+                      "type": "Cost",
+                      "shards": [
+                        "Black"
+                      ],
+                      "generic": 0
+                    }
+                  },
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": "{B}: Regenerate ~.",
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Other Zombies have \"{B}: Regenerate ~.\""
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
     }
   ],
   "reviewed_exports": [
@@ -38403,6 +40855,23 @@
       "parser_compiled": true,
       "fresh_browser_regression_required": true,
       "native_compilation_required": true
+    },
+    {
+      "candidate_snapshot_sha256": "271c11531ab940ae29a534a8c947a2e1eb79db4a039402e704532543e3da7aef",
+      "keys": [
+        "altered ego",
+        "dark salvation",
+        "empty the laboratory",
+        "ghouls' night out",
+        "kynaios and tiro of meletis",
+        "stitcher geralf",
+        "vizier of many faces",
+        "wand of orcus",
+        "zombie master"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true
     }
   ],
   "verified_stale_markers": [
@@ -38483,6 +40952,12 @@
       "confirmed_misparse": "wrong_object",
       "identity_rules_sha256": "e84ddc9ca0d8ea796b2f9b1407fddc82ebb4b6d442adaa612c42dc9450350d9d",
       "regression": "scripts/commander-bloodspore-thrinax-regression.mjs"
+    },
+    {
+      "key": "sunforger",
+      "confirmed_misparse": "wrong_zone",
+      "identity_rules_sha256": "2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7",
+      "regression": "scripts/commander-sunforger-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

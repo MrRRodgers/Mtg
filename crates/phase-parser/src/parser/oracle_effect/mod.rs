@@ -20674,9 +20674,30 @@ fn try_parse_reveal_until(tp: TextPair, player: TargetFilter) -> Option<ParsedEf
     if let Some((possessor, rest_orig)) = active_result {
         let player = reveal_player_for_possessor(player, possessor);
         let rest_lower = &count_tp.lower[count_tp.lower.len() - rest_orig.len()..];
-        let (after_count_lower, raw_count) = parse_reveal_until_count(rest_lower).ok()?;
-        let (_, filter_text) = parse_reveal_until_active_filter_text(after_count_lower).ok()?;
-        let filter = build_reveal_until_filter(filter_text);
+        // CR 608.2c + CR 609.3: a sacrifice-count anaphor refers to
+        // the number actually sacrificed by the preceding instruction,
+        // not the announced X. The reveal filter and count are distinct.
+        // This printed form names both the Zombie creature hits and
+        // the Zombies sacrificed this way; do not consume the whole
+        // suffix as an unconstrained card filter after singular "a".
+        let (filter, raw_count) = if all_consuming((
+            tag::<_, _, OracleError<'_>>(
+                "a number of zombie creature cards equal to the number of zombies sacrificed this way",
+            ),
+            opt(tag(".")),
+        ))
+        .parse(rest_lower)
+        .is_ok()
+        {
+            (
+                TargetFilter::Typed(TypedFilter::creature().subtype("Zombie".to_string())),
+                QuantityExpr::Ref { qty: QuantityRef::PreviousEffectCount },
+            )
+        } else {
+            let (after_count_lower, raw_count) = parse_reveal_until_count(rest_lower).ok()?;
+            let (_, filter_text) = parse_reveal_until_active_filter_text(after_count_lower).ok()?;
+            (build_reveal_until_filter(filter_text), raw_count)
+        };
         // CR 107.3c: fail honestly instead of fabricating a raw-text placeholder.
         // `try_parse_reveal_until` takes no `ParseContext`, so there is no
         // antecedent to supply here; the count keeps the legacy seeds.
@@ -53894,9 +53915,74 @@ pub(crate) fn lower_ability_ir_with_provenance(
     // stages, so a library-moving cost keeps the supported stack-using path.
     refuse_linked_paid_cast_in_activated_mana_ability(&mut def, &ir.source_text);
     let mut lowered = transport.finish(def);
+    bind_milled_graveyard_exile_power_token(&mut lowered.value, &ir.source_text);
     lowered.history.extend(mode_history);
     lowered
 }
+
+/// CR 701.17c + CR 608.2c: a mill followed by the exact bounded exile-from-
+/// just-milled-graveyards clause chooses only those creature cards. Preserve
+/// the antecedent cause and public origin, then measure the second move's
+/// exiled cards (not every card milled in the earlier instruction).
+fn bind_milled_graveyard_exile_power_token(def: &mut AbilityDefinition, text: &str) {
+    const BODY: &str = "each player mills three cards. exile up to two creature cards put into graveyards this way. create an x/x blue zombie creature token, where x is the total power of the cards exiled this way";
+    let lower = text.trim().trim_end_matches('.').to_ascii_lowercase();
+    if !matches!(lower.as_str(), t if t == BODY || t.strip_prefix("{2}{u}, {t}: ") == Some(BODY))
+        || !matches!(&*def.effect, Effect::Mill {
+            count: QuantityExpr::Fixed { value: 3 }, target: TargetFilter::Controller,
+            destination: Zone::Graveyard, ..
+        })
+        || def.player_scope.as_ref() != Some(&PlayerFilter::All)
+    {
+        return;
+    }
+    let Some(exile) = def.sub_ability.as_deref_mut() else { return; };
+    if !matches!(&*exile.effect, Effect::Unimplemented { name, .. } if name == "unparsed_verb_arguments") {
+        return;
+    }
+    let Some(token) = exile.sub_ability.as_deref_mut() else { return; };
+    let Effect::Token { name, power, toughness, .. } = &mut *token.effect else { return; };
+    if name.as_str() != "Zombie" {
+        return;
+    }
+    let aggregate = PropertyAggregate::new(AggregateFunction::Sum, ObjectProperty::Power,
+        CardTypeSetSource::TrackedSet {
+            set: TrackedAnaphorSource::ChainSet,
+            caused_by: Some(ThisWayCause::Exiled),
+            filter: None,
+        }).expect("tracked-set power aggregate is valid");
+    let pt = PtValue::Quantity(QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(aggregate) });
+    *power = pt.clone();
+    *toughness = pt;
+    *exile.effect = Effect::ChangeZone {
+        actor: Default::default(),
+        origin: Some(Zone::Graveyard),
+        destination: Zone::Exile,
+        target: TargetFilter::TrackedSetFiltered {
+            id: TrackedSetId(0),
+            filter: Box::new(TargetFilter::Typed(TypedFilter {
+                type_filters: vec![TypeFilter::Creature],
+                properties: vec![FilterProp::InZone { zone: Zone::Graveyard }],
+                ..Default::default()
+            })),
+            caused_by: Some(ThisWayCause::Milled),
+        },
+        owner_library: false,
+        library_shuffle: Default::default(),
+        enter_transformed: false,
+        enters_under: None,
+        enter_tapped: Default::default(),
+        enters_attacking: false,
+        up_to: true,
+        enter_with_counters: Vec::new(),
+        conditional_enter_with_counters: Vec::new(),
+        face_down_profile: None,
+        enters_modified_if: None,
+    };
+    exile.target_choice_timing = crate::types::ability::TargetChoiceTiming::Resolution;
+    exile.sub_link = SubAbilityLink::SequentialSibling;
+}
+
 
 /// CR 602.1a + CR 605.1a: require the completed activation envelope before
 /// classifying this composition. Bare effect-body trial lowerings do not yet

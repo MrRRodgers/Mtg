@@ -6729,10 +6729,20 @@ pub(crate) fn parse_creature_subject_filter(subject: &str) -> Option<TargetFilte
         if let Some(base) = bulk_type_subject_base(descriptor_text) {
             return Some(scoped_subject_filter(base, controller, has_other));
         }
-        // CR 205.3m: Use parse_subtype for irregular plurals (Elves→Elf, Dwarves→Dwarf)
+        // CR 109.2 + CR 205.3m: a bare plural subtype names permanents
+        // of that subtype, not just creatures. Kindred artifacts may be
+        // Zombies as well (e.g. a permanent with changeling). The explicit
+        // "Zombie creatures" form remains Creature-constrained below.
+        // Keep the wider grammar change scoped to Zombie until the other
+        // plural subtype export and gameplay regressions have been audited.
         if let Some((canonical, _)) = parse_subtype(descriptor_text) {
+            let base = if canonical == "Zombie" {
+                TypedFilter::default()
+            } else {
+                TypedFilter::creature()
+            };
             return Some(scoped_subject_filter(
-                TypedFilter::creature().subtype(canonical),
+                base.subtype(canonical),
                 controller,
                 has_other,
             ));

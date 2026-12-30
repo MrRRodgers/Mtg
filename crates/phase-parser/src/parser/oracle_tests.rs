@@ -47477,3 +47477,52 @@ fn bathe_in_light_has_one_color_choice_and_nontargeted_radiance_population() {
     ]))));
     assert!(fanout.sub_ability.is_none());
 }
+
+#[test]
+fn dark_salvation_targeted_token_then_optional_creature_pump() {
+    use crate::types::ability::{MultiTargetSpec, PtValue};
+    use crate::types::mana::ManaColor;
+    let parsed = parse_oracle_text("Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls.", "Dark Salvation", &[], &["Sorcery".into()], &[]);
+    let [root] = parsed.abilities.as_slice() else { panic!("one spell") };
+    let group = root.declares_chosen_group.expect("player declaration");
+    assert!(matches!(root.effect.as_ref(), Effect::Token { owner: TargetFilter::Player, count: QuantityExpr::Ref { qty: QuantityRef::Variable { name } }, colors, power: PtValue::Fixed(2), toughness: PtValue::Fixed(2), .. } if name == "X" && colors == &[ManaColor::Black]));
+    let pump = root.sub_ability.as_deref().expect("separate creature target");
+    assert_eq!(pump.multi_target, Some(MultiTargetSpec::fixed(0, 1)));
+    assert!(pump.optional_targeting);
+    let expected = PtValue::Quantity(QuantityExpr::Multiply {
+        factor: -1,
+        inner: Box::new(QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into()))
+                .controller(ControllerRef::DeclaredPlayer { group })),
+        } }),
+    });
+    assert!(matches!(pump.effect.as_ref(), Effect::Pump { target: TargetFilter::Typed(typed), power, toughness } if *typed == TypedFilter::creature() && *power == expected && *toughness == expected));
+    assert_eq!(pump.duration, Some(Duration::UntilEndOfTurn));
+}
+
+#[test]
+fn wand_of_orcus_grants_deathtouch_to_event_creature_and_your_zombies() {
+    let parsed = parse_oracle_text(
+        "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nWhenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.\nEquip {3}",
+        "Wand of Orcus", &[], &["Artifact".into()], &["Equipment".into()],
+    );
+    assert_eq!(parsed.triggers.len(), 2);
+    let tr = &parsed.triggers[0];
+    assert_eq!(tr.mode, TriggerMode::AttacksOrBlocks);
+    assert_eq!(tr.valid_card, Some(TargetFilter::AttachedTo));
+    let ability = tr.execute.as_ref().expect("attack/block grant");
+    let Effect::GenericEffect { static_abilities, duration, target, .. } = ability.effect.as_ref() else { panic!("typed grant") };
+    assert_eq!(*duration, Some(Duration::UntilEndOfTurn));
+    assert!(target.is_none());
+    assert_eq!(static_abilities.len(), 2);
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::TriggeringSource));
+    assert_eq!(static_abilities[1].affected, Some(TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into())).controller(ControllerRef::You))));
+    for definition in static_abilities {
+        assert!(matches!(definition.modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Deathtouch }]));
+    }
+    let damage = &parsed.triggers[1];
+    assert_eq!(damage.mode, TriggerMode::DamageDone);
+    assert_eq!(damage.valid_source, Some(TargetFilter::AttachedTo));
+    assert_eq!(damage.valid_target, Some(TargetFilter::Player));
+    assert!(matches!(damage.execute.as_ref().unwrap().effect.as_ref(), Effect::Token { count: QuantityExpr::Ref { qty: QuantityRef::EventContextAmount }, .. }));
+}

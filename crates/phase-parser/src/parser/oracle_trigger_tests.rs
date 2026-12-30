@@ -55025,3 +55025,38 @@ fn desert_warfare_phase_threshold_binds_actual_population() {
         rhs: QuantityExpr::Fixed { value: 0 },
     }), None);
 }
+
+#[test]
+fn each_player_hidden_land_choice_batch_then_declining_opponents_draw() {
+    use crate::types::ability::{PerPlayerScope, PossessionAxis, ThisWayCause, ZoneChoiceChooser, ZoneOwner};
+    let t = the_only_trigger(
+        "At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card.",
+        "Kynaios and Tiro of Meletis", &["Creature"], &["Human", "Soldier"],
+    );
+    let root = t.execute.as_deref().expect("draw");
+    assert!(matches!(&*root.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller }));
+    let choice = root.sub_ability.as_deref().expect("collect private choices");
+    assert!(matches!(&*choice.effect, Effect::ChooseFromZone {
+        count: 1, zone: Zone::Hand, zone_owner: ZoneOwner::Each(PerPlayerScope::AllPlayers),
+        chooser: ZoneChoiceChooser::OwningPlayer, candidate_source: ZoneChoiceCandidateSource::Direct,
+        up_to: true, filter: Some(TargetFilter::Typed(filter)), ..
+    } if filter.type_filters == vec![TypeFilter::Land]));
+    let batch = choice.sub_ability.as_deref().expect("simultaneous move");
+    assert!(matches!(&*batch.effect, Effect::ChangeZoneAll {
+        origin: Some(Zone::Hand), destination: Zone::Battlefield,
+        target: TargetFilter::TrackedSet { .. }, enters_under: None, ..
+    }));
+    let draw = batch.sub_ability.as_deref().expect("decliners draw");
+    assert!(matches!(&*draw.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller }));
+    assert!(matches!(draw.player_scope.as_ref(), Some(PlayerFilter::AllExcept {
+        relation: PlayerRelation::Opponent, exclude,
+    }) if matches!(exclude.as_ref(), PlayerFilter::TrackedSetPossessor {
+        relation: PlayerRelation::All, possession: PossessionAxis::Owner,
+        caused_by: Some(ThisWayCause::Returned), filter: TargetFilter::Typed(filter),
+    } if filter.properties.contains(&FilterProp::InZone { zone: Zone::Battlefield }))));
+    let mut unrelated = AbilityDefinition::new(AbilityKind::Spell, Effect::Draw {
+        count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller,
+    });
+    lower_optional_land_choice_batch(&mut unrelated, "draw a card. each player may put a land card from their hand onto the battlefield, then each opponent who didn't loses life");
+    assert!(unrelated.sub_ability.is_none(), "do not bind ambiguous or unrelated text");
+}

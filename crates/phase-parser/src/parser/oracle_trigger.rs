@@ -4356,11 +4356,89 @@ pub(crate) fn lower_trigger_ir_with_provenance(
             Vec::new()
         }
     };
+    if let Some(execute) = def.execute.as_deref_mut() {
+        lower_optional_land_choice_batch(execute, &modifiers.effect_lower);
+    }
     crate::parser::oracle_ir::history_provenance::Lowered {
         value: def,
         history,
     }
 }
+
+/// CR 101.4a + CR 608.2c: collect every seat's optional hidden land choice
+/// before moving the selected objects as a single batch. The draw population
+/// is the opponents whose own hand did not supply a successful battlefield
+/// entry, not the last seat's choice. Recognize the entire three-instruction
+/// template, never an isolated "who didn't" with an ambiguous antecedent.
+fn lower_optional_land_choice_batch(execute: &mut AbilityDefinition, effect_lower: &str) {
+    use crate::types::ability::{PerPlayerScope, PossessionAxis, SubAbilityLink, ThisWayCause, ZoneChoiceChooser, ZoneOwner};
+    use crate::types::identifiers::TrackedSetId;
+    if effect_lower.trim() != "draw a card. each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card."
+        && effect_lower.trim() != "draw a card. each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card"
+    {
+        return;
+    }
+    if !matches!(&*execute.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller })
+    {
+        return;
+    }
+    let mut draw = AbilityDefinition::new(AbilityKind::Spell, Effect::Draw {
+        count: QuantityExpr::Fixed { value: 1 },
+        target: TargetFilter::Controller,
+    });
+    draw.player_scope = Some(PlayerFilter::AllExcept {
+        exclude: Box::new(PlayerFilter::TrackedSetPossessor {
+            relation: PlayerRelation::All,
+            possession: PossessionAxis::Owner,
+            filter: TargetFilter::Typed(TypedFilter {
+                properties: vec![FilterProp::InZone { zone: Zone::Battlefield }],
+                ..Default::default()
+            }),
+            caused_by: Some(ThisWayCause::Returned),
+        }),
+        relation: PlayerRelation::Opponent,
+    });
+    draw.sub_link = SubAbilityLink::SequentialSibling;
+    let mut move_batch = AbilityDefinition::new(AbilityKind::Spell, Effect::ChangeZoneAll {
+        actor: Default::default(),
+        origin: Some(Zone::Hand),
+        destination: Zone::Battlefield,
+        target: TargetFilter::TrackedSet { id: TrackedSetId(0) },
+        enters_under: None,
+        enter_tapped: Default::default(),
+        enters_attacking: false,
+        enter_with_counters: Vec::new(),
+        conditional_enter_with_counters: Vec::new(),
+        face_down_profile: None,
+        library_position: None,
+        library_shuffle: Default::default(),
+        random_order: false,
+        host_restriction: None,
+    });
+    move_batch.sub_link = SubAbilityLink::SequentialSibling;
+    move_batch.sub_ability = Some(Box::new(draw));
+    let mut choice = AbilityDefinition::new(AbilityKind::Spell, Effect::ChooseFromZone {
+        count: 1,
+        zone: Zone::Hand,
+        additional_zones: Vec::new(),
+        zone_owner: ZoneOwner::Each(PerPlayerScope::AllPlayers),
+        filter: Some(TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Land],
+            ..Default::default()
+        })),
+        chooser: ZoneChoiceChooser::OwningPlayer,
+        candidate_source: ZoneChoiceCandidateSource::Direct,
+        reciprocal_role: None,
+        gather_role: None,
+        up_to: true,
+        selection: Default::default(),
+        constraint: None,
+    });
+    choice.sub_link = SubAbilityLink::SequentialSibling;
+    choice.sub_ability = Some(Box::new(move_batch));
+    execute.sub_ability = Some(Box::new(choice));
+}
+
 
 /// CR 603.2c + CR 603.6 + CR 509.3a: where a batched ("one or more") trigger's
 /// event leaves the objects it names, for the events whose whole batch the

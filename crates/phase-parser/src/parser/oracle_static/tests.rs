@@ -49094,3 +49094,28 @@ fn drach_nyen_attachment_power_reads_all_linked_exile_cards() {
         Some(QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject, target_slot: crate::types::ability::PowerTargetSlot::Derived } })
     ));
 }
+
+/// CR 109.2 + CR 205.3m: Zombie Master's two statics distinguish
+/// Zombie creatures from other Zombie permanents (including kindred).
+#[test]
+fn zombie_master_swampwalk_creature_and_regenerate_any_zombie_permanent() {
+    let walk = parse_static_line("Other Zombie creatures have swampwalk.").unwrap();
+    let regen = parse_static_line("Other Zombies have \"{B}: Regenerate ~.\"").unwrap();
+    let Some(TargetFilter::Typed(walk_filter)) = walk.affected else {
+        panic!("expected typed swampwalk anthem");
+    };
+    let Some(TargetFilter::Typed(regen_filter)) = regen.affected else {
+        panic!("expected typed regeneration anthem");
+    };
+    assert_eq!(walk_filter.type_filters, vec![TypeFilter::Creature, TypeFilter::Subtype("Zombie".to_string())]);
+    assert_eq!(regen_filter.type_filters, vec![TypeFilter::Subtype("Zombie".to_string())]);
+    assert_eq!(walk_filter.controller, None);
+    assert_eq!(regen_filter.controller, None);
+    assert_eq!(walk_filter.properties, vec![FilterProp::Another]);
+    assert_eq!(regen_filter.properties, vec![FilterProp::Another]);
+    assert!(walk.modifications.contains(&ContinuousModification::AddKeyword { keyword: Keyword::Landwalk("Swamp".to_string()) }));
+    assert!(regen.modifications.iter().any(|m| matches!(m,
+        ContinuousModification::GrantAbility { definition }
+            if matches!(definition.effect, Effect::Regenerate { target: TargetFilter::SelfRef, .. })
+    )));
+}

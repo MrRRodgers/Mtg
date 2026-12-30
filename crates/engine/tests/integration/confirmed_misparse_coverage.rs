@@ -2968,3 +2968,25 @@ fn cogwork_librarian_implemented_draft_clauses_produce_no_warning_while_unsuppor
         ["Misparse:missing_effect"]
     );
 }
+
+/// The Sunforger search/cast-from-library/then-shuffle chain already works.
+/// The packaged four-seat regression checks red and white instants, exact
+/// costs and filters, free cast provenance, and decline-with-shuffle.
+#[test]
+fn sunforger_wrong_zone_marker_is_retired_without_relaxing_other_markers() {
+    const KEY: &str = "sunforger";
+    let committed = ConfirmedMisparses::committed();
+    assert_eq!(committed.class_of(KEY), None);
+    assert_eq!(committed.class_of("prophetic bolt"), Some(MisparseClass::WrongZone));
+    let raw: Map<String, Value> = [(KEY.to_string(), fixture()[KEY].clone())]
+        .into_iter().collect();
+    let clean = stamped_export(&raw, committed);
+    let db = database(&clean);
+    let current = report(&db);
+    assert!(current[KEY].supported, "{:?}", current[KEY].gap_details);
+    let marked = stamped_export(&clean, &one_row(KEY, MisparseClass::WrongZone));
+    let before = report(&database(&marked));
+    assert!(!before[KEY].supported);
+    assert_eq!(handlers(&before[KEY]), ["Misparse:wrong_zone"]);
+    assert_eq!(stamped_export(&marked, committed), clean);
+}

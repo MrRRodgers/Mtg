@@ -3503,6 +3503,36 @@ fn per_opponent_choices_cover_all_for_each_markers(
     raised > 0 && root_aware_count(scoped, def_tree_per_opponent_choice_count) >= raised
 }
 
+/// CR 608.2c: a per-player creature choice in each player's graveyard is
+/// the cardinality of a tracked selection, not a QuantityExpr. Admit only
+/// the explicit single marker and its paired mass move into the controller's
+/// battlefield. This does not exempt other (e.g. mixed-type) entry choices.
+fn per_player_graveyard_creature_choice_covers_marker(
+    cleaned: &str,
+    markers: &[&'static str],
+    scoped: &ParsedAbilities,
+) -> bool {
+    use crate::types::ability::{ControllerRef, TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser};
+    if markers != ["for each "]
+        || cleaned.matches("for each ").count() != 1
+        || !cleaned.contains("for each player, choose a creature card in that player's graveyard. put those cards onto the battlefield under your control")
+    {
+        return false;
+    }
+    unit_roots(scoped).filter(|root| {
+        matches!(root.effect.as_ref(), Effect::ChooseFromZone {
+            count: 1, zone: Zone::Graveyard, zone_owner: ZoneOwner::Each(PerPlayerScope::AllPlayers),
+            filter: Some(filter), chooser: ZoneChoiceChooser::Controller,
+            candidate_source: ZoneChoiceCandidateSource::Direct, up_to: false, ..
+        } if *filter == TargetFilter::Typed(TypedFilter::creature()))
+            && root.sub_ability.as_deref().is_some_and(|change| matches!(change.effect.as_ref(),
+                Effect::ChangeZoneAll {
+                    origin: Some(Zone::Graveyard), destination: Zone::Battlefield,
+                    target: TargetFilter::TrackedSet { id }, enters_under: Some(ControllerRef::You), ..
+                } if id.0 == 0) && change.forward_result)
+    }).count() == 1
+}
+
 /// CR 205.2 + CR 608.2c/d: true when every `"for each "` occurrence the line
 /// raises is a card-type iteration represented by a `DistinctCardTypes`
 /// `ChooseFromZone` constraint.
@@ -3987,6 +4017,9 @@ fn detect_dynamic_qty(
     // Meteor) realizes its iteration as a per-opponent `ChooseFromZone`
     // population; one choice discharges one raised "for each " occurrence.
     if per_opponent_choices_cover_all_for_each_markers(cleaned, &markers, scoped) {
+        return;
+    }
+    if per_player_graveyard_creature_choice_covers_marker(cleaned, &markers, scoped) {
         return;
     }
     // CR 303.4i: a single Aura copy per other attacking host carries its
@@ -17789,6 +17822,28 @@ this spell's mana cost.\nDestroy target attacking creature without flying.",
             &["Sorcery"],
         );
         assert_eq!(swallows_for(&parsed, "DynamicQty").len(), 1);
+    }
+
+    #[test]
+    fn ghouls_night_out_chooses_each_graveyard_and_grants_permanent_decayed() {
+        let text = "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed.";
+        let parsed = parse_named(text, "Ghouls' Night Out", &["Sorcery"]);
+        assert!(!any_ability_has_unimplemented(&parsed));
+        assert!(per_player_graveyard_creature_choice_covers_marker(&text.to_ascii_lowercase(), &["for each "], &parsed));
+        assert!(!has_swallowed_detector(&parsed, "DynamicQty"), "{:?}", parsed.parse_warnings);
+        let decayed = parsed.abilities[0].sub_ability.as_deref().unwrap().sub_ability.as_deref().unwrap().sub_ability.as_deref().unwrap();
+        assert_eq!(decayed.duration, Some(Duration::Permanent));
+        assert!(matches!(decayed.effect.as_ref(), Effect::GenericEffect { duration: Some(Duration::Permanent), static_abilities, .. }
+            if static_abilities.iter().any(|def| def.modifications.iter().any(|m| matches!(m, ContinuousModification::AddKeyword { keyword: crate::types::keywords::Keyword::Decayed })))));
+        assert!(!per_player_graveyard_creature_choice_covers_marker(&format!("{} For each creature, draw a card.", text.to_ascii_lowercase()).to_ascii_lowercase(), &["for each "], &parsed));
+        let mut wrong = parsed.clone();
+        if let Effect::ChooseFromZone { zone_owner, .. } = wrong.abilities[0].effect.as_mut() {
+            *zone_owner = ZoneOwner::Each(PerPlayerScope::Opponents);
+        } else { panic!("expected per-player choice"); }
+        assert!(!per_player_graveyard_creature_choice_covers_marker(&text.to_ascii_lowercase(), &["for each "], &wrong));
+        let stated = parse_named("Put target creature card from a graveyard onto the battlefield under your control. It gains decayed until end of turn.", "Probe", &["Sorcery"]);
+        let grant = stated.abilities[0].sub_ability.as_deref().unwrap();
+        assert_eq!(grant.duration, Some(Duration::UntilEndOfTurn));
     }
 
     /// CR 102.2 + CR 608.2c: Ultimate Magic: Meteor's "for each opponent,

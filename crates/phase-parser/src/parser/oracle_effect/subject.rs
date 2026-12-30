@@ -7176,6 +7176,22 @@ fn build_continuous_clause(
         duration
     };
 
+    // CR 611.2a + CR 702.147: the Decayed grant to a referenced population
+    // (Ghouls' Night Out) states no duration and lasts for each object until
+    // it leaves the battlefield. An explicit clause duration still wins.
+    let duration = if duration.is_none()
+        && ctx.stated_clause_duration.is_none()
+        && !names_deferred
+        && matches!(&affected, TargetFilter::ParentTarget)
+        && matches!(modifications.as_slice(), [ContinuousModification::AddKeyword {
+            keyword: crate::types::keywords::Keyword::Decayed,
+        }])
+    {
+        Some(Duration::Permanent)
+    } else {
+        duration
+    };
+
     // CR 205.1b + CR 611.2a: an additive type grant — "becomes a <type> in
     // addition to its other [creature] types" (Sensei Golden-Tail's training
     // grant: "gains bushido 1 and becomes a Samurai in addition to its other

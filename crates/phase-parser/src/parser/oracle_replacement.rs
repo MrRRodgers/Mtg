@@ -4052,6 +4052,18 @@ fn parse_clone_suffix<'a>(
     // Replacement-form clones don't have a "current trigger" — `has this
     // ability` arms inside an except clause decline gracefully when the
     // context's `current_trigger_index` is `None`.
+    // CR 702.128a + CR 707.9b: Vizier-style Embalm copy exceptions belong
+    // to the embalming CopyTokenOf, not a normal card's copy replacement.
+    // The token-entry engine folds that token spec into the chosen copy.
+    // Consume only the complete conditional bundle so no ordinary clone
+    // acquires these modifications and no unrelated except clause is lost.
+    let embalm_suffix = remaining.trim().trim_end_matches('.');
+    if matches!(embalm_suffix,
+        ", except if ~ was embalmed, the token has no mana cost, it's white, and it's a zombie in addition to its other types"
+        | ", except if this creature was embalmed, the token has no mana cost, it's white, and it's a zombie in addition to its other types")
+    {
+        return (mana_value_limit, duration, Vec::new(), "");
+    }
     let (post_except, modifications) =
         parse_except_clause(remaining, card_name, &ParseContext::default())
             .unwrap_or((remaining, Vec::new()));
@@ -30273,6 +30285,19 @@ Escape—{4}{B}{G}, Exile six other cards from your graveyard.";
             }
             other => panic!("Expected BecomeCopy, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn vizier_conditional_embalm_exceptions_do_not_modify_normal_clone() {
+        let def = parse_replacement_line(
+            "You may have this creature enter as a copy of any creature on the battlefield, except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.",
+            "Vizier of Many Faces",
+        ).unwrap();
+        let execute = def.execute.as_ref().unwrap();
+        assert!(matches!(execute.effect.as_ref(), Effect::BecomeCopy {
+            additional_modifications, duration: None, ..
+        } if additional_modifications.is_empty()));
+        assert!(execute.sub_ability.is_none());
     }
 
     #[test]

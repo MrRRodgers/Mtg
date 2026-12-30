@@ -12492,6 +12492,88 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 115.1/601.2c: the first instruction targets a player; the
+    // optional second target is a creature, chosen on announcement.
+    // CR 608.2c: count that announced player's Zombies only after token creation.
+    if oracle_text.trim() == "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls." {
+        use crate::types::ability::{MultiTargetSpec, PtValue};
+        use crate::types::mana::ManaColor;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let (Some(group), Effect::Pump { target: TargetFilter::Player, .. }) =
+                (root.declares_chosen_group, root.effect.as_ref())
+            {
+                if root.sub_ability.is_none() {
+                    let mut pump = root.clone();
+                    pump.declares_chosen_group = None;
+                    pump.description = None;
+                    pump.optional_targeting = true;
+                    pump.multi_target = Some(MultiTargetSpec::fixed(0, 1));
+                    pump.sub_link = SubAbilityLink::SequentialSibling;
+                    let negative_count = PtValue::Quantity(QuantityExpr::Multiply {
+                        factor: -1,
+                        inner: Box::new(QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into()))
+                                .controller(ControllerRef::DeclaredPlayer { group })),
+                        } }),
+                    });
+                    pump.effect = Box::new(Effect::Pump {
+                        power: negative_count.clone(),
+                        toughness: negative_count,
+                        target: TargetFilter::Typed(TypedFilter::creature()),
+                    });
+                    root.effect = Box::new(Effect::Token {
+                        name: "Zombie".into(),
+                        power: PtValue::Fixed(2),
+                        toughness: PtValue::Fixed(2),
+                        types: vec!["Creature".into(), "Zombie".into()],
+                        colors: vec![ManaColor::Black],
+                        keywords: vec![],
+                        tapped: false,
+                        count: QuantityExpr::Ref { qty: QuantityRef::Variable { name: "X".into() } },
+                        owner: TargetFilter::Player,
+                        attach_to: None,
+                        enters_attacking: false,
+                        attack_destination: Default::default(),
+                        enters_blocking: None,
+                        supertypes: vec![],
+                        static_abilities: vec![],
+                        enter_with_counters: vec![],
+                        additional_members: vec![],
+                    });
+                    root.duration = None;
+                    root.sub_ability = Some(Box::new(pump));
+                }
+            }
+        }
+    }
+    // CR 603.3 + CR 611.2c: the attack/block event's creature and the
+    // resolving controller's Zombies are two non-targeted populations. The
+    // current attachment is not reread to identify the event creature.
+    if oracle_text.trim() == "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nWhenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.\nEquip {3}" {
+        if let Some(trigger) = parsed.triggers.first_mut().filter(|tr| {
+            tr.mode == TriggerMode::AttacksOrBlocks && tr.valid_card == Some(TargetFilter::AttachedTo)
+        }) {
+            if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                ability.sub_ability.is_none() && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, description }
+                    if name == "unbound_subject" && description.as_deref() == Some("it and Zombies you control gain deathtouch until end of turn"))
+            }) {
+                let grant = |affected| StaticDefinition::new(StaticMode::Continuous)
+                    .affected(affected)
+                    .modifications(vec![ContinuousModification::AddKeyword { keyword: Keyword::Deathtouch }])
+                    .description("gain deathtouch".into());
+                execute.effect = Box::new(Effect::GenericEffect {
+                    static_abilities: vec![
+                        grant(TargetFilter::TriggeringSource),
+                        grant(TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into())).controller(ControllerRef::You))),
+                    ],
+                    duration: Some(Duration::UntilEndOfTurn),
+                    target: None,
+                    end_cost: None,
+                });
+                execute.duration = Some(Duration::UntilEndOfTurn);
+            }
+        }
+    }
     // CR 105.4 + CR 608.2c + CR 611.2c + CR 702.16: the Radiance
     // protection grant chooses one color only during resolution. Only the
     // printed target is selected on announcement; all other creatures sharing

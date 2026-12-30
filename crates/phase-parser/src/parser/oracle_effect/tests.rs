@@ -58944,6 +58944,31 @@ fn one_sided_fight_guard_skips_pronoun_only_rider() {
 // ── RevealUntil tests ──
 
 #[test]
+fn empty_the_laboratory_reveals_actual_zombies_sacrificed() {
+    let parsed = parse_oracle_text(
+        "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+        "Empty the Laboratory", &[], &["Sorcery".into()], &[],
+    );
+    assert_eq!(parsed.abilities.len(), 1);
+    let root = &parsed.abilities[0];
+    assert!(matches!(&*root.effect, Effect::Sacrifice {
+        count: crate::types::ability::SacrificeSelection::Count(QuantityExpr::Ref { qty: QuantityRef::Variable { name } }), ..
+    } if name == "X"));
+    let reveal = root.sub_ability.as_deref().expect("reveal follow-up");
+    assert!(matches!(&*reveal.effect, Effect::RevealUntil {
+        player: TargetFilter::Controller,
+        filter: TargetFilter::Typed(TypedFilter { type_filters, .. }),
+        count: QuantityExpr::Ref { qty: QuantityRef::PreviousEffectCount },
+        kept_destination: Zone::Battlefield,
+        rest_destination: Zone::Library,
+        rest_order: DigRestOrder::Random,
+        ..
+    } if type_filters.contains(&TypeFilter::Creature) &&
+         type_filters.contains(&TypeFilter::Subtype("Zombie".to_string()))),
+        "wrong reveal count/filter/destination: {:?}", reveal.effect);
+}
+
+#[test]
 fn reveal_until_creature_to_hand_rest_to_library() {
     let def = parse_effect_chain(
             "Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.",
@@ -132952,4 +132977,33 @@ fn druidic_satchel_independent_reveal_type_gates_and_subject() {
         if matches!(condition.as_ref(), AbilityCondition::RevealedHasCardType { card_types, .. } if card_types == &[CoreType::Creature, CoreType::Land])));
     assert_eq!(life.sub_link, SubAbilityLink::SequentialSibling);
     assert!(life.sub_ability.is_none());
+}
+
+#[test]
+fn stitcher_geralf_binds_milled_creatures_then_exiled_power_sum() {
+    let body = "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.";
+    let def = parse_effect_chain(body, AbilityKind::Activated);
+    assert!(matches!(&*def.effect, Effect::Mill {
+        count: QuantityExpr::Fixed { value: 3 }, target: TargetFilter::Controller,
+        destination: Zone::Graveyard, ..
+    }));
+    assert_eq!(def.player_scope, Some(PlayerFilter::All));
+    let exile = def.sub_ability.as_deref().expect("exile up to two");
+    assert!(matches!(&*exile.effect, Effect::ChangeZone {
+        origin: Some(Zone::Graveyard), destination: Zone::Exile, up_to: true,
+        target: TargetFilter::TrackedSetFiltered { id, filter, caused_by: Some(ThisWayCause::Milled) }, ..
+    } if id.0 == 0 && matches!(filter.as_ref(), TargetFilter::Typed(f) if f.type_filters == vec![TypeFilter::Creature] && f.properties.contains(&FilterProp::InZone { zone: Zone::Graveyard }))));
+    assert_eq!(exile.target_choice_timing, crate::types::ability::TargetChoiceTiming::Resolution);
+    assert_eq!(exile.multi_target.as_ref().expect("up to two").min, QuantityExpr::Fixed { value: 0 });
+    assert_eq!(exile.multi_target.as_ref().unwrap().max, Some(QuantityExpr::Fixed { value: 2 }));
+    let token = exile.sub_ability.as_deref().expect("Zombie token");
+    let Effect::Token { power, toughness, .. } = &*token.effect else { panic!("not token"); };
+    assert_eq!(power, toughness);
+    assert!(matches!(power, PtValue::Quantity(QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(agg) })
+        if agg.function() == AggregateFunction::Sum && agg.property() == ObjectProperty::Power
+        && matches!(agg.source(), CardTypeSetSource::TrackedSet { caused_by: Some(ThisWayCause::Exiled), .. })));
+    let mut unrelated = def.clone();
+    let prior = unrelated.clone();
+    bind_milled_graveyard_exile_power_token(&mut unrelated, "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X artifact creature token.");
+    assert_eq!(unrelated, prior);
 }
