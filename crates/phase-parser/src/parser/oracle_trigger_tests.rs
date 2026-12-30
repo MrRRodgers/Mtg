@@ -55091,3 +55091,20 @@ fn scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players() {
         caused_by: Some(ThisWayCause::Discarded), filter: Some(TargetFilter::Typed(f)), ..
     } if f.properties.contains(&FilterProp::Owned { controller: ControllerRef::ScopedPlayer }))));
 }
+
+#[test]
+fn wildfire_devils_explicitly_binds_random_players_graveyard_choice() {
+    let source = "When this creature enters and at the beginning of your upkeep, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.";
+    let parsed = parse_oracle_text(source, "Wildfire Devils", &[], &["Creature".to_string()], &["Devil".to_string()]);
+    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
+    assert_eq!(parsed.triggers.len(), 2);
+    for trigger in parsed.triggers {
+        let root = trigger.execute.as_deref().expect("random choice");
+        let exile = root.sub_ability.as_deref().expect("exile");
+        assert_eq!(exile.target_choice_timing, TargetChoiceTiming::Resolution);
+        assert!(exile.target_chooser.as_ref().is_some_and(|r| r.chosen_player_index() == Some(0)));
+        let copy = exile.sub_ability.as_deref().expect("cast copy");
+        assert!(matches!(&*copy.effect, Effect::CastCopyOfCard { .. }));
+        assert!(copy.target_chooser.is_none());
+    }
+}

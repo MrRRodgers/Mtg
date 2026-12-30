@@ -4364,11 +4364,38 @@ pub(crate) fn lower_trigger_ir_with_provenance(
     if let Some(execute) = def.execute.as_deref_mut() {
         bind_discarded_greatest_mana_value_loss(execute, &modifiers.effect_lower);
     }
+    if let Some(execute) = def.execute.as_deref_mut() {
+        bind_random_player_graveyard_choice(execute, &modifiers.effect_lower);
+    }
     crate::parser::oracle_ir::history_provenance::Lowered {
         value: def,
         history,
     }
 }
+
+/// CR 608.2d: "that player exiles ..." after a random player choice names the
+/// chooser as well as the instruction performer. The spell copy is still
+/// offered to its controller. Require the full text and typed choice/actor
+/// shape so unrelated random selections cannot acquire a new chooser.
+fn bind_random_player_graveyard_choice(execute: &mut AbilityDefinition, text: &str) {
+    if text.trim().trim_end_matches('.') != "choose a player at random. that player exiles an instant or sorcery card from their graveyard. copy that card. you may cast the copy without paying its mana cost" {
+        return;
+    }
+    if !matches!(&*execute.effect, Effect::Choose { choice_type: crate::types::ability::ChoiceType::Player { .. }, selection: crate::types::ability::TargetSelectionMode::Random, .. }) {
+        return;
+    }
+    let Some(exile) = execute.sub_ability.as_deref_mut() else { return; };
+    let Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Exile, actor: LibraryInstructionActor::Player { player }, .. } = &*exile.effect else { return; };
+    if player.chosen_player_index() == Some(0)
+        && exile.target_choice_timing == TargetChoiceTiming::Resolution
+        && exile.sub_ability.as_deref().is_some_and(|copy| matches!(&*copy.effect, Effect::CastCopyOfCard { .. }))
+    {
+        exile.target_chooser = Some(player.clone());
+    }
+}
+
+
+
 
 /// CR 101.4a + CR 608.2c + CR 701.9c: compare each opponent's known discarded
 /// mana value against the maximum over the settled simultaneous discard
