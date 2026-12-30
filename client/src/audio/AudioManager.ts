@@ -3,6 +3,7 @@ import { usePreferencesStore } from "../stores/preferencesStore";
 import { useAudioHealthStore } from "../stores/audioHealthStore";
 
 import { fetchWithCache } from "./audioCache";
+import { BufferedMusic, usesBufferedMobileMusic, type MusicPlayback } from "./BufferedMusic";
 import { PLANESWALKER_THEME } from "./planeswalkerTheme";
 import { findManifest, resolveTheme } from "./themeRegistry";
 import type {
@@ -62,7 +63,7 @@ class AudioManager {
   private sfxBuffers = new Map<string, AudioBuffer>();
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
-  private currentAudio: HTMLAudioElement | null = null;
+  private currentAudio: MusicPlayback | null = null;
   private trackOrder: ThemeTrack[] = [];
   private trackIndex = 0;
   private isWarmedUp = false;
@@ -72,7 +73,7 @@ class AudioManager {
   /** Incremented on every context/theme change to invalidate stale timeouts. */
   private generation = 0;
   /** Separate element for victory/defeat stingers, so setContext can stop them. */
-  private stingerAudio: HTMLAudioElement | null = null;
+  private stingerAudio: MusicPlayback | null = null;
   private lifecycleInstalled = false;
   private pageAway = false;
   private frozen = false;
@@ -80,7 +81,8 @@ class AudioManager {
   private lifecycleGeneration = 0;
   private needsForegroundRecovery = false;
   private musicWanted = false;
-  private readonly fadingAudio = new Set<HTMLAudioElement>();
+  private readonly fadingAudio = new Set<MusicPlayback>();
+  private mobileMusicSilent = false;
   private readonly musicTimers = new Set<ReturnType<typeof setTimeout>>();
   private readonly activeSfx = new Map<AudioScheduledSourceNode, () => void>();
 
@@ -133,6 +135,12 @@ class AudioManager {
    */
   disable(): void {
     this.disabled = true;
+    if (usesBufferedMobileMusic()) {
+      this.currentAudio?.pause();
+      this.stopStinger();
+      this.cancelMusicTimers();
+      this.stopTransientSfx();
+    }
   }
 
   get isDisabled(): boolean {
@@ -162,6 +170,7 @@ class AudioManager {
     this.musicGain.connect(this.ctx.destination);
 
     this.applySavedGains();
+    this.mobileMusicSilent = this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0;
     this.isWarmedUp = true;
   }
 
@@ -407,6 +416,17 @@ class AudioManager {
       return;
     }
 
+    if (usesBufferedMobileMusic()) {
+      // A mobile soundtrack owns at most one decoded track. Retire the
+      // previous route immediately rather than overlapping two full buffers.
+      this.stopMusic(0);
+      this.cancelMusicTimers();
+      this.crossfadeInProgress = false;
+      this.resetMusicGain();
+      this.startMusic();
+      return;
+    }
+
     if (this.currentAudio) {
       // Crossfade: fade out old track, then fade in new track after overlap
       const fadeDuration = 1.5;
@@ -449,6 +469,13 @@ class AudioManager {
     }
 
     // Rebuild and restart with phase-appropriate tracks
+    if (this.currentAudio && usesBufferedMobileMusic()) {
+      this.generation++;
+      this.stopMusic(0);
+      this.resetMusicGain();
+      this.startMusic();
+      return;
+    }
     if (this.currentAudio) {
       this.crossfadeInProgress = true;
       this.generation++;
@@ -518,20 +545,26 @@ class AudioManager {
     // Stop any previously playing stinger
     this.stopStinger();
 
-    // Play stinger on a separate Audio element — NOT stored in this.currentAudio
+    // Separate one-shot voice, not part of the track rotation.
     const track = tracks[Math.floor(Math.random() * tracks.length)];
-    const audio = new Audio(track.url);
-    audio.crossOrigin = "anonymous";
-    const source = this.ctx.createMediaElementSource(audio);
-    source.connect(this.musicGain);
-
+    const life = this.lifecycleGeneration;
+    const gen = this.generation;
+    const ctx = this.ctx;
+    const allowed = () => !this.disabled && !this.outputBlocked() &&
+      this.lifecycleGeneration === life && this.generation === gen &&
+      this.ctx === ctx && this.stingerAudio === audio &&
+      this.computeEffectiveMusicGain(usePreferencesStore.getState()) > 0;
+    const audio: MusicPlayback = this.createMusicPlayback(track.url, allowed);
     this.stingerAudio = audio;
     audio.addEventListener("ended", () => {
-      if (this.stingerAudio === audio) this.stingerAudio = null;
+      if (this.stingerAudio === audio) {
+        this.releaseMusic(audio);
+        this.stingerAudio = null;
+      }
     });
 
     audio.play().then(() => {
-      if (this.outputBlocked() || this.stingerAudio !== audio || this.disabled) audio.pause();
+      if (!allowed()) this.releaseMusic(audio);
     }).catch(() => {
       /* stinger playback failed — silent fallback */
     });
@@ -593,9 +626,9 @@ class AudioManager {
     const audio = this.currentAudio;
     this.currentAudio = null;
 
-    if (fadeOut <= 0 || this.outputBlocked()) {
+    if (fadeOut <= 0 || this.outputBlocked() || audio instanceof BufferedMusic) {
       // Immediate stop — no deferred pause that can race with new playback
-      audio.pause();
+      this.releaseMusic(audio);
     } else {
       const now = this.ctx.currentTime;
       this.musicGain.gain.cancelScheduledValues(now);
@@ -604,7 +637,7 @@ class AudioManager {
 
       this.fadingAudio.add(audio);
       this.scheduleMusic(() => {
-        audio.pause();
+        this.releaseMusic(audio);
         this.fadingAudio.delete(audio);
       }, fadeOut * 1000);
     }
@@ -654,6 +687,22 @@ class AudioManager {
     // otherwise override the hidden-page silence on some audio clocks.
     this.sfxGain.gain.setValueAtTime(this.sfxGain.gain.value, now);
     this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+    if (usesBufferedMobileMusic()) {
+      const prefs = usePreferencesStore.getState();
+      const silent = this.computeEffectiveMusicGain(prefs) <= 0;
+      const wasSilent = this.mobileMusicSilent;
+      this.mobileMusicSilent = silent;
+      if (silent) {
+        this.currentAudio?.pause();
+        this.stopStinger();
+        this.cancelMusicTimers();
+        this.needsForegroundRecovery = true;
+      } else if (wasSilent && !this.outputBlocked() && !this.disabled) {
+        this.resumeContext();
+        this.resumeForegroundMusic();
+      }
+      if (this.computeEffectiveSfxGain(prefs) <= 0) this.stopTransientSfx();
+    }
   }
 
   /** Stop music, close AudioContext. */
@@ -667,7 +716,7 @@ class AudioManager {
     this.stopTransientSfx();
     this.stopStinger();
     if (this.currentAudio) {
-      this.currentAudio.pause();
+      this.releaseMusic(this.currentAudio);
       this.currentAudio = null;
     }
     if (this.ctx) {
@@ -806,7 +855,7 @@ class AudioManager {
     }
   }
 
-  private tryPlayMusic(audio: HTMLAudioElement, gen: number): void {
+  private tryPlayMusic(audio: MusicPlayback, gen: number): void {
     const life = this.lifecycleGeneration;
     const ctx = this.ctx;
     const allowed = () => !this.disabled && !this.outputBlocked() &&
@@ -851,7 +900,7 @@ class AudioManager {
   private cancelMusicTimers(): void {
     for (const timer of this.musicTimers) clearTimeout(timer);
     this.musicTimers.clear();
-    for (const audio of this.fadingAudio) audio.pause();
+    for (const audio of this.fadingAudio) this.releaseMusic(audio);
     this.fadingAudio.clear();
   }
 
@@ -874,7 +923,7 @@ class AudioManager {
 
   private stopStinger(): void {
     if (this.stingerAudio) {
-      this.stingerAudio.pause();
+      this.releaseMusic(this.stingerAudio);
       this.stingerAudio = null;
     }
   }
@@ -957,6 +1006,33 @@ class AudioManager {
     }
   }
 
+  /** Existing desktop/Tauri media pipeline stays unchanged. Mobile browsers
+   * use the already-open Web Audio context without a seekable media element. */
+  private createMusicPlayback(url: string, allowed: () => boolean): MusicPlayback {
+    const ctx = this.ctx!;
+    const gain = this.musicGain!;
+    if (usesBufferedMobileMusic()) {
+      // The reviewed built-in tracks already ship in public/audio/music.
+      // Prefer the same-origin packaged copies instead of a CDN fetch for
+      // these tracks; custom manifest URLs keep their existing semantics.
+      const name = url.split("/").pop();
+      const bundled = this.activeTheme.manifest.id === PLANESWALKER_THEME.id &&
+        Object.values(PLANESWALKER_THEME.music).some((tracks) => tracks?.some((track) => track.url === name));
+      const musicUrl = bundled ? `${import.meta.env.BASE_URL}audio/music/${name}` : url;
+      return new BufferedMusic(ctx, gain, musicUrl, allowed);
+    }
+    const audio = new Audio(url);
+    audio.crossOrigin = "anonymous";
+    const source = ctx.createMediaElementSource(audio);
+    source.connect(gain);
+    return audio;
+  }
+
+  private releaseMusic(audio: MusicPlayback): void {
+    if (audio instanceof BufferedMusic) audio.dispose();
+    else audio.pause();
+  }
+
   private playTrack(): void {
     if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain ||
         this.computeEffectiveMusicGain(usePreferencesStore.getState()) <= 0) return;
@@ -964,16 +1040,17 @@ class AudioManager {
     const track = this.trackOrder[this.trackIndex];
     if (!track) return;
 
-    const audio = new Audio(track.url);
-    audio.crossOrigin = "anonymous";
-    const source = this.ctx.createMediaElementSource(audio);
-    source.connect(this.musicGain);
-
-    this.currentAudio = audio;
-
-    // Capture generation so the continuations below become no-ops if a context
-    // change or stopMusic has occurred since this track started.
+    // Capture generation so a stale fetch/decode cannot start after a route,
+    // theme, mute, or context replacement. The browser voice checks this
+    // independently across each asynchronous boundary.
     const gen = this.generation;
+    const ctx = this.ctx;
+    const allowed = () => !this.disabled && !this.outputBlocked() &&
+      this.generation === gen && this.ctx === ctx && this.currentAudio === audio &&
+      this.computeEffectiveMusicGain(usePreferencesStore.getState()) > 0;
+    if (this.currentAudio instanceof BufferedMusic) this.releaseMusic(this.currentAudio);
+    const audio: MusicPlayback = this.createMusicPlayback(track.url, allowed);
+    this.currentAudio = audio;
     audio.addEventListener("ended", () => {
       if (this.disabled || this.outputBlocked() || this.generation !== gen || this.currentAudio !== audio) return;
       this.crossfadeTo(this.nextTrackIndex());
@@ -984,6 +1061,15 @@ class AudioManager {
 
   private crossfadeTo(nextIndex: number, duration = 2.5): void {
     if (this.disabled || this.outputBlocked() || !this.ctx || !this.musicGain) return;
+
+    if (usesBufferedMobileMusic()) {
+      if (this.currentAudio) this.releaseMusic(this.currentAudio);
+      this.currentAudio = null;
+      this.trackIndex = nextIndex;
+      this.resetMusicGain();
+      this.playTrack();
+      return;
+    }
 
     this.crossfadeInProgress = true;
 
