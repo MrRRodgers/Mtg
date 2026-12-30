@@ -1,0 +1,108 @@
+name: Commander foreground music review
+on:
+  push:
+    branches: [commander-foreground-music-review-v4]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  foreground-audio:
+    name: Verify mobile foreground audio in packaged web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [fixed]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore exact H runtime for the negative control
+        if: matrix.version == 'old'
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin 27b757b614cd678a65a5429d497e337e1bda9035
+          git checkout 27b757b614cd678a65a5429d497e337e1bda9035 -- client/src/audio/AudioManager.ts
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 52855648306
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-h
+      - name: Restore exact H WebAssembly and card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm engine_wasm.d.ts engine_wasm_bg.wasm.d.ts draft_wasm.js draft_wasm_bg.wasm draft_wasm.d.ts draft_wasm_bg.wasm.d.ts; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-h" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' 4d88b7ee59488f1ef15e27fa6dd7d779fd5ff5e1e2e3957b5e1e053b6aa9ca95 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          curl -fLsS --retry 3 https://mrrrodgers.github.io/Mtg/card-data-04ec4308688645ce.json -o client/public/card-data-04ec4308688645ce.json
+          printf '%s  %s\n' 04ec4308688645ce6fc616912973c4a34dd35a3619d3998e8c17c8c47bdf7f62 client/public/card-data-04ec4308688645ce.json | sha256sum --check
+      - name: Build and run audio regressions
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: "${{ matrix.version == 'fixed' && 'https://data.phase-rs.dev/audio' || '' }}"
+          CARD_DATA_URL: /Mtg/card-data-04ec4308688645ce.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          if [ "${{ matrix.version }}" = fixed ]; then
+            pnpm exec vitest run --coverage.enabled=false src/audio/__tests__/AudioManager.test.ts src/audio/__tests__/AudioManagerDisabled.test.ts src/audio/__tests__/BufferedMusic.test.ts src/components/chrome/__tests__/VolumeControl.test.tsx src/startup/__tests__/preloadAssets.test.ts
+          fi
+          pnpm build
+          test -s dist/audio/music/planeswalker-menu-main.m4a
+      - name: Quantify Android decoded-memory budget from packaged soundtrack metadata
+        if: matrix.version == 'fixed'
+        working-directory: client
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib, subprocess, json, math
+          entries = []
+          for path in sorted(pathlib.Path("dist/audio/music").glob("planeswalker-*.m4a")):
+              meta = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate:format=duration", "-of", "json", str(path)]))
+              duration = float(meta["format"]["duration"])
+              channels = int(meta["streams"][0]["channels"])
+              projected = math.ceil(duration*24000)*channels*4
+              encoded = path.stat().st_size
+              entries.append((projected,path.name,duration,channels,encoded))
+              print(path.name, "duration", duration, "channels", channels, "encoded", encoded, "projected24kPCM", projected)
+          assert len(entries) == 15, len(entries)
+          assert all(entry[4] <= 6*1024*1024 and entry[0] <= 48*1024*1024 for entry in entries), entries
+          print("MAXIMUM PACKAGED ANDROID TRACK PCM", max(entries))
+          PY
+      - name: Real packaged foreground music on Chromium and WebKit
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          COMMANDER_AUDIO_EXPECT_OLD: "${{ matrix.version == 'old' && '1' || '0' }}"
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-foreground-music.config.ts
+      - name: Preserve actual SFX, mute and background regression coverage
+        if: matrix.version == 'fixed'
+        working-directory: client
+        run: |
+          pnpm exec playwright test --config playwright.commander-audio.config.ts --output test-results-sfx
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commander-foreground-music-proof-${{ matrix.version }}
+          path: |
+            client/test-results
+            client/test-results-sfx
+          if-no-files-found: ignore
