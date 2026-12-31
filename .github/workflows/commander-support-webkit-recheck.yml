@@ -1,4 +1,4 @@
-name: Support launcher WebKit repeat diagnostic (no deploy)
+name: Restored notice pointer-through review (no deploy)
 on:
   push:
     branches: [commander-support-webkit-recheck]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       NODE_OPTIONS: --max-old-space-size=4096
       VITE_BASE_PATH: /Mtg/
@@ -45,20 +45,47 @@ jobs:
           printf '%s  %s\n' 04ec4308688645ce6fc616912973c4a34dd35a3619d3998e8c17c8c47bdf7f62 "client/public/$filename" | sha256sum --check
           echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
           echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
-      - name: Build the exact production package and repeat failing WebKit fixture
+      - name: Prove the authentic notice intercepts the old production launcher
         working-directory: client
         shell: bash
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps webkit
+          pnpm exec playwright install --with-deps webkit chromium
+          path=src/components/board/ResolutionProgressOverlay.tsx
+          cp "$path" "$RUNNER_TEMP/ResolutionProgressOverlay-new.tsx"
+          trap 'cp "$RUNNER_TEMP/ResolutionProgressOverlay-new.tsx" "$path"' EXIT
+          git show d75149dde3a1450130b326ea1b43c058e03bc434:client/src/components/board/ResolutionProgressOverlay.tsx > "$path"
           pnpm build
-          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-landscape-support-summary.spec.ts --grep 'auto support 568x320 commander inline' --repeat-each=8 --workers=1 2>&1 | tee "$RUNNER_TEMP/support-repeats.log"
-      - name: Retain diagnostics only (no Pages)
+          set +e
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-landscape-support-summary.spec.ts --grep 'restored automation notice stays visible' > "$RUNNER_TEMP/notice-old-red.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/notice-old-red.log"
+          test "$code" -ne 0
+          grep -Fq 'RESTORE_NOTICE_MUST_PASS_POINTER' "$RUNNER_TEMP/notice-old-red.log"
+      - name: Verify new notice and both real packaged browser entrypoints
+        working-directory: client
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/ResolutionProgressOverlay.test.tsx src/components/board/__tests__/ResolutionProgressOverlay.keyboardBoundary.test.tsx
+          pnpm build
+          for config in playwright.commander-safari.config.ts playwright.commander-stable-rail.config.ts; do
+            pnpm exec playwright test --config "$config" commander-landscape-support-summary.spec.ts --grep 'restored automation notice stays visible|auto support 568x320 commander inline' --repeat-each=3 --workers=1
+          done
+      - name: Preserve full packaged WebKit and Chromium gates
+        working-directory: client
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec playwright test --config playwright.commander-safari.config.ts
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts
+      - name: Retain proof only (no Pages)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: commander-support-webkit-diagnostic
           path: |
-            ${{ runner.temp }}/support-repeats.log
+            ${{ runner.temp }}/notice-old-red.log
             client/test-results/

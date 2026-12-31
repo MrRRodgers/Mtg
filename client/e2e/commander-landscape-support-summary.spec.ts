@@ -1,7 +1,44 @@
 /// <reference lib="dom" />
 import { devices, expect, test } from "@playwright/test";
-import { openSave, sceneState, savedGame } from "./phoneLayoutState";
+import { database, openSave, sceneState, savedGame } from "./phoneLayoutState";
 test.use({ ...devices["Pixel 7"], viewport:{width:393,height:852}, serviceWorkers:"block" });
+function crowdedSupportState() {
+  const state = sceneState("board", 3);
+  const objects = state.objects as Record<number, Record<string,unknown>>;
+  const players = state.players as {hand:number[];graveyard:number[];life:number}[];
+  const battlefield = state.battlefield as number[];
+  objects[100] = {...objects[100], name:"Rootbound Crag",base_name:"Rootbound Crag",tapped:true};
+  objects[102] = {...objects[102], tapped:true};
+  objects[103] = {...objects[103], name:"Arcane Signet",base_name:"Arcane Signet"};
+  const enchantmentType = {supertypes:[],core_types:["Enchantment"],subtypes:[]};
+  objects[200] = {...objects[103], id:200,card_id:200,name:"Temur Ascendancy",base_name:"Temur Ascendancy",card_types:enchantmentType,base_card_types:enchantmentType};
+  battlefield.push(200);
+  state.battlefield = battlefield.filter(id => objects[id].controller===0 ? id===100||id===102||id===103||id===200||id===104||id===105 : true);
+  for (let i=0;i<3;i++) {
+    const id=201+i, name=["Dragon Tempest","Elemental Bond","Rhythm of the Wild","Garruk's Uprising","Fervor","Impact Tremors","Warstorm Surge","Greater Good"][i];
+    objects[id]={...objects[200],id,card_id:id,name,base_name:name};
+    (state.battlefield as number[]).push(id);
+  }
+  for(const id of players[0].hand.splice(4)){players[0].graveyard.push(id);objects[id].zone="Graveyard";}
+  players[0].life=35; players[1].life=38; players[2].life=31;
+  state.format_config={...(state.format_config as object),format:"Commander",uses_commander:true,command_zone:true,commander_damage_threshold:21,deck_size:{type:"Exactly",data:100},default_deck_copy_limit:{type:"UpTo",data:1},sideboard_policy:{type:"Forbidden"},singleton:true,max_players:6,min_players:2};
+  const leaders=[{id:980,source:105,owner:0},{id:981,source:116,owner:1},{id:982,source:126,owner:2}];
+  for(const {id,source,owner} of leaders) objects[id]={...objects[source],id,card_id:id,owner,controller:owner,zone:"Command",is_commander:true};
+  state.command_zone=leaders.map(leader=>leader.id);
+  const blockers=sceneState("blockers",3);
+  state.active_player=1;
+  state.priority_player=0;
+  state.phase=blockers.phase;
+  const attackerIds=[114,115];
+  state.combat={...(blockers.combat as object),attackers:attackerIds.map(id=>({object_id:id,defending_player:0,attack_target:{type:"Player",data:0},band_id:null}))};
+  state.waiting_for={type:"DeclareBlockers",data:{player:0,valid_blocker_ids:[104,105],valid_block_targets:{104:attackerIds,105:attackerIds},block_capacities:{104:1,105:1},block_draft_rooms:{104:[1],105:[1]}}};
+  for(const [i,name] of ["Rootbound Crag 2","Mountain 2"].entries()){
+    const id=230+i;
+    objects[id]={...objects[100+i],id,card_id:id,name,base_name:name,tapped:true};
+    (state.battlefield as number[]).push(id);
+  }
+  return state;
+}
 for(const {vw,vh,display} of [
   {vw:852,vh:393,display:"compact"},
   {vw:568,vh:320,display:"inline"},
@@ -10,40 +47,7 @@ for(const {vw,vh,display} of [
 ]) {
   test(`auto support ${vw}x${vh} commander ${display}`, async ({page}) => {
     await page.setViewportSize({width:vw,height:vh});
-    const state = sceneState("board", 3);
-    const objects = state.objects as Record<number, Record<string,unknown>>;
-    const players = state.players as {hand:number[];graveyard:number[];life:number}[];
-    const battlefield = state.battlefield as number[];
-    objects[100] = {...objects[100], name:"Rootbound Crag",base_name:"Rootbound Crag",tapped:true};
-    objects[102] = {...objects[102], tapped:true};
-    objects[103] = {...objects[103], name:"Arcane Signet",base_name:"Arcane Signet"};
-    const enchantmentType = {supertypes:[],core_types:["Enchantment"],subtypes:[]};
-    objects[200] = {...objects[103], id:200,card_id:200,name:"Temur Ascendancy",base_name:"Temur Ascendancy",card_types:enchantmentType,base_card_types:enchantmentType};
-    battlefield.push(200);
-    state.battlefield = battlefield.filter(id => objects[id].controller===0 ? id===100||id===102||id===103||id===200||id===104||id===105 : true);
-    for (let i=0;i<3;i++) {
-      const id=201+i, name=["Dragon Tempest","Elemental Bond","Rhythm of the Wild","Garruk's Uprising","Fervor","Impact Tremors","Warstorm Surge","Greater Good"][i];
-      objects[id]={...objects[200],id,card_id:id,name,base_name:name};
-      (state.battlefield as number[]).push(id);
-    }
-    for(const id of players[0].hand.splice(4)){players[0].graveyard.push(id);objects[id].zone="Graveyard";}
-    players[0].life=35; players[1].life=38; players[2].life=31;
-    state.format_config={...(state.format_config as object),format:"Commander",uses_commander:true,command_zone:true,commander_damage_threshold:21,deck_size:{type:"Exactly",data:100},default_deck_copy_limit:{type:"UpTo",data:1},sideboard_policy:{type:"Forbidden"},singleton:true,max_players:6,min_players:2};
-    const leaders=[{id:980,source:105,owner:0},{id:981,source:116,owner:1},{id:982,source:126,owner:2}];
-    for(const {id,source,owner} of leaders) objects[id]={...objects[source],id,card_id:id,owner,controller:owner,zone:"Command",is_commander:true};
-    state.command_zone=leaders.map(leader=>leader.id);
-    const blockers=sceneState("blockers",3);
-    state.active_player=1;
-    state.priority_player=0;
-    state.phase=blockers.phase;
-    const attackerIds=[114,115];
-    state.combat={...(blockers.combat as object),attackers:attackerIds.map(id=>({object_id:id,defending_player:0,attack_target:{type:"Player",data:0},band_id:null}))};
-    state.waiting_for={type:"DeclareBlockers",data:{player:0,valid_blocker_ids:[104,105],valid_block_targets:{104:attackerIds,105:attackerIds},block_capacities:{104:1,105:1},block_draft_rooms:{104:[1],105:[1]}}};
-    for(const [i,name] of ["Rootbound Crag 2","Mountain 2"].entries()){
-      const id=230+i;
-      objects[id]={...objects[100+i],id,card_id:id,name,base_name:name,tapped:true};
-      (state.battlefield as number[]).push(id);
-    }
+    const state = crowdedSupportState();
     await openSave(page, JSON.stringify(state),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"auto",commandZoneDisplay:display});
     await page.waitForTimeout(1500);
     const before=(await savedGame(page)).battlefield;
@@ -56,36 +60,11 @@ for(const {vw,vh,display} of [
     await expect(button).toHaveAttribute("data-grouped-ids",/200/);
     expect((await button.getAttribute("data-grouped-ids"))!.split(" ").map(Number).sort((a,b)=>a-b)).toEqual([103,200,201,202,203]);
     await expect(menu).toHaveValue("auto");
-    const sample=()=>button.evaluate(el=>{
-      const cell=el.closest("[data-flex-zone=support-col]")!;
-      const r=el.getBoundingClientRect(),c=cell.getBoundingClientRect();
-      const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-      const box=(e:Element|null)=>e?{x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}:null;
-      const describe=(e:Element|null)=>e?{
-        tag:e.tagName, cls:e.getAttribute("class"), id:e.id, attrs:Array.from(e.attributes).filter(a=>a.name.startsWith("data-")).map(a=>[a.name,a.value]),
-        rect:box(e), pointer:getComputedStyle(e).pointerEvents, position:getComputedStyle(e).position,z:getComputedStyle(e).zIndex,
-        overflow:getComputedStyle(e).overflow, flex:getComputedStyle(e).flex, transform:getComputedStyle(e).transform
-      }:null;
-      const ancestors=(e:Element|null)=>{const out=[];for(let i=0;e&&i<8;i++,e=e.parentElement)out.push(describe(e));return out;};
-      const bounds=r.top>=c.top-1&&r.bottom<=c.bottom+1&&r.left>=c.left-1&&r.right<=c.right+1;
-      const hittable=el.contains(hit);
-      return {ok:bounds&&hittable,bounds,hittable,button:describe(el),cell:describe(cell),hit:describe(hit),hitChain:ancestors(hit),buttonChain:ancestors(el),
-        atPoint:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,10).map(describe),viewport:[innerWidth,innerHeight],
-        command:box(document.querySelector('[data-viewer-compact-support] [data-debug-label="Command"]')),
-        rail:box(document.querySelector('[data-stable-phone-rail]')),
-        scroll:[cell.clientWidth,cell.scrollWidth,cell.clientHeight,cell.scrollHeight]};
+    const fullyVisible=await button.evaluate(el=>{
+      const r=el.getBoundingClientRect(), c=el.closest("[data-flex-zone=support-col]")!.getBoundingClientRect();
+      return r.top>=c.top-1&&r.bottom<=c.bottom+1&&r.left>=c.left-1&&r.right<=c.right+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     });
-    const first=await sample();
-    console.log("SUPPORT_LAUNCHER_DIAGNOSTIC",JSON.stringify({vw,vh,display,first}));
-    if(!first.ok){
-      await page.screenshot({path:`test-results/support-launcher-first-fail-${test.info().repeatEachIndex}.png`});
-      for(const ms of [50,200,500,1000]){
-        await page.waitForTimeout(ms);
-        console.log("SUPPORT_LAUNCHER_AFTER",JSON.stringify({ms,diag:await sample()}));
-      }
-    }
-    // Keep the original first-sample assertion, even if a later sample settles.
-    expect(first.ok,"collapsed support drawer launcher completely within wing and tappable").toBe(true);
+    expect(fullyVisible,"collapsed support drawer launcher completely within wing and tappable").toBe(true);
     expect(await menu.evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest("[data-flex-zone=support-col]")!.getBoundingClientRect();return r.left>=c.left-1&&r.right<=c.right+1&&r.top>=c.top-1&&r.bottom<=c.bottom+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),"collapse dropdown visible and tappable").toBe(true);
     expect(await support.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"no support overflow").toBe(true);
     if(vw>vh) {
@@ -224,3 +203,39 @@ for(const {width,height,count,creatures,tapped,attachment} of [
     }
   });
 }
+
+test("restored automation notice stays visible but does not intercept the narrow support launcher", async ({page})=>{
+  await page.setViewportSize({width:568,height:320});
+  await openSave(page,JSON.stringify(crowdedSupportState()),"auto",{
+    battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"auto",commandZoneDisplay:"inline"
+  },database,false);
+  const notice=page.locator('section[aria-live="polite"]').filter({has:page.getByRole("button",{name:"Dismiss",exact:true})});
+  const dismiss=notice.getByRole("button",{name:"Dismiss",exact:true});
+  const support=page.locator('[data-testid=player-area-0] [data-flex-zone=support-col]');
+  const launcher=support.locator('[data-zone-summary] button[data-grouped-ids]');
+  await expect(notice).toBeVisible();
+  await expect(launcher).toBeVisible();
+  // Deliberately leave the authentic restore notice mounted. Verify that it
+  // really covers the tested point, rather than passing after it disappears.
+  const overlap=await launcher.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    const n=Array.from(document.querySelectorAll('section[aria-live="polite"]')).find(section=>Array.from(section.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Dismiss"))!;
+    const b=n.getBoundingClientRect();
+    const x=r.x+r.width/2,y=r.y+r.height/2;
+    return {covered:x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,hit:el.contains(document.elementFromPoint(x,y))};
+  });
+  expect(overlap.covered,"real restoration notice deliberately covers the support launcher").toBe(true);
+  expect(overlap.hit,"RESTORE_NOTICE_MUST_PASS_POINTER").toBe(true);
+  await launcher.tap();
+  const drawer=page.getByRole("dialog");
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+  await expect(drawer).toHaveCount(0);
+  await expect(notice).toBeVisible();
+  expect(await dismiss.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }),"intentional Dismiss control still receives taps").toBe(true);
+  await dismiss.tap();
+  await expect(notice).toHaveCount(0);
+});

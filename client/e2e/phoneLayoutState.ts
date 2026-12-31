@@ -208,7 +208,7 @@ export async function openScene(page: Page, scene: PhoneScene, seats: number, la
 }
 
 /** Load a saved game through the same UI. */
-export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}, cardData: object = database): Promise<void> {
+export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}, cardData: object = database, dismissRestoreNotice = true): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, (route) => route.fulfill({ json: cardData }));
   await page.route("**/scryfall-data.json", (route) => route.fulfill({ json: {} }));
@@ -240,7 +240,9 @@ export async function openSave(page: Page, save: string, layout: "auto" | "split
   });
   await page.getByRole("button", { name: "Load", exact: true }).click();
   await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
-  await page.getByRole("button", { name: "Dismiss", exact: true }).click({ timeout: 1500 }).catch(() => undefined);
+  if (dismissRestoreNotice) {
+    await page.getByRole("button", { name: "Dismiss", exact: true }).click({ timeout: 1500 }).catch(() => undefined);
+  }
 }
 
 /** The loaded game as the app's autosave holds it, which is the engine's own state after each action. */
