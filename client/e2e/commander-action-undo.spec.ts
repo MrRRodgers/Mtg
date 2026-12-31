@@ -28,10 +28,10 @@ for (const mobile of [false, true]) {
         // WebKit may expose the drawer before its enter transition settles.
         // Require a genuinely hittable card, then the engine's saved zone
         // rather than assuming the drawer visually closes at a fixed time.
-        await expect.poll(() => card.evaluate(el => {
-          const r = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-        })).toBe(true);
+        // A lower-row card may be outside the mobile hand's scroll viewport.
+        // Use Playwright's real actionability check after scrolling to it.
+        await card.scrollIntoViewIfNeeded();
+        await card.click({ trial: true });
         await page.waitForTimeout(250);
         await press(card);
         await expect.poll(async () => {
