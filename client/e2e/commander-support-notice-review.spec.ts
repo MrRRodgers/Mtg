@@ -52,7 +52,7 @@ test("authentic restored status notice overlaps the live launcher without interc
   await expect(launcher).toBeVisible();
   // Review-only exposure sets the real UI store presentation after the board
   // has opened; no engine state or actual game data is modified.
-  await page.evaluate(()=>(window as ReviewWindow).__commanderSupportReviewShow());
+  await page.evaluate(()=>(window as unknown as ReviewWindow).__commanderSupportReviewShow());
   await expect(notice).toBeVisible();
   const measured=await launcher.evaluate(el=>{
     const r=el.getBoundingClientRect(),n=Array.from(document.querySelectorAll<HTMLElement>('section[aria-live="polite"]')).find(s=>Array.from(s.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Dismiss"))!;
@@ -81,7 +81,7 @@ test("authentic restored status notice overlaps the live launcher without interc
   expect((await savedGame(page)).battlefield).toEqual(before);
   // Fresh, explicit presentation in the same stable board proves the real
   // Dismiss control, independent of a prior restore's transient lifetime.
-  await page.evaluate(()=>(window as ReviewWindow).__commanderSupportReviewShow());
+  await page.evaluate(()=>(window as unknown as ReviewWindow).__commanderSupportReviewShow());
   await expect(notice).toBeVisible();
   const dismiss=notice.getByRole("button",{name:"Dismiss",exact:true});
   const d=await dismiss.evaluate(el=>{
@@ -91,9 +91,9 @@ test("authentic restored status notice overlaps the live launcher without interc
     return {x,y,hit:el.contains(document.elementFromPoint(x,y))};
   });
   expect(d.hit,"intentional Dismiss control still receives taps").toBe(true);
-  expect(await page.evaluate(()=>(window as ReviewWindow).__commanderSupportReviewNoticeActive())).toBe(true);
+  expect(await page.evaluate(()=>(window as unknown as ReviewWindow).__commanderSupportReviewNoticeActive())).toBe(true);
   await page.touchscreen.tap(d.x,d.y);
-  await expect.poll(()=>page.evaluate(()=>(window as ReviewWindow).__commanderSupportReviewNoticeActive())).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as ReviewWindow).__commanderSupportReviewNoticeActive())).toBe(false);
   await expect(notice).toHaveCount(0);
   expect((await savedGame(page)).battlefield).toEqual(before);
 });
