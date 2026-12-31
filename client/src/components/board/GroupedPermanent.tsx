@@ -400,7 +400,7 @@ export const GroupedPermanentDisplay = memo(function GroupedPermanentDisplay({
             : { width: "var(--card-w)", height: "var(--card-h)" }
         }
       />
-      <PermanentCountBadge kind="fan" value={countValue} action={expandAction} highlight={combatMode === "blockers" ? "blockers" : undefined} />
+      <PermanentCountBadge kind="fan" value={countValue} action={expandAction} previewObjectId={group.ids[frontIndex]} highlight={combatMode === "blockers" ? "blockers" : undefined} />
     </div>
   );
 });

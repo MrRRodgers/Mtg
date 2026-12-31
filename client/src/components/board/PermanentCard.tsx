@@ -1770,7 +1770,7 @@ export const PermanentCard = memo(function PermanentCard({
     <div className="permanent-count-slot relative flex self-end"
       style={permanentCountSlotStyle(battlefieldCardDisplay, isRotatedFull ? tapAngle : 0, tiltInset, countBadge.value)}>
       {face}
-      <PermanentCountBadge {...countBadge} />
+      <PermanentCountBadge {...countBadge} previewObjectId={objectId} />
     </div>
   );
 });
