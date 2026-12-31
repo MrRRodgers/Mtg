@@ -1,0 +1,85 @@
+name: Counted permanent hold review (no deploy)
+on:
+  push:
+    branches: [commander-counted-permanent-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  touch-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      VITE_BASE_PATH: /Mtg/
+      DATA_BASE_URL: https://data.phase-rs.dev
+      AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+      OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Exact production engine artifact and reviewed card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/MrRRodgers/Mtg/actions/artifacts/18290648670/zip -o "$RUNNER_TEMP/h.zip"
+          printf '%s  %s\n' ba12715afd6470c215b0ab66f2b5ede8eba7c2327a226e181a0ea75f28c1417b "$RUNNER_TEMP/h.zip" | sha256sum --check
+          mkdir -p client/src/wasm client/public
+          unzip -q -o "$RUNNER_TEMP/h.zip" -d client/src/wasm
+          printf '%s  %s\n' 4d88b7ee59488f1ef15e27fa6dd7d779fd5ff5e1e2e3957b5e1e053b6aa9ca95 client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          curl -fL --retry 4 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base.json" | sha256sum --check
+          filename="$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public)"
+          test "$filename" = card-data-04ec4308688645ce.json
+          printf '%s  %s\n' 04ec4308688645ce6fc616912973c4a34dd35a3619d3998e8c17c8c47bdf7f62 "client/public/$filename" | sha256sum --check
+          echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
+          echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+      - name: Old red and new green on packaged browser engine
+        working-directory: client
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps webkit chromium
+          for file in PermanentCountBadge PermanentCard GroupedPermanent; do
+            cp "src/components/board/$file.tsx" "$RUNNER_TEMP/$file-new.tsx"
+            git show cc05096f8f99b65bcd163a5dc8cebe57d4de9985:client/src/components/board/$file.tsx > "src/components/board/$file.tsx"
+          done
+          pnpm build
+          for config in safari stable-rail; do
+            set +e
+            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts --grep 'counted Treasure' > "$RUNNER_TEMP/treasure-old-$config.log" 2>&1
+            code=$?
+            set -e
+            cat "$RUNNER_TEMP/treasure-old-$config.log"
+            test "$code" -ne 0
+            grep -Fq 'COUNTED_PERMANENT_HOLD_MUST_PREVIEW' "$RUNNER_TEMP/treasure-old-$config.log"
+            grep -Fq "TREASURE_HIT Treasure" "$RUNNER_TEMP/treasure-old-$config.log"
+          done
+          for file in PermanentCountBadge PermanentCard GroupedPermanent; do
+            cp "$RUNNER_TEMP/$file-new.tsx" "src/components/board/$file.tsx"
+          done
+          pnpm build
+          for config in safari stable-rail; do
+            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts commander-card-longpress-menu.spec.ts commander-card-native-menu.spec.ts | tee "$RUNNER_TEMP/treasure-new-$config.log"
+          done
+          pnpm exec vitest run src/components/board/__tests__/GroupedPermanent.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useLongPress.test.ts
+      - name: Retain exact review diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-counted-permanent-review
+          path: |
+            ${{ runner.temp }}/treasure-*.log
+            client/test-results/
