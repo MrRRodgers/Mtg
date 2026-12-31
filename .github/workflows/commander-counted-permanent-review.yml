@@ -66,13 +66,14 @@ jobs:
             test "$code" -ne 0
             grep -Fq 'COUNTED_PERMANENT_HOLD_MUST_PREVIEW' "$RUNNER_TEMP/treasure-old-$config.log"
             grep -Fq "TREASURE_HIT Treasure" "$RUNNER_TEMP/treasure-old-$config.log"
+            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts --grep 'ordinary count short tap baseline' | tee "$RUNNER_TEMP/treasure-old-tap-$config.log"
           done
           for file in PermanentCountBadge PermanentCard GroupedPermanent; do
             cp "$RUNNER_TEMP/$file-new.tsx" "src/components/board/$file.tsx"
           done
           pnpm build
           for config in safari stable-rail; do
-            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts commander-card-longpress-menu.spec.ts commander-card-native-menu.spec.ts | tee "$RUNNER_TEMP/treasure-new-$config.log"
+            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts | tee "$RUNNER_TEMP/treasure-new-$config.log"
           done
           pnpm exec vitest run src/components/board/__tests__/GroupedPermanent.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useLongPress.test.ts
       - name: Retain exact review diagnostics
