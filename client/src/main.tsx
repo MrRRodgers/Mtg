@@ -23,7 +23,7 @@ import { installTauriExternalLinkHandler } from "./services/externalLinks";
 import { importLegacyStorage, markRemoteLoadOk } from "./services/legacyMigration";
 import { installTelemetry } from "./services/telemetryEvents";
 import { initializeHostPlatform } from "./services/platform";
-import { observeSoloDeckMatch } from "./services/deckMatchRecords";
+import { observeCommittedLocalMatch } from "./services/localMatchLifecycle";
 import { useGameStore } from "./stores/gameStore";
 import { initializeConnectivity } from "./stores/connectivityStore";
 
@@ -49,9 +49,7 @@ export async function bootstrap(): Promise<void> {
   // deck selector. The persisted binding supplies the real game/deck identity.
   useGameStore.subscribe((s) => s.gameState, (state) => {
     const { gameId, gameMode } = useGameStore.getState();
-    if (state && gameId && (gameMode === "ai" || gameMode === "native-ai")) {
-      observeSoloDeckMatch(gameId, state);
-    }
+    if (state && gameId) observeCommittedLocalMatch(gameId, gameMode, state);
   });
   createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);
 

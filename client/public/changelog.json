@@ -9,7 +9,7 @@
         "gameplay",
         "card-fixes"
       ],
-      "body": "🖥️ Interface\n• Undo now remembers deliberate moves such as playing lands, casting spells, tapping mana sources, and activating abilities separately, rather than jumping back to an older phase checkpoint. Automatic bot actions, intermediate casting choices, and resolving triggers remain grouped with their preceding decision. Larger rewinds show the destination turn and phase for confirmation.\n🛠️ Card coverage\n• Shield Broker was already working: verified correct opponent noncommander targets, control lasting while shield counters remain even after Broker leaves, and return on final counter removal. Its stale warning is cleared in Bedecked Brokers and Family Matters."
+      "body": "🖥️ Interface\n• Undo now remembers deliberate moves such as playing lands, casting spells, tapping mana sources, and activating abilities separately, rather than jumping back to an older phase checkpoint. Automatic bot actions, intermediate casting choices, and resolving triggers remain grouped with their preceding decision. Larger rewinds show the destination turn and phase for confirmation.\n• Finished matches no longer appear as resumable on the main menu; unfinished games retain their saves and match records.\n🛠️ Card coverage\n• Shield Broker was already working: verified correct opponent noncommander targets, control lasting while shield counters remain even after Broker leaves, and return on final counter removal. Its stale warning is cleared in Bedecked Brokers and Family Matters."
     },
     {
       "id": 240,
