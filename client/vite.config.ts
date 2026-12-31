@@ -302,6 +302,7 @@ function dataFileDefines(
     ),
     __SCRYFALL_PRINTINGS_SHARD_PREFIX_WIDTH__: JSON.stringify(printingsShardPrefixWidth(manifest)),
   };
+  const projectPrefix = (process.env.VITE_BASE_PATH || "").replace(/\/+$/, "");
   for (const filename of manifest) {
     // "card-names.json" → "__CARD_NAMES_URL__"; "card-data.de.json" →
     // "__CARD_DATA_DE_URL__". Collapse both "-" and "." so dotted locale
@@ -309,7 +310,11 @@ function dataFileDefines(
     // content-i18n code reads these via the {lng} template above, not the
     // per-file token, but every manifest entry still gets a valid token.
     const token = `__${filename.replace(/\.json$/, "").replace(/[.-]/g, "_").toUpperCase()}_URL__`;
-    defines[token] = JSON.stringify(`${base}/${filename}`);
+    // Project-prefix deployments (Commander Table on GitHub Pages) ship their
+    // own release notes. Keep all other shared data on the existing data base.
+    const isChangelog = filename === "changelog.json" || filename === "changelog-meta.json";
+    const fileBase = isChangelog && projectPrefix.startsWith("/") ? projectPrefix : base;
+    defines[token] = JSON.stringify(`${fileBase}/${filename}`);
   }
   return defines;
 }

@@ -1,6 +1,50 @@
 {
   "entries": [
     {
+      "id": 238,
+      "date": "2026-12-30",
+      "title": "Commander Table: Mobile controls refined",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Wildfire Devils now has verified support in the rules engine. The precon audit covers 206 decklists, with 95.23% of card names counted across those decklists supported. Warnings remain for mechanics that still need work.\n\n⚔️ Combat & Gameplay\n• The attack-target distribution screen is easier to use on phones, including crowded battles against multiple opponents. Attack All, cancel and legal target choices remain available.\n• A notification shown during saved-game restoration no longer blocks battlefield taps; its Dismiss button still works.\n\n🖥️ Interface\n• Hold a single card in your hand for a full preview without opening the hand. The preview stays open after lifting your finger and through ordinary phase changes; tap outside to close it. The hold threshold is now 250 ms.\n• Phone copy/paste and image menus are suppressed on game cards. Sparse artifact and enchantment rows use more of the available space and compact as the board fills.\n• Opponents' card previews stay up longer and can be dismissed early. Closing a popup by tapping empty space no longer opens the hand accidentally.\n• Android built-in soundtrack playback stops when the game is hidden or muted, and no longer uses a persistent media player. Sound effects still work; custom and iPhone music retain their existing playback path.\n• The shorter /commander link opens the same game and browser saves."
+    },
+    {
+      "id": 237,
+      "date": "2026-12-29",
+      "title": "Commander Table: Profiles and clearer previews",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• More Commander precon mechanics and card interactions were verified and repaired. The deck coverage warnings distinguish supported gameplay from mechanics still requiring work.\n\n⚔️ Combat & Gameplay\n• Shield counters are easier to spot on creatures and in full-card previews. Free-cast choices can be inspected before picking a card.\n\n🖥️ Interface\n• Create a local player profile with a name, fantasy avatar, level, and career statistics. Export or import a portable backup with decks, records, settings and profile progress; active matches are saved separately.\n• Settings categories scroll in landscape. Battlefield space and permanent visibility have been refined, with compact land groups and clearer support-card access."
+    },
+    {
+      "id": 236,
+      "date": "2026-12-28",
+      "title": "Commander Table: Battlefield and selection improvements",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Added and tested mechanics across popular Commander precons, including Goad, Mothman and Dogmeat. More unsupported cards remain on the repair list.\n\n⚔️ Combat & Gameplay\n• Target selection and on-board prompts were revised so cards can be reached while resolving abilities. Discover and other free-card choices are easier to inspect.\n\n🖥️ Interface\n• Revised the phone battlefield layout to keep controls from shifting cards, organize lands, artifacts and enchantments separately, and make the hand and enemy creatures easier to see.\n• Improved saved-match recovery and browser reopen handling. Saves remain local to each browser; browser storage can still be cleared by the device."
+    },
+    {
+      "id": 235,
+      "date": "2026-12-27",
+      "title": "Commander Table: Play against three bots",
+      "tags": [
+        "gameplay",
+        "interface",
+        "localization"
+      ],
+      "body": "⚔️ Combat & Gameplay\n• Import your own Commander decks from Moxfield and practice single-player games against three AI opponents. Start with a 40-life multiplayer Commander match; the game handles its supported rules automatically.\n• Deck records track wins, losses and draws. Each browser keeps its own decks and saved progress. You can delete unwanted decks, and your personal Jaws deck is no longer a shared practice deck.\n\n🖥️ Interface\n• Added phone-friendly portrait and landscape play, more compact pass/wait controls, and improved card and board previews. Removed unnecessary Discord links from the game menu.\n\n🌍 Localization\n• English now uses the Canadian flag."
+    },
+    {
       "id": 234,
       "date": "2026-12-23",
       "title": "The game log explains what happened",
