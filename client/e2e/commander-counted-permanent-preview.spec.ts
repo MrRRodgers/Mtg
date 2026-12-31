@@ -145,16 +145,18 @@ test("single Treasure own and opponent holds still preview; ordinary own tap can
     // The normal ability confirmation owns initial keyboard focus.
     await page.keyboard.press("Enter");
     const manaChoice=page.getByRole("button",{name:"White",exact:true});
-    await expect.poll(async()=> (await manaChoice.isVisible()) || !(await savedGame(page)).battlefield.includes(ids.own[0])).toBe(true);
+    await expect.poll(async()=> (await manaChoice.isVisible()) || (await savedGame(page)).players[0].mana_pool.mana.length === before.players[0].mana_pool.mana.length+1).toBe(true);
     if (await manaChoice.isVisible()) {
       await manaChoice.tap();
       await page.getByRole("button",{name:"Confirm",exact:true}).tap();
     }
   }
   await expect.poll(async()=> (await savedGame(page)).battlefield.includes(ids.own[0])).toBe(false);
+  await expect.poll(async()=> (await savedGame(page)).players[0].mana_pool.mana.length).toBe(before.players[0].mana_pool.mana.length+1);
   const spent=await savedGame(page);
   expect(spent.battlefield.includes(ids.opponent[0])).toBe(true);
-  expect(spent.players[0].mana_pool.mana.length).toBe(before.players[0].mana_pool.mana.length+1);
+  expect(spent.battlefield.filter(id=>id===ids.own[0])).toHaveLength(0);
+  console.log("TREASURE_SPENT_EXACTLY_ONE",spent.players[0].mana_pool.mana.length-before.players[0].mana_pool.mana.length);
 });
 
 test("artifact stack remains a legal target after inspecting its count badge", async ({page,browserName}) => {
