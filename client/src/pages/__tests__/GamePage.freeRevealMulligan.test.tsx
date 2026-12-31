@@ -203,7 +203,10 @@ describe("GamePage free-reveal mulligan", () => {
       expect(card.style.marginLeft).toBe("");
       expect(card).toHaveClass("snap-start");
     }
-    expect(await screen.findByRole("button", { name: "Keep Hand" })).toBeInTheDocument();
+    // Seven staggered entrances take 0.1 + 6 * 0.08 + 0.4 = 0.98 s
+    // before the buttons mount, plus animation-frame and CI scheduling time.
+    // Wait for the real completion, as the draw-flight gate test does below.
+    expect(await screen.findByRole("button", { name: "Keep Hand" }, { timeout: 3_000 })).toBeInTheDocument();
   });
 
   it("keeps the buttons locked after the card entrances finish while a draw flight is outstanding", async () => {
