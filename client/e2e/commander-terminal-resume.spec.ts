@@ -16,7 +16,7 @@ test("completed match clears resume, unfinished game still resumes", async ({ pa
   await page.evaluate(id => localStorage.setItem("phase-solo-deck-match:" + id, JSON.stringify({deckId: null, outcome: null})), activeId);
   // Leave an unfinished game via the actual menu, then resume it.
   await page.getByRole("button", { name: "Game menu", exact: true }).click();
-  await page.getByRole("button", {name: /Return to Menu/i}).click();
+  await page.getByRole("button", {name: "Main Menu", exact:true}).click();
   await expect(page.getByRole("heading",{name:"Commander Table"})).toBeVisible();
   const resume = page.getByRole("button", {name: /Resume Game/i});
   await expect(resume).toBeVisible();
