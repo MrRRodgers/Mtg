@@ -1,0 +1,667 @@
+--- a/.github/workflows/jaws-playable-web.yml
++++ b/.github/workflows/jaws-playable-web.yml
+@@ -72,6 +72,7 @@
+       - 'scripts/commander-vizier-of-many-faces-regression.mjs'
+       - 'scripts/commander-zombie-master-regression.mjs'
+       - 'scripts/commander-sunforger-regression.mjs'
++      - 'scripts/commander-shield-broker-regression.mjs'
+       - 'scripts/commander-wand-of-orcus-regression.mjs'
+       - 'scripts/commander-laboratory-drudge-regression.mjs'
+       - 'scripts/commander-laboratory-drudge-response-regression.mjs'
+@@ -368,7 +369,7 @@
+           source="$RUNNER_TEMP/commander-upstream-card-data.json"
+           test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
+           jq -e --argjson approved '["adarkar valkyrie","aerial extortionist","altered ego","angel of serenity","angrath'"'"'s fury","animal friend","arcane lighthouse","ashiok'"'"'s forerunner","assault suit","avatar of fury","basri'"'"'s aegis","bathe in light","battle for bretagard","bloatfly swarm","boonweaver giant","boreas charger","cait, cage brawler","calix, destiny'"'"'s hand","call the coppercoats","captain jean-luc picard","cass, hand of vengeance","chandra'"'"'s firemaw","contaminated drink","curse of inertia","dark salvation","deathmist raptor","defense of the heart","delivery moogle","desert warfare","disa the restless","domri'"'"'s nodorog","dovin'"'"'s dismissal","drach'"'"'nyen","druidic satchel","elspeth'"'"'s devotee","empty the laboratory","endless detour","ertai'"'"'s scorn","ethereal elk","ever-watching threshold","fang-druid summoner","feather, radiant arbiter","finale of devastation","forge of heroes","fumiko the lowblood","garruk'"'"'s warsteed","gate to the afterlife","ghouls'"'"' night out","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","havoc eater","hooded horror","hot pursuit","ian the reckless","immovable rod","izzet chemister","jace'"'"'s ruse","jason bright, glowing prophet","kynaios and tiro of meletis","laboratory drudge","last light of durin'"'"'s day","lightning runner","liliana'"'"'s scorn","lily bowen, raging grandma","lumbering megasloth","marcus, mutant mayor","mariposa military base","mindbreak trap","mob verdict","necromantic selection","nelly borca, impulsive accuser","neoform","niambi, faithful healer","nightkin ambusher","nuclear fallout","nuka-nuke launcher","oko'"'"'s hospitality","orim'"'"'s thunder","otherworldly escort","prisoner'"'"'s dilemma","rain of riches","ral'"'"'s dispersal","rankle, master of pranks","raul, trouble shooter","raven clan war-axe","reckless endeavor","reins of power","rhythmic water vortex","rose room treasurer","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","scholar of new horizons","scythe specter","selvala'"'"'s stampede","sorin'"'"'s guide","spectacular showdown","stalking leonin","stitcher geralf","strong, the brutish thespian","struggle for project purity","study hall","summoner'"'"'s sending","sun-blessed mount","tale of momo","tato farmer","tectonic edge","tectonic giant","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","the master, transcendent","three dog, galaxy news dj","titan hunter","tower winder","trail of mystery","transmutation font","vault 12: the necropolis","vault 21: house gambit","visage of bolas","vision quest","vizier of many faces","vraska'"'"'s scorn","vraska'"'"'s stoneglare","wand of orcus","wayta, trainer prodigy","wild ricochet","wildfire devils","winding constrictor","yanling'"'"'s harbinger","yennett, cryptic sovereign","zero point ballad","zombie master"]' '([.patches[].key] | sort) == $approved' "$manifest"
+-          jq -e --argjson approved_stale '[{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"},{"key":"trouble in pairs","confirmed_misparse":"wrong_player","identity_rules_sha256":"8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2","regression":"scripts/commander-trouble-pairs-regression.mjs"},{"key":"perception bobblehead","confirmed_misparse":"wrong_object","identity_rules_sha256":"1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b","regression":"scripts/commander-perception-bobblehead-regression.mjs"},{"key":"silver shroud costume","confirmed_misparse":"wrong_object","identity_rules_sha256":"5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8","regression":"scripts/commander-silver-shroud-regression.mjs"},{"key":"citadel siege","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"c1ee939510e4d6c0a5f5b0f807daa5cd0daf48718fa5286fecbe7c58c6f8204d","regression":"scripts/commander-citadel-siege-regression.mjs"},{"key":"hostage taker","confirmed_misparse":"condition_wrong","identity_rules_sha256":"b6f3aa973def2f3cb7b456378d4338153fd27fbd260877f7ece77ddf0aaacf69","regression":"scripts/commander-hostage-taker-regression.mjs"},{"key":"inscription of abundance","confirmed_misparse":"wrong_player","identity_rules_sha256":"ae5ed1dca0b9af159f883edf1a7ed67baa73e77a42d01f52ccc7f62da906e088","regression":"scripts/commander-inscription-abundance-regression.mjs"},{"key":"primaris chaplain","confirmed_misparse":"wrong_duration","identity_rules_sha256":"71e740f47f2e981f5a7dd1e6aae6b77266ddbbfa960f7a08deb23a86fe8dda76","regression":"scripts/commander-primaris-chaplain-regression.mjs"},{"key":"massacre girl","confirmed_misparse":"wrong_duration","identity_rules_sha256":"846d25d62a1e18651d4272e7acdd7aefa411fe0939898607a862e7dc4121c724","regression":"scripts/commander-massacre-girl-regression.mjs"},{"key":"vedalken humiliator","confirmed_misparse":"condition_wrong","identity_rules_sha256":"05d42ff6db563592c00547f7ee1c3470699102668c0736955bc2cb1bedc57f4d","regression":"scripts/commander-vedalken-humiliator-regression.mjs"},{"key":"stranglehold","confirmed_misparse":"wrong_player","identity_rules_sha256":"9c783a6a3ee8f8602c218a4f7fd73caae174e78f64a106ad33d99e8b5305f46d","regression":"scripts/commander-stranglehold-regression.mjs"},{"key":"bloodthirster","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"2960e5d6189bdf941833e9f1e103dd499bbe615fc370e014afac857030c055dd","regression":"scripts/commander-bloodthirster-regression.mjs"},{"key":"bloodspore thrinax","confirmed_misparse":"wrong_object","identity_rules_sha256":"e84ddc9ca0d8ea796b2f9b1407fddc82ebb4b6d442adaa612c42dc9450350d9d","regression":"scripts/commander-bloodspore-thrinax-regression.mjs"},{"key":"sunforger","confirmed_misparse":"wrong_zone","identity_rules_sha256":"2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7","regression":"scripts/commander-sunforger-regression.mjs"}]' '.verified_stale_markers == $approved_stale' "$manifest"
++          jq -e --argjson approved_stale '[{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"},{"key":"trouble in pairs","confirmed_misparse":"wrong_player","identity_rules_sha256":"8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2","regression":"scripts/commander-trouble-pairs-regression.mjs"},{"key":"perception bobblehead","confirmed_misparse":"wrong_object","identity_rules_sha256":"1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b","regression":"scripts/commander-perception-bobblehead-regression.mjs"},{"key":"silver shroud costume","confirmed_misparse":"wrong_object","identity_rules_sha256":"5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8","regression":"scripts/commander-silver-shroud-regression.mjs"},{"key":"citadel siege","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"c1ee939510e4d6c0a5f5b0f807daa5cd0daf48718fa5286fecbe7c58c6f8204d","regression":"scripts/commander-citadel-siege-regression.mjs"},{"key":"hostage taker","confirmed_misparse":"condition_wrong","identity_rules_sha256":"b6f3aa973def2f3cb7b456378d4338153fd27fbd260877f7ece77ddf0aaacf69","regression":"scripts/commander-hostage-taker-regression.mjs"},{"key":"inscription of abundance","confirmed_misparse":"wrong_player","identity_rules_sha256":"ae5ed1dca0b9af159f883edf1a7ed67baa73e77a42d01f52ccc7f62da906e088","regression":"scripts/commander-inscription-abundance-regression.mjs"},{"key":"primaris chaplain","confirmed_misparse":"wrong_duration","identity_rules_sha256":"71e740f47f2e981f5a7dd1e6aae6b77266ddbbfa960f7a08deb23a86fe8dda76","regression":"scripts/commander-primaris-chaplain-regression.mjs"},{"key":"massacre girl","confirmed_misparse":"wrong_duration","identity_rules_sha256":"846d25d62a1e18651d4272e7acdd7aefa411fe0939898607a862e7dc4121c724","regression":"scripts/commander-massacre-girl-regression.mjs"},{"key":"vedalken humiliator","confirmed_misparse":"condition_wrong","identity_rules_sha256":"05d42ff6db563592c00547f7ee1c3470699102668c0736955bc2cb1bedc57f4d","regression":"scripts/commander-vedalken-humiliator-regression.mjs"},{"key":"stranglehold","confirmed_misparse":"wrong_player","identity_rules_sha256":"9c783a6a3ee8f8602c218a4f7fd73caae174e78f64a106ad33d99e8b5305f46d","regression":"scripts/commander-stranglehold-regression.mjs"},{"key":"bloodthirster","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"2960e5d6189bdf941833e9f1e103dd499bbe615fc370e014afac857030c055dd","regression":"scripts/commander-bloodthirster-regression.mjs"},{"key":"bloodspore thrinax","confirmed_misparse":"wrong_object","identity_rules_sha256":"e84ddc9ca0d8ea796b2f9b1407fddc82ebb4b6d442adaa612c42dc9450350d9d","regression":"scripts/commander-bloodspore-thrinax-regression.mjs"},{"key":"sunforger","confirmed_misparse":"wrong_zone","identity_rules_sha256":"2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7","regression":"scripts/commander-sunforger-regression.mjs"},{"key":"shield broker","confirmed_misparse":"target_wrong","identity_rules_sha256":"e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118","regression":"scripts/commander-shield-broker-regression.mjs"}]' '.verified_stale_markers == $approved_stale' "$manifest"
+           jq -e --argjson approved_diag '[{"key":"hate mirage","identity_rules_sha256":"e8a310e34793a72fe4428de2d19d18cb8963dcb4eacd463785aba75e81c40409","detector":"DynamicQty","operand":"of those creatures","regression":"scripts/commander-hate-mirage-regression.mjs"}]' '.verified_stale_diagnostics == $approved_diag' "$manifest"
+           curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+           printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
+@@ -376,8 +377,8 @@
+           filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest "$manifest" --out-dir client/public)
+           [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ ]]
+           test -s "client/public/$filename"
+-          test "$filename" = card-data-9c403ad4860a8456.json
+-          printf '%s  %s\n' 9c403ad4860a84562b7b99ee5053e55ead3c67507c426ac4958bbc7a073db0c4 "client/public/$filename" | sha256sum --check
++          test "$filename" = card-data-a9e173aad2071475.json
++          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 "client/public/$filename" | sha256sum --check
+           echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
+           echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+           echo "Using reviewed Commander card data: $filename"
+@@ -419,6 +420,9 @@
+             src/stores/__tests__/gameStoreCommitGate.test.ts \
+             src/stores/__tests__/gameStoreUndoLog.test.ts \
+             src/stores/__tests__/gameStore.test.ts \
++            src/game/__tests__/undoInFlightWork.test.tsx \
++            src/hooks/__tests__/useKeyboardShortcuts.test.tsx \
++            src/components/board/__tests__/UndoButton.test.tsx \
+             src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx \
+             src/pages/__tests__/GamePage.bracketViolation.test.tsx \
+             src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx \
+@@ -529,6 +533,7 @@
+           node scripts/commander-vizier-of-many-faces-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+           node scripts/commander-zombie-master-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+           node scripts/commander-sunforger-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
++          timeout 600 node --max-old-space-size=4096 scripts/commander-shield-broker-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+           node scripts/commander-wand-of-orcus-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+           node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+           node scripts/commander-bronzebeak-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+--- a/client/e2e/commander-whats-new.spec.ts
++++ b/client/e2e/commander-whats-new.spec.ts
+@@ -44,6 +44,7 @@
+       // findable even after future releases push them off the first page.
+       const search = dialog.getByRole("searchbox");
+       for (const title of [
++        "Commander Table: Step-by-step Undo",
+         "Commander Table: Rankle modal rules",
+         "Commander Table: Stacked Treasure previews",
+         "Commander Table: Mobile controls refined",
+--- a/client/playwright.commander-safari.config.ts
++++ b/client/playwright.commander-safari.config.ts
+@@ -2,7 +2,7 @@
+ 
+ export default defineConfig({
+   testDir: "./e2e",
+-  testMatch: ["commander-whats-new.spec.ts", "commander-card-longpress-menu.spec.ts", "commander-counted-permanent-preview.spec.ts", "commander-card-native-menu.spec.ts", "commander-mobile-attack-assignment.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-safari-resume.spec.ts", "commander-player-profile.spec.ts"],
++  testMatch: ["commander-action-undo.spec.ts", "commander-whats-new.spec.ts", "commander-card-longpress-menu.spec.ts", "commander-counted-permanent-preview.spec.ts", "commander-card-native-menu.spec.ts", "commander-mobile-attack-assignment.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-safari-resume.spec.ts", "commander-player-profile.spec.ts"],
+   workers: 1,
+   timeout: 120000,
+   use: { browserName: "webkit", locale: "en-US", baseURL: "http://127.0.0.1:4178/Mtg/" },
+--- a/client/playwright.commander-stable-rail.config.ts
++++ b/client/playwright.commander-stable-rail.config.ts
+@@ -2,7 +2,7 @@
+ 
+ export default defineConfig({
+   testDir: "./e2e",
+-  testMatch: ["commander-whats-new.spec.ts", "commander-card-longpress-menu.spec.ts", "commander-counted-permanent-preview.spec.ts", "commander-card-native-menu.spec.ts", "commander-mobile-attack-assignment.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-mobile-stable-rail.spec.ts", "commander-mobile-crowded-board.spec.ts", "commander-mobile-discover.spec.ts", "commander-mobile-target-overlay.spec.ts", "commander-mobile-hand-mana.spec.ts", "commander-mobile-attachment-packing.spec.ts", "commander-mobile-damage-dock.spec.ts", "commander-desktop-rail-jitter.spec.ts", "commander-portrait-support.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-landscape-combat-layout.spec.ts", "commander-settings-navigation.spec.ts", "commander-player-profile.spec.ts", "commander-counter-visibility.spec.ts", "commander-free-cast-preview.spec.ts"],
++  testMatch: ["commander-action-undo.spec.ts", "commander-whats-new.spec.ts", "commander-card-longpress-menu.spec.ts", "commander-counted-permanent-preview.spec.ts", "commander-card-native-menu.spec.ts", "commander-mobile-attack-assignment.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-mobile-stable-rail.spec.ts", "commander-mobile-crowded-board.spec.ts", "commander-mobile-discover.spec.ts", "commander-mobile-target-overlay.spec.ts", "commander-mobile-hand-mana.spec.ts", "commander-mobile-attachment-packing.spec.ts", "commander-mobile-damage-dock.spec.ts", "commander-desktop-rail-jitter.spec.ts", "commander-portrait-support.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-landscape-combat-layout.spec.ts", "commander-settings-navigation.spec.ts", "commander-player-profile.spec.ts", "commander-counter-visibility.spec.ts", "commander-free-cast-preview.spec.ts"],
+   workers: 1,
+   timeout: 120000,
+   use: {
+--- a/client/public/changelog-meta.json
++++ b/client/public/changelog-meta.json
+@@ -1,3 +1,3 @@
+ {
+-  "latestId": 240
++  "latestId": 241
+ }
+--- a/client/public/changelog.json
++++ b/client/public/changelog.json
+@@ -1,6 +1,17 @@
+ {
+   "entries": [
+     {
++      "id": 241,
++      "date": "2026-12-31",
++      "title": "Commander Table: Step-by-step Undo",
++      "tags": [
++        "interface",
++        "gameplay",
++        "card-fixes"
++      ],
++      "body": "🖥️ Interface\n• Undo now remembers deliberate moves such as playing lands, casting spells, tapping mana sources, and activating abilities separately, rather than jumping back to an older phase checkpoint. Automatic bot actions, intermediate casting choices, and resolving triggers remain grouped with their preceding decision. Larger rewinds show the destination turn and phase for confirmation.\n🛠️ Card coverage\n• Shield Broker was already working: verified correct opponent noncommander targets, control lasting while shield counters remain even after Broker leaves, and return on final counter removal. Its stale warning is cleared in Bedecked Brokers and Family Matters."
++    },
++    {
+       "id": 240,
+       "date": "2026-12-31",
+       "title": "Commander Table: Rankle modal rules",
+--- a/client/src/adapter/types.ts
++++ b/client/src/adapter/types.ts
+@@ -6128,9 +6128,11 @@
+     try {
+       const capture = engine.capture(before.position);
+       if (capture.kind === "captured" && capture.context.position === before.position
+-        && capture.context.scope === before.scope
+-        && persistedGameStateView(JSON.parse(capture.json) as PersistedGameState).stack.length === 0) {
+-        checkpoint = capture;
++        && capture.context.scope === before.scope) {
++        const state = persistedGameStateView(JSON.parse(capture.json) as PersistedGameState);
++        if (state.stack.length === 0 && !state.has_pending_cast && !state.resolving_stack_entry) {
++          checkpoint = capture;
++        }
+       }
+     } catch (error) {
+       if (error instanceof WebAssembly.RuntimeError) throw error;
+--- a/client/src/components/board/UndoButton.tsx
++++ b/client/src/components/board/UndoButton.tsx
+@@ -1,6 +1,6 @@
+ import { useTranslation } from "react-i18next";
+ 
+-import { undoLastAction } from "../../game/dispatch.ts";
++import { requestUndoLastAction } from "../../game/dispatch.ts";
+ import { hasUndoableHistory, useGameStore } from "../../stores/gameStore.ts";
+ 
+ /**
+@@ -17,7 +17,7 @@
+   return (
+     <button
+       data-undo-button=""
+-      onClick={() => void undoLastAction()}
++      onClick={() => void requestUndoLastAction()}
+       className="flex items-center gap-1 rounded-md bg-gray-800/80 px-2.5 py-1 text-[11px] font-medium text-gray-400 transition-colors hover:bg-gray-700/80 hover:text-gray-200"
+     >
+       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3">
+--- a/client/src/constants/game.ts
++++ b/client/src/constants/game.ts
+@@ -16,9 +16,28 @@
+   "Snow-Covered Forest",
+ ]);
+ 
+-/** Action types that don't reveal hidden information and are safe to undo. */
++/** Deliberate solo-play moves. Capture once, before the move starts, not for
++ * every cost, target, trigger or automated pass that the engine processes. */
+ export const UNDOABLE_ACTIONS = new Set([
+   "PassPriority",
++  "PassTurnInteraction",
++  "PlayLand",
++  "CastSpell",
++  "PlayFaceDown",
++  "Foretell",
++  "TurnFaceUp",
++  "ActivateNinjutsu",
++  "CastSpellAsSneak",
++  "CastSpellAsWebSlinging",
++  "TapLandForMana",
++  "ActivateManaSource",
++  "UntapLandForMana",
++  "Equip",
++  "CrewVehicle",
++  "ActivateStation",
++  "SaddleMount",
++  "CompanionToHand",
++  "EndContinuousEffect",
+   "DeclareAttackers",
+   "DeclareBlockers",
+   "ActivateAbility",
+--- a/client/src/game/__tests__/undoInFlightWork.test.tsx
++++ b/client/src/game/__tests__/undoInFlightWork.test.tsx
+@@ -277,6 +277,7 @@
+ describe("work in flight when Undo is pressed", () => {
+   beforeEach(() => {
+     vi.useFakeTimers();
++    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
+     // A real animation window, which is where an in-flight play waits.
+     usePreferencesStore.setState({ animationSpeedMultiplier: 1, confirmActivations: false });
+     useAppNotificationStore.getState().clearNotification();
+@@ -288,6 +289,7 @@
+     cleanup();
+     useGameStore.getState().reset();
+     vi.restoreAllMocks();
++    vi.unstubAllGlobals();
+     usePreferencesStore.setState({ confirmActivations: false });
+     vi.useRealTimers();
+   });
+@@ -308,8 +310,10 @@
+     expect(isDispatchIdle()).toBe(false);
+ 
+     // Undo takes back the first pass, the one on the ring.
++    const confirmRewind = vi.mocked(window.confirm);
+     render(<UndoButton />);
+     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
++    expect(confirmRewind).toHaveBeenCalledOnce();
+     await vi.advanceTimersByTimeAsync(0);
+     expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
+     expect(useGameStore.getState().gameState).toEqual(BEFORE_FIRST_PASS);
+@@ -470,8 +474,10 @@
+     expect(isDispatchIdle()).toBe(false);
+     expect(useGameStore.getState().waitingFor?.type).toBe("Priority");
+ 
++    const confirmRewind = vi.mocked(window.confirm);
+     render(<UndoButton />);
+     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
++    expect(confirmRewind).toHaveBeenCalledOnce();
+     await vi.advanceTimersByTimeAsync(0);
+     expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
+ 
+--- a/client/src/game/dispatch.ts
++++ b/client/src/game/dispatch.ts
+@@ -956,7 +956,7 @@
+   const prompt = useGameStore.getState().waitingFor;
+ 
+   // 2. Save undo history if applicable. Five conditions must hold:
+-  //    a) Action is unrevealed-information (UNDOABLE_ACTIONS).
++  //    a) Action is a deliberate player move (UNDOABLE_ACTIONS).
+   //    b) Single-player — rewinding one client desyncs multiplayer.
+   //    c) Stack is currently empty. Checkpoints exist only at stack-empty
+   //       boundaries so undo always lands before the activation/trigger
+@@ -967,6 +967,7 @@
+   const { aiSeatIds } = useGameStore.getState();
+   const shouldSaveHistory =
+     UNDOABLE_ACTIONS.has(action.type) &&
++    !gameState.has_pending_cast && !gameState.resolving_stack_entry &&
+     !isAuthorityRemote(gameMode) &&
+     !aiSeatIds.includes(actor) &&
+     !automated;
+@@ -2393,6 +2394,30 @@
+  * such a press leaves the work in flight alone. Nothing is rethrown: the Undo
+  * controls fire and forget.
+  */
++export async function requestUndoLastAction(): Promise<void> {
++  const store = useGameStore.getState();
++  if (!canUndo(store) || !store.gameState) return;
++  const previous = store.stateHistory.at(-1)!;
++  const target = persistedGameStateView(previous.state);
++  const current = store.gameState;
++  const phases = ["Untap", "Upkeep", "Draw", "PreCombatMain", "BeginCombat",
++    "DeclareAttackers", "DeclareBlockers", "CombatDamage", "EndCombat",
++    "PostCombatMain", "End", "Cleanup"];
++  const distance = Math.abs(phases.indexOf(current.phase) - phases.indexOf(target.phase));
++  // A single manual pass into the next phase is a normal undo. Warn before
++  // crossing a turn, jumping multiple phases, or rolling back many log lines.
++  const large = target.turn_number !== current.turn_number || distance > 1
++    || store.nextLogSeq - previous.logSeq > 8;
++  if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t("game:board.undoLargeConfirm", {
++    turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
++  })))) return;
++  // Never restore a different checkpoint than the one described.
++  const live = useGameStore.getState();
++  if (live.gameSessionGeneration !== store.gameSessionGeneration
++    || live.adapter !== store.adapter || live.stateHistory.at(-1) !== previous) return;
++  await undoLastAction();
++}
++
+ export async function undoLastAction(): Promise<void> {
+   const store = useGameStore.getState();
+   if (!canUndo(store)) return;
+--- a/client/src/hooks/__tests__/useKeyboardShortcuts.test.tsx
++++ b/client/src/hooks/__tests__/useKeyboardShortcuts.test.tsx
+@@ -3,7 +3,7 @@
+ import { cleanup, render } from "@testing-library/react";
+ 
+ import { keepActivationKeysLocal, useKeyboardShortcuts } from "../useKeyboardShortcuts";
+-import { dispatchAction, dispatchActionRun, undoLastAction } from "../../game/dispatch";
++import { dispatchAction, dispatchActionRun, requestUndoLastAction } from "../../game/dispatch";
+ import { useGameStore } from "../../stores/gameStore";
+ import { useUiStore } from "../../stores/uiStore";
+ import { useMultiplayerStore } from "../../stores/multiplayerStore";
+@@ -25,7 +25,7 @@
+   const actual = await importOriginal<Record<string, unknown>>();
+   return {
+     ...actual,
+-    undoLastAction: vi.fn(),
++    requestUndoLastAction: vi.fn(),
+     // Real behaviour, observable: the shortcuts act through this seam.
+     dispatchAction: vi.fn(actual.dispatchAction as never),
+     dispatchActionRun: vi.fn(),
+@@ -392,7 +392,7 @@
+ 
+     afterEach(() => {
+       act(() => useUiStore.setState({ abilityChoicePeeked: false }));
+-      vi.mocked(undoLastAction).mockClear();
++      vi.mocked(requestUndoLastAction).mockClear();
+     });
+ 
+     function mountDismiss() {
+@@ -443,14 +443,14 @@
+       mountDismiss();
+       peekChooser(true);
+       keydownOn(dialogWithButton(false), "z");
+-      expect(undoLastAction).not.toHaveBeenCalled();
++      expect(requestUndoLastAction).not.toHaveBeenCalled();
+     });
+ 
+     it("still undoes on Z typed in the visible chooser", () => {
+       mountDismiss();
+       peekChooser(false);
+       keydownOn(dialogWithButton(true), "z");
+-      expect(undoLastAction).toHaveBeenCalledTimes(1);
++      expect(requestUndoLastAction).toHaveBeenCalledTimes(1);
+     });
+   });
+ });
+--- a/client/src/hooks/useKeyboardShortcuts.ts
++++ b/client/src/hooks/useKeyboardShortcuts.ts
+@@ -11,7 +11,7 @@
+ import { useUiStore } from "../stores/uiStore";
+ import { isInFocusScope } from "../components/ui/FocusScope";
+ import { isAnswerPending } from "../game/answerPending";
+-import { actionsEqual, dispatchAction, dispatchActionRun, undoLastAction } from "../game/dispatch";
++import { actionsEqual, dispatchAction, dispatchActionRun, requestUndoLastAction } from "../game/dispatch";
+ import { passOnce, pressTime } from "../game/passPress";
+ import { passPresses } from "../game/passPressState";
+ import { dispatchPassTurn } from "../game/passTurnRequest";
+@@ -333,12 +333,12 @@
+         case "z":
+         case "Z":
+           // Only plain Z (no Ctrl/Cmd modifier to avoid conflict with browser undo).
+-          // Suppressed in multiplayer: undoLastAction() already does nothing
++          // Suppressed in multiplayer: requestUndoLastAction() already does nothing
+           // in that mode, but gating the shortcut here also avoids swallowing
+           // the keystroke.
+           if (!e.ctrlKey && !e.metaKey && !isAuthorityRemote(gameMode)) {
+             e.preventDefault();
+-            void undoLastAction();
++            if (!e.repeat) void requestUndoLastAction();
+           }
+           break;
+ 
+--- a/client/src/i18n/locales/en/game.json
++++ b/client/src/i18n/locales/en/game.json
+@@ -304,7 +304,8 @@
+     "debugLog": "Debug log",
+     "waitingForGame": "Waiting for game...",
+     "clickOpponent": "Click an opponent to view their board",
+-    "undo": "Undo"
++    "undo": "Undo",
++    "undoLargeConfirm": "Undo to turn {{turn}} ({{phase}})? This will also rewind any moves or bot actions since that point."
+   },
+   "battlefieldOverflow": {
+     "close": "Close",
+--- a/client/src/stores/__tests__/gameStore.test.ts
++++ b/client/src/stores/__tests__/gameStore.test.ts
+@@ -1,7 +1,7 @@
+ import { act } from "react";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+ 
+-import type { ActionRejection, EngineAdapter, GameEvent, GameLogEntry, LocalMutationResult, PersistedGameState, SubmitResult } from "../../adapter/types";
++import type { ActionRejection, EngineAdapter, GameEvent, GameLogEntry, GameAction, LocalMutationResult, PersistedGameState, SubmitResult } from "../../adapter/types";
+ import { actionRejectionError, nextSnapshotSeq, persistedGameStateView } from "../../adapter/types";
+ import { loadCheckpoints, saveAuthoritativeGame, saveAuthoritativeGameStrict, saveOwnedLocalGame } from "../../services/gamePersistence";
+ import { useAppNotificationStore } from "../../stores/appToastStore";
+@@ -13,7 +13,7 @@
+   buildStackEntry,
+   waitingForFactory,
+ } from "../../test/factories/gameStateFactory";
+-import { dispatchAction, undoLastAction } from "../../game/dispatch";
++import { dispatchAction, requestUndoLastAction, undoLastAction } from "../../game/dispatch";
+ import type { GameMode } from "../gameStore";
+ import {
+   canExportAuthoritativeState,
+@@ -458,15 +458,74 @@
+     await act(() => useGameStore.getState().initGame("test-id", adapter));
+     adapter.getState.mockResolvedValue(state2);
+ 
+-    // PlayLand is NOT in UNDOABLE_ACTIONS
++    // Mulligan choices still do not create separate undo points.
+     await act(() =>
+-      dispatchAction({ type: "PlayLand", data: { object_id: 10, card_id: 1 } }),
++      dispatchAction({ type: "MulliganDecision", data: { choice: { type: "Keep" } } }),
+     );
+ 
+     expect(useGameStore.getState().stateHistory).toHaveLength(0);
+     expect(exportPersistenceState).not.toHaveBeenCalled();
+   });
+ 
++  it.each([
++    { type: "PlayLand", data: { object_id: 10, card_id: 1 } },
++    { type: "CastSpell", data: { object_id: 11, card_id: 2, targets: [] } },
++    { type: "ActivateAbility", data: { source_id: 12, ability_index: 0 } },
++    { type: "Equip", data: { equipment_id: 13, target_id: 14 } },
++  ] satisfies GameAction[])("checkpoints the deliberate move $type before it happens", async (action) => {
++    const before = buildGameState({ turn_number: 4 });
++    const after = buildGameState({ turn_number: 4, lands_played_this_turn: 1 });
++    const envelope = { state: before, precast_shortcut_runtime: null };
++    const adapter = buildEngineAdapterMock(before, {
++      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
++    });
++    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
++      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
++    });
++    await act(() => useGameStore.getState().initGame("test-id", adapter));
++    adapter.getState.mockResolvedValue(after);
++    await act(() => dispatchAction(action));
++    expect(useGameStore.getState().stateHistory).toHaveLength(1);
++    expect(useGameStore.getState().stateHistory[0].state).toEqual(envelope);
++    const confirm = vi.fn().mockReturnValue(false);
++    vi.stubGlobal("confirm", confirm);
++    try {
++      await act(() => requestUndoLastAction());
++      expect(confirm).not.toHaveBeenCalled();
++      expect(useGameStore.getState().gameState?.lands_played_this_turn).toBe(before.lands_played_this_turn);
++      expect(useGameStore.getState().stateHistory).toHaveLength(0);
++    } finally { vi.unstubAllGlobals(); }
++  });
++
++  it("asks before a large rewind, leaves declined play intact and restores only on approval", async () => {
++    const before = buildGameState({ turn_number: 4, phase: "PreCombatMain" });
++    const after = buildGameState({ turn_number: 7, phase: "PostCombatMain" });
++    const envelope = { state: before, precast_shortcut_runtime: null };
++    const adapter = buildEngineAdapterMock(before, {
++      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
++    });
++    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
++      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
++    });
++    await act(() => useGameStore.getState().initGame("test-id", adapter));
++    adapter.getState.mockResolvedValue(after);
++    await act(() => dispatchAction({ type: "PlayLand", data: { object_id: 10, card_id: 1 } }));
++    const confirm = vi.fn().mockReturnValue(false);
++    vi.stubGlobal("confirm", confirm);
++    try {
++      await act(() => requestUndoLastAction());
++      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("turn 4 (Main Phase 1)"));
++      expect(adapter.undoToCheckpoint).not.toHaveBeenCalled();
++      expect(useGameStore.getState().gameState?.turn_number).toBe(7);
++      expect(useGameStore.getState().stateHistory).toHaveLength(1);
++      confirm.mockReturnValue(true);
++      await act(() => requestUndoLastAction());
++      expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
++      expect(useGameStore.getState().gameState?.turn_number).toBe(4);
++      expect(useGameStore.getState().stateHistory).toHaveLength(0);
++    } finally { vi.unstubAllGlobals(); }
++  });
++
+   it("undo restores previous state from stateHistory", async () => {
+     const state1 = buildGameState({ turn_number: 1 });
+     const state2 = buildGameState({ turn_number: 2 });
+--- a/scripts/commander-card-data-patch.py
++++ b/scripts/commander-card-data-patch.py
+@@ -260,6 +260,18 @@
+ }
+ 
+ 
++# Shield Broker's existing target restriction and duration are correct.
++# Verified in a real four-player game: distinct opponent creatures only,
++# second shield, Broker leaves, two burns, then a fresh shield cannot revive
++# the expired control effect.
++VERIFIED_SHIELD_BROKER_STALE_MARKER = {
++    "key": "shield broker",
++    "confirmed_misparse": "target_wrong",
++    "identity_rules_sha256": "e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118",
++    "regression": "scripts/commander-shield-broker-regression.mjs"
++}
++
++
+ def reviewed_identity_rules_hash(record):
+     keys = IDENTITY_FIELDS + RULE_FIELDS + OPTIONAL_RULE_FIELDS
+     encoded = json.dumps(fields(record, keys), ensure_ascii=False,
+@@ -286,6 +298,7 @@
+         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER, VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER, VERIFIED_STRANGLEHOLD_STALE_MARKER, VERIFIED_BLOODTHIRSTER_STALE_MARKER],
+         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER, VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER, VERIFIED_STRANGLEHOLD_STALE_MARKER, VERIFIED_BLOODTHIRSTER_STALE_MARKER, VERIFIED_BLOODSPORE_THRINAX_STALE_MARKER],
+         [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER, VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER, VERIFIED_STRANGLEHOLD_STALE_MARKER, VERIFIED_BLOODTHIRSTER_STALE_MARKER, VERIFIED_BLOODSPORE_THRINAX_STALE_MARKER, VERIFIED_SUNFORGER_STALE_MARKER],
++        [VERIFIED_STALE_MARKER, VERIFIED_TROUBLE_IN_PAIRS_STALE_MARKER, VERIFIED_PERCEPTION_STALE_MARKER, VERIFIED_SILVER_SHROUD_STALE_MARKER, VERIFIED_CITADEL_SIEGE_STALE_MARKER, VERIFIED_HOSTAGE_TAKER_STALE_MARKER, VERIFIED_INSCRIPTION_STALE_MARKER, VERIFIED_PRIMARIS_CHAPLAIN_STALE_MARKER, VERIFIED_MASSACRE_GIRL_STALE_MARKER, VERIFIED_VEDALKEN_HUMILIATOR_STALE_MARKER, VERIFIED_STRANGLEHOLD_STALE_MARKER, VERIFIED_BLOODTHIRSTER_STALE_MARKER, VERIFIED_BLOODSPORE_THRINAX_STALE_MARKER, VERIFIED_SUNFORGER_STALE_MARKER, VERIFIED_SHIELD_BROKER_STALE_MARKER],
+     ):
+         raise ValueError("Unreviewed stale-marker correction; refusing")
+     if manifest.get("review_base_sha256") != "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8":
+--- a/scripts/commander-card-data-patch_tests.py
++++ b/scripts/commander-card-data-patch_tests.py
+@@ -147,7 +147,8 @@
+         prior.append(patcher.VERIFIED_STRANGLEHOLD_STALE_MARKER)
+         prior.append(patcher.VERIFIED_BLOODTHIRSTER_STALE_MARKER)
+         prior.append(patcher.VERIFIED_BLOODSPORE_THRINAX_STALE_MARKER)
+-        candidate = patcher.VERIFIED_SUNFORGER_STALE_MARKER
++        prior.append(patcher.VERIFIED_SUNFORGER_STALE_MARKER)
++        candidate = patcher.VERIFIED_SHIELD_BROKER_STALE_MARKER
+         approved = prior + [candidate]
+         base = {}
+         for item in approved:
+--- a/scripts/commander-reviewed-rules.json
++++ b/scripts/commander-reviewed-rules.json
+@@ -43877,6 +43877,12 @@
+       "confirmed_misparse": "wrong_zone",
+       "identity_rules_sha256": "2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7",
+       "regression": "scripts/commander-sunforger-regression.mjs"
++    },
++    {
++      "key": "shield broker",
++      "confirmed_misparse": "target_wrong",
++      "identity_rules_sha256": "e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118",
++      "regression": "scripts/commander-shield-broker-regression.mjs"
+     }
+   ],
+   "verified_stale_diagnostics": [
+--- /dev/null
++++ b/client/e2e/commander-action-undo.spec.ts
+@@ -0,0 +1,57 @@
++/// <reference lib="dom" />
++import { devices, expect, test } from "@playwright/test";
++import { openSave, savedGame, sceneState } from "./phoneLayoutState";
++
++test.use({ serviceWorkers: "block" });
++const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
++for (const mobile of [false, true]) {
++  test.describe(mobile ? "mobile action undo" : "desktop action undo", () => {
++    const device = mobile ? pixel : { viewport: { width: 1440, height: 900 }, hasTouch: false };
++    test.use(device);
++    test("land, mana and creature spell undo one deliberate move at a time", async ({ page }) => {
++      await page.route("**/audio/**", route => route.abort());
++      const state = sceneState("board", 4);
++      const objects = state.objects as Record<number, Record<string, unknown>>;
++      // Grizzly Bears is a genuine 1G creature; use the same fixture
++      // card definition already on the board, with a distinct hand identity.
++      objects[906] = { ...objects[105], id: 906, card_id: 906, zone: "Hand" };
++      await openSave(page, JSON.stringify(state));
++      const hand = page.getByRole("button", { name: /^View full hand/ }).first();
++      const undo = page.locator("[data-undo-button]");
++      const press = async (locator: ReturnType<typeof page.locator>) => mobile ? locator.tap() : locator.click();
++      const playHand = async (id: number) => {
++        const card = page.locator(`[data-drawer-card][data-object-id="${id}"]`);
++        if (!await card.isVisible()) await press(hand);
++        await expect(card).toBeVisible();
++        await press(card);
++        await expect(card).not.toBeVisible();
++      };
++      // Use the real app and real WASM autosaves, not a mocked dispatcher.
++      await playHand(904);
++      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
++      await expect(undo).toBeVisible();
++      await press(page.locator('[data-permanent-card="101"]'));
++      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped).toBe(true);
++      const afterTap = await savedGame(page);
++      await playHand(906);
++      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone).toBe("Stack");
++      // The cast and its auto-pay belong to one undo; the prior mana tap
++      // and land play remain independent.
++      await press(undo);
++      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone).toBe("Hand");
++      let restored = await savedGame(page);
++      expect(restored.objects[904]?.zone).toBe("Battlefield");
++      expect(restored.objects[101]?.tapped).toBe(true);
++      expect(restored.players[0].mana_pool).toEqual(afterTap.players[0].mana_pool);
++      await press(undo);
++      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped).toBe(false);
++      expect((await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
++      await press(undo);
++      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Hand");
++      await expect(undo).not.toBeVisible();
++      restored = await savedGame(page);
++      expect(restored.objects[906]?.zone).toBe("Hand");
++      expect(restored.lands_played_this_turn).toBe(state.lands_played_this_turn ?? 0);
++    });
++  });
++}
+--- /dev/null
++++ b/scripts/commander-shield-broker-regression.mjs
+@@ -0,0 +1,102 @@
++/** Isolated actual four-seat Shield Broker game against exact deployed engine. */
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {resolve} from 'node:path';
++import {pathToFileURL} from 'node:url';
++const [js,wasm,db]=process.argv.slice(2);
++const e=await import(pathToFileURL(resolve(js)).href);
++await e.default({module_or_path:await WebAssembly.compile(await readFile(wasm))});
++assert(e.load_card_database(await readFile(db))>36000);
++const cfg=e.getFormatRegistry().find(x=>x.format==='Commander').default_config;
++const deck=(commander,land,cards=[])=>({commander:[commander],main_deck:[...cards,...Array(99-cards.length).fill(land)],sideboard:[]});
++const burn=['Shock','Lightning Bolt','Incinerate','Lightning Strike','Play with Fire','Burst Lightning','Flame Slash','Searing Spear','Volcanic Hammer' ];
++const reds=['Memnite','Ornithopter','Goblin Guide','Goblin Piker','Raging Goblin','Iron Myr','Bronze Sable','Crimson Kobolds','Kobolds of Kher Keep','Goblin Raider','Goblin Roughrider','Goblin Assailant'];
++const blues=['Memnite','Ornithopter','Coral Merfolk','Merfolk of the Pearl Trident','Maritime Guard','Triton Shorestalker','Mist-Cloaked Herald','Bronze Sable','Silver Myr'];
++const whites=['Savannah Lions','Elite Vanguard','Glory Seeker','Silvercoat Lion','Loyal Pegasus','Ajani’s Sunstriker'.replace('’',"'"),'Memnite','Ornithopter','Bronze Sable','Gold Myr'];
++const bounce=['Unsummon','Disperse','Boomerang','Vapor Snag','Fading Hope','Echoing Truth'];
++const flickers=['Cloudshift','Ephemerate','Momentary Blink','Flicker of Fate','Justiciar\'s Portal','Acrobatic Maneuver','Scrollshift','Essence Flux'];
++const p3={commander:['Perrie, the Pulverizer'],main_deck:[...flickers,'Gladecover Scout',...Array(30).fill('Plains'),...Array(30).fill('Island'),...Array(30).fill('Forest')],sideboard:[]};
++const d=[deck('Baral, Chief of Compliance','Island',['Shield Broker',...blues,...bounce]),deck('Zurgo Bellstriker','Mountain',[...burn,...reds]),deck('Isamaru, Hound of Konda','Plains',whites),p3];
++for(const x of d){const r=e.evaluate_deck_compatibility_js({...x,selected_format:'Commander',selected_match_type:'Bo1',player_count:4,summary_only:false});assert.equal(r.selected_format_compatible,true,JSON.stringify(r));}
++const exact=()=>JSON.parse(e.export_game_state_json()).state;
++const s=()=>e.get_game_state().state;
++const seed=14;
++e.clear_game_state();e.initialize_game({player:d[0],opponent:d[1],ai_decks:d.slice(2),ai_difficulties:['Medium','Medium','Medium']},seed,cfg,{match_type:'Bo1'},4,0);
++const initial=exact();
++const id=(name,owner)=>Object.values(initial.objects).find(o=>o.name===name&&o.owner===owner)?.id;
++const cmd=d.map((x,p)=>id(x.commander[0],p));
++const broker=id('Shield Broker',0), scout=id('Gladecover Scout',3);
++const own=blues.map(n=>id(n,0)), red=reds.map(n=>id(n,1)), white=whites.map(n=>id(n,2)), burns=burn.map(n=>id(n,1)), bounces=bounce.map(n=>id(n,0)), flicker=flickers.map(n=>id(n,3));
++assert([broker,scout,...cmd,...own,...red,...white,...burns,...bounces,...flicker].every(Number.isInteger),'all test objects identified');
++console.log('OPENING',initial.players.map(p=>p.hand.map(id=>initial.objects[id].name)));
++const submit=(actor,a)=>{const r=e.submit_action(actor,a);assert.equal(r.status,'applied',JSON.stringify({actor,a,status:r.status}));};
++for(let p=0;p<4;p++)submit(p,{type:'MulliganDecision',data:{choice:{type:'Keep'}}});
++let brokerCast=false, targetSelected=false, stolen=false, perrieCast=false, shield2Selected=false, twoShields=false, bounceCast=false, bounced=false, burnCount=0, burnObject=null, burnTargeted=false, checkedBurn=0, returned=false, flickerCast=false, flickerTargetSelected=false, readdSelected=false, final=false, victim=null, steps=0;
++const shield=o=>o?.counters?.shield??o?.counters?.Shield??0;
++const damage=o=>o?.damage_marked??o?.marked_damage??o?.damage??0;
++const choose=(legal,id)=>legal.find(a=>a.type==='ChooseTarget'&&a.data.target?.Object===id);
++const spell=(legal,ids)=>legal.find(a=>a.type==='CastSpell'&&ids.includes(a.data.object_id));
++for(;steps<4000;steps++){
++ const g=s(),q=g.waiting_for,actor=q.data?.player??q.data?.pending?.[0]?.player;
++ assert(actor!=null,JSON.stringify(q));
++ const board=id=>g.objects[id]?.zone==='Battlefield';
++ const legal=e.get_legal_actions_for_viewer_js(actor).actions;
++ if(steps%200===0)console.log('PROGRESS',steps,g.turn_number,q.type,actor,{brokerCast,targetSelected,stolen,twoShields,bounced,burnCount,checkedBurn,returned,flickerCast,final},[broker,...cmd].map(id=>g.objects[id]?.zone));
++ if(q.type==='Priority'&&g.stack.length===0){
++  if(targetSelected&&!stolen){const x=exact(),v=x.objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),1);assert.equal(v.zone,'Battlefield');assert([...cmd,broker,...own,...red.filter(i=>i!==victim),...white].filter(board).every(i=>shield(x.objects[i])===0),'no other card receives a shield');stolen=true;console.log('STOLEN',victim,v.controller,shield(v));}
++  if(shield2Selected&&!twoShields){const v=exact().objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),2);twoShields=true;console.log('TWO_SHIELDS',victim);}
++  if(bounceCast&&!bounced&&g.objects[broker]?.zone==='Hand'){const v=exact().objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),2);bounced=true;console.log('BROKER_LEFT',victim);}
++  if(burnCount>checkedBurn&&g.objects[burnObject]?.zone==='Graveyard'){const v=exact().objects[victim];console.log('BURN_SETTLED',burnCount,g.objects[burnObject]?.name,burnTargeted,JSON.stringify(v.counters),v.controller,damage(v));assert(burnTargeted,'victim explicitly targeted by the burn');assert.equal(v.zone,'Battlefield');assert.equal(shield(v),2-burnCount);assert.equal(v.controller,burnCount===2?1:0);assert.equal(damage(v),0);checkedBurn=burnCount;console.log('BURN',burnCount,v.controller,shield(v),damage(v));if(burnCount===2)returned=true;}
++  if(readdSelected&&!final){const v=exact().objects[victim];assert.equal(v.zone,'Battlefield');assert.equal(v.controller,1,'expired control cannot revive when a new shield is received');assert.equal(shield(v),1);final=true;console.log('READD_NO_REVIVAL',victim);break;}
++ }
++ let a;
++ if(q.type==='Priority'){
++  a=legal.find(a=>a.type==='PlayLand');
++  if(!a&&actor===0){
++   if(!board(cmd[0]))a=spell(legal,[cmd[0]]);
++   if(!a&&!own.some(board))a=spell(legal,own);
++   if(!a&&!brokerCast&&board(cmd[0])&&board(cmd[1])&&board(cmd[2])&&own.some(board)&&red.some(board)&&white.some(board)){
++    a=spell(legal,[broker]);if(a)brokerCast=true;
++   }
++   if(!a&&twoShields&&!bounceCast){a=spell(legal,bounces);if(a){bounceCast=true;console.log('BOUNCE_CAST',g.turn_number);}}
++  }else if(!a&&actor===1){
++   if(!board(cmd[1]))a=spell(legal,[cmd[1]]);
++   if(!a&&!red.some(board))a=spell(legal,red);
++   if(!a&&bounced&&burnCount<2&&checkedBurn===burnCount&&g.stack.length===0){
++    a=spell(legal,burns.filter(i=>i!==id('Burst Lightning',1)));if(a){burnCount++;burnObject=a.data.object_id;burnTargeted=false;console.log('BURN_CAST',g.objects[burnObject]?.name,burnObject,JSON.stringify(a));}
++   }
++  }else if(!a&&actor===2){
++   if(!board(cmd[2]))a=spell(legal,[cmd[2]]);
++   if(!a&&!white.some(board))a=spell(legal,white);
++  }else if(!a&&actor===3){
++   if(!board(scout)&&!brokerCast)a=spell(legal,[scout]);
++   if(!a&&stolen&&!perrieCast){a=spell(legal,[cmd[3]]);if(a)perrieCast=true;}
++   if(!a&&returned&&!flickerCast&&g.stack.length===0){a=spell(legal,flicker);if(a){flickerCast=true;console.log('FLICKER_CAST',g.turn_number);}}
++  }
++  a??=legal.find(a=>a.type==='PassPriority');
++ }else if(q.type==='TriggerTargetSelection'||q.type==='TargetSelection'){
++  const targets=legal.filter(a=>a.type==='ChooseTarget').map(a=>a.data.target?.Object);
++  if(actor===0&&brokerCast&&!targetSelected){
++   assert(own.some(board)&&red.some(board)&&white.some(board));assert(![...cmd,broker,...own].some(i=>targets.includes(i)),'commanders and own creatures excluded');
++   assert(red.filter(board).every(i=>targets.includes(i))&&white.filter(board).every(i=>targets.includes(i)),'all eligible opponents included');
++   if(board(scout))assert(!targets.includes(scout),'hexproof excluded');
++   victim=red.find(i=>board(i)&&targets.includes(i));assert(victim);a=choose(legal,victim);targetSelected=true;console.log('TARGET_SET',targets,'selected',victim,'own',own.filter(board),'commanders',cmd.filter(board),'hexproofOnBoard',board(scout));
++  }else if(actor===3&&perrieCast&&!shield2Selected){a=choose(legal,victim);shield2Selected=true;}
++  else if(actor===0&&bounceCast&&!bounced){a=choose(legal,broker);}
++  else if(actor===1&&burnCount>checkedBurn){a=choose(legal,victim);burnTargeted=true;console.log('BURN_TARGET',JSON.stringify(q),JSON.stringify(a));}
++  else if(actor===3&&flickerCast&&!readdSelected){
++   // A cast blink targets Perrie; its subsequent ETB targets the former victim.
++   if(q.type==='TriggerTargetSelection'||flickerTargetSelected){a=choose(legal,victim);readdSelected=true;}
++   else{a=choose(legal,cmd[3]);flickerTargetSelected=true;}
++  }
++  assert(a,JSON.stringify({q,legal,actor,burnCount,checkedBurn,stolen,bounceCast,perrieCast,flickerCast}));
++ }else if(q.type==='DeclareAttackers')a={type:'DeclareAttackers',data:{attacks:[]}};
++ else if(q.type==='DeclareBlockers')a={type:'DeclareBlockers',data:{assignments:[]}};
++ else if(q.type==='DiscardToHandSize'){const x=exact();const land=q.data.cards.filter(id=>['Plains','Mountain','Island','Forest'].includes(x.objects[id].name));const count=q.data.count??(x.players[actor].hand.length-7);a={type:'SelectCards',data:{cards:[...land,...q.data.cards.filter(id=>!land.includes(id))].slice(0,count)}};}
++ else if(q.type==='CommanderZoneChoice'){a=legal.find(a=>a.type==='DecideOptionalEffect'&&a.data.accept===false);}
++ else if(q.type==='SelectCards'&&actor===1){a=legal.find(a=>a.type==='SelectCards'&&a.data.cards?.length===0)??legal[0];}
++ else a=legal[0];
++ assert(a&&a.type!=='CancelCast',JSON.stringify({q,legal,steps}));if(burnCount>checkedBurn)console.log('BURN_ACTION',actor,q.type,JSON.stringify(a),g.objects[burnObject]?.zone,g.stack.length);submit(actor,a);
++}
++assert(final&&targetSelected&&stolen&&twoShields&&bounced&&returned&&readdSelected,JSON.stringify({steps,brokerCast,targetSelected,stolen,twoShields,bounced,burnCount,checkedBurn,returned,flickerCast,readdSelected,final}));
++console.log('SHIELD_BROKER_MULTIPLE_TARGETS_DURATIONS_PASS',steps);

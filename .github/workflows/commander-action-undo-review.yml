@@ -1,0 +1,97 @@
+name: Commander deliberate action Undo review
+on:
+  push:
+    branches: [commander-action-undo-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply exactly reviewed UI and data patch
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 41a7659e137022bdffd458a21dc166a7f714f296f2c2c40d42bd5099e98456a2 scripts/review/action-undo-source.patch | sha256sum --check
+          git apply --check scripts/review/action-undo-source.patch
+          git apply scripts/review/action-undo-source.patch
+          sha256sum --check <<'SHA'
+          72947d697e378bc046a87132bd67c6dfebf5e4fc5d0ea834578310585a0e52f4  .github/workflows/jaws-playable-web.yml
+          52d88adb0d29e738af5a6283ab31fb5097e533aa85523172662327026013d86a  client/e2e/commander-whats-new.spec.ts
+          ebd5119d85f6119882974cdd71889a373b4b2c9483f039440fe075568256243a  client/playwright.commander-safari.config.ts
+          b6fd00b12f98d378ecc66481da613df35e389a9ce4fc24ea8932061102a6e3d4  client/playwright.commander-stable-rail.config.ts
+          72958fa44f56f949d347a4fef7751f430367701e78c8ba8e4ddaa543a97f1056  client/public/changelog-meta.json
+          004111120bfe8b2a57a8dcd8600e41d116fda7c90f7219c5fed205e3885ac772  client/public/changelog.json
+          0e434d4ee39ea0a3903735e72dc683b7aa29d6efc5cf5ab7b04d54539950dfd1  client/src/adapter/types.ts
+          ae4778eb522396e240854eef1db66f6d5b720e8a1600c579438097f422474b87  client/src/components/board/UndoButton.tsx
+          488de9e60112aa990d6cba1a411c0124f2edcf53a37d9055e4af0787c8198580  client/src/constants/game.ts
+          8a195e2589f8af156da696a2ecdf8b342dba03e0e2bb47fd9de6ac2c34768cc0  client/src/game/__tests__/undoInFlightWork.test.tsx
+          1d46246834b217cae23c71574be7f6fcba949c01165c7065251516affbe14a76  client/src/game/dispatch.ts
+          4906c5b2ef022e6728df5b4f5cecf39afc58b4946b67fa930bf69fb1b41a8d3e  client/src/hooks/__tests__/useKeyboardShortcuts.test.tsx
+          6cfdb55745434e48ed52eee5c7b65526af8cf8f970e0f46c98d0b3fb6aa57f25  client/src/hooks/useKeyboardShortcuts.ts
+          ef00f6e5c8b47ea697a6882b684b067be3e70d984cbb2e1e924bf43866cadb91  client/src/i18n/locales/en/game.json
+          2fd69bd6972f7644859a519eafbbedeb45187ceef92475ecbc96e410d1169b61  client/src/stores/__tests__/gameStore.test.ts
+          cf81cab49b99fbd7c2e05dd6f85df15754dc92311eca1b2683d33f7f2dd01011  scripts/commander-card-data-patch.py
+          5492a5784e5a5d723e33bb1c7f8150604c00a715b933be84afcdc16d25a75b34  scripts/commander-card-data-patch_tests.py
+          3ca1ef7df7b1e069d11538fa399ba6323a73af3fc4086be52a6ea1f0125c0620  scripts/commander-reviewed-rules.json
+          59025dec5d6634c2f6966a4736e3b55f2fdb4d5a7ee04f37d4eea4aec9afd097  client/e2e/commander-action-undo.spec.ts
+          e8cd3f51eb2685b406b8d6fd916696eab2d78935c35b4fac4e22a948ee1c53e7  scripts/commander-shield-broker-regression.mjs
+          SHA
+      - name: Use immutable exact previously released engine
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53004132906
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Verify unchanged engine and exact new card data
+        run: |
+          set -euo pipefail
+          sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  client/src/wasm/engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  client/src/wasm/engine_wasm_bg.wasm
+          0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  client/src/wasm/draft_wasm.js
+          cc8ffbe612628c03c572e512857c9533cc91a56c3f36109ff9cf924e28ffa71e  client/src/wasm/draft_wasm_bg.wasm
+          SHA
+          curl -fLsS --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base-card-data.json" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base-card-data.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 client/public/card-data-a9e173aad2071475.json | sha256sum --check
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Type check, build and run existing Undo and store regression tests
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-a9e173aad2071475.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/stores/__tests__/gameStore.test.ts src/game/__tests__/undoInFlightWork.test.tsx src/hooks/__tests__/useKeyboardShortcuts.test.tsx src/components/board/__tests__/UndoButton.test.tsx src/adapter/__tests__/wasm-adapter.test.ts
+          pnpm build
+      - name: Test the actual packaged UI in Chromium and WebKit
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-action-undo.spec.ts commander-whats-new.spec.ts
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-action-undo.spec.ts commander-whats-new.spec.ts
+      - name: Verify exact packaged Shield Broker again
+        run: |
+          mapfile -t engines < <(find client/dist/assets -name 'engine_wasm-*.js' -type f)
+          mapfile -t modules < <(find client/dist/assets -name 'engine_wasm_bg-*.wasm' -type f)
+          test "${#engines[@]}" = 1 && test "${#modules[@]}" = 1
+          timeout 600 node --max-old-space-size=4096 scripts/commander-shield-broker-regression.mjs "${engines[0]}" "${modules[0]}" client/dist/card-data-a9e173aad2071475.json
