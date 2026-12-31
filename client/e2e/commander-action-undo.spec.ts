@@ -9,6 +9,10 @@ for (const mobile of [false, true]) {
     const device = mobile ? pixel : { viewport: { width: 1440, height: 900 }, hasTouch: false };
     test.use(device);
     test("land, mana and creature spell undo one deliberate move at a time", async ({ page }) => {
+      // WebKit can publish the live board well before the asynchronous IDB
+      // checkpoint write commits. Keep the exact persisted-state assertions,
+      // but wait for the real write rather than a five-second default.
+      test.setTimeout(240_000);
       await page.route("**/audio/**", route => route.abort());
       const unexpectedDialogs: string[] = [];
       page.on("dialog", async dialog => { unexpectedDialogs.push(dialog.message()); console.log("UNEXPECTED_UNDO_DIALOG", dialog.message()); await dialog.dismiss(); });
@@ -37,33 +41,36 @@ for (const mobile of [false, true]) {
         await expect.poll(async () => {
           const saved = await savedGame(page);
           return saved.objects[id]?.zone;
-        }, { timeout: 20000 }).toBe(zone);
+        }, { timeout: 35000 }).toBe(zone);
         const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
         if (await drawer.isVisible()) await press(drawer.getByRole("button", { name: "Close" }));
         await expect(card).not.toBeVisible();
       };
       // Use the real app and real WASM autosaves, not a mocked dispatcher.
       await playHand(904, "Battlefield");
-      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
+      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 35000 }).toBe("Battlefield");
       await expect(undo).toBeVisible();
       await press(page.locator('[data-permanent-card="101"]'));
-      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped).toBe(true);
+      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped, { timeout: 35000 }).toBe(true);
       const afterTap = await savedGame(page);
       await playHand(906, "Stack");
-      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone).toBe("Stack");
+      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone, { timeout: 35000 }).toBe("Stack");
       // The cast and its auto-pay belong to one undo; the prior mana tap
       // and land play remain independent.
       await press(undo);
-      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone).toBe("Hand");
+      await expect.poll(async () => (await savedGame(page)).objects[906]?.zone, { timeout: 35000 }).toBe("Hand");
+      console.log("UNDO_CAST_SAVED");
       let restored = await savedGame(page);
       expect(restored.objects[904]?.zone).toBe("Battlefield");
       expect(restored.objects[101]?.tapped).toBe(true);
       expect(restored.players[0].mana_pool).toEqual(afterTap.players[0].mana_pool);
       await press(undo);
-      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped).toBe(false);
+      await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped, { timeout: 35000 }).toBe(false);
+      console.log("UNDO_MANA_SAVED");
       expect((await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
       await press(undo);
-      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Hand");
+      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 35000 }).toBe("Hand");
+      console.log("UNDO_LAND_SAVED");
       await expect(undo).not.toBeVisible();
       expect(unexpectedDialogs, "each deliberate move must undo without a large-rewind prompt").toEqual([]);
       restored = await savedGame(page);
