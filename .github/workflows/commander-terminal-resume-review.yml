@@ -1,0 +1,56 @@
+name: Commander completed-match resume review
+on:
+  push:
+    branches: [commander-terminal-resume-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Use immutable previously released engine
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53004132906
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Verify pinned engine and card data
+        run: |
+          sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  client/src/wasm/engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  client/src/wasm/engine_wasm_bg.wasm
+          SHA
+          curl --fail --retry 3 -LsS https://mrrrodgers.github.io/Mtg/card-data-9c403ad4860a8456.json -o client/public/card-data-9c403ad4860a8456.json
+          printf '%s  %s\n' 9c403ad4860a84562b7b99ee5053e55ead3c67507c426ac4958bbc7a073db0c4 client/public/card-data-9c403ad4860a8456.json | sha256sum --check
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Verify persistence and stats
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-9c403ad4860a8456.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/services/__tests__/gamePersistence.test.ts src/services/__tests__/deckMatchRecords.test.ts src/stores/__tests__/gameStore.test.ts
+          pnpm build
+      - name: Verify real browser
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config playwright.terminal-resume-review.config.ts

@@ -1,0 +1,41 @@
+/// <reference lib="dom" />
+import { expect, test } from "@playwright/test";
+import { openSave, savedGame, sceneState } from "./phoneLayoutState";
+
+test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+
+test("completed match clears resume, unfinished game still resumes", async ({ page }) => {
+  await page.route("**/audio/**", route => route.abort());
+  const state = sceneState("board", 2);
+  // The opponent has an empty library. A real engine draw on their next turn
+  // ends the match; the initial persisted board is deliberately nonterminal.
+  state.phase = "End";
+  await openSave(page, JSON.stringify(state), "auto", {priorityPassingMode: "Standard"});
+  expect((await savedGame(page)).waiting_for.type).toBe("Priority");
+  const activeId = await page.evaluate(() => JSON.parse(localStorage.getItem("phase-active-game")!).id);
+  await page.evaluate(id => localStorage.setItem("phase-solo-deck-match:" + id, JSON.stringify({deckId: null, outcome: null})), activeId);
+  // Leave an unfinished game via the actual menu, then resume it.
+  await page.getByRole("button", { name: "Game menu", exact: true }).click();
+  await page.getByRole("button", {name: /Return to Menu/i}).click();
+  await expect(page.getByRole("heading",{name:"Commander Table"})).toBeVisible();
+  const resume = page.getByRole("button", {name: /Resume Game/i});
+  await expect(resume).toBeVisible();
+  await resume.click();
+  await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({timeout:90000});
+  expect((await savedGame(page)).waiting_for.type).toBe("Priority");
+  // No spell casting or damage shortcut: let the opponent draw an empty deck.
+  const pass = page.getByRole("button", {name: /End Turn|Pass All|Pass Priority|Go to End Step/i}).filter({visible:true}).first();
+  await expect(pass).toBeVisible();
+  await pass.click();
+  const result = page.getByRole("heading", {name: /Victory/i});
+  await expect(result).toBeVisible({timeout:60000});
+  await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem("phase-solo-deck-match:" + id)!).outcome, activeId)).toBe("win");
+  await page.getByRole("button", {name: /Return to Menu/i}).click();
+  await expect(page.getByRole("heading", {name: "Commander Table"})).toBeVisible();
+  await expect(resume).not.toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("phase-active-game"))).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Commander Table"})).toBeVisible();
+  await expect(resume).not.toBeVisible();
+  expect(await page.evaluate(id=>JSON.parse(localStorage.getItem("phase-solo-deck-match:" + id)!).outcome, activeId)).toBe("win");
+});
