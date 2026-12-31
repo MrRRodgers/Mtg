@@ -21,11 +21,13 @@ export function ResolutionProgressOverlay() {
         {presentation && (
           <motion.section
             key="restored-stack-automation"
-            className="pointer-events-auto mt-24 w-[min(28rem,calc(100%-2rem))] rounded-lg border border-cyan-300/20 bg-black/80 px-4 py-3 text-cyan-100 shadow-2xl backdrop-blur-sm"
+            className="pointer-events-none mt-24 w-[min(28rem,calc(100%-2rem))] rounded-lg border border-cyan-300/20 bg-black/80 px-4 py-3 text-cyan-100 shadow-2xl backdrop-blur-sm"
             initial={{ opacity: 0, y: -10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.2 }}
+            // Only the Dismiss control and scrollable log consume pointer events.
+            // The status text must not block live battlefield taps underneath.
             aria-live="polite"
           >
             <div className="flex items-start justify-between gap-4">
@@ -49,7 +51,7 @@ export function ResolutionProgressOverlay() {
               </div>
               <button
                 type="button"
-                className="min-h-11 min-w-11 rounded-md px-2 py-1 text-xs font-medium text-cyan-200 transition hover:bg-white/10"
+                className="pointer-events-auto min-h-11 min-w-11 rounded-md px-2 py-1 text-xs font-medium text-cyan-200 transition hover:bg-white/10"
                 onClick={dismiss}
                 // A status notice, not a dialog: keep Enter/Space on Dismiss
                 // instead of reaching the game's shortcuts.
@@ -59,7 +61,7 @@ export function ResolutionProgressOverlay() {
               </button>
             </div>
             {presentation.logEntries.length > 0 && (
-              <div className="mt-3 max-h-36 overflow-y-auto rounded border border-white/10 bg-slate-950/60 px-2 py-1">
+              <div className="pointer-events-auto mt-3 max-h-36 overflow-y-auto rounded border border-white/10 bg-slate-950/60 px-2 py-1">
                 {presentation.logEntries.map((entry, index) => (
                   <LogEntry key={`${entry.seq}-${index}`} entry={entry} />
                 ))}
