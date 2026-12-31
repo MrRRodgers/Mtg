@@ -37,9 +37,9 @@ it("adds Bello as an optional portrait without changing existing identities", ()
   const modal=within(screen.getByRole("dialog", {name:"Player profile"}));
   fireEvent.click(modal.getByRole("button",{name:"Edit profile"}));
   for(const a of ["shield","swords","spark","crown","leaf","wave","bello"]){
-    expect(modal.getByRole("button",{name:a,exact:true})).toBeVisible();
+    expect(modal.getByRole("button",{name:new RegExp("^"+a+"$")})).toBeVisible();
   }
-  const option=modal.getByRole("button",{name:"bello",exact:true});
+  const option=modal.getByRole("button",{name:/^bello$/});
   expect(option).toHaveAttribute("title","Bello, Bard of the Brambles");
   fireEvent.click(option);
   expect(option).toHaveAttribute("aria-pressed","true");
