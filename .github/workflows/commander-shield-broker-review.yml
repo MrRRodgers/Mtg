@@ -1,0 +1,30 @@
+name: Commander Shield Broker rules review
+on:
+  push:
+    branches: [commander-shield-broker-review]
+permissions:
+  contents: read
+jobs:
+  real-browser-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify pinned live engine and card database
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/shield-proof
+          cd /tmp/shield-proof
+          base=https://mrrrodgers.github.io/Mtg
+          curl --fail --silent --show-error --retry 3 --location "$base/assets/engine_wasm-CAyrEys6.js" -o engine.mjs
+          curl --fail --silent --show-error --retry 3 --location "$base/assets/engine_wasm_bg-Bq4T3fAt.wasm" -o engine.wasm
+          curl --fail --silent --show-error --retry 3 --location "$base/card-data-9c403ad4860a8456.json" -o card-data.json
+          sha256sum --check <<'EOF'
+          7870b02b05d6972afbcee2f5306091b1c40ad96975eb440345e046214a95a458  engine.mjs
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  engine.wasm
+          9c403ad4860a84562b7b99ee5053e55ead3c67507c426ac4958bbc7a073db0c4  card-data.json
+          EOF
+      - name: Exercise actual four-player legal choices and shield expiry
+        run: |
+          node --version
+          node --max-old-space-size=4096 scripts/commander-shield-broker-regression.mjs /tmp/shield-proof/engine.mjs /tmp/shield-proof/engine.wasm /tmp/shield-proof/card-data.json
