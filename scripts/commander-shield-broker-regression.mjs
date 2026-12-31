@@ -63,7 +63,7 @@ for(;steps<4000;steps++){
    if(!board(cmd[1]))a=spell(legal,[cmd[1]]);
    if(!a&&!red.some(board))a=spell(legal,red);
    if(!a&&bounced&&burnCount<2&&checkedBurn===burnCount&&g.stack.length===0){
-    a=spell(legal,burns);if(a){burnCount++;burnObject=a.data.object_id;burnTargeted=false;console.log('BURN_CAST',g.objects[burnObject]?.name,burnObject,JSON.stringify(a));}
+    a=spell(legal,burns.filter(i=>i!==id('Burst Lightning',1)));if(a){burnCount++;burnObject=a.data.object_id;burnTargeted=false;console.log('BURN_CAST',g.objects[burnObject]?.name,burnObject,JSON.stringify(a));}
    }
   }else if(!a&&actor===2){
    if(!board(cmd[2]))a=spell(legal,[cmd[2]]);
@@ -96,7 +96,7 @@ for(;steps<4000;steps++){
  else if(q.type==='CommanderZoneChoice'){a=legal.find(a=>a.type==='DecideOptionalEffect'&&a.data.accept===false);}
  else if(q.type==='SelectCards'&&actor===1){a=legal.find(a=>a.type==='SelectCards'&&a.data.cards?.length===0)??legal[0];}
  else a=legal[0];
- assert(a,JSON.stringify({q,legal,steps}));if(burnCount>checkedBurn)console.log('BURN_ACTION',actor,q.type,JSON.stringify(a),g.objects[burnObject]?.zone,g.stack.length);submit(actor,a);
+ assert(a&&a.type!=='CancelCast',JSON.stringify({q,legal,steps}));if(burnCount>checkedBurn)console.log('BURN_ACTION',actor,q.type,JSON.stringify(a),g.objects[burnObject]?.zone,g.stack.length);submit(actor,a);
 }
 assert(final&&targetSelected&&stolen&&twoShields&&bounced&&returned&&readdSelected,JSON.stringify({steps,brokerCast,targetSelected,stolen,twoShields,bounced,burnCount,checkedBurn,returned,flickerCast,readdSelected,final}));
 console.log('SHIELD_BROKER_MULTIPLE_TARGETS_DURATIONS_PASS',steps);
