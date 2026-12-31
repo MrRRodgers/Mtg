@@ -72,7 +72,7 @@ jobs:
           pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/ResolutionProgressOverlay.test.tsx src/components/board/__tests__/ResolutionProgressOverlay.keyboardBoundary.test.tsx
           pnpm build
           for config in playwright.commander-safari.config.ts playwright.commander-stable-rail.config.ts; do
-            pnpm exec playwright test --config "$config" commander-landscape-support-summary.spec.ts --grep 'restored automation notice stays visible|auto support 568x320 commander inline' --repeat-each=3 --workers=1
+            pnpm exec playwright test --config "$config" commander-landscape-support-summary.spec.ts --grep 'restored automation notice stays visible|restored automation Dismiss receives|auto support 568x320 commander inline' --repeat-each=3 --workers=1
           done
       - name: Preserve full packaged WebKit and Chromium gates
         working-directory: client

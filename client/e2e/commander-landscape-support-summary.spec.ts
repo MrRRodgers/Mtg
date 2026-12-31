@@ -210,32 +210,48 @@ test("restored automation notice stays visible but does not intercept the narrow
     battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"auto",commandZoneDisplay:"inline"
   },database,false);
   const notice=page.locator('section[aria-live="polite"]').filter({has:page.getByRole("button",{name:"Dismiss",exact:true})});
-  const dismiss=notice.getByRole("button",{name:"Dismiss",exact:true});
   const support=page.locator('[data-testid=player-area-0] [data-flex-zone=support-col]');
   const launcher=support.locator('[data-zone-summary] button[data-grouped-ids]');
   await expect(notice).toBeVisible();
   await expect(launcher).toBeVisible();
   // Deliberately leave the authentic restore notice mounted. Verify that it
   // really covers the tested point, rather than passing after it disappears.
-  const overlap=await launcher.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    const n=Array.from(document.querySelectorAll('section[aria-live="polite"]')).find(section=>Array.from(section.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Dismiss"))!;
-    const b=n.getBoundingClientRect();
-    const x=r.x+r.width/2,y=r.y+r.height/2;
-    return {covered:x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,hit:el.contains(document.elementFromPoint(x,y))};
-  });
-  expect(overlap.covered,"real restoration notice deliberately covers the support launcher").toBe(true);
-  expect(overlap.hit,"RESTORE_NOTICE_MUST_PASS_POINTER").toBe(true);
+  const captured={value:{covered:false,hit:false,dismissHit:false}};
+  await expect.poll(async()=>{
+    captured.value=await launcher.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      const n=Array.from(document.querySelectorAll('section[aria-live="polite"]')).find(section=>Array.from(section.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Dismiss"));
+      if(!n)return {covered:false,hit:false,dismissHit:false};
+      const b=n.getBoundingClientRect(), close=n.querySelector("button")!;
+      const d=close.getBoundingClientRect();
+      const x=r.x+r.width/2,y=r.y+r.height/2;
+      return {covered:x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,
+        hit:el.contains(document.elementFromPoint(x,y)),
+        dismissHit:close.contains(document.elementFromPoint(d.x+d.width/2,d.y+d.height/2))};
+    });
+    // Only wait for the real notice's entering animation to reach the point.
+    // Never poll for a successful pointer hit or for the notice to disappear.
+    return captured.value.covered;
+  },{message:"real restoration notice deliberately covers the support launcher"}).toBe(true);
+  expect(captured.value.hit,"RESTORE_NOTICE_MUST_PASS_POINTER").toBe(true);
+  expect(captured.value.dismissHit,"intentional Dismiss control still receives taps").toBe(true);
   await launcher.tap();
   const drawer=page.getByRole("dialog");
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button",{name:"Close",exact:true}).tap();
   await expect(drawer).toHaveCount(0);
-  await expect(notice).toBeVisible();
-  expect(await dismiss.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-  }),"intentional Dismiss control still receives taps").toBe(true);
+  // The one-shot notice may legitimately clear on a later engine update.
+  // Its Dismiss hit was measured while it actually covered the launcher;
+  // the focused-button click/keyboard contract is covered by the unit gate.
+});
+
+test("restored automation Dismiss receives a real tap while the board stays live",async({page})=>{
+  await page.setViewportSize({width:568,height:320});
+  await openSave(page,JSON.stringify(sceneState("board",2)),"auto",{},database,false);
+  const notice=page.locator('section[aria-live="polite"]').filter({has:page.getByRole("button",{name:"Dismiss",exact:true})});
+  const dismiss=notice.getByRole("button",{name:"Dismiss",exact:true});
+  await expect(dismiss).toBeVisible();
   await dismiss.tap();
   await expect(notice).toHaveCount(0);
+  await expect(page.locator('[data-testid=player-area-0]')).toBeVisible();
 });
