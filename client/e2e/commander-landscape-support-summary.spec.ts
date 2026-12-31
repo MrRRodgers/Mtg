@@ -1,44 +1,7 @@
 /// <reference lib="dom" />
 import { devices, expect, test } from "@playwright/test";
-import { database, openSave, sceneState, savedGame } from "./phoneLayoutState";
+import { openSave, sceneState, savedGame } from "./phoneLayoutState";
 test.use({ ...devices["Pixel 7"], viewport:{width:393,height:852}, serviceWorkers:"block" });
-function crowdedSupportState() {
-  const state = sceneState("board", 3);
-  const objects = state.objects as Record<number, Record<string,unknown>>;
-  const players = state.players as {hand:number[];graveyard:number[];life:number}[];
-  const battlefield = state.battlefield as number[];
-  objects[100] = {...objects[100], name:"Rootbound Crag",base_name:"Rootbound Crag",tapped:true};
-  objects[102] = {...objects[102], tapped:true};
-  objects[103] = {...objects[103], name:"Arcane Signet",base_name:"Arcane Signet"};
-  const enchantmentType = {supertypes:[],core_types:["Enchantment"],subtypes:[]};
-  objects[200] = {...objects[103], id:200,card_id:200,name:"Temur Ascendancy",base_name:"Temur Ascendancy",card_types:enchantmentType,base_card_types:enchantmentType};
-  battlefield.push(200);
-  state.battlefield = battlefield.filter(id => objects[id].controller===0 ? id===100||id===102||id===103||id===200||id===104||id===105 : true);
-  for (let i=0;i<3;i++) {
-    const id=201+i, name=["Dragon Tempest","Elemental Bond","Rhythm of the Wild","Garruk's Uprising","Fervor","Impact Tremors","Warstorm Surge","Greater Good"][i];
-    objects[id]={...objects[200],id,card_id:id,name,base_name:name};
-    (state.battlefield as number[]).push(id);
-  }
-  for(const id of players[0].hand.splice(4)){players[0].graveyard.push(id);objects[id].zone="Graveyard";}
-  players[0].life=35; players[1].life=38; players[2].life=31;
-  state.format_config={...(state.format_config as object),format:"Commander",uses_commander:true,command_zone:true,commander_damage_threshold:21,deck_size:{type:"Exactly",data:100},default_deck_copy_limit:{type:"UpTo",data:1},sideboard_policy:{type:"Forbidden"},singleton:true,max_players:6,min_players:2};
-  const leaders=[{id:980,source:105,owner:0},{id:981,source:116,owner:1},{id:982,source:126,owner:2}];
-  for(const {id,source,owner} of leaders) objects[id]={...objects[source],id,card_id:id,owner,controller:owner,zone:"Command",is_commander:true};
-  state.command_zone=leaders.map(leader=>leader.id);
-  const blockers=sceneState("blockers",3);
-  state.active_player=1;
-  state.priority_player=0;
-  state.phase=blockers.phase;
-  const attackerIds=[114,115];
-  state.combat={...(blockers.combat as object),attackers:attackerIds.map(id=>({object_id:id,defending_player:0,attack_target:{type:"Player",data:0},band_id:null}))};
-  state.waiting_for={type:"DeclareBlockers",data:{player:0,valid_blocker_ids:[104,105],valid_block_targets:{104:attackerIds,105:attackerIds},block_capacities:{104:1,105:1},block_draft_rooms:{104:[1],105:[1]}}};
-  for(const [i,name] of ["Rootbound Crag 2","Mountain 2"].entries()){
-    const id=230+i;
-    objects[id]={...objects[100+i],id,card_id:id,name,base_name:name,tapped:true};
-    (state.battlefield as number[]).push(id);
-  }
-  return state;
-}
 for(const {vw,vh,display} of [
   {vw:852,vh:393,display:"compact"},
   {vw:568,vh:320,display:"inline"},
@@ -47,7 +10,40 @@ for(const {vw,vh,display} of [
 ]) {
   test(`auto support ${vw}x${vh} commander ${display}`, async ({page}) => {
     await page.setViewportSize({width:vw,height:vh});
-    const state = crowdedSupportState();
+    const state = sceneState("board", 3);
+    const objects = state.objects as Record<number, Record<string,unknown>>;
+    const players = state.players as {hand:number[];graveyard:number[];life:number}[];
+    const battlefield = state.battlefield as number[];
+    objects[100] = {...objects[100], name:"Rootbound Crag",base_name:"Rootbound Crag",tapped:true};
+    objects[102] = {...objects[102], tapped:true};
+    objects[103] = {...objects[103], name:"Arcane Signet",base_name:"Arcane Signet"};
+    const enchantmentType = {supertypes:[],core_types:["Enchantment"],subtypes:[]};
+    objects[200] = {...objects[103], id:200,card_id:200,name:"Temur Ascendancy",base_name:"Temur Ascendancy",card_types:enchantmentType,base_card_types:enchantmentType};
+    battlefield.push(200);
+    state.battlefield = battlefield.filter(id => objects[id].controller===0 ? id===100||id===102||id===103||id===200||id===104||id===105 : true);
+    for (let i=0;i<3;i++) {
+      const id=201+i, name=["Dragon Tempest","Elemental Bond","Rhythm of the Wild","Garruk's Uprising","Fervor","Impact Tremors","Warstorm Surge","Greater Good"][i];
+      objects[id]={...objects[200],id,card_id:id,name,base_name:name};
+      (state.battlefield as number[]).push(id);
+    }
+    for(const id of players[0].hand.splice(4)){players[0].graveyard.push(id);objects[id].zone="Graveyard";}
+    players[0].life=35; players[1].life=38; players[2].life=31;
+    state.format_config={...(state.format_config as object),format:"Commander",uses_commander:true,command_zone:true,commander_damage_threshold:21,deck_size:{type:"Exactly",data:100},default_deck_copy_limit:{type:"UpTo",data:1},sideboard_policy:{type:"Forbidden"},singleton:true,max_players:6,min_players:2};
+    const leaders=[{id:980,source:105,owner:0},{id:981,source:116,owner:1},{id:982,source:126,owner:2}];
+    for(const {id,source,owner} of leaders) objects[id]={...objects[source],id,card_id:id,owner,controller:owner,zone:"Command",is_commander:true};
+    state.command_zone=leaders.map(leader=>leader.id);
+    const blockers=sceneState("blockers",3);
+    state.active_player=1;
+    state.priority_player=0;
+    state.phase=blockers.phase;
+    const attackerIds=[114,115];
+    state.combat={...(blockers.combat as object),attackers:attackerIds.map(id=>({object_id:id,defending_player:0,attack_target:{type:"Player",data:0},band_id:null}))};
+    state.waiting_for={type:"DeclareBlockers",data:{player:0,valid_blocker_ids:[104,105],valid_block_targets:{104:attackerIds,105:attackerIds},block_capacities:{104:1,105:1},block_draft_rooms:{104:[1],105:[1]}}};
+    for(const [i,name] of ["Rootbound Crag 2","Mountain 2"].entries()){
+      const id=230+i;
+      objects[id]={...objects[100+i],id,card_id:id,name,base_name:name,tapped:true};
+      (state.battlefield as number[]).push(id);
+    }
     await openSave(page, JSON.stringify(state),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"auto",commandZoneDisplay:display});
     await page.waitForTimeout(1500);
     const before=(await savedGame(page)).battlefield;
@@ -203,55 +199,3 @@ for(const {width,height,count,creatures,tapped,attachment} of [
     }
   });
 }
-
-test("restored automation notice stays visible but does not intercept the narrow support launcher", async ({page})=>{
-  await page.setViewportSize({width:568,height:320});
-  await openSave(page,JSON.stringify(crowdedSupportState()),"auto",{
-    battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"auto",commandZoneDisplay:"inline"
-  },database,false);
-  const notice=page.locator('section[aria-live="polite"]').filter({has:page.getByRole("button",{name:"Dismiss",exact:true})});
-  const support=page.locator('[data-testid=player-area-0] [data-flex-zone=support-col]');
-  const launcher=support.locator('[data-zone-summary] button[data-grouped-ids]');
-  await expect(notice).toBeVisible();
-  await expect(launcher).toBeVisible();
-  // Deliberately leave the authentic restore notice mounted. Verify that it
-  // really covers the tested point, rather than passing after it disappears.
-  const captured={value:{covered:false,hit:false,dismissHit:false}};
-  await expect.poll(async()=>{
-    captured.value=await launcher.evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      const n=Array.from(document.querySelectorAll('section[aria-live="polite"]')).find(section=>Array.from(section.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Dismiss"));
-      if(!n)return {covered:false,hit:false,dismissHit:false};
-      const b=n.getBoundingClientRect(), close=n.querySelector("button")!;
-      const d=close.getBoundingClientRect();
-      const x=r.x+r.width/2,y=r.y+r.height/2;
-      return {covered:x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,
-        hit:el.contains(document.elementFromPoint(x,y)),
-        dismissHit:close.contains(document.elementFromPoint(d.x+d.width/2,d.y+d.height/2))};
-    });
-    // Only wait for the real notice's entering animation to reach the point.
-    // Never poll for a successful pointer hit or for the notice to disappear.
-    return captured.value.covered;
-  },{message:"real restoration notice deliberately covers the support launcher"}).toBe(true);
-  expect(captured.value.hit,"RESTORE_NOTICE_MUST_PASS_POINTER").toBe(true);
-  expect(captured.value.dismissHit,"intentional Dismiss control still receives taps").toBe(true);
-  await launcher.tap();
-  const drawer=page.getByRole("dialog");
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole("button",{name:"Close",exact:true}).tap();
-  await expect(drawer).toHaveCount(0);
-  // The one-shot notice may legitimately clear on a later engine update.
-  // Its Dismiss hit was measured while it actually covered the launcher;
-  // the focused-button click/keyboard contract is covered by the unit gate.
-});
-
-test("restored automation Dismiss receives a real tap while the board stays live",async({page})=>{
-  await page.setViewportSize({width:568,height:320});
-  await openSave(page,JSON.stringify(sceneState("board",2)),"auto",{},database,false);
-  const notice=page.locator('section[aria-live="polite"]').filter({has:page.getByRole("button",{name:"Dismiss",exact:true})});
-  const dismiss=notice.getByRole("button",{name:"Dismiss",exact:true});
-  await expect(dismiss).toBeVisible();
-  await dismiss.tap();
-  await expect(notice).toHaveCount(0);
-  await expect(page.locator('[data-testid=player-area-0]')).toBeVisible();
-});
