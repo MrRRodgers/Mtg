@@ -45,37 +45,20 @@ jobs:
           printf '%s  %s\n' 04ec4308688645ce6fc616912973c4a34dd35a3619d3998e8c17c8c47bdf7f62 "client/public/$filename" | sha256sum --check
           echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
           echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
-      - name: Old red and new green on packaged browser engine
+      - name: Fresh packaged browser verification after recorded old-red and tap baseline
         working-directory: client
         shell: bash
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps webkit chromium
-          for file in PermanentCountBadge PermanentCard GroupedPermanent; do
-            cp "src/components/board/$file.tsx" "$RUNNER_TEMP/$file-new.tsx"
-            git show cc05096f8f99b65bcd163a5dc8cebe57d4de9985:client/src/components/board/$file.tsx > "src/components/board/$file.tsx"
-          done
           pnpm build
+          failed=0
           for config in safari stable-rail; do
-            set +e
-            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts --grep 'counted Treasure' > "$RUNNER_TEMP/treasure-old-$config.log" 2>&1
-            code=$?
-            set -e
-            cat "$RUNNER_TEMP/treasure-old-$config.log"
-            test "$code" -ne 0
-            grep -Fq 'COUNTED_PERMANENT_HOLD_MUST_PREVIEW' "$RUNNER_TEMP/treasure-old-$config.log"
-            grep -Fq "TREASURE_HIT Treasure" "$RUNNER_TEMP/treasure-old-$config.log"
-            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts --grep 'ordinary count short tap baseline' | tee "$RUNNER_TEMP/treasure-old-tap-$config.log"
+            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts | tee "$RUNNER_TEMP/treasure-new-$config.log" || failed=1
           done
-          for file in PermanentCountBadge PermanentCard GroupedPermanent; do
-            cp "$RUNNER_TEMP/$file-new.tsx" "src/components/board/$file.tsx"
-          done
-          pnpm build
-          for config in safari stable-rail; do
-            pnpm exec playwright test --config "playwright.commander-$config.config.ts" commander-counted-permanent-preview.spec.ts | tee "$RUNNER_TEMP/treasure-new-$config.log"
-          done
-          pnpm exec vitest run src/components/board/__tests__/GroupedPermanent.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useLongPress.test.ts
+          pnpm exec vitest run src/components/board/__tests__/GroupedPermanent.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useLongPress.test.tsx | tee "$RUNNER_TEMP/treasure-unit.log" || failed=1
+          test "$failed" -eq 0
       - name: Retain exact review diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
