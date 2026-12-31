@@ -1,0 +1,86 @@
+name: Verify durable Commander save compatibility fixture
+on:
+  push:
+    branches: [commander-legacy-fixture-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Restore exact newly compiled engine
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53043158580
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Restore and verify both exact engine versions and database versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 7559b8ad3301d616e68c06c8bb20a3851ad31448
+          sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  client/src/wasm/engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  client/src/wasm/engine_wasm_bg.wasm
+          SHA
+          old="$RUNNER_TEMP/prior-save-engine"
+          mkdir -p "$old"
+          git fetch --no-tags --depth=1 origin a8c7b2e347a2987fcb3d679e15baae8e3596dcbc
+          git show a8c7b2e347a2987fcb3d679e15baae8e3596dcbc:ci-fixtures/legacy-engine-18095880155.zip > "$old/fixture.zip"
+          printf '%s  %s\n' '9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd' "$old/fixture.zip" | sha256sum --check
+          unzip -q "$old/fixture.zip" -d "$old"
+          (cd "$old" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          SHA
+          )
+          cp "$old/engine_wasm.js" "$old/engine.mjs"
+          curl -fLsS --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/commander-upstream-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/commander-upstream-card-data.json" | sha256sum --check
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-upstream-card-data.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 client/public/card-data-a9e173aad2071475.json | sha256sum --check
+          git fetch --no-tags --depth=1 origin cb7c9e23e51d16209ae6adac21bc5353f460eb22
+          git show cb7c9e23e51d16209ae6adac21bc5353f460eb22:scripts/commander-reviewed-rules.json > "$old/manifest.json"
+          prior_filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-upstream-card-data.json" --manifest "$old/manifest.json" --out-dir "$old")
+          test "$prior_filename" = card-data-8189d605aecd4e0e.json
+          mv "$old/$prior_filename" "$old/card-data.json"
+          printf '%s  %s\n' '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f' "$old/card-data.json" | sha256sum --check
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Package actual new app
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-a9e173aad2071475.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Exercise unchanged actual cross-version saves against durable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/prior-save-engine"
+          mapfile -t engines < <(find client/dist/assets -name 'engine_wasm-*.js' -type f)
+          mapfile -t modules < <(find client/dist/assets -name 'engine_wasm_bg-*.wasm' -type f)
+          test "${#engines[@]}" = 1 && test "${#modules[@]}" = 1
+          CARD_DATA_FILENAME=card-data-a9e173aad2071475.json
+          node scripts/commander-calix-save-compat-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "${engines[0]}" "${modules[0]}" "$old/card-data.json" "client/dist/$CARD_DATA_FILENAME"
+          node scripts/commander-self-sacrifice-confirmation-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "$old/card-data.json" --baseline-save "$old/fetch-land-save.json"
+          node scripts/commander-self-sacrifice-confirmation-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --restore-old "$old/fetch-land-save.json"
+          echo DURABLE_LEGACY_FIXTURE_VERIFIED
