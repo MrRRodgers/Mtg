@@ -2406,8 +2406,10 @@ export async function requestUndoLastAction(): Promise<void> {
   const distance = Math.abs(phases.indexOf(current.phase) - phases.indexOf(target.phase));
   // A single manual pass into the next phase is a normal undo. Warn before
   // crossing a turn, jumping multiple phases, or rolling back many log lines.
-  const large = target.turn_number !== current.turn_number || distance > 1
-    || store.nextLogSeq - previous.logSeq > 8;
+  // Log sequence IDs intentionally never rewind. Count only surviving entries,
+  // or successive small undos would eventually look like a huge rewind.
+  const movesToRemove = store.logHistory.filter(entry => entry.seq >= previous.logSeq).length;
+  const large = target.turn_number !== current.turn_number || distance > 1 || movesToRemove > 8;
   if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t("game:board.undoLargeConfirm", {
     turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
   })))) return;

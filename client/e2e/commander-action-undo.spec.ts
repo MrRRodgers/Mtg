@@ -10,6 +10,8 @@ for (const mobile of [false, true]) {
     test.use(device);
     test("land, mana and creature spell undo one deliberate move at a time", async ({ page }) => {
       await page.route("**/audio/**", route => route.abort());
+      const unexpectedDialogs: string[] = [];
+      page.on("dialog", async dialog => { unexpectedDialogs.push(dialog.message()); console.log("UNEXPECTED_UNDO_DIALOG", dialog.message()); await dialog.dismiss(); });
       const state = sceneState("board", 4);
       const objects = state.objects as Record<number, Record<string, unknown>>;
       // Grizzly Bears is a genuine 1G creature; use the same fixture
@@ -49,6 +51,7 @@ for (const mobile of [false, true]) {
       await press(undo);
       await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Hand");
       await expect(undo).not.toBeVisible();
+      expect(unexpectedDialogs, "each deliberate move must undo without a large-rewind prompt").toEqual([]);
       restored = await savedGame(page);
       expect(restored.objects[906]?.zone).toBe("Hand");
       expect(restored.lands_played_this_turn).toBe(state.lands_played_this_turn ?? 0);

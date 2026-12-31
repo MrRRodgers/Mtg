@@ -487,6 +487,9 @@ describe("gameStore", () => {
     await act(() => dispatchAction(action));
     expect(useGameStore.getState().stateHistory).toHaveLength(1);
     expect(useGameStore.getState().stateHistory[0].state).toEqual(envelope);
+    // A previous undo may have removed many log entries without reusing their
+    // sequence numbers. A normal one-move rollback must not ask for confirmation.
+    useGameStore.setState({ nextLogSeq: 100, logHistory: [] });
     const confirm = vi.fn().mockReturnValue(false);
     vi.stubGlobal("confirm", confirm);
     try {
