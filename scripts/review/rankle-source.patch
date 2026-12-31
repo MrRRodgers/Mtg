@@ -1,0 +1,140 @@
+--- a/crates/phase-parser/src/parser/oracle_modal.rs
++++ b/crates/phase-parser/src/parser/oracle_modal.rs
+@@ -2708,7 +2708,7 @@
+ /// - "choose two —" → (2, 2)
+ /// - "choose one or both —" → (1, 2)
+ /// - "choose one or more —" → (1, usize::MAX) (capped to mode_count at construction)
+-/// - "choose any number of —" → (1, usize::MAX)
++/// - "choose any number of —" → (0, usize::MAX)
+ // `ModalCountSpec` is module-private; this helper is only ever called from
+ // within `oracle_modal.rs` (header parsing + its own tests), so it is module-
+ // private to keep the return type's visibility consistent (CR-neutral — no
+@@ -3380,7 +3380,16 @@
+                     min: 1,
+                     max: usize::MAX,
+                 },
+-                alt((tag("one or more"), tag("any number"))),
++                tag("one or more"),
++            ),
++            // CR 700.2b: an unrestricted "choose any number" includes zero
++            // (Rankle, Master of Pranks). Keep "one or more" positive.
++            value(
++                ModalCountSpec::Fixed {
++                    min: 0,
++                    max: usize::MAX,
++                },
++                tag("any number"),
+             ),
+             // CR 700.2 + CR 700.2d + CR 601.2b: "choose up to X, where X is <expr>"
+             // REDEFINES the modal maximum to a dynamic quantity other than the cast
+@@ -3862,8 +3871,28 @@
+         );
+         assert_eq!(
+             parse_modal_choose_count("choose any number of —"),
+-            fixed(1, usize::MAX)
++            fixed(0, usize::MAX)
++        );
++        assert_eq!(
++            parse_modal_choose_count("choose any number —"),
++            fixed(0, usize::MAX)
++        );
++    }
++
++    #[test]
++    fn rankle_unrestricted_modal_trigger_allows_zero_modes() {
++        let parsed = crate::parser::oracle::parse_oracle_text(
++            "Flying, haste\nWhenever Rankle deals combat damage to a player, choose any number —\n• Each player discards a card.\n• Each player loses 1 life and draws a card.\n• Each player sacrifices a creature of their choice.",
++            "Rankle, Master of Pranks",
++            &[],
++            &["Creature".to_owned()],
++            &[],
+         );
++        let execute = parsed.triggers[0].execute.as_deref().expect("modal trigger");
++        let modal = execute.modal.as_ref().expect("modal");
++        assert_eq!((modal.min_choices, modal.max_choices, modal.mode_count), (0, 3, 3));
++        assert!(!modal.allow_repeat_modes);
++        assert_eq!(execute.mode_abilities.len(), 3);
+     }
+ 
+     #[test]
+--- a/crates/engine/src/game/effects/mod.rs
++++ b/crates/engine/src/game/effects/mod.rs
+@@ -34343,10 +34343,21 @@
+                     ))
+                 )
+         });
++        // CR 700.2d + CR 101.4: a following chosen modal instruction is
++        // independent of the current mode. Complete this mode's simultaneous
++        // discard batch before crossing into the next mode (Rankle); do not
++        // expose earlier players' discards while later players still choose.
++        let after_scope_is_next_modal_instruction = after_scope.as_deref().is_some_and(|tail| {
++            scoped_template.modal_instruction_ordinal.is_some()
++                && tail.modal_instruction_ordinal.is_some()
++                && tail.modal_instruction_ordinal != scoped_template.modal_instruction_ordinal
++                && tail.sub_link == SubAbilityLink::SequentialSibling
++        });
+         if (after_scope.is_none()
+             || scoped_template.optional
+             || after_scope_is_own_scoped_tail
+-            || after_scope_reads_discard_comparison)
++            || after_scope_reads_discard_comparison
++            || after_scope_is_next_modal_instruction)
+             && scoped_discard::should_collect_player_scope_choices(&scoped_template)
+         {
+             progress = scoped_discard::start_player_scope_choices(
+@@ -61414,6 +61425,45 @@
+         );
+     }
+ 
++    /// CR 700.2d + CR 101.4: a selected second mode cannot switch the first
++    /// mode's simultaneous discard to a sequential per-seat walk.
++    #[test]
++    fn scoped_discard_before_next_modal_instruction_stays_simultaneous() {
++        let mut state = GameState::new(FormatConfig::standard(), 4, 42);
++        let hands: Vec<_> = [(0u8, 1u32), (1, 2), (2, 1), (3, 1)]
++            .into_iter()
++            .map(|(seat, count)| deal_hand(&mut state, seat, count))
++            .collect();
++        let mut ability = scoped_discard_one(ObjectId(100));
++        ability.modal_instruction_ordinal = Some(0);
++        let mut next = ResolvedAbility::new(
++            Effect::LoseLife {
++                amount: QuantityExpr::Fixed { value: 1 },
++                target: None,
++            },
++            vec![],
++            ObjectId(100),
++            PlayerId(0),
++        );
++        next.player_scope = Some(PlayerFilter::All);
++        next.modal_instruction_ordinal = Some(1);
++        next.sub_link = SubAbilityLink::SequentialSibling;
++        ability.sub_ability = Some(Box::new(next));
++        let life: Vec<_> = state.players.iter().map(|p| p.life).collect();
++        let mut events = Vec::new();
++        resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
++        assert!(matches!(
++            state.waiting_for,
++            WaitingFor::DiscardChoice { player: PlayerId(1), .. }
++        ));
++        assert!(state.pending_player_scope_choice.is_some());
++        for id in hands.iter().flatten() {
++            assert_eq!(state.objects[id].zone, Zone::Hand);
++        }
++        assert_eq!(state.players.iter().map(|p| p.life).collect::<Vec<_>>(), life);
++        assert!(state.last_effect_counts_by_player.is_empty());
++    }
++
+     // ---------------------------------------------------------------------
+     // The discard-batch carrier (CR 608.2c parked order + CR 614.6 replacement).
+     // ---------------------------------------------------------------------
+--- a/crates/phase-ast/data/confirmed-misparses.toml
++++ b/crates/phase-ast/data/confirmed-misparses.toml
+@@ -1398,7 +1398,6 @@
+   { key = "ranger squadron", class = "extra_effect", clauses = ["Flying, double team"] },
+   { key = "rangers of ithilien", class = "dropped_qualifier", clauses = ["When this creature enters, gain control of up to one target creature with lesser power for as long as you control this creature."] },
+   { key = "rankle and torbran", class = "dropped_qualifier", clauses = ["Whenever Rankle and Torbran deals combat damage to a player or battle, choose any number —", "If a source would deal damage to a player or battle this turn, it deals that much damage plus 2 instead."] },
+-  { key = "rankle, master of pranks", class = "wrong_count", clauses = ["Whenever Rankle deals combat damage to a player, choose any number —"] },
+   { key = "rare-b-gone", class = "dropped_qualifier", clauses = ["Each player sacrifices all permanents that are rare or mythic rare", "and discards all cards that are rare or mythic rare."] },
+   { key = "rasaad, radiant monk", class = "wrong_duration", clauses = ["When this creature specializes, target creature card exiled with this creature perpetually loses all abilities and has base power and toughness 1/1."] },
+   { key = "rashmi, eternities crafter", class = "condition_wrong", clauses = ["You may cast it without paying its mana cost if it's a spell with lesser mana value."] },
