@@ -21,21 +21,35 @@ for (const mobile of [false, true]) {
       const hand = page.getByRole("button", { name: /^View full hand/ }).first();
       const undo = page.locator("[data-undo-button]");
       const press = async (locator: ReturnType<typeof page.locator>) => mobile ? locator.tap() : locator.click();
-      const playHand = async (id: number) => {
+      const playHand = async (id: number, zone: "Battlefield" | "Stack") => {
         const card = page.locator(`[data-drawer-card][data-object-id="${id}"]`);
         if (!await card.isVisible()) await press(hand);
         await expect(card).toBeVisible();
+        // WebKit may expose the drawer before its enter transition settles.
+        // Require a genuinely hittable card, then the engine's saved zone
+        // rather than assuming the drawer visually closes at a fixed time.
+        await expect.poll(() => card.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })).toBe(true);
+        await page.waitForTimeout(250);
         await press(card);
+        await expect.poll(async () => {
+          const saved = await savedGame(page);
+          return saved.objects[id]?.zone;
+        }, { timeout: 20000 }).toBe(zone);
+        const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
+        if (await drawer.isVisible()) await press(drawer.getByRole("button", { name: "Close" }));
         await expect(card).not.toBeVisible();
       };
       // Use the real app and real WASM autosaves, not a mocked dispatcher.
-      await playHand(904);
+      await playHand(904, "Battlefield");
       await expect.poll(async () => (await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
       await expect(undo).toBeVisible();
       await press(page.locator('[data-permanent-card="101"]'));
       await expect.poll(async () => (await savedGame(page)).objects[101]?.tapped).toBe(true);
       const afterTap = await savedGame(page);
-      await playHand(906);
+      await playHand(906, "Stack");
       await expect.poll(async () => (await savedGame(page)).objects[906]?.zone).toBe("Stack");
       // The cast and its auto-pay belong to one undo; the prior mana tap
       // and land play remain independent.
