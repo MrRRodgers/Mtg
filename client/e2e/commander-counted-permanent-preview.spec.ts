@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { openSave, sceneState, savedGame } from "./phoneLayoutState";
 
 // Export of a real Treasure created by production WASM 4d88b7ee... from
@@ -75,8 +76,22 @@ async function center(el: Locator) {
   const rect = (await el.boundingBox())!;
   return { x: rect.x + rect.width/2, y: rect.y + rect.height/2 };
 }
+async function expandedThenClose(page: Page, area: Locator, ids: readonly number[], name: string) {
+  const drawer=page.getByRole("dialog").filter({has:page.getByRole("button",{name:`Collapse ${name} group`,exact:true})});
+  const inline=area.getByRole("button",{name:`Collapse ${name} group`,exact:true});
+  await expect.poll(async()=> (await drawer.isVisible()) || (await inline.isVisible())).toBe(true);
+  const where=await drawer.isVisible()?drawer:area;
+  for(const id of ids) await expect(where.locator(`[data-permanent-card="${id}"]`)).toBeVisible();
+  await expect(where.getByRole("button",{name:`Collapse ${name} group`,exact:true})).toBeVisible();
+  console.log("COUNT_SHORT_TAP_EXPANDED",name,await drawer.isVisible()?"drawer":"inline",ids);
+  if(await drawer.isVisible()) {
+    await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+    await expect(drawer).not.toBeVisible();
+  }
+}
 async function unchanged(page: Page, before: Awaited<ReturnType<typeof savedGame>>) {
   const after = await savedGame(page);
+  await expect(page.getByRole("dialog")).not.toBeVisible();
   expect(after.battlefield).toEqual(before.battlefield);
   expect(after.waiting_for).toEqual(before.waiting_for);
   expect(after.players.map(p=>[p.hand,p.life,p.mana_pool])).toEqual(before.players.map(p=>[p.hand,p.life,p.mana_pool]));
@@ -102,8 +117,7 @@ test("counted Treasure badge and artwork hold preview without consuming or expan
     await unchanged(page,before);
     await expect(card).toBeVisible();
     await badge.tap();
-    for (const id of group) await expect(area.locator(`[data-permanent-card="${id}"]`)).toBeVisible();
-    await expect(area.locator(`[data-grouped-ids~="${group[0]}"]`)).toHaveCount(0);
+    await expandedThenClose(page,area,group,"Treasure");
     await unchanged(page,before);
   }
 });
@@ -123,4 +137,75 @@ test("single Treasure own and opponent holds still preview; ordinary own tap can
   await expect(dialog).toBeVisible();
   expect(await dialog.textContent()).toMatch(/mana|Treasure/i);
   console.log("TREASURE_TAP_DIALOG", await dialog.textContent());
+  const color=dialog.getByRole("button",{name:"White",exact:true});
+  if (await color.isVisible()) {
+    await color.tap();
+    await dialog.getByRole("button",{name:"Confirm",exact:true}).tap();
+  } else {
+    // The normal ability confirmation owns initial keyboard focus.
+    await page.keyboard.press("Enter");
+    const manaChoice=page.getByRole("button",{name:"White",exact:true});
+    await expect.poll(async()=> (await manaChoice.isVisible()) || !(await savedGame(page)).battlefield.includes(ids.own[0])).toBe(true);
+    if (await manaChoice.isVisible()) {
+      await manaChoice.tap();
+      await page.getByRole("button",{name:"Confirm",exact:true}).tap();
+    }
+  }
+  await expect.poll(async()=> (await savedGame(page)).battlefield.includes(ids.own[0])).toBe(false);
+  const spent=await savedGame(page);
+  expect(spent.battlefield.includes(ids.opponent[0])).toBe(true);
+  expect(spent.players[0].mana_pool.mana.length).toBe(before.players[0].mana_pool.mana.length+1);
+});
+
+test("artifact stack remains a legal target after inspecting its count badge", async ({page,browserName}) => {
+  // Exact engine-exported save after the legal cast of Nature's Claim.
+  const save=readFileSync(new URL("./fixtures/commander-treasure-target.state.json",import.meta.url),"utf8");
+  await openSave(page,save,"auto",{battlefieldCardDisplay:"art_crop",collapseSupport:"off",collapseLands:"off"},null);
+  const before=await savedGame(page);
+  expect(before.waiting_for?.type).toBe("TargetSelection");
+  const group=page.locator('[data-grouped-ids~="12"]');
+  await expect(group).toHaveAttribute("data-grouped-ids",/13/);
+  const badge=group.locator("..").locator("button[data-permanent-count=pile]");
+  const shell=group.locator('xpath=ancestor::*[@data-group-shell][1]');
+  const pick=shell.getByRole("button",{name:/Treasure/}).filter({hasText:/Pick/i});
+  await expect(pick).toBeVisible();
+  await hold(page,browserName,await center(badge),"Treasure");
+  expect((await savedGame(page)).waiting_for).toEqual(before.waiting_for);
+  expect((await savedGame(page)).battlefield).toEqual(before.battlefield);
+  await expect(page.getByRole("button",{name:"#1",exact:true})).toHaveCount(0);
+  await pick.tap();
+  await page.getByRole("button",{name:"#1",exact:true}).tap();
+  await expect.poll(async()=> (await savedGame(page)).waiting_for?.type).toBe("Priority");
+  const after=await savedGame(page);
+  expect(after.battlefield).toEqual(before.battlefield);
+  expect(JSON.stringify(after.stack)).toMatch(/"Object":(?:12|13)/);
+});
+
+test("a healthy grouped land count can be held and still expands on tap", async ({page,browserName})=>{
+  await openSave(page,JSON.stringify(fixture(false)),"auto",{battlefieldCardDisplay:"art_crop",collapseSupport:"off",collapseLands:"off"},null);
+  const before=await savedGame(page);
+  const area=page.locator("[data-testid=player-area-0]");
+  const land=area.locator('[data-permanent-card="101"]');
+  const group=land.locator('xpath=ancestor::*[@data-staggered-group or @data-group-shell][1]');
+  const badge=group.locator("button[data-permanent-count]").first();
+  await expect(badge).toHaveText("×2");
+  await hold(page,browserName,await center(badge),"Forest");
+  await unchanged(page,before);
+  await expect(badge).toBeVisible();
+  await badge.tap();
+  await expandedThenClose(page,area,[101,204],"Forest");
+  await unchanged(page,before);
+});
+
+test("ordinary count short tap baseline expands real members",async ({page})=>{
+  await openSave(page,JSON.stringify(fixture(true)),"auto",{battlefieldCardDisplay:"art_crop",collapseSupport:"off",collapseLands:"off"},null);
+  const before=await savedGame(page);
+  for(const [seat,group] of [[0,ids.own],[1,ids.opponent]] as const){
+    const area=page.locator(`[data-testid=player-area-${seat}]`);
+    const card=area.locator(`[data-grouped-ids~="${group[0]}"]`);
+    const badge=card.locator("..").locator("button[data-permanent-count=pile]");
+    await badge.tap();
+    await expandedThenClose(page,area,group,"Treasure");
+    await unchanged(page,before);
+  }
 });
