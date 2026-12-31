@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import "./AttackTargetPicker.css";
 import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
@@ -486,11 +487,12 @@ export function AttackTargetPicker({
           tabIndex={-1}
           className={`relative w-full outline-none tight-rail:[&_button]:!min-h-12 ${mode === "all" ? "max-w-[420px]" : "max-w-[760px]"}`}
           role="dialog"
+          data-attack-target-mode={mode}
           aria-labelledby={titleId}
         >
-          <div className="flex max-h-[min(100cqh,calc(85dvh/var(--corner-zoom,1)))] flex-col overflow-y-auto overflow-x-hidden overscroll-contain thin-scrollbar rounded-xl border border-gray-600 bg-gray-900/95 shadow-2xl backdrop-blur-sm">
+          <div data-attack-target-card="" className="flex max-h-[min(100cqh,calc(85dvh/var(--corner-zoom,1)))] flex-col overflow-y-auto overflow-x-hidden overscroll-contain thin-scrollbar rounded-xl border border-gray-600 bg-gray-900/95 shadow-2xl backdrop-blur-sm">
             {/* Header — pinned, never scrolls */}
-            <div className={`shrink-0 pt-5 ${sidePadding}`}>
+            <div data-attack-target-header="" className={`shrink-0 pt-5 ${sidePadding}`}>
               <h3 id={titleId} className="mb-4 text-center text-lg font-bold text-gray-100">
                 {t("attackTargetPicker.heading")}
               </h3>
@@ -527,7 +529,7 @@ export function AttackTargetPicker({
                 `overflow-x-auto`); the card's `overscroll-contain` stops a mobile
                 scroll from chaining to the board behind; `thin-scrollbar` keeps any
                 needed scrollbar unobtrusive. */}
-            <div className={`min-h-11 flex-1 overflow-y-auto overflow-x-hidden thin-scrollbar pb-2 pt-4 ${rowPadding}`}>
+            <div data-attack-target-body="" className={`min-h-11 flex-1 overflow-y-auto overflow-x-hidden thin-scrollbar pb-2 pt-4 ${rowPadding}`}>
               {mode === "all" ? (
                 /* Attack All mode: one button per target every selected attacker
                    can legally attack (the engine-provided intersection). */
@@ -563,6 +565,91 @@ export function AttackTargetPicker({
               ) : (
                 /* Distribute mode: per-target buckets with steppers + shortcuts */
                 <div className="flex flex-col gap-3">
+                  {/* Mobile: per-stack accordion driving the same assignment state */}
+                  <div data-attack-target-rows="" className="flex flex-col gap-2 md:hidden">
+                    {stacks.map((stack) => {
+                      const unassigned = countUnassigned(stack);
+                      const expanded = expandedStack === stack.key;
+                      return (
+                        <div key={stack.key} className="overflow-hidden rounded-lg border border-gray-700">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedStack((cur) => (cur === stack.key ? null : stack.key))}
+                            aria-expanded={expanded}
+                            className="flex w-full items-center gap-2 px-2 py-2.5 pointer-coarse:min-h-11 text-left hover:bg-white/5"
+                          >
+                            {/* Inside the expand button, so a tap expands the stack. */}
+                            <StackLabel stack={stack} t={t} hoverProps={hoverProps} counterTouch="ignore" />
+                            <span
+                              className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                unassigned > 0 ? "bg-amber-900/70 text-amber-100" : "bg-emerald-900/70 text-emerald-100"
+                              }`}
+                            >
+                              {unassigned > 0
+                                ? t("attackTargetPicker.unassignedRemaining", { count: unassigned })
+                                : t("attackTargetPicker.assignedBadge")}
+                            </span>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 16 16"
+                              fill="currentColor"
+                              className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+                            >
+                              <path fillRule="evenodd" d="M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
+                            </svg>
+                          </button>
+                          {expanded && (
+                            <div className="flex flex-col gap-1.5 border-t border-white/10 px-2 py-2">
+                              <button
+                                type="button"
+                                onClick={() => spreadStack(stack)}
+                                disabled={stack.targets.length === 0}
+                                className={`self-start ${gameButtonClass({ tone: "indigo", size: "xs", disabled: stack.targets.length === 0, className: TARGET_SIZE })}`}
+                              >
+                                {t("attackTargetPicker.spreadEvenly")}
+                              </button>
+                              <div className="flex items-center justify-between gap-2 rounded px-1 py-1">
+                                <span className="text-sm text-gray-400">{t("attackTargetPicker.unassigned")}</span>
+                                <span
+                                  className={`min-w-[1.5rem] rounded px-1.5 py-0.5 text-center text-sm font-semibold tabular-nums ${
+                                    unassigned > 0 ? "bg-amber-900/60 text-amber-100" : "text-gray-600"
+                                  }`}
+                                >
+                                  {unassigned}
+                                </span>
+                              </div>
+                              {stack.targets.map((target) => {
+                                const color = getTargetSeatColor(target);
+                                const count = countOnTarget(stack, target);
+                                const label = getTargetLabel(target);
+                                return (
+                                  <div key={attackTargetKey(target)} className="flex items-center justify-between gap-2 rounded px-1 py-1">
+                                    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm" style={color ? { color } : undefined}>
+                                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color ?? "#6b7280" }} />
+                                      <span className="min-w-0 break-words">{label}</span>
+                                    </span>
+                                    <StepperCell
+                                      count={count}
+                                      color={color}
+                                      canDec={count > 0}
+                                      canInc={unassigned > 0}
+                                      onDec={() => decFromTarget(stack, target)}
+                                      onInc={() => incOnTarget(stack, target)}
+                                      onAll={() => allOfStackToTarget(stack, target)}
+                                      decTitle={t("attackTargetPicker.removeOne", { label })}
+                                      incTitle={t("attackTargetPicker.assignOne", { label })}
+                                      allTitle={t("attackTargetPicker.assignAllHere", { label })}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   {/* Global shortcuts + gate hint */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className={`text-xs font-medium ${unassignedTotal > 0 ? "text-amber-300" : "text-emerald-300"}`}>
@@ -614,7 +701,7 @@ export function AttackTargetPicker({
                   </ul>
 
                   {/* Desktop: stacks (rows) × buckets (columns) matrix */}
-                  <div className="hidden overflow-x-auto overscroll-x-contain thin-scrollbar md:block">
+                  <div data-attack-target-matrix="" className="hidden overflow-x-auto overscroll-x-contain thin-scrollbar md:block">
                     <table className="w-full border-separate border-spacing-0 text-sm">
                       <thead>
                         <tr>
@@ -716,100 +803,18 @@ export function AttackTargetPicker({
                     </table>
                   </div>
 
-                  {/* Mobile: per-stack accordion driving the same assignment state */}
-                  <div className="flex flex-col gap-2 md:hidden">
-                    {stacks.map((stack) => {
-                      const unassigned = countUnassigned(stack);
-                      const expanded = expandedStack === stack.key;
-                      return (
-                        <div key={stack.key} className="overflow-hidden rounded-lg border border-gray-700">
-                          <button
-                            type="button"
-                            onClick={() => setExpandedStack((cur) => (cur === stack.key ? null : stack.key))}
-                            aria-expanded={expanded}
-                            className="flex w-full items-center gap-2 px-2 py-2.5 pointer-coarse:min-h-11 text-left hover:bg-white/5"
-                          >
-                            {/* Inside the expand button, so a tap expands the stack. */}
-                            <StackLabel stack={stack} t={t} hoverProps={hoverProps} counterTouch="ignore" />
-                            <span
-                              className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                                unassigned > 0 ? "bg-amber-900/70 text-amber-100" : "bg-emerald-900/70 text-emerald-100"
-                              }`}
-                            >
-                              {unassigned > 0
-                                ? t("attackTargetPicker.unassignedRemaining", { count: unassigned })
-                                : t("attackTargetPicker.assignedBadge")}
-                            </span>
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 16 16"
-                              fill="currentColor"
-                              className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${expanded ? "rotate-180" : ""}`}
-                            >
-                              <path fillRule="evenodd" d="M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
-                            </svg>
-                          </button>
-                          {expanded && (
-                            <div className="flex flex-col gap-1.5 border-t border-white/10 px-2 py-2">
-                              <button
-                                type="button"
-                                onClick={() => spreadStack(stack)}
-                                disabled={stack.targets.length === 0}
-                                className={`self-start ${gameButtonClass({ tone: "indigo", size: "xs", disabled: stack.targets.length === 0, className: TARGET_SIZE })}`}
-                              >
-                                {t("attackTargetPicker.spreadEvenly")}
-                              </button>
-                              <div className="flex items-center justify-between gap-2 rounded px-1 py-1">
-                                <span className="text-sm text-gray-400">{t("attackTargetPicker.unassigned")}</span>
-                                <span
-                                  className={`min-w-[1.5rem] rounded px-1.5 py-0.5 text-center text-sm font-semibold tabular-nums ${
-                                    unassigned > 0 ? "bg-amber-900/60 text-amber-100" : "text-gray-600"
-                                  }`}
-                                >
-                                  {unassigned}
-                                </span>
-                              </div>
-                              {stack.targets.map((target) => {
-                                const color = getTargetSeatColor(target);
-                                const count = countOnTarget(stack, target);
-                                const label = getTargetLabel(target);
-                                return (
-                                  <div key={attackTargetKey(target)} className="flex items-center justify-between gap-2 rounded px-1 py-1">
-                                    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm" style={color ? { color } : undefined}>
-                                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color ?? "#6b7280" }} />
-                                      <span className="truncate">{label}</span>
-                                    </span>
-                                    <StepperCell
-                                      count={count}
-                                      color={color}
-                                      canDec={count > 0}
-                                      canInc={unassigned > 0}
-                                      onDec={() => decFromTarget(stack, target)}
-                                      onInc={() => incOnTarget(stack, target)}
-                                      onAll={() => allOfStackToTarget(stack, target)}
-                                      decTitle={t("attackTargetPicker.removeOne", { label })}
-                                      incTitle={t("attackTargetPicker.assignOne", { label })}
-                                      allTitle={t("attackTargetPicker.assignAllHere", { label })}
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+
                 </div>
               )}
             </div>
 
             {/* Footer — pinned actions, so Confirm/Cancel never scroll away */}
-            <div className={`shrink-0 border-t border-white/10 pb-5 pt-3 ${rowPadding}`}>
+            <div data-attack-target-footer="" className={`shrink-0 border-t border-white/10 pb-5 pt-3 ${rowPadding}`}>
               {mode === "distribute" && (
                 <>
                   <button
                     onClick={handleDistributeConfirm}
+                    data-attack-distribute-confirm=""
                     disabled={unassignedTotal > 0}
                     className={`w-full ${gameButtonClass({ tone: "emerald", size: "md", disabled: unassignedTotal > 0, className: TARGET_SIZE })}`}
                   >
@@ -821,6 +826,7 @@ export function AttackTargetPicker({
               )}
               <button
                 onClick={handleCancel}
+                data-attack-distribute-cancel=""
                 className={`w-full ${mode === "distribute" ? "mt-2" : ""} ${gameButtonClass({ tone: "slate", size: "sm", className: TARGET_SIZE })}`}
               >
                 {t("common:actions.cancel")}

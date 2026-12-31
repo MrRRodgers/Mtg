@@ -1036,6 +1036,16 @@ html[data-document-hidden] *::after {
   user-drag: none;
 }
 
+/* Shared card image renderers also appear in body portals (zone browsers,
+   selection dialogs, known-card previews) outside the board column. Limit
+   this extra callout suppression to mounted games and actual card content. */
+body[data-game-card-context-guard] [data-card-native-surface] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 /* Allow text selection in inputs/textareas even within the game */
 .game-no-select input,
 .game-no-select textarea,

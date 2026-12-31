@@ -455,7 +455,14 @@ jobs:
             src/components/board/__tests__/groupRenderMode.test.ts \
             src/viewmodel/__tests__/battlefieldGrouping.test.ts \
             src/viewmodel/__tests__/handManaSources.test.ts \
-            src/components/hand/__tests__/MobileHandDrawer.keyboardBoundary.test.tsx
+            src/components/hand/__tests__/MobileHandDrawer.keyboardBoundary.test.tsx \
+            src/components/hand/__tests__/useHandScrubPreview.test.tsx \
+            src/hooks/__tests__/useCardNativeContextMenuGuard.test.ts \
+            src/components/board/__tests__/sparseSupportFit.test.ts \
+            src/components/controls/__tests__/AttackTargetPicker.test.tsx \
+            src/components/controls/__tests__/AttackTargetPicker.keyboardBoundary.test.tsx \
+            src/audio/__tests__/BufferedMusic.test.ts \
+            src/audio/__tests__/audioCache.test.ts
           pnpm build
       - name: Test iPhone WebKit snapshot recovery and Android Chrome resume against the packaged app
         working-directory: client
@@ -466,6 +473,7 @@ jobs:
           pnpm exec playwright test --config playwright.commander-safari.config.ts
           pnpm exec playwright test --config playwright.commander-reopen.config.ts
           pnpm exec playwright test --config playwright.commander-audio.config.ts
+          pnpm exec playwright test --config playwright.commander-foreground-music.config.ts
           pnpm exec playwright test --config playwright.commander-stable-rail.config.ts
       - name: Verify the exact packaged engine and card database
         shell: bash

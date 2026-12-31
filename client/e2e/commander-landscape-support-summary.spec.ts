@@ -94,3 +94,108 @@ for(const {vw,vh,display} of [
     expect((await savedGame(page)).battlefield).toEqual(before);
   });
 }
+
+/** Sparse support is ordinary inline card rendering, never a second layout
+ * or a summary/drawer. These synthetic public-state scenes load via the same
+ * shipped Load Game State screen as the other mobile layout tests. */
+function sparseSupportBoard(count:number, creatures:number, tapped=false, attachment=false) {
+  const state=sceneState("board",2);
+  const objects=state.objects as Record<number,Record<string,unknown>>;
+  const battlefield=state.battlefield as number[];
+  const keep=new Set([100,101,102,103,...Array.from({length:creatures},(_,i)=>104+i)]);
+  state.battlefield=battlefield.filter(id=>objects[id].controller!==0||keep.has(id));
+  const names=["Brotherhood Regalia","Treasure Map","Temur Ascendancy","Dragon Tempest","Elemental Bond"];
+  for(let i=0;i<count;i++){
+    const id=i===0?103:200+i;
+    const type=i<2?{supertypes:[],core_types:["Artifact"],subtypes:[]}:{supertypes:[],core_types:["Enchantment"],subtypes:[]};
+    objects[id]={...objects[103],id,card_id:id,name:names[i],base_name:names[i],card_types:type,base_card_types:type,tapped:tapped&&i===1,attachments:[]};
+    if(i>0)(state.battlefield as number[]).push(id);
+  }
+  if(attachment){
+    const id=290,type={supertypes:[],core_types:["Enchantment"],subtypes:["Aura"]};
+    objects[id]={...objects[103],id,card_id:id,name:"Steal Artifact",base_name:"Steal Artifact",card_types:type,base_card_types:type,attached_to:{type:"Object",data:103},attachments:[]};
+    objects[103].attachments=[id];
+    (state.battlefield as number[]).push(id);
+  }
+  return state;
+}
+const ownSupport='[data-testid=player-area-0] [data-flex-zone=support-col]';
+const ownLand='[data-testid=player-area-0] [data-permanent-card="101"]';
+for(const {width,height,count,creatures,tapped,attachment} of [
+  {width:852,height:393,count:2,creatures:1,tapped:false,attachment:false},
+  {width:852,height:393,count:2,creatures:0,tapped:false,attachment:false},
+  {width:852,height:393,count:2,creatures:0,tapped:true,attachment:false},
+  {width:852,height:393,count:2,creatures:0,tapped:false,attachment:true},
+  {width:852,height:393,count:1,creatures:1,tapped:false,attachment:false},
+  {width:852,height:393,count:3,creatures:1,tapped:true,attachment:false},
+  {width:852,height:393,count:4,creatures:1,tapped:false,attachment:false},
+  {width:852,height:393,count:2,creatures:1,tapped:false,attachment:true},
+  {width:568,height:320,count:2,creatures:1,tapped:true,attachment:false},
+  {width:393,height:852,count:2,creatures:1,tapped:false,attachment:false},
+]){
+  test(`adaptive support ${width}x${height} ${count} cards ${creatures} creatures tapped=${tapped} attachment=${attachment}`,async({page})=>{
+    await page.setViewportSize({width,height});
+    await openSave(page,JSON.stringify(sparseSupportBoard(count,creatures,tapped,attachment)),"auto",{
+      battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"off",commandZoneDisplay:"compact",tapRotation:"classic"
+    });
+    await page.waitForTimeout(1000);
+    const support=page.locator(ownSupport), land=page.locator(ownLand), row=support.locator('[data-battlefield-row="support"]');
+    const cards=row.locator([103,...Array.from({length:count-1},(_,i)=>201+i)].map(id=>`[data-permanent-card="${id}"]`).join(","));
+    await expect(row).toBeVisible();
+    await expect(cards).toHaveCount(count);
+    const faceWidth=await cards.first().evaluate(el=>parseFloat(getComputedStyle(el).width));
+    const landWidth=await land.evaluate(el=>parseFloat(getComputedStyle(el).width));
+    console.log("SPARSE SUPPORT FIT",JSON.stringify({width,height,count,creatures,tapped,attachment,faceWidth,landWidth,cell:await support.boundingBox()}));
+    if(width===852&&count===2&&creatures===1&&!attachment)
+      expect(faceWidth/landWidth,"SPARSE_SUPPORT_MUST_GROW").toBeGreaterThan(1.08);
+    if(width===852&&count===2&&creatures===0&&!attachment)
+      expect(faceWidth/landWidth,"EMPTY_SUPPORT_MUST_GROW").toBeGreaterThan(1.08);
+    if(width>=height&&(count===4||attachment))
+      expect(faceWidth/landWidth,"crowded and attachment fallback").toBeLessThanOrEqual(1.02);
+    const ordinaryGeometry=()=>page.evaluate(()=>{
+      const selectors=["[data-testid=player-area-0] [data-flex-zone=lands-col] [data-permanent-card]","[data-testid=player-area-0] [data-debug-label=Creatures] [data-permanent-card]","[data-testid=player-area-1] [data-permanent-card]","[data-hand-card]","[data-stable-phone-rail]"];
+      return selectors.flatMap(s=>Array.from(document.querySelectorAll(s)).map(el=>{
+        const r=el.getBoundingClientRect();return [s,el.getAttribute("data-permanent-card"),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];
+      }));
+    });
+    if(width>height&&count<=3&&!attachment){
+      // Compare exactly the same rendered scene at the former face scale.
+      // This is only a CSS control in the test: no game/state changes.
+      const before=await ordinaryGeometry();
+      const baseline=await page.addStyleTag({content:`${ownSupport}{--art-crop-w:calc(var(--art-crop-base)*var(--card-size-scale)*0.42)!important;--art-crop-h:calc(var(--art-crop-base)*var(--card-size-scale)*0.42*0.85)!important${creatures===0?";margin-top:0!important;margin-bottom:0!important;padding-block:2px!important":""}}`});
+      await page.waitForTimeout(350);
+      expect(await ordinaryGeometry(),"support size must not reflow lands, creatures, enemy, hand or rail").toEqual(before);
+      await baseline.evaluate(el=>el.parentNode?.removeChild(el));
+      await page.waitForTimeout(350);
+    }
+    for(const card of await cards.all()){
+      await card.scrollIntoViewIfNeeded();
+      await expect.poll(()=>card.evaluate(el=>{
+        const r=el.getBoundingClientRect(),c=el.closest('[data-flex-zone="support-col"]')!.getBoundingClientRect();
+        return r.top>=c.top-2&&r.bottom<=c.bottom+2&&r.left>=c.left-2&&r.right<=c.right+2&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),{message:"support face fully reachable, including tilted cards"}).toBe(true);
+      await card.tap({trial:true});
+      if(width>height&&creatures===0&&!attachment) {
+        expect(await card.evaluate(el=>{
+          const r=el.getBoundingClientRect(),own=el.closest("[data-play-surface]")!.getBoundingClientRect();
+          const overlaps=(a:DOMRect,b:DOMRect)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+          const obstacles=document.querySelectorAll('[data-testid="player-area-1"] [data-permanent-card],[data-hand-card],[data-player-hud],[data-stable-phone-rail] button,[data-testid=action-column]');
+          return r.top>=own.top-1&&r.bottom<=own.bottom+1&&Array.from(obstacles).every(b=>!overlaps(r,b.getBoundingClientRect()));
+        }),"enlarged empty-lane support stays inside own seat, clear of other cards and controls").toBe(true);
+      }
+    }
+    if(attachment){
+      const badge=support.getByRole("button",{name:/view Brotherhood Regalia.s attached card/i});
+      await expect(badge).toBeVisible();
+      await badge.tap({trial:true});
+    }
+    await page.screenshot({path:`test-results/sparse-support-${width}-${count}-${creatures}-${tapped}-${attachment}.png`});
+    if(width===852&&count===2&&creatures===0&&!tapped&&!attachment){
+      await page.setViewportSize({width:393,height:852});
+      await expect.poll(()=>support.evaluate(el=>[getComputedStyle(el).marginTop,getComputedStyle(el).marginBottom])).toEqual(["0px","0px"]);
+      await expect(cards).toHaveCount(2);
+      await page.setViewportSize({width:852,height:393});
+      await expect.poll(async()=>await cards.first().evaluate(el=>parseFloat(getComputedStyle(el).width))/await land.evaluate(el=>parseFloat(getComputedStyle(el).width))).toBeGreaterThan(1.08);
+    }
+  });
+}

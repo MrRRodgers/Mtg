@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["commander-card-longpress-menu.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-mobile-stable-rail.spec.ts", "commander-mobile-crowded-board.spec.ts", "commander-mobile-discover.spec.ts", "commander-mobile-target-overlay.spec.ts", "commander-mobile-hand-mana.spec.ts", "commander-mobile-attachment-packing.spec.ts", "commander-mobile-damage-dock.spec.ts", "commander-desktop-rail-jitter.spec.ts", "commander-portrait-support.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-landscape-combat-layout.spec.ts", "commander-settings-navigation.spec.ts", "commander-player-profile.spec.ts", "commander-counter-visibility.spec.ts", "commander-free-cast-preview.spec.ts"],
+  testMatch: ["commander-card-longpress-menu.spec.ts", "commander-card-native-menu.spec.ts", "commander-mobile-attack-assignment.spec.ts", "commander-opponent-spell-preview.spec.ts", "commander-mobile-stable-rail.spec.ts", "commander-mobile-crowded-board.spec.ts", "commander-mobile-discover.spec.ts", "commander-mobile-target-overlay.spec.ts", "commander-mobile-hand-mana.spec.ts", "commander-mobile-attachment-packing.spec.ts", "commander-mobile-damage-dock.spec.ts", "commander-desktop-rail-jitter.spec.ts", "commander-portrait-support.spec.ts", "commander-landscape-support-summary.spec.ts", "commander-landscape-combat-layout.spec.ts", "commander-settings-navigation.spec.ts", "commander-player-profile.spec.ts", "commander-counter-visibility.spec.ts", "commander-free-cast-preview.spec.ts"],
   workers: 1,
   timeout: 120000,
   use: {
