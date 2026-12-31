@@ -5,7 +5,7 @@ import { downloadBackup, type PhaseBackupV1 } from "../../../services/backup";
 import { ensurePlayerProfile, PLAYER_PROFILE_CHANGED, PLAYER_PROFILE_KEY, PROFILE_AVATARS, readPlayerProfile, writePlayerProfile, type PlayerProfile, type ProfileAvatar } from "../../../services/playerProfile";
 import { parseProfileFile, restoreProfileBackup } from "../../../services/profileTransfer";
 
-const PORTRAITS: Record<ProfileAvatar, string> = { shield:"The Sentinel", swords:"The Blademaster", spark:"The Arcanist", crown:"The Sovereign", leaf:"The Wildkeeper", wave:"The Tidemage" };
+const PORTRAITS: Record<ProfileAvatar, string> = { shield:"The Sentinel", swords:"The Blademaster", spark:"The Arcanist", crown:"The Sovereign", leaf:"The Wildkeeper", wave:"The Tidemage", bello:"Bello, Bard of the Brambles" };
 const button = "min-h-10 rounded-md border border-white/15 bg-slate-900/90 px-3 py-2 text-xs font-semibold text-white hover:border-amber-400/60 disabled:opacity-50";
 const primary = button + " border-amber-500/60 bg-amber-950/80 text-amber-100";
 
@@ -134,9 +134,10 @@ export const PlayerProfileCard = memo(function PlayerProfileCard() {
         <label className="block text-xs font-semibold text-slate-200" htmlFor="profile-name">Display name</label>
         <input id="profile-name" maxLength={32} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} className="w-full rounded-md border border-white/20 bg-black/20 px-3 py-2 text-white" />
         <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-200">Choose a portrait</span><span className="text-xs text-amber-200">{PORTRAITS[draft.avatar]}</span></div>
-        <div className="grid grid-cols-6 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
           {PROFILE_AVATARS.map(a=><button key={a} type="button" aria-label={a} title={PORTRAITS[a]} aria-pressed={draft.avatar===a} onClick={()=>setDraft({...draft,avatar:a})} className={"relative min-w-0 overflow-hidden rounded-md border-2 focus-visible:outline-amber-200 "+(draft.avatar===a?"border-amber-400":"border-white/10 hover:border-amber-500/60")}><Portrait avatar={a} className="aspect-square w-full" />{draft.avatar===a && <span aria-hidden="true" className="absolute bottom-0 right-0 rounded-tl bg-amber-400 px-1 text-xs font-bold text-black">✓</span>}</button>)}
         </div>
+        {draft.avatar==="bello" && <p className="text-xs text-slate-400">Original fan-inspired woodland bard portrait (not official card art).</p>}
         <div className="flex flex-wrap gap-2"><button className={primary} type="button" onClick={save}>Save profile</button><button className={button} type="button" onClick={()=>{setEditing(false);requestAnimationFrame(()=>{ if (hero.current?.parentElement) hero.current.parentElement.scrollTop = 0; });}}>Cancel</button></div>
       </section>}
       <section className="space-y-2 rounded-xl border border-white/10 bg-slate-900/50 p-3">

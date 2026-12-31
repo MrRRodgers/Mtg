@@ -400,6 +400,8 @@ jobs:
             src/components/chrome/__tests__/AppShell.responsiveDraft.test.tsx \
             src/components/menu/__tests__/ImportDeckModal.test.tsx \
             src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
+            src/components/menu/home/__tests__/PlayerProfileCard.test.tsx \
+            src/services/__tests__/profileTransfer.test.ts \
             src/components/menu/__tests__/MyDecks.test.tsx \
             src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
             src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx \

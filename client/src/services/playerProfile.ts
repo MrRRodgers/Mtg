@@ -1,7 +1,7 @@
 /** Local display identity, not an account or credential. */
 export const PLAYER_PROFILE_KEY = "phase-player-profile";
 export const PLAYER_PROFILE_CHANGED = "phase:player-profile-changed";
-export const PROFILE_AVATARS = ["shield", "swords", "spark", "crown", "leaf", "wave"] as const;
+export const PROFILE_AVATARS = ["shield", "swords", "spark", "crown", "leaf", "wave", "bello"] as const;
 export type ProfileAvatar = typeof PROFILE_AVATARS[number];
 export interface PlayerProfile { id: string; name: string; avatar: ProfileAvatar }
 export function isPlayerProfile(value: unknown): value is PlayerProfile {

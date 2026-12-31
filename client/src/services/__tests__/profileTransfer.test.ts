@@ -42,6 +42,17 @@ describe("local player profile portable backup",()=>{
    expect(localStorage.getItem("phase-llm-endpoints")).toBe("private-key-local");
    expect(localStorage.getItem("unrelated-save")).toBe("untouched");
  });
+ it("round-trips Bello and accepts all six prior portrait IDs",async()=>{
+   const identity=ensurePlayerProfile();
+   for(const avatar of ["shield","swords","spark","crown","leaf","wave","bello"] as const){
+     writePlayerProfile({...identity,name:"Ryan",avatar});
+     const portable=exportProfileBackup();
+     expect(portable.version).toBe(1);
+     localStorage.clear();
+     await restoreProfileBackup(await parseProfileFile(file(portable)),"overwrite");
+     expect(readPlayerProfile()).toEqual({...identity,name:"Ryan",avatar});
+   }
+ });
  it("same-profile merge retains local changed deck and conflicting outcome, copies distinct deck once",async()=>{
    ensurePlayerProfile();save("Jaws");await bindSoloDeckMatch("win","Jaws");recordSoloDeckOutcome("win","win");
    const remote=exportProfileBackup(); const profile=remote.playerProfile!;
