@@ -1,0 +1,4 @@
+Commander Table legacy save-compatibility fixture only.
+Original repository run 52400004648, head 6a01830a492e5a13f35e967325d6d7bedfd0bd75, artifact 18095880155.
+Exact archive SHA256 9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd.
+This is previously released engine code, not a user save or deck. Do not ship it in current app assets.
