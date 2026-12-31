@@ -7,145 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  native:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      CARGO_BUILD_JOBS: '1'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
-      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
-        with:
-          cache-shared-key: rust-jaws-study-hall-native
-          rustflags: ''
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
-      - name: Apply and verify exact candidate source
-        shell: bash
-        run: |
-          set -euo pipefail
-          git apply --check scripts/review/rankle-source.patch
-          git apply scripts/review/rankle-source.patch
-          sha256sum --check <<'SHA'
-          b770d08a7a4e250f35579f9989e698ec3a69ccd35fb08feffc1f338dc420537c  crates/phase-parser/src/parser/oracle_modal.rs
-          6cfad9215d57277aa93be8c700b30d6cf33059adf239523ddb3a2c6c4739f757  crates/engine/src/game/effects/mod.rs
-          f5fe2bcba904429cd2b501e6ee67b6c7c8a8403ed66bd73d3bc13e9af80eeb44  crates/phase-ast/data/confirmed-misparses.toml
-          SHA
-      - name: Native parser and engine regression
-        shell: bash
-        run: |
-          set -euo pipefail
-          p="$RUNNER_TEMP/rankle-proof"
-          mkdir -p "$p"
-          for case in parse_modal_choose_count_variants rankle_unrestricted_modal_trigger_allows_zero_modes; do
-            cargo test --locked -p phase-parser --lib "$case" 2>&1 | tee "$p/$case.log"
-            grep -Fq '1 passed; 0 failed' "$p/$case.log"
-          done
-          for case in scoped_discard_before_next_modal_instruction_stays_simultaneous scoped_discard_holds_earlier_seats_back_while_a_later_seat_chooses; do
-            cargo test --locked -p phase-engine --features test-support --lib "$case" 2>&1 | tee "$p/$case.log"
-            grep -Fq '1 passed; 0 failed' "$p/$case.log"
-          done
-      - name: Canonical export and exact production-shaped database
-        shell: bash
-        run: |
-          set -euo pipefail
-          d="$RUNNER_TEMP/rankle-proof"
-          mkdir -p "$d/atomic" "$d/compiled"
-          curl -fL --retry 4 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/MrRRodgers/Mtg/actions/artifacts/18249840927/zip' -o "$d/atomic.zip"
-          printf '%s  %s\n' 'd3d48835676585c463bb6c4a498b3cbb9b610194d818fb382cd2c9b41cb95264' "$d/atomic.zip" | sha256sum --check
-          unzip -q "$d/atomic.zip" -d "$d/atomic"
-          atomic="$d/atomic/AtomicCards.json"
-          atomic_sha="$(cat "$d/atomic/atomic.sha256")"
-          [[ "$atomic_sha" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  %s\n' "$atomic_sha" "$atomic" | sha256sum --check
-          curl -fL --retry 4 'https://data.phase-rs.dev/card-data-18cd98e658b6572c.json' -o "$d/base.json"
-          printf '%s  %s\n' '18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8' "$d/base.json" | sha256sum --check
-          cargo run --locked -p phase-engine --features cli --bin oracle-gen -- --mtgjson "$atomic" --filter 'Rankle, Master of Pranks' --output "$d/generated-faces.json" 2>&1 | tee "$d/oracle-gen.log"
-          python scripts/commander-card-data-patch.py candidate --base "$d/base.json" --generated "$d/generated-faces.json" --key 'rankle, master of pranks' --output "$d/generated-candidate.json"
-          python - "$d" <<'PY'
-          import copy,hashlib,json,pathlib,sys
-          d=pathlib.Path(sys.argv[1])
-          candidate=json.load(open(d/'generated-candidate.json'))
-          p=candidate['patches'][0]
-          assert p['key']=='rankle, master of pranks'
-          assert p['clear_confirmed_misparse']=='wrong_count'
-          expected=copy.deepcopy(p['before'])
-          m=expected['triggers'][0]['execute']['modal']
-          assert m['min_choices']==1 and m['max_choices']==3
-          m['min_choices']=0
-          assert expected==p['after'], (expected,p['after'])
-          manifest=json.load(open('scripts/commander-reviewed-rules.json'))
-          assert p['key'] not in [x['key'] for x in manifest['patches']]
-          manifest['patches'].append(p)
-          manifest['reviewed_exports'].append({
-              'candidate_snapshot_sha256':hashlib.sha256((d/'generated-candidate.json').read_bytes()).hexdigest(),
-              'keys':[p['key']], 'native_compilation_required':True,
-              'native_exact_reparse_required':True,'fresh_browser_regression_required':True,
-              'generated_export_sha256':candidate['generated_export_sha256']})
-          json.dump(manifest,open(d/'candidate-manifest.json','w'),ensure_ascii=False,indent=2)
-          PY
-          filename=$(python scripts/commander-card-data-patch.py apply --base "$d/base.json" --manifest "$d/candidate-manifest.json" --out-dir "$d/compiled")
-          cp "$d/compiled/$filename" "$d/candidate-db.json"
-          sha256sum "$d/candidate-db.json" "$d/generated-faces.json" "$d/generated-candidate.json"
-      - name: Retain only exact native candidate evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rankle-native-proof
-          path: |
-            ${{ runner.temp }}/rankle-proof/*.log
-            ${{ runner.temp }}/rankle-proof/generated-faces.json
-            ${{ runner.temp }}/rankle-proof/generated-candidate.json
-            ${{ runner.temp }}/rankle-proof/candidate-manifest.json
-            ${{ runner.temp }}/rankle-proof/candidate-db.json
-          if-no-files-found: warn
-  wasm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      CARGO_BUILD_JOBS: '2'
-      CARGO_INCREMENTAL: '0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
-        with:
-          targets: wasm32-unknown-unknown
-          cache-shared-key: rust-jaws-wasm
-          rustflags: ''
-      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
-        with:
-          tool: wasm-bindgen-cli@0.2.121
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
-      - name: Apply exact reviewed source and compile fresh engine
-        shell: bash
-        run: |
-          set -euo pipefail
-          git apply --check scripts/review/rankle-source.patch
-          git apply scripts/review/rankle-source.patch
-          sha256sum --check <<'SHA'
-          b770d08a7a4e250f35579f9989e698ec3a69ccd35fb08feffc1f338dc420537c  crates/phase-parser/src/parser/oracle_modal.rs
-          6cfad9215d57277aa93be8c700b30d6cf33059adf239523ddb3a2c6c4739f757  crates/engine/src/game/effects/mod.rs
-          f5fe2bcba904429cd2b501e6ee67b6c7c8a8403ed66bd73d3bc13e9af80eeb44  crates/phase-ast/data/confirmed-misparses.toml
-          SHA
-          ./scripts/build-wasm.sh wasm-e2e
-          sha256sum client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rankle-fresh-engine
-          path: |
-            client/src/wasm/engine_wasm.js
-            client/src/wasm/engine_wasm_bg.wasm
-          if-no-files-found: error
   runtime:
-    needs: [native,wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -156,10 +18,14 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: rankle-native-proof
+          run-id: 52975171805
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/rankle
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: rankle-fresh-engine
+          run-id: 52975171805
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/fresh
       - name: Four-seat red and fresh green at the actual entry point
         shell: bash
@@ -167,6 +33,9 @@ jobs:
           set -euo pipefail
           d="$RUNNER_TEMP/rankle"
           mkdir -p "$d/old"
+          printf '%s  %s\n' 9c403ad4860a84562b7b99ee5053e55ead3c67507c426ac4958bbc7a073db0c4 "$d/candidate-db.json" | sha256sum -c
+          printf '%s  %s\n' cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c "$RUNNER_TEMP/fresh/engine_wasm.js" | sha256sum -c
+          printf '%s  %s\n' bc4b25ba988b53182ace2db1a19374bacb99a465f247da05578c97bc9a98b349 "$RUNNER_TEMP/fresh/engine_wasm_bg.wasm" | sha256sum -c
           base='https://mrrrodgers.github.io/Mtg'
           curl -fL --retry 4 "$base/assets/engine_wasm-BYJNIPvA.js" -o "$d/old/engine.mjs"
           curl -fL --retry 4 "$base/assets/engine_wasm_bg-BvzQyLzy.wasm" -o "$d/old/engine.wasm"
@@ -186,6 +55,8 @@ jobs:
           assert a['triggers'][0]['execute']['modal']['min_choices']==1
           a['triggers'][0]['execute']['modal']['min_choices']=0
           assert a['metadata'].pop('confirmed_misparse')=='wrong_count'
+          assert 'parse_warnings' not in a and b['parse_warnings']==[]
+          a['parse_warnings']=[]
           assert a==b
           print('Exact complete database: only Rankle modal minimum and confirmed marker changed.')
           PY
