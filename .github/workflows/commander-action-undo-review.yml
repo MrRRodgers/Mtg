@@ -1,0 +1,102 @@
+name: Commander deliberate action Undo review
+on:
+  push:
+    branches: [commander-action-undo-diagnostic-v6]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Verify exact production candidate source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e437c45b9d1720a302b075dc03127a7dfe623289
+          test "$(git hash-object '.github/workflows/jaws-playable-web.yml')" = 4b36511978b64d1e623c72594dfefa8693c5aa4d
+          test "$(git hash-object 'client/e2e/commander-whats-new.spec.ts')" = 7019e2a0a77166ebaa7b3d0f33a5cbb461547870
+          test "$(git hash-object 'client/playwright.commander-safari.config.ts')" = 4f876debb21478581537c7f57fdffa9fc852fc53
+          test "$(git hash-object 'client/playwright.commander-stable-rail.config.ts')" = 6ec51e52336a75dcaf83277f2821e54d33b8166f
+          test "$(git hash-object 'client/public/changelog-meta.json')" = 8c84e11a585341de6c2298017e7657984c19bb4d
+          test "$(git hash-object 'client/public/changelog.json')" = b32c24355690ff74162e14e0282a79e6b52dbd80
+          test "$(git hash-object 'client/src/adapter/types.ts')" = 1e106e769bbf48fd9ddb5c61d20f66e4c7af4ef4
+          test "$(git hash-object 'client/src/components/board/UndoButton.tsx')" = 2a7489d01fbf7c4e5c91585f9edac5b697f48d84
+          test "$(git hash-object 'client/src/constants/game.ts')" = 4ce7344da5c7abe04454a0d1560f9a2f3dc02238
+          test "$(git hash-object 'client/src/game/__tests__/undoInFlightWork.test.tsx')" = 2b01de8fadcd61b9600cc9da99f869243227e94b
+          test "$(git hash-object 'client/src/game/dispatch.ts')" = b213fcac9cc4f1acd6fbf76e9ad44be54449a585
+          test "$(git hash-object 'client/src/hooks/__tests__/useKeyboardShortcuts.test.tsx')" = 29299668383ad5f71773b3050aedfc11cdc9e0b0
+          test "$(git hash-object 'client/src/hooks/useKeyboardShortcuts.ts')" = c5d53ca2dd07c0bb5424d4ca86098e8d32107689
+          test "$(git hash-object 'client/src/i18n/locales/en/game.json')" = 17ed0dd35e1380f272d90588aca1f2d8c237547e
+          test "$(git hash-object 'client/src/stores/__tests__/gameStore.test.ts')" = 06ae319a21069e1979226af58d0d4782b45f0b51
+          test "$(git hash-object 'scripts/commander-card-data-patch.py')" = a8ce64be82bf210a08542d29d8e51560bad5034e
+          test "$(git hash-object 'scripts/commander-card-data-patch_tests.py')" = e0a23bfa70f88de4b728c9411ae9be131621ef51
+          test "$(git hash-object 'scripts/commander-reviewed-rules.json')" = 7e163c39b7b6210423e7d6c7b6eb75e71b32fcf4
+          test "$(git hash-object 'client/e2e/commander-action-undo.spec.ts')" = 7457d57fd0d8cdb42e3571750c55661561e274cc
+          test "$(git hash-object 'scripts/commander-shield-broker-regression.mjs')" = f7fa626dec09880df803ffa22f7ef4ddf4573f30
+          test "$(git hash-object 'client/src/services/gamePersistence.ts')" = 7c3600620ac78a8ac3601bb5030ad2a044259775
+          test "$(git hash-object 'client/src/main.tsx')" = 05e7b1945a29033afafebd744b3e43dd13cdf0ca
+          test "$(git hash-object 'client/src/services/localMatchLifecycle.ts')" = aeeb3bef579a6bd0394e74fdde1ef238a7ef0efa
+          test "$(git hash-object 'client/src/services/__tests__/gamePersistence.test.ts')" = 6a024864ddd9ab3e2fd993dffd74b1a4a737a52c
+          test "$(git hash-object 'client/e2e/commander-terminal-resume.spec.ts')" = 7fe96912d53469c1ec452ff5596612f23a5d7794
+          test "$(git hash-object 'client/public/profile-portraits/bello.webp')" = 12dee2aa1f16c7109c2a3930f614a7f3371ee783
+          test "$(git hash-object 'client/src/services/playerProfile.ts')" = 87e1e383a9e09447c028db7d19a1a65a1d8904b1
+          test "$(git hash-object 'client/src/components/menu/home/PlayerProfileCard.tsx')" = 77a375205fe823529bfa7cb1689ade064a1d7ac7
+          test "$(git hash-object 'client/src/components/menu/home/__tests__/PlayerProfileCard.test.tsx')" = 2600f25f756088a03937cfdb4e672536a4c9b1ba
+          test "$(git hash-object 'client/src/services/__tests__/profileTransfer.test.ts')" = 1a01e21e3d40dee65fa6479d7f20878182d1ec8b
+          test "$(git hash-object 'client/e2e/commander-player-profile.spec.ts')" = e78be594e7a9962475538c44fdd3fd06c6364047
+      - name: Use exact engine freshly compiled by failed production run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53043158580
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Verify unchanged engine and exact new card data
+        run: |
+          set -euo pipefail
+          sha256sum client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm client/src/wasm/draft_wasm.js client/src/wasm/draft_wasm_bg.wasm | tee "$RUNNER_TEMP/engine-sha256.txt"
+          curl -fLsS --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base-card-data.json" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base-card-data.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 client/public/card-data-a9e173aad2071475.json | sha256sum --check
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Type check, build and run existing Undo and store regression tests
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-a9e173aad2071475.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/stores/__tests__/gameStore.test.ts src/game/__tests__/undoInFlightWork.test.tsx src/hooks/__tests__/useKeyboardShortcuts.test.tsx src/components/board/__tests__/UndoButton.test.tsx src/adapter/__tests__/wasm-adapter.test.ts src/services/__tests__/gamePersistence.test.ts src/components/menu/home/__tests__/PlayerProfileCard.test.tsx src/services/__tests__/profileTransfer.test.ts
+          pnpm build
+      - name: Test the actual packaged UI in Chromium and WebKit
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-safari.config.ts --trace retain-on-failure
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-action-undo.spec.ts --repeat-each 2 --trace retain-on-failure
+      - name: Save browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: undo-browser-failure
+          path: client/test-results
+          if-no-files-found: ignore

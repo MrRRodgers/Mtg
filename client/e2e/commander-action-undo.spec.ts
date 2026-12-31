@@ -21,7 +21,21 @@ for (const mobile of [false, true]) {
       // Grizzly Bears is a genuine 1G creature; use the same fixture
       // card definition already on the board, with a distinct hand identity.
       objects[906] = { ...objects[105], id: 906, card_id: 906, zone: "Hand" };
+      page.on("console", msg => { const line = msg.text(); if (/UNDO_CLICK|\[undo\]|stale|\[saveGame\]|save worker|recover|\[dispatch\]/i.test(line)) console.log("BROWSER", msg.type(), line.slice(0, 1000)); });
+      page.on("pageerror", err => console.log("BROWSER_ERROR", err.message));
       await openSave(page, JSON.stringify(state));
+      await page.evaluate(() => {
+        document.addEventListener("click", event => {
+          const element = event.target instanceof Element ? event.target : null;
+          if (element?.closest("[data-undo-button]")) {
+            console.log("UNDO_CLICK", JSON.stringify({
+              time: performance.now(),
+              land: !!document.querySelector('[data-permanent-card="904"]'),
+              undo: !!document.querySelector("[data-undo-button]"),
+            }));
+          }
+        }, true);
+      });
       const hand = page.getByRole("button", { name: /^View full hand/ }).first();
       const undo = page.locator("[data-undo-button]");
       const press = async (locator: ReturnType<typeof page.locator>) => mobile ? locator.tap() : locator.click();
@@ -69,7 +83,18 @@ for (const mobile of [false, true]) {
       console.log("UNDO_MANA_SAVED");
       expect((await savedGame(page)).objects[904]?.zone).toBe("Battlefield");
       await press(undo);
-      await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 35000 }).toBe("Hand");
+      try {
+        await expect.poll(async () => (await savedGame(page)).objects[904]?.zone, { timeout: 35000 }).toBe("Hand");
+      } catch (error) {
+        const live = await page.evaluate(() => ({
+          landVisible: !!document.querySelector('[data-permanent-card="904"]'),
+          undoVisible: !!document.querySelector("[data-undo-button]"),
+          body: document.body.innerText.slice(0, 4500),
+        }));
+        const actual = await savedGame(page);
+        console.log("UNDO_LAND_FAILURE", JSON.stringify({ live, savedZone: actual.objects[904]?.zone, phase: actual.phase, turn: actual.turn_number, unexpectedDialogs }));
+        throw error;
+      }
       console.log("UNDO_LAND_SAVED");
       await expect(undo).not.toBeVisible();
       expect(unexpectedDialogs, "each deliberate move must undo without a large-rewind prompt").toEqual([]);
