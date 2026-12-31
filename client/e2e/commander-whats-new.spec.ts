@@ -44,6 +44,7 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 852, height: 393 }
       // findable even after future releases push them off the first page.
       const search = dialog.getByRole("searchbox");
       for (const title of [
+        "Commander Table: Stacked Treasure previews",
         "Commander Table: Mobile controls refined",
         "Commander Table: Profiles and clearer previews",
         "Commander Table: Battlefield and selection improvements",

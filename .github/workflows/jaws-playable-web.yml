@@ -463,6 +463,9 @@ jobs:
             src/components/board/__tests__/ResolutionProgressOverlay.keyboardBoundary.test.tsx \
             src/services/__tests__/changelog.test.ts \
             src/components/modal/__tests__/WhatsNewModal.test.tsx \
+            src/components/board/__tests__/GroupedPermanent.test.tsx \
+            src/components/board/__tests__/PermanentCard.test.tsx \
+            src/hooks/__tests__/useLongPress.test.tsx \
             src/components/controls/__tests__/AttackTargetPicker.test.tsx \
             src/components/controls/__tests__/AttackTargetPicker.keyboardBoundary.test.tsx \
             src/audio/__tests__/BufferedMusic.test.ts \

@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 239,
+      "date": "2026-12-31",
+      "title": "Commander Table: Stacked Treasure previews",
+      "tags": [
+        "interface",
+        "gameplay"
+      ],
+      "body": "🖥️ Interface\n• Hold the count badge or artwork on a grouped Treasure pile to inspect a token. Short taps still expand groups, and intentional mana activation and target selection remain available.\n• The same preview gesture works on grouped lands and on your opponents' Treasure piles. Inspecting does not spend a token or change the game."
+    },
+    {
       "id": 238,
       "date": "2026-12-30",
       "title": "Commander Table: Mobile controls refined",
