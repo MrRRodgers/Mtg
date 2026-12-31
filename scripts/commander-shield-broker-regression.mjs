@@ -31,7 +31,7 @@ assert([broker,scout,...cmd,...own,...red,...white,...burns,...bounces,...flicke
 console.log('OPENING',initial.players.map(p=>p.hand.map(id=>initial.objects[id].name)));
 const submit=(actor,a)=>{const r=e.submit_action(actor,a);assert.equal(r.status,'applied',JSON.stringify({actor,a,status:r.status}));};
 for(let p=0;p<4;p++)submit(p,{type:'MulliganDecision',data:{choice:{type:'Keep'}}});
-let brokerCast=false, targetSelected=false, stolen=false, perrieCast=false, shield2Selected=false, twoShields=false, bounceCast=false, bounced=false, burnCount=0, checkedBurn=0, returned=false, flickerCast=false, flickerTargetSelected=false, readdSelected=false, final=false, victim=null, steps=0;
+let brokerCast=false, targetSelected=false, stolen=false, perrieCast=false, shield2Selected=false, twoShields=false, bounceCast=false, bounced=false, burnCount=0, burnObject=null, burnTargeted=false, checkedBurn=0, returned=false, flickerCast=false, flickerTargetSelected=false, readdSelected=false, final=false, victim=null, steps=0;
 const shield=o=>o?.counters?.shield??o?.counters?.Shield??0;
 const damage=o=>o?.damage_marked??o?.marked_damage??o?.damage??0;
 const choose=(legal,id)=>legal.find(a=>a.type==='ChooseTarget'&&a.data.target?.Object===id);
@@ -46,7 +46,7 @@ for(;steps<4000;steps++){
   if(targetSelected&&!stolen){const x=exact(),v=x.objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),1);assert.equal(v.zone,'Battlefield');assert([...cmd,broker,...own,...red.filter(i=>i!==victim),...white].filter(board).every(i=>shield(x.objects[i])===0),'no other card receives a shield');stolen=true;console.log('STOLEN',victim,v.controller,shield(v));}
   if(shield2Selected&&!twoShields){const v=exact().objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),2);twoShields=true;console.log('TWO_SHIELDS',victim);}
   if(bounceCast&&!bounced&&g.objects[broker]?.zone==='Hand'){const v=exact().objects[victim];assert.equal(v.controller,0);assert.equal(shield(v),2);bounced=true;console.log('BROKER_LEFT',victim);}
-  if(burnCount>checkedBurn){const v=exact().objects[victim];assert.equal(v.zone,'Battlefield');assert.equal(shield(v),2-burnCount);assert.equal(v.controller,burnCount===2?1:0);assert.equal(damage(v),0);checkedBurn=burnCount;console.log('BURN',burnCount,v.controller,shield(v),damage(v));if(burnCount===2)returned=true;}
+  if(burnCount>checkedBurn&&g.objects[burnObject]?.zone==='Graveyard'){const v=exact().objects[victim];console.log('BURN_SETTLED',burnCount,g.objects[burnObject]?.name,burnTargeted,JSON.stringify(v.counters),v.controller,damage(v));assert(burnTargeted,'victim explicitly targeted by the burn');assert.equal(v.zone,'Battlefield');assert.equal(shield(v),2-burnCount);assert.equal(v.controller,burnCount===2?1:0);assert.equal(damage(v),0);checkedBurn=burnCount;console.log('BURN',burnCount,v.controller,shield(v),damage(v));if(burnCount===2)returned=true;}
   if(readdSelected&&!final){const v=exact().objects[victim];assert.equal(v.zone,'Battlefield');assert.equal(v.controller,1,'expired control cannot revive when a new shield is received');assert.equal(shield(v),1);final=true;console.log('READD_NO_REVIVAL',victim);break;}
  }
  let a;
@@ -63,7 +63,7 @@ for(;steps<4000;steps++){
    if(!board(cmd[1]))a=spell(legal,[cmd[1]]);
    if(!a&&!red.some(board))a=spell(legal,red);
    if(!a&&bounced&&burnCount<2&&checkedBurn===burnCount&&g.stack.length===0){
-    a=spell(legal,burns);if(a)burnCount++;
+    a=spell(legal,burns);if(a){burnCount++;burnObject=a.data.object_id;burnTargeted=false;console.log('BURN_CAST',g.objects[burnObject]?.name,burnObject,JSON.stringify(a));}
    }
   }else if(!a&&actor===2){
    if(!board(cmd[2]))a=spell(legal,[cmd[2]]);
@@ -83,7 +83,7 @@ for(;steps<4000;steps++){
    victim=red.find(i=>board(i)&&targets.includes(i));assert(victim);a=choose(legal,victim);targetSelected=true;console.log('TARGET_SET',targets,'selected',victim,'own',own.filter(board),'commanders',cmd.filter(board),'hexproofOnBoard',board(scout));
   }else if(actor===3&&perrieCast&&!shield2Selected){a=choose(legal,victim);shield2Selected=true;}
   else if(actor===0&&bounceCast&&!bounced){a=choose(legal,broker);}
-  else if(actor===1&&burnCount>checkedBurn){a=choose(legal,victim);}
+  else if(actor===1&&burnCount>checkedBurn){a=choose(legal,victim);burnTargeted=true;console.log('BURN_TARGET',JSON.stringify(q),JSON.stringify(a));}
   else if(actor===3&&flickerCast&&!readdSelected){
    // A cast blink targets Perrie; its subsequent ETB targets the former victim.
    if(q.type==='TriggerTargetSelection'||flickerTargetSelected){a=choose(legal,victim);readdSelected=true;}
@@ -96,7 +96,7 @@ for(;steps<4000;steps++){
  else if(q.type==='CommanderZoneChoice'){a=legal.find(a=>a.type==='DecideOptionalEffect'&&a.data.accept===false);}
  else if(q.type==='SelectCards'&&actor===1){a=legal.find(a=>a.type==='SelectCards'&&a.data.cards?.length===0)??legal[0];}
  else a=legal[0];
- assert(a,JSON.stringify({q,legal,steps}));submit(actor,a);
+ assert(a,JSON.stringify({q,legal,steps}));if(burnCount>checkedBurn)console.log('BURN_ACTION',actor,q.type,JSON.stringify(a),g.objects[burnObject]?.zone,g.stack.length);submit(actor,a);
 }
 assert(final&&targetSelected&&stolen&&twoShields&&bounced&&returned&&readdSelected,JSON.stringify({steps,brokerCast,targetSelected,stolen,twoShields,bounced,burnCount,checkedBurn,returned,flickerCast,readdSelected,final}));
 console.log('SHIELD_BROKER_MULTIPLE_TARGETS_DURATIONS_PASS',steps);
