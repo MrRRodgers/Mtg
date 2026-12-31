@@ -34343,10 +34343,21 @@ fn resolve_chain_body(
                     ))
                 )
         });
+        // CR 700.2d + CR 101.4: a following chosen modal instruction is
+        // independent of the current mode. Complete this mode's simultaneous
+        // discard batch before crossing into the next mode (Rankle); do not
+        // expose earlier players' discards while later players still choose.
+        let after_scope_is_next_modal_instruction = after_scope.as_deref().is_some_and(|tail| {
+            scoped_template.modal_instruction_ordinal.is_some()
+                && tail.modal_instruction_ordinal.is_some()
+                && tail.modal_instruction_ordinal != scoped_template.modal_instruction_ordinal
+                && tail.sub_link == SubAbilityLink::SequentialSibling
+        });
         if (after_scope.is_none()
             || scoped_template.optional
             || after_scope_is_own_scoped_tail
-            || after_scope_reads_discard_comparison)
+            || after_scope_reads_discard_comparison
+            || after_scope_is_next_modal_instruction)
             && scoped_discard::should_collect_player_scope_choices(&scoped_template)
         {
             progress = scoped_discard::start_player_scope_choices(
@@ -61412,6 +61423,45 @@ mod tests {
             state.last_effect_counts_by_player.is_empty(),
             "no per-player table is published while the clause is still collecting"
         );
+    }
+
+    /// CR 700.2d + CR 101.4: a selected second mode cannot switch the first
+    /// mode's simultaneous discard to a sequential per-seat walk.
+    #[test]
+    fn scoped_discard_before_next_modal_instruction_stays_simultaneous() {
+        let mut state = GameState::new(FormatConfig::standard(), 4, 42);
+        let hands: Vec<_> = [(0u8, 1u32), (1, 2), (2, 1), (3, 1)]
+            .into_iter()
+            .map(|(seat, count)| deal_hand(&mut state, seat, count))
+            .collect();
+        let mut ability = scoped_discard_one(ObjectId(100));
+        ability.modal_instruction_ordinal = Some(0);
+        let mut next = ResolvedAbility::new(
+            Effect::LoseLife {
+                amount: QuantityExpr::Fixed { value: 1 },
+                target: None,
+            },
+            vec![],
+            ObjectId(100),
+            PlayerId(0),
+        );
+        next.player_scope = Some(PlayerFilter::All);
+        next.modal_instruction_ordinal = Some(1);
+        next.sub_link = SubAbilityLink::SequentialSibling;
+        ability.sub_ability = Some(Box::new(next));
+        let life: Vec<_> = state.players.iter().map(|p| p.life).collect();
+        let mut events = Vec::new();
+        resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
+        assert!(matches!(
+            state.waiting_for,
+            WaitingFor::DiscardChoice { player: PlayerId(1), .. }
+        ));
+        assert!(state.pending_player_scope_choice.is_some());
+        for id in hands.iter().flatten() {
+            assert_eq!(state.objects[id].zone, Zone::Hand);
+        }
+        assert_eq!(state.players.iter().map(|p| p.life).collect::<Vec<_>>(), life);
+        assert!(state.last_effect_counts_by_player.is_empty());
     }
 
     // ---------------------------------------------------------------------

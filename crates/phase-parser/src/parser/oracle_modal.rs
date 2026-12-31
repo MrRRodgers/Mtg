@@ -2708,7 +2708,7 @@ pub(crate) fn try_parse_inline_modal_ir(effect_body: &str, ctx: &ParseContext) -
 /// - "choose two —" → (2, 2)
 /// - "choose one or both —" → (1, 2)
 /// - "choose one or more —" → (1, usize::MAX) (capped to mode_count at construction)
-/// - "choose any number of —" → (1, usize::MAX)
+/// - "choose any number of —" → (0, usize::MAX)
 // `ModalCountSpec` is module-private; this helper is only ever called from
 // within `oracle_modal.rs` (header parsing + its own tests), so it is module-
 // private to keep the return type's visibility consistent (CR-neutral — no
@@ -3380,7 +3380,16 @@ fn scan_modal_count_override(text: &str) -> Option<ModalCountSpec> {
                     min: 1,
                     max: usize::MAX,
                 },
-                alt((tag("one or more"), tag("any number"))),
+                tag("one or more"),
+            ),
+            // CR 700.2b: an unrestricted "choose any number" includes zero
+            // (Rankle, Master of Pranks). Keep "one or more" positive.
+            value(
+                ModalCountSpec::Fixed {
+                    min: 0,
+                    max: usize::MAX,
+                },
+                tag("any number"),
             ),
             // CR 700.2 + CR 700.2d + CR 601.2b: "choose up to X, where X is <expr>"
             // REDEFINES the modal maximum to a dynamic quantity other than the cast
@@ -3862,8 +3871,28 @@ mod tests {
         );
         assert_eq!(
             parse_modal_choose_count("choose any number of —"),
-            fixed(1, usize::MAX)
+            fixed(0, usize::MAX)
         );
+        assert_eq!(
+            parse_modal_choose_count("choose any number —"),
+            fixed(0, usize::MAX)
+        );
+    }
+
+    #[test]
+    fn rankle_unrestricted_modal_trigger_allows_zero_modes() {
+        let parsed = crate::parser::oracle::parse_oracle_text(
+            "Flying, haste\nWhenever Rankle deals combat damage to a player, choose any number —\n• Each player discards a card.\n• Each player loses 1 life and draws a card.\n• Each player sacrifices a creature of their choice.",
+            "Rankle, Master of Pranks",
+            &[],
+            &["Creature".to_owned()],
+            &[],
+        );
+        let execute = parsed.triggers[0].execute.as_deref().expect("modal trigger");
+        let modal = execute.modal.as_ref().expect("modal");
+        assert_eq!((modal.min_choices, modal.max_choices, modal.mode_count), (0, 3, 3));
+        assert!(!modal.allow_repeat_modes);
+        assert_eq!(execute.mode_abilities.len(), 3);
     }
 
     #[test]
