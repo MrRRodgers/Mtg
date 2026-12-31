@@ -11,10 +11,12 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
       - name: Verify exact production candidate source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = d417a2dd8f820241ca54a0a526bfc3fac665c446
+          test "$(git rev-parse HEAD~2)" = d417a2dd8f820241ca54a0a526bfc3fac665c446
           test "$(git hash-object '.github/workflows/jaws-playable-web.yml')" = 22e4f2a84ee905aecec366b638b903ced144e31b
           test "$(git hash-object 'client/e2e/commander-whats-new.spec.ts')" = 7019e2a0a77166ebaa7b3d0f33a5cbb461547870
           test "$(git hash-object 'client/playwright.commander-safari.config.ts')" = 29fa822b583bf0c65d8d6dd1bb917b8018a936b2
