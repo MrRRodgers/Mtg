@@ -29,7 +29,7 @@ test("completed match clears resume, unfinished game still resumes", async ({ pa
   // Answer only pass/phase advance controls, never a simulated terminal state.
   for (let i = 0; i < 25 && !await result.isVisible(); i++) {
     const pass = page.getByRole("button", {
-      name: /^(End turn|Pass All|Pass Priority|Go to End Step|Go to Combat|Go to Main Phase 2|Pass)$/i,
+      name: /^(End turn|Pass All|Pass Priority|Go to (?:Next Turn|Untap|Upkeep|Draw|Main Phase 1|Combat|Attackers|Blockers|Damage|End of Combat|Main Phase 2|End Step|Cleanup)|Pass|Resolve)$/i,
     }).filter({visible:true});
     if (await pass.count()) {
       const button = pass.first();
