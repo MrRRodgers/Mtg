@@ -1,0 +1,48 @@
+name: Preserve exact Commander legacy save fixture
+on:
+  push:
+    branches: [commander-legacy-save-fixture]
+    paths: ['.github/workflows/preserve-commander-legacy-fixture.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: preserve-commander-legacy-fixture
+  cancel-in-progress: false
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Archive verified immutable prior engine for regression only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-fixtures
+          fixture=ci-fixtures/legacy-engine-18095880155.zip
+          test ! -e "$fixture"
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/MrRRodgers/Mtg/actions/artifacts/18095880155/zip -o "$fixture"
+          printf '%s  %s\n' '9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd' "$fixture" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/legacy-save-fixture"
+          unzip -q "$fixture" -d "$RUNNER_TEMP/legacy-save-fixture"
+          (cd "$RUNNER_TEMP/legacy-save-fixture" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          SHA
+          )
+          cat > ci-fixtures/legacy-engine-18095880155.txt <<'EOF'
+          Commander Table legacy save-compatibility fixture only.
+          Original repository run 52400004648, head 6a01830a492e5a13f35e967325d6d7bedfd0bd75, artifact 18095880155.
+          Exact archive SHA256 9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd.
+          This is previously released engine code, not a user save or deck. Do not ship it in current app assets.
+          EOF
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$fixture" ci-fixtures/legacy-engine-18095880155.txt
+          test "$(git diff --cached --name-only | wc -l)" = 2
+          git commit -m 'Preserve immutable legacy save-engine fixture'
+          git push origin HEAD:refs/heads/commander-legacy-save-fixture
+          git rev-parse HEAD
