@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 240,
+      "date": "2026-12-31",
+      "title": "Commander Table: Rankle modal rules",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Rankle, Master of Pranks now allows choosing zero, one or multiple different modes. When multiple modes are chosen, the discard choices are collected from all players before cards are discarded together; the next mode waits for the discard to finish. Creature sacrifice choices remain simultaneous.\n• Verified with actual four-player games. The Fae Dominion and Most Wanted precons have one fewer unsupported card each."
+    },
+    {
       "id": 239,
       "date": "2026-12-31",
       "title": "Commander Table: Stacked Treasure previews",

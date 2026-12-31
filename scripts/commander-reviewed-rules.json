@@ -42918,6 +42918,381 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "wrong_player"
+    },
+    {
+      "key": "rankle, master of pranks",
+      "identity": {
+        "name": "Rankle, Master of Pranks",
+        "scryfall_oracle_id": "b8619990-9dc2-4fcc-bc7e-457b77cd2a8e",
+        "oracle_text": "Flying, haste\nWhenever Rankle deals combat damage to a player, choose any number —\n• Each player discards a card.\n• Each player loses 1 life and draws a card.\n• Each player sacrifices a creature of their choice.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Black"
+          ],
+          "generic": 2
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Faerie",
+            "Rogue"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 3
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying",
+          "Haste"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [],
+                "duration": null,
+                "target": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "modal": {
+                "min_choices": 1,
+                "max_choices": 3,
+                "mode_count": 3,
+                "mode_descriptions": [
+                  "Each player discards a card.",
+                  "Each player loses 1 life and draws a card.",
+                  "Each player sacrifices a creature of their choice."
+                ],
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                }
+              },
+              "mode_abilities": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Discard",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "Controller"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "LoseLife",
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Draw",
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "player_scope": {
+                      "type": "All"
+                    }
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Sacrifice",
+                    "target": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": null,
+                      "properties": []
+                    },
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                }
+              ],
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "SelfRef"
+            },
+            "description": "Whenever ~ deals combat damage to a player",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "DamageDone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "GenericEffect",
+                "static_abilities": [],
+                "duration": null,
+                "target": null
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "modal": {
+                "min_choices": 0,
+                "max_choices": 3,
+                "mode_count": 3,
+                "mode_descriptions": [
+                  "Each player discards a card.",
+                  "Each player loses 1 life and draws a card.",
+                  "Each player sacrifices a creature of their choice."
+                ],
+                "allow_repeat_modes": false,
+                "chooser": {
+                  "type": "Controller"
+                }
+              },
+              "mode_abilities": [
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Discard",
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    },
+                    "target": {
+                      "type": "Controller"
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "LoseLife",
+                    "amount": {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": {
+                    "kind": "Spell",
+                    "effect": {
+                      "type": "Draw",
+                      "count": {
+                        "type": "Fixed",
+                        "value": 1
+                      },
+                      "target": {
+                        "type": "Controller"
+                      }
+                    },
+                    "cost": null,
+                    "sub_ability": null,
+                    "duration": null,
+                    "description": null,
+                    "target_prompt": null,
+                    "condition": null,
+                    "optional_targeting": false,
+                    "optional": false,
+                    "forward_result": false,
+                    "player_scope": {
+                      "type": "All"
+                    }
+                  },
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                },
+                {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "Sacrifice",
+                    "target": {
+                      "type": "Typed",
+                      "type_filters": [
+                        "Creature"
+                      ],
+                      "controller": null,
+                      "properties": []
+                    },
+                    "count": {
+                      "type": "Fixed",
+                      "value": 1
+                    }
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "player_scope": {
+                    "type": "All"
+                  }
+                }
+              ],
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "CombatOnly",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": {
+              "type": "SelfRef"
+            },
+            "description": "Whenever ~ deals combat damage to a player",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
     }
   ],
   "reviewed_exports": [
@@ -43406,6 +43781,16 @@
       "native_exact_reparse_required": true,
       "fresh_browser_regression_required": true,
       "generated_export_sha256": "1bb3ca24f8b1fb13bbe602c57f0a25a2b4b7e9e9272054bb0cd847434e0c6260"
+    },
+    {
+      "candidate_snapshot_sha256": "44f1566fec1cd4ebd33048605216a0087fbd517065804c40bacb8bdbfafd5b81",
+      "keys": [
+        "rankle, master of pranks"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true,
+      "generated_export_sha256": "f3bc68cd5a2ca6de0e049e1122399ba49d90d7999edde8bd238c8aaf567f066c"
     }
   ],
   "verified_stale_markers": [
