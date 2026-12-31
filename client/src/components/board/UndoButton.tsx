@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { undoLastAction } from "../../game/dispatch.ts";
+import { requestUndoLastAction } from "../../game/dispatch.ts";
 import { hasUndoableHistory, useGameStore } from "../../stores/gameStore.ts";
 
 /**
@@ -17,7 +17,7 @@ export function UndoButton() {
   return (
     <button
       data-undo-button=""
-      onClick={() => void undoLastAction()}
+      onClick={() => void requestUndoLastAction()}
       className="flex items-center gap-1 rounded-md bg-gray-800/80 px-2.5 py-1 text-[11px] font-medium text-gray-400 transition-colors hover:bg-gray-700/80 hover:text-gray-200"
     >
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3">

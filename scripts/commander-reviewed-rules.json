@@ -43877,6 +43877,12 @@
       "confirmed_misparse": "wrong_zone",
       "identity_rules_sha256": "2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7",
       "regression": "scripts/commander-sunforger-regression.mjs"
+    },
+    {
+      "key": "shield broker",
+      "confirmed_misparse": "target_wrong",
+      "identity_rules_sha256": "e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118",
+      "regression": "scripts/commander-shield-broker-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

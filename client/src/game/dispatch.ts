@@ -956,7 +956,7 @@ async function runAction(
   const prompt = useGameStore.getState().waitingFor;
 
   // 2. Save undo history if applicable. Five conditions must hold:
-  //    a) Action is unrevealed-information (UNDOABLE_ACTIONS).
+  //    a) Action is a deliberate player move (UNDOABLE_ACTIONS).
   //    b) Single-player — rewinding one client desyncs multiplayer.
   //    c) Stack is currently empty. Checkpoints exist only at stack-empty
   //       boundaries so undo always lands before the activation/trigger
@@ -967,6 +967,7 @@ async function runAction(
   const { aiSeatIds } = useGameStore.getState();
   const shouldSaveHistory =
     UNDOABLE_ACTIONS.has(action.type) &&
+    !gameState.has_pending_cast && !gameState.resolving_stack_entry &&
     !isAuthorityRemote(gameMode) &&
     !aiSeatIds.includes(actor) &&
     !automated;
@@ -2393,6 +2394,30 @@ let latestUndoId = 0;
  * such a press leaves the work in flight alone. Nothing is rethrown: the Undo
  * controls fire and forget.
  */
+export async function requestUndoLastAction(): Promise<void> {
+  const store = useGameStore.getState();
+  if (!canUndo(store) || !store.gameState) return;
+  const previous = store.stateHistory.at(-1)!;
+  const target = persistedGameStateView(previous.state);
+  const current = store.gameState;
+  const phases = ["Untap", "Upkeep", "Draw", "PreCombatMain", "BeginCombat",
+    "DeclareAttackers", "DeclareBlockers", "CombatDamage", "EndCombat",
+    "PostCombatMain", "End", "Cleanup"];
+  const distance = Math.abs(phases.indexOf(current.phase) - phases.indexOf(target.phase));
+  // A single manual pass into the next phase is a normal undo. Warn before
+  // crossing a turn, jumping multiple phases, or rolling back many log lines.
+  const large = target.turn_number !== current.turn_number || distance > 1
+    || store.nextLogSeq - previous.logSeq > 8;
+  if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t("game:board.undoLargeConfirm", {
+    turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
+  })))) return;
+  // Never restore a different checkpoint than the one described.
+  const live = useGameStore.getState();
+  if (live.gameSessionGeneration !== store.gameSessionGeneration
+    || live.adapter !== store.adapter || live.stateHistory.at(-1) !== previous) return;
+  await undoLastAction();
+}
+
 export async function undoLastAction(): Promise<void> {
   const store = useGameStore.getState();
   if (!canUndo(store)) return;

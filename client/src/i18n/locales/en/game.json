@@ -304,7 +304,8 @@
     "debugLog": "Debug log",
     "waitingForGame": "Waiting for game...",
     "clickOpponent": "Click an opponent to view their board",
-    "undo": "Undo"
+    "undo": "Undo",
+    "undoLargeConfirm": "Undo to turn {{turn}} ({{phase}})? This will also rewind any moves or bot actions since that point."
   },
   "battlefieldOverflow": {
     "close": "Close",

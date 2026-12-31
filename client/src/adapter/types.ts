@@ -6128,9 +6128,11 @@ export function runLocalMutationInline(
     try {
       const capture = engine.capture(before.position);
       if (capture.kind === "captured" && capture.context.position === before.position
-        && capture.context.scope === before.scope
-        && persistedGameStateView(JSON.parse(capture.json) as PersistedGameState).stack.length === 0) {
-        checkpoint = capture;
+        && capture.context.scope === before.scope) {
+        const state = persistedGameStateView(JSON.parse(capture.json) as PersistedGameState);
+        if (state.stack.length === 0 && !state.has_pending_cast && !state.resolving_stack_entry) {
+          checkpoint = capture;
+        }
       }
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) throw error;

@@ -16,9 +16,28 @@ export const BASIC_LAND_NAMES = new Set([
   "Snow-Covered Forest",
 ]);
 
-/** Action types that don't reveal hidden information and are safe to undo. */
+/** Deliberate solo-play moves. Capture once, before the move starts, not for
+ * every cost, target, trigger or automated pass that the engine processes. */
 export const UNDOABLE_ACTIONS = new Set([
   "PassPriority",
+  "PassTurnInteraction",
+  "PlayLand",
+  "CastSpell",
+  "PlayFaceDown",
+  "Foretell",
+  "TurnFaceUp",
+  "ActivateNinjutsu",
+  "CastSpellAsSneak",
+  "CastSpellAsWebSlinging",
+  "TapLandForMana",
+  "ActivateManaSource",
+  "UntapLandForMana",
+  "Equip",
+  "CrewVehicle",
+  "ActivateStation",
+  "SaddleMount",
+  "CompanionToHand",
+  "EndContinuousEffect",
   "DeclareAttackers",
   "DeclareBlockers",
   "ActivateAbility",
