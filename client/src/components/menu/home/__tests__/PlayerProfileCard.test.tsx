@@ -28,3 +28,24 @@ it("keeps the career ledger cached while opening and editing the identity", () =
   expect(vi.mocked(getCareerMatchRecord).mock.calls.length).toBe(scans);
   expect(JSON.parse(localStorage.getItem(PLAYER_PROFILE_KEY)!)).toMatchObject({name:"New name",avatar:"wave"});
 });
+
+it("adds Bello as an optional portrait without changing existing identities", () => {
+  const existing = {id:"test-player",name:"Ryan",avatar:"leaf"};
+  localStorage.setItem(PLAYER_PROFILE_KEY, JSON.stringify(existing));
+  const original=render(<PlayerProfileCard />);
+  fireEvent.click(screen.getByRole("button", {name:"Open player profile"}));
+  const modal=within(screen.getByRole("dialog", {name:"Player profile"}));
+  fireEvent.click(modal.getByRole("button",{name:"Edit profile"}));
+  for(const a of ["shield","swords","spark","crown","leaf","wave","bello"]){
+    expect(modal.getByRole("button",{name:a,exact:true})).toBeVisible();
+  }
+  const option=modal.getByRole("button",{name:"bello",exact:true});
+  expect(option).toHaveAttribute("title","Bello, Bard of the Brambles");
+  fireEvent.click(option);
+  expect(option).toHaveAttribute("aria-pressed","true");
+  fireEvent.click(modal.getByRole("button",{name:"Save profile"}));
+  expect(JSON.parse(localStorage.getItem(PLAYER_PROFILE_KEY)!)).toEqual({...existing,avatar:"bello"});
+  original.unmount();
+  render(<PlayerProfileCard />);
+  expect(screen.getByRole("button",{name:"Open player profile"}).querySelector("img")).toHaveAttribute("src",expect.stringContaining("profile-portraits/bello.webp"));
+});

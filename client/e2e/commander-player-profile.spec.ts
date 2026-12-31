@@ -41,9 +41,12 @@ test("profile backup round-trips between separate device contexts and keeps genu
     console.log("Profile open + visible (ms):",Date.now()-beforeOpen);
     await dialog.getByRole("button",{name:"Edit profile"}).click();
     await dialog.getByLabel("Display name").fill("Portable Ryan");
-    await dialog.getByRole("button",{name:"wave",exact:true}).click();
-    await expect(dialog.getByRole("button",{name:"wave",exact:true})).toHaveAttribute("aria-pressed","true");
-    await expect.poll(()=>dialog.getByRole("button",{name:"wave",exact:true}).locator("img").evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(320);
+    for(const avatar of ["shield","swords","spark","crown","leaf","wave","bello"]){
+      await expect(dialog.getByRole("button",{name:avatar,exact:true})).toBeVisible();
+    }
+    await dialog.getByRole("button",{name:"bello",exact:true}).click();
+    await expect(dialog.getByRole("button",{name:"bello",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect.poll(()=>dialog.getByRole("button",{name:"bello",exact:true}).locator("img").evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(320);
     await dialog.getByRole("button",{name:"Save profile"}).click();
     await expect(dialog.getByRole("status")).toHaveText("Profile saved.");
     await expect(dialog.getByRole("heading",{name:"Portable Ryan",exact:true})).toBeInViewport();
@@ -55,7 +58,7 @@ test("profile backup round-trips between separate device contexts and keeps genu
     const backupFile={name:"profile-backup.json",mimeType:"application/json",buffer:Buffer.concat(chunks)};
     const payload=JSON.parse(backupFile.buffer.toString("utf8"));
     expect(payload.playerProfile.name).toBe("Portable Ryan");
-    expect(payload.playerProfile.avatar).toBe("wave");
+    expect(payload.playerProfile.avatar).toBe("bello");
     expect(Object.keys(payload.matchRecords)).toEqual(["legacy-win"]);
     expect(JSON.stringify(payload)).not.toContain("not-exportable");
     expect(JSON.parse(payload.preferences).state.masterVolume).toBe(0.23);
@@ -67,6 +70,8 @@ test("profile backup round-trips between separate device contexts and keeps genu
     await freshDialog.getByRole("checkbox").check();
     await Promise.all([newDevice.waitForEvent("load"),freshDialog.getByRole("button",{name:"Back up and replace"}).click()]);
     await expect(newDevice.getByRole("button",{name:"Open player profile"})).toContainText("Portable Ryan");
+    await expect.poll(()=>newDevice.getByRole("button",{name:"Open player profile"}).locator("img").evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(320);
+    await expect(newDevice.getByRole("button",{name:"Open player profile"}).locator("img")).toHaveAttribute("src",/profile-portraits\/bello\.webp$/);
     expect(await newDevice.evaluate(()=>JSON.parse(localStorage.getItem("phase-preferences")!).state.masterVolume)).toBe(0.23);
     const bad=await profileDialog(newDevice);
     await bad.getByLabel("Select profile backup file").setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from("{broken")});
