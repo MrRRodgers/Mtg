@@ -56,11 +56,36 @@ for(const {vw,vh,display} of [
     await expect(button).toHaveAttribute("data-grouped-ids",/200/);
     expect((await button.getAttribute("data-grouped-ids"))!.split(" ").map(Number).sort((a,b)=>a-b)).toEqual([103,200,201,202,203]);
     await expect(menu).toHaveValue("auto");
-    const fullyVisible=await button.evaluate(el=>{
-      const r=el.getBoundingClientRect(), c=el.closest("[data-flex-zone=support-col]")!.getBoundingClientRect();
-      return r.top>=c.top-1&&r.bottom<=c.bottom+1&&r.left>=c.left-1&&r.right<=c.right+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    const sample=()=>button.evaluate(el=>{
+      const cell=el.closest("[data-flex-zone=support-col]")!;
+      const r=el.getBoundingClientRect(),c=cell.getBoundingClientRect();
+      const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      const box=(e:Element|null)=>e?{x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}:null;
+      const describe=(e:Element|null)=>e?{
+        tag:e.tagName, cls:e.getAttribute("class"), id:e.id, attrs:Array.from(e.attributes).filter(a=>a.name.startsWith("data-")).map(a=>[a.name,a.value]),
+        rect:box(e), pointer:getComputedStyle(e).pointerEvents, position:getComputedStyle(e).position,z:getComputedStyle(e).zIndex,
+        overflow:getComputedStyle(e).overflow, flex:getComputedStyle(e).flex, transform:getComputedStyle(e).transform
+      }:null;
+      const ancestors=(e:Element|null)=>{const out=[];for(let i=0;e&&i<8;i++,e=e.parentElement)out.push(describe(e));return out;};
+      const bounds=r.top>=c.top-1&&r.bottom<=c.bottom+1&&r.left>=c.left-1&&r.right<=c.right+1;
+      const hittable=el.contains(hit);
+      return {ok:bounds&&hittable,bounds,hittable,button:describe(el),cell:describe(cell),hit:describe(hit),hitChain:ancestors(hit),buttonChain:ancestors(el),
+        atPoint:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,10).map(describe),viewport:[innerWidth,innerHeight],
+        command:box(document.querySelector('[data-viewer-compact-support] [data-debug-label="Command"]')),
+        rail:box(document.querySelector('[data-stable-phone-rail]')),
+        scroll:[cell.clientWidth,cell.scrollWidth,cell.clientHeight,cell.scrollHeight]};
     });
-    expect(fullyVisible,"collapsed support drawer launcher completely within wing and tappable").toBe(true);
+    const first=await sample();
+    console.log("SUPPORT_LAUNCHER_DIAGNOSTIC",JSON.stringify({vw,vh,display,first}));
+    if(!first.ok){
+      await page.screenshot({path:`test-results/support-launcher-first-fail-${test.info().repeatEachIndex}.png`});
+      for(const ms of [50,200,500,1000]){
+        await page.waitForTimeout(ms);
+        console.log("SUPPORT_LAUNCHER_AFTER",JSON.stringify({ms,diag:await sample()}));
+      }
+    }
+    // Keep the original first-sample assertion, even if a later sample settles.
+    expect(first.ok,"collapsed support drawer launcher completely within wing and tappable").toBe(true);
     expect(await menu.evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest("[data-flex-zone=support-col]")!.getBoundingClientRect();return r.left>=c.left-1&&r.right<=c.right+1&&r.top>=c.top-1&&r.bottom<=c.bottom+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),"collapse dropdown visible and tappable").toBe(true);
     expect(await support.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"no support overflow").toBe(true);
     if(vw>vh) {
