@@ -208,10 +208,10 @@ export async function openScene(page: Page, scene: PhoneScene, seats: number, la
 }
 
 /** Load a saved game through the same UI. */
-export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}, cardData: object | null = database): Promise<void> {
+export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}, cardData: object | null = database, artData: object = {}): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   if (cardData !== null) await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, (route) => route.fulfill({ json: cardData }));
-  await page.route("**/scryfall-data.json", (route) => route.fulfill({ json: {} }));
+  await page.route("**/scryfall-data.json", (route) => route.fulfill({ json: artData }));
   await page.route("**/scryfall-sets.json", (route) => route.fulfill({ json: {} }));
   await page.route("https://api.scryfall.com/**", (route) => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
   await page.addInitScript(([multiplayerBoardLayout, preferences]) => {
