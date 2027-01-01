@@ -4414,6 +4414,7 @@ fn bind_enchantment_self_damage_unless_sacrificed(execute: &mut AbilityDefinitio
             })
         ] },
         count: Default::default(),
+        min_count: 0,
     });
     sacrifice.optional = true;
     sacrifice.optional_player = Some(TargetFilter::ParentTargetController);
