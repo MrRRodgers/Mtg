@@ -1,0 +1,747 @@
+name: Commander parallel release gate review
+on:
+  push:
+    branches: [commander-parallel-release-review]
+concurrency:
+  group: commander-parallel-review-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  study_hall_native:
+    name: Compile and test Commander native rules and snapshot shape
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Verify additive protocol and fresh native card rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 0606a5e4b614e7c6376d8a0baff9ec3be65bbd7b
+          node scripts/protocol-versions.mjs show --json | tee "$RUNNER_TEMP/deep-protocol.json"
+          node -e 'const v=require(process.argv[1]);if(v.full!==677||v.wire!==647||v.lobby!==30)throw Error(JSON.stringify(v))' "$RUNNER_TEMP/deep-protocol.json"
+          node scripts/protocol-versions.mjs generate
+          node scripts/check-protocol-version.mjs --base 0606a5e4b614e7c6376d8a0baff9ec3be65bbd7b
+          cargo test --locked -p phase-parser --test commander_fresh_engine_reviewed -- --nocapture
+          cargo test --locked -p phase-parser --lib coppercoats_counts_live_creatures_of_declared_opponent_group | tee "$RUNNER_TEMP/copper-parser.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/copper-parser.log"
+          cargo test --locked -p phase-engine --features test-support --lib object_count_controller_matches_declared_group_is_ability_local | tee "$RUNNER_TEMP/copper-native.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/copper-native.log"
+          fixture=crates/engine/tests/commander_drudge_ci.rs
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf '#![recursion_limit="512"]\n#[path="integration/commander_laboratory_drudge.rs"]\nmod commander_laboratory_drudge;\n' > "$fixture"
+          cargo test --locked -p phase-engine --features test-support --test commander_drudge_ci -- --nocapture | tee "$RUNNER_TEMP/drudge-native.log"
+          grep -Fq '5 passed; 0 failed' "$RUNNER_TEMP/drudge-native.log"
+      - name: Verify the next two exact card definitions and parser guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_titan_sending_reviewed -- --nocapture
+          for case in titan_hunter_intervening_if_no_creature_died_each_players_end_step summoners_sending_reads_exact_exiled_target_mana_value; do
+            cargo test --locked -p phase-parser --lib "$case" | tee "$RUNNER_TEMP/next-parser-$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/next-parser-$case.log"
+          done
+      - name: Verify Wildfire's exact chooser and preserve legacy routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_wildfire_reviewed -- --nocapture
+          cargo test --locked -p phase-parser --lib wildfire_devils_explicitly_binds_random_players_graveyard_choice | tee "$RUNNER_TEMP/wildfire-parser.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/wildfire-parser.log"
+          cargo test --locked -p phase-engine --features test-support --lib explicit_chosen_player_resolution_zone_choice_follows_actor_without_rewriting_legacy | tee "$RUNNER_TEMP/wildfire-engine.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/wildfire-engine.log"
+      - name: Verify Rankle modal choices and simultaneous discard
+        shell: bash
+        run: |
+          set -euo pipefail
+          for case in parse_modal_choose_count_variants rankle_unrestricted_modal_trigger_allows_zero_modes; do
+            cargo test --locked -p phase-parser --lib "$case" 2>&1 | tee "$RUNNER_TEMP/rankle-$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/rankle-$case.log"
+          done
+          for case in scoped_discard_before_next_modal_instruction_stays_simultaneous scoped_discard_holds_earlier_seats_back_while_a_later_seat_chooses; do
+            cargo test --locked -p phase-engine --features test-support --lib "$case" 2>&1 | tee "$RUNNER_TEMP/rankle-$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/rankle-$case.log"
+          done
+      - name: Verify exact parsed grant and old/new quantity serialization
+        run: cargo test --locked -p phase-parser --test commander_study_hall
+      - name: Reparse the reviewed next-precon card definitions
+        run: cargo test --locked -p phase-parser --test commander_precon_reviewed --test commander_fumiko --test commander_yennett --test commander_lightning_runner --test commander_adarkar_valkyrie
+      - name: Verify four later precon parser definitions
+        run: cargo test --locked -p phase-parser --test commander_precon_third_reviewed --test commander_ever_watching_threshold
+      - name: Test source-consuming sacrifice metadata
+        run: cargo test --locked -p phase-ast --lib ability_consumes_source_classifier
+      - name: Verify targeted parser conditions and negative guards
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --lib historical_attack_defender_if_requires_exact_typed_carrier_and_only_guard
+          cargo test --locked -p phase-parser --lib bathe_in_light_has_one_color_choice_and_nontargeted_radiance_population
+          cargo test --locked -p phase-parser --lib desert_warfare_phase_threshold_binds_actual_population
+          cargo test --locked -p phase-parser --lib druidic_satchel_independent_reveal_type_gates_and_subject
+          cargo test --locked -p phase-parser --lib drach_nyen_attachment_power_reads_all_linked_exile_cards
+      - name: Reparse every overnight reviewed card against the exact manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_overnight_reviewed
+          for case in copy_entry_x_counter_uses_cast_x dark_salvation_targeted_token_then_optional_creature_pump empty_the_laboratory_reveals_actual_zombies_sacrificed ghouls_night_out_chooses_each_graveyard_and_grants_permanent_decayed each_player_hidden_land_choice_batch_then_declining_opponents_draw stitcher_geralf_binds_milled_creatures_then_exiled_power_sum stitcher_geralf_exile_sentence_with_put_participle_is_refused vizier_conditional_embalm_exceptions_do_not_modify_normal_clone zombie_master_swampwalk_creature_and_regenerate_any_zombie_permanent wand_of_orcus_grants_deathtouch_to_event_creature_and_your_zombies; do
+            cargo test --locked -p phase-parser --lib "$case" | tee "$RUNNER_TEMP/overnight-parser-$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/overnight-parser-$case.log"
+          done
+      - name: Verify exact three-card reviewed parser definitions and negative guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_parser_batch_reviewed
+          for case in immovable_rod_lock_contains_ability_loss_and_combat_prohibition scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players rose_room_treasurer_first_two_resolution_range_and_paid_reflexive independent_sentence_after_otherwise_still_follows_both_branches; do
+            cargo test --locked -p phase-parser --lib "$case" | tee "$RUNNER_TEMP/day-parser-$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/day-parser-$case.log"
+          done
+      - name: Verify full production Vizier synthesis and Sunforger marker retirement
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-engine --features test-support --test commander_overnight_vizier | tee "$RUNNER_TEMP/overnight-vizier.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/overnight-vizier.log"
+          fixture=crates/engine/tests/overnight_marker_ci.rs
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf '#[path = "integration/support.rs"]\npub mod support;\n#[path = "integration/confirmed_misparse_coverage.rs"]\nmod confirmed_misparse_coverage;\n' > "$fixture"
+          cargo test --locked -p phase-engine --features test-support --test overnight_marker_ci confirmed_misparse_coverage::sunforger_wrong_zone_marker_is_retired_without_relaxing_other_markers -- --exact | tee "$RUNNER_TEMP/overnight-marker.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/overnight-marker.log"
+      - name: Reparse Reins of Power and Deathmist Raptor
+        run: cargo test --locked -p phase-parser --test commander_reins_of_power --test commander_deathmist_raptor
+      - name: Verify reciprocal control, exact orientation choices and production card synthesis
+        run: cargo test --locked -p phase-engine --test commander_deeper_native
+      - name: Compile and run the focused native mana-spend gameplay regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The scenario is registered in the existing integration shard.
+          # A temporary wrapper avoids compiling that entire large suite for
+          # this card-specific release gate while running the same test body.
+          fixture=crates/engine/tests/study_hall_native_ci.rs
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf '#[path = "integration/issue_6981_mana_spend_provenance.rs"]\nmod mana_spend_provenance;\n' > "$fixture"
+          cargo test --locked -p phase-engine --test study_hall_native_ci mana_spend_provenance::study_hall_mana_scries_only_for_the_exact_commander_paid_for -- --exact | tee "$RUNNER_TEMP/study-hall-native.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/study-hall-native.log"
+  wasm:
+    name: Build actual Phase rules-engine WASM
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Prevent two memory-hungry Rust LLVM backends from exhausting the runner.
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reuse only the already verified engine from our own prior successful build,
+      # and only if the non-client source tree plus WASM binding inputs
+      # are unchanged (the Bronzebeak browser regression is a test-only script,
+      # not an engine build input). If the artifact expires or engine source differs,
+      # compile the actual engine as normal.
+      - name: Check whether the verified browser engine can be reused
+        id: wasm_source
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=7559b8ad3301d616e68c06c8bb20a3851ad31448
+          eligible=false
+          if git fetch --no-tags --depth=1 origin "$baseline" &&
+             git diff --quiet "$baseline" HEAD -- crates &&
+             git diff --quiet "$baseline" HEAD -- . ':(exclude)client/**' ':(exclude).github/workflows/jaws-playable-web.yml' ':(exclude).github/workflows/commander-parallel-release-review.yml' ':(exclude)scripts/commander-bronzebeak-regression.mjs' &&
+             git diff --quiet "$baseline" HEAD -- client/src/wasm; then
+            eligible=true
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+      - name: Restore verified engine and binding artifacts (if unchanged)
+        id: restore_wasm
+        if: steps.wasm_source.outputs.eligible == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          run-id: 53060086135
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/verified-commander-wasm
+      - name: Check restored binding files
+        id: reuse_wasm
+        shell: bash
+        env:
+          RESTORE_OK: ${{ steps.restore_wasm.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          reused=false
+          src="$RUNNER_TEMP/verified-commander-wasm"
+          if [[ "$RESTORE_OK" == "true" &&
+                -s "$src/engine_wasm.js" && -s "$src/engine_wasm_bg.wasm" &&
+                -s "$src/draft_wasm.js" && -s "$src/draft_wasm_bg.wasm" ]] &&
+             (cd "$src" && sha256sum --check <<'SHA'
+          dac526e542d3528cf57d9b06c8b2587b418fcb434fe79b2dff83a97f65869fb4  draft_wasm.d.ts
+          0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
+          cc8ffbe612628c03c572e512857c9533cc91a56c3f36109ff9cf924e28ffa71e  draft_wasm_bg.wasm
+          ec843cd9d5ca30a25228f82659f10ad4ec401e807831e4dcf47ceefa2507494e  draft_wasm_bg.wasm.d.ts
+          9046a64b5f362170788c5b3e6cca7e23716c9aa063e33cc5fbe54e55bb0b291f  engine_wasm.d.ts
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  engine_wasm_bg.wasm
+          d456b3ace3fb14e47ea1fa4bfc6dbfe53f3ff1c8ee485d875222f8aa45266212  engine_wasm_bg.wasm.d.ts
+          SHA
+             ); then
+            mkdir -p client/src/wasm
+            cp -a "$src/." client/src/wasm/
+            reused=true
+          fi
+          echo "reused=$reused" >> "$GITHUB_OUTPUT"
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        if: steps.reuse_wasm.outputs.reused != 'true'
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b # v2.87.4
+        if: steps.reuse_wasm.outputs.reused != 'true'
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Compile Phase into browser WebAssembly
+        if: steps.reuse_wasm.outputs.reused != 'true'
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Reduce mobile download size (strip optional debug names only)
+        shell: bash
+        run: |
+          cat > /tmp/jaws-strip-wasm-names.mjs <<'JS'
+          import fs from 'node:fs';
+          function stripNames(bytes) {
+           const header=Buffer.from([0,97,115,109,1,0,0,0]);
+           if(!bytes.subarray(0,8).equals(header)) throw new Error('Not a WebAssembly binary');
+           const chunks=[bytes.subarray(0,8)]; let offset=8,removed=0;
+           function readU32(i,limit=bytes.length){let value=0,shift=0; for(let k=0;k<5;k++){if(i>=limit)throw new Error('Truncated LEB128');const x=bytes[i++];if(k===4&&(x&0xf0))throw new Error('Invalid u32');value+=(x&127)*2**shift;if(!(x&128))return [value,i];shift+=7;}throw new Error('Invalid u32');}
+           while(offset<bytes.length){const start=offset,id=bytes[offset++];const [size,body]=readU32(offset);const end=body+size;if(end>bytes.length)throw new Error('Truncated section');let keep=true;
+            if(id===0){const [len,nameStart]=readU32(body,end);if(nameStart+len>end)throw new Error('Truncated custom section name');if(bytes.toString('utf8',nameStart,nameStart+len)==='name'){keep=false;removed+=end-start;}}
+            if(keep)chunks.push(bytes.subarray(start,end)); offset=end;
+           }
+           return {out:Buffer.concat(chunks),removed};
+          }
+          for(const file of process.argv.slice(2)){const input=fs.readFileSync(file);const {out,removed}=stripNames(input);if(!WebAssembly.validate(out))throw new Error('WASM validation failed: '+file);if(out.length+removed!==input.length)throw new Error('Unexpected size');fs.writeFileSync(file+'.tmp',out);fs.renameSync(file+'.tmp',file);console.log(`${file}: ${input.length} → ${out.length} bytes (${removed} debug-name bytes removed)`);}
+          JS
+          node /tmp/jaws-strip-wasm-names.mjs client/src/wasm/*_bg.wasm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
+
+  web:
+    name: Package phone-friendly Phase web app
+    needs: [wasm]
+    outputs:
+      card_data_filename: ${{ steps.card_data.outputs.filename }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Prepare the reviewed Commander card database
+        id: card_data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=scripts/commander-reviewed-rules.json
+          source_hash=18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8
+          source="$RUNNER_TEMP/commander-upstream-card-data.json"
+          test "$(jq -er '.review_base_sha256' "$manifest")" = "$source_hash"
+          jq -e --argjson approved '["adarkar valkyrie","aerial extortionist","altered ego","angel of serenity","angrath'"'"'s fury","animal friend","arcane lighthouse","ashiok'"'"'s forerunner","assault suit","avatar of fury","basri'"'"'s aegis","bathe in light","battle for bretagard","bloatfly swarm","boonweaver giant","boreas charger","cait, cage brawler","calix, destiny'"'"'s hand","call the coppercoats","captain jean-luc picard","cass, hand of vengeance","chandra'"'"'s firemaw","contaminated drink","curse of inertia","dark salvation","deathmist raptor","defense of the heart","delivery moogle","desert warfare","disa the restless","domri'"'"'s nodorog","dovin'"'"'s dismissal","drach'"'"'nyen","druidic satchel","elspeth'"'"'s devotee","empty the laboratory","endless detour","ertai'"'"'s scorn","ethereal elk","ever-watching threshold","fang-druid summoner","feather, radiant arbiter","finale of devastation","forge of heroes","fumiko the lowblood","garruk'"'"'s warsteed","gate to the afterlife","ghouls'"'"' night out","gideon'"'"'s battle cry","glissa sunseeker","goblin welder","goldmane griffin","grand master of flowers","grasping current","grothama, all-devouring","havoc eater","hooded horror","hot pursuit","ian the reckless","immovable rod","izzet chemister","jace'"'"'s ruse","jason bright, glowing prophet","kynaios and tiro of meletis","laboratory drudge","last light of durin'"'"'s day","lightning runner","liliana'"'"'s scorn","lily bowen, raging grandma","lumbering megasloth","marcus, mutant mayor","mariposa military base","mindbreak trap","mob verdict","necromantic selection","nelly borca, impulsive accuser","neoform","niambi, faithful healer","nightkin ambusher","nuclear fallout","nuka-nuke launcher","oko'"'"'s hospitality","orim'"'"'s thunder","otherworldly escort","prisoner'"'"'s dilemma","rain of riches","ral'"'"'s dispersal","rankle, master of pranks","raul, trouble shooter","raven clan war-axe","reckless endeavor","reins of power","rhythmic water vortex","rose room treasurer","rowan'"'"'s stalwarts","runed crown","runeforge champion","sanctum of all","scholar of new horizons","scythe specter","selvala'"'"'s stampede","sorin'"'"'s guide","spectacular showdown","stalking leonin","stitcher geralf","strong, the brutish thespian","struggle for project purity","study hall","summoner'"'"'s sending","sun-blessed mount","tale of momo","tato farmer","tectonic edge","tectonic giant","teferi'"'"'s wavecaster","territorial hellkite","tezzeret'"'"'s betrayal","the first doctor","the master, transcendent","three dog, galaxy news dj","titan hunter","tower winder","trail of mystery","transmutation font","vault 12: the necropolis","vault 21: house gambit","visage of bolas","vision quest","vizier of many faces","vraska'"'"'s scorn","vraska'"'"'s stoneglare","wand of orcus","wayta, trainer prodigy","wild ricochet","wildfire devils","winding constrictor","yanling'"'"'s harbinger","yennett, cryptic sovereign","zero point ballad","zombie master"]' '([.patches[].key] | sort) == $approved' "$manifest"
+          jq -e --argjson approved_stale '[{"key":"steel hellkite","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"251613e1a4e9d539c082dc35682d5879094214443055bdf6bdf60762eb0d5f16","regression":"scripts/commander-steel-hellkite-regression.mjs"},{"key":"trouble in pairs","confirmed_misparse":"wrong_player","identity_rules_sha256":"8915cde08274c22c0591de8894293abe1d2e58572bea57e7a2508069be70efa2","regression":"scripts/commander-trouble-pairs-regression.mjs"},{"key":"perception bobblehead","confirmed_misparse":"wrong_object","identity_rules_sha256":"1f5792ff80e71ce07b12259788fb87fbc40709a17923ea2ce16d1348bac8568b","regression":"scripts/commander-perception-bobblehead-regression.mjs"},{"key":"silver shroud costume","confirmed_misparse":"wrong_object","identity_rules_sha256":"5e792ded8aac594d59d3cc732f15d9dbfd2fbac31e9e5355428590617c0e4af8","regression":"scripts/commander-silver-shroud-regression.mjs"},{"key":"citadel siege","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"c1ee939510e4d6c0a5f5b0f807daa5cd0daf48718fa5286fecbe7c58c6f8204d","regression":"scripts/commander-citadel-siege-regression.mjs"},{"key":"hostage taker","confirmed_misparse":"condition_wrong","identity_rules_sha256":"b6f3aa973def2f3cb7b456378d4338153fd27fbd260877f7ece77ddf0aaacf69","regression":"scripts/commander-hostage-taker-regression.mjs"},{"key":"inscription of abundance","confirmed_misparse":"wrong_player","identity_rules_sha256":"ae5ed1dca0b9af159f883edf1a7ed67baa73e77a42d01f52ccc7f62da906e088","regression":"scripts/commander-inscription-abundance-regression.mjs"},{"key":"primaris chaplain","confirmed_misparse":"wrong_duration","identity_rules_sha256":"71e740f47f2e981f5a7dd1e6aae6b77266ddbbfa960f7a08deb23a86fe8dda76","regression":"scripts/commander-primaris-chaplain-regression.mjs"},{"key":"massacre girl","confirmed_misparse":"wrong_duration","identity_rules_sha256":"846d25d62a1e18651d4272e7acdd7aefa411fe0939898607a862e7dc4121c724","regression":"scripts/commander-massacre-girl-regression.mjs"},{"key":"vedalken humiliator","confirmed_misparse":"condition_wrong","identity_rules_sha256":"05d42ff6db563592c00547f7ee1c3470699102668c0736955bc2cb1bedc57f4d","regression":"scripts/commander-vedalken-humiliator-regression.mjs"},{"key":"stranglehold","confirmed_misparse":"wrong_player","identity_rules_sha256":"9c783a6a3ee8f8602c218a4f7fd73caae174e78f64a106ad33d99e8b5305f46d","regression":"scripts/commander-stranglehold-regression.mjs"},{"key":"bloodthirster","confirmed_misparse":"dropped_qualifier","identity_rules_sha256":"2960e5d6189bdf941833e9f1e103dd499bbe615fc370e014afac857030c055dd","regression":"scripts/commander-bloodthirster-regression.mjs"},{"key":"bloodspore thrinax","confirmed_misparse":"wrong_object","identity_rules_sha256":"e84ddc9ca0d8ea796b2f9b1407fddc82ebb4b6d442adaa612c42dc9450350d9d","regression":"scripts/commander-bloodspore-thrinax-regression.mjs"},{"key":"sunforger","confirmed_misparse":"wrong_zone","identity_rules_sha256":"2760631d5ee77fce804586b2e79d660a8a284904e6602b42947bf8dcac90bfa7","regression":"scripts/commander-sunforger-regression.mjs"},{"key":"shield broker","confirmed_misparse":"target_wrong","identity_rules_sha256":"e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118","regression":"scripts/commander-shield-broker-regression.mjs"}]' '.verified_stale_markers == $approved_stale' "$manifest"
+          jq -e --argjson approved_diag '[{"key":"hate mirage","identity_rules_sha256":"e8a310e34793a72fe4428de2d19d18cb8963dcb4eacd463785aba75e81c40409","detector":"DynamicQty","operand":"of those creatures","regression":"scripts/commander-hate-mirage-regression.mjs"}]' '.verified_stale_diagnostics == $approved_diag' "$manifest"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' "$source_hash" "$source" | sha256sum --check
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest "$manifest" --out-dir client/public)
+          [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ ]]
+          test -s "client/public/$filename"
+          test "$filename" = card-data-a9e173aad2071475.json
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 "client/public/$filename" | sha256sum --check
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+          echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
+          echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+          echo "Using reviewed Commander card data: $filename"
+      - name: Install and build the actual web app
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false \
+            src/components/setup/__tests__/DeckRulesReadiness.test.tsx \
+            src/components/modal/__tests__/AlternativeCostModal.test.tsx \
+            src/pages/__tests__/GameSetupPage.test.tsx \
+            src/pages/__tests__/MyDecksPage.importLink.test.tsx \
+            src/components/chrome/__tests__/AppShell.responsiveDraft.test.tsx \
+            src/components/menu/__tests__/ImportDeckModal.test.tsx \
+            src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
+            src/components/menu/home/__tests__/PlayerProfileCard.test.tsx \
+            src/services/__tests__/profileTransfer.test.ts \
+            src/components/menu/__tests__/MyDecks.test.tsx \
+            src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
+            src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx \
+            src/components/chrome/__tests__/navIcons.basePath.test.tsx \
+            src/pwa/__tests__/registerServiceWorker.test.ts \
+            src/pages/__tests__/MenuPage.android.test.tsx \
+            src/utils/__tests__/device.test.ts \
+            src/game/controllers/__tests__/aiController.test.ts \
+            src/game/controllers/__tests__/gameLoopController.passTurnLoop.test.tsx \
+            src/services/__tests__/deckMatchRecords.test.ts \
+            src/hooks/__tests__/useConcedeHandler.test.tsx \
+            src/providers/__tests__/GameProvider.localResumePersistence.test.tsx \
+            src/providers/__tests__/GameProvider.hordeDeckList.test.tsx \
+            src/components/ui/__tests__/LanguageFlag.test.tsx \
+            src/components/chrome/__tests__/HostControlTile.test.tsx \
+            src/components/log/__tests__/GameLogPanel.test.tsx \
+            src/components/board/__tests__/BattlefieldBackground.test.tsx \
+            src/stores/__tests__/gameStoreCommitGate.test.ts \
+            src/stores/__tests__/gameStoreUndoLog.test.ts \
+            src/stores/__tests__/gameStore.test.ts \
+            src/game/__tests__/undoInFlightWork.test.tsx \
+            src/hooks/__tests__/useKeyboardShortcuts.test.tsx \
+            src/components/board/__tests__/UndoButton.test.tsx \
+            src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx \
+            src/pages/__tests__/GamePage.bracketViolation.test.tsx \
+            src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx \
+            src/components/stack/__tests__/OpponentSpellPreview.test.tsx \
+            src/components/animation/cardVfx/__tests__/cardAnchors.test.ts \
+            src/pwa/__tests__/multiplayerGuard.test.ts \
+            src/pwa/__tests__/chunkReloadHandler.test.ts \
+            src/utils/__tests__/screenScale.test.ts \
+            src/components/chrome/__tests__/FullscreenButton.test.tsx \
+            src/adapter/__tests__/wasm-adapter.test.ts \
+            src/adapter/__tests__/engine-worker-client.test.ts \
+            src/providers/__tests__/GameProvider.nativeEngine.test.tsx \
+            src/providers/__tests__/GameProvider.dandanPile.test.tsx \
+            src/providers/__tests__/GameProvider.savedDeckDeclarations.test.tsx \
+            src/providers/__tests__/GameProvider.p2pHostLifecycle.test.tsx \
+            src/providers/__tests__/GameProvider.sharedCodec.test.tsx \
+            src/hooks/__tests__/useResumables.test.tsx \
+            src/services/__tests__/gamePersistence.test.ts \
+            src/services/__tests__/gamePersistenceStore.test.ts \
+            src/services/__tests__/gamePersistenceCleanup.test.ts \
+            src/components/card/__tests__/CardPreview.test.tsx \
+            src/hooks/__tests__/useCardImage*.test.tsx \
+            src/components/card/__tests__/CardImage.test.tsx \
+            src/components/card/__tests__/DecodedCardImage.test.tsx \
+            src/components/card/__tests__/CardArtFallback.reload.test.tsx \
+            src/components/modal/__tests__/NamedChoiceModal.test.tsx \
+            src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
+            src/components/modal/__tests__/FreeCastWindowModal.test.tsx \
+            src/components/stack/__tests__/StackDisplayTargetingPrompt.test.tsx \
+            src/components/stack/__tests__/StackDisplayCalloutFit.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.priorChoices.test.tsx \
+            src/components/modal/__tests__/ChooseFromZoneModal.test.tsx \
+            src/network/__tests__/protocol.test.ts \
+            src/audio/__tests__/AudioManager.test.ts \
+            src/audio/__tests__/AudioManagerDisabled.test.ts \
+            src/audio/__tests__/themeRegistry.test.ts \
+            src/components/chrome/__tests__/VolumeControl.test.tsx \
+            src/startup/__tests__/preloadAssets.test.ts \
+            src/components/board/__tests__/ActionRailStatusRow.test.tsx \
+            src/components/board/__tests__/ActionButton.test.tsx \
+            src/components/controls/__tests__/MobilePhaseChip.test.tsx \
+            src/components/hud/__tests__/PlayerHud.test.tsx \
+            src/animation/__tests__/hiddenDocumentMotion.test.tsx \
+            src/game/__tests__/promptAnswerSound.test.ts \
+            src/components/board/__tests__/PlayerArea.test.tsx \
+            src/components/board/__tests__/BattlefieldZoneOverflow.test.tsx \
+            src/components/board/__tests__/useFitSeatZoom.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.bounds.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx \
+            src/components/board/__tests__/groupRenderMode.test.ts \
+            src/viewmodel/__tests__/battlefieldGrouping.test.ts \
+            src/viewmodel/__tests__/handManaSources.test.ts \
+            src/components/hand/__tests__/MobileHandDrawer.keyboardBoundary.test.tsx \
+            src/components/hand/__tests__/useHandScrubPreview.test.tsx \
+            src/hooks/__tests__/useCardNativeContextMenuGuard.test.ts \
+            src/components/board/__tests__/sparseSupportFit.test.ts \
+            src/components/board/__tests__/ResolutionProgressOverlay.test.tsx \
+            src/components/board/__tests__/ResolutionProgressOverlay.keyboardBoundary.test.tsx \
+            src/services/__tests__/changelog.test.ts \
+            src/components/modal/__tests__/WhatsNewModal.test.tsx \
+            src/components/board/__tests__/GroupedPermanent.test.tsx \
+            src/components/board/__tests__/PermanentCard.test.tsx \
+            src/hooks/__tests__/useLongPress.test.tsx \
+            src/components/controls/__tests__/AttackTargetPicker.test.tsx \
+            src/components/controls/__tests__/AttackTargetPicker.keyboardBoundary.test.tsx \
+            src/audio/__tests__/BufferedMusic.test.ts \
+            src/audio/__tests__/audioCache.test.ts
+          pnpm build
+      - name: Package with GitHub Pages SPA fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s client/dist/index.html
+          test -s "client/dist/$CARD_DATA_FILENAME"
+          data_hash=$(sha256sum "client/dist/$CARD_DATA_FILENAME" | cut -c1-16)
+          test "$CARD_DATA_FILENAME" = "card-data-$data_hash.json"
+          grep -RFq "/Mtg/$CARD_DATA_FILENAME" client/dist/assets --include='*.js'
+          test -s client/dist/changelog.json
+          test -s client/dist/changelog-meta.json
+          jq -e --slurpfile meta client/dist/changelog-meta.json '(.entries | length) > 0 and .entries[0].id == $meta[0].latestId and ([.entries[].id] == ([.entries[].id] | unique | reverse))' client/dist/changelog.json >/dev/null
+          grep -RFq "/Mtg/changelog.json" client/dist/assets --include='*.js'
+          grep -RFq "/Mtg/changelog-meta.json" client/dist/assets --include='*.js'
+          build_hash=$(jq -er '.build' client/dist/build.json)
+          test -s "client/dist/offline-shell-${build_hash}.json"
+          grep -Fq "/Mtg/offline-shell-${build_hash}.json" client/dist/sw.js
+          test -s client/dist/icons/sections/home.png
+          find client/dist -name '*engine_wasm_bg*.wasm' -print
+          cp client/dist/index.html client/dist/404.html
+          touch client/dist/.nojekyll
+          echo "Commander Table browser build from ${GITHUB_SHA}" > client/dist/jaws-build.txt
+          du -sh client/dist
+      - name: Hash the exact package that all gates and Pages will use
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd client/dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/commander-dist.sha256"
+          test -s "$RUNNER_TEMP/commander-dist.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commander-dist-checksums
+          path: ${{ runner.temp }}/commander-dist.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jaws-playable-web
+          path: client/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  browser_tests:
+    name: Browser regression suite (${{ matrix.suite }})
+    needs: [web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [safari, stable-rail, reopen-audio]
+    env:
+      CARD_DATA_FILENAME: ${{ needs.web.outputs.card_data_filename }}
+      CARD_DATA_URL: /Mtg/${{ needs.web.outputs.card_data_filename }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-playable-web
+          path: client/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: commander-dist-checksums
+          path: ${{ runner.temp }}/commander-dist-checksums
+      - name: Verify immutable package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd client/dist
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/commander-dist.observed"
+          diff -u "$RUNNER_TEMP/commander-dist-checksums/commander-dist.sha256" "$RUNNER_TEMP/commander-dist.observed"
+          test -s "$CARD_DATA_FILENAME"
+          test "$CARD_DATA_FILENAME" = "card-data-$(sha256sum "$CARD_DATA_FILENAME" | cut -c1-16).json"
+          grep -Fxq "Commander Table browser build from ${GITHUB_SHA}" jaws-build.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Install browser-test dependencies
+        working-directory: client
+        run: pnpm install --frozen-lockfile
+      - name: Test the same packaged app
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --with-deps webkit chromium
+          case "$SUITE" in
+            safari) pnpm exec playwright test --config playwright.commander-safari.config.ts ;;
+            stable-rail) pnpm exec playwright test --config playwright.commander-stable-rail.config.ts ;;
+            reopen-audio)
+              pnpm exec playwright test --config playwright.commander-reopen.config.ts
+              pnpm exec playwright test --config playwright.commander-audio.config.ts
+              pnpm exec playwright test --config playwright.commander-foreground-music.config.ts
+              ;;
+            *) exit 1 ;;
+          esac
+      - name: Preserve browser regression failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commander-browser-failure-${{ matrix.suite }}
+          path: client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  rules_tests:
+    name: Exact rules and save regression suite (${{ matrix.suite }})
+    needs: [web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [rules-a, rules-b, rules-c, saves]
+    env:
+      CARD_DATA_FILENAME: ${{ needs.web.outputs.card_data_filename }}
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-playable-web
+          path: client/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: commander-dist-checksums
+          path: ${{ runner.temp }}/commander-dist-checksums
+      - name: Verify immutable package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd client/dist
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/commander-dist.observed"
+          diff -u "$RUNNER_TEMP/commander-dist-checksums/commander-dist.sha256" "$RUNNER_TEMP/commander-dist.observed"
+          test -s "$CARD_DATA_FILENAME"
+          test "$CARD_DATA_FILENAME" = "card-data-$(sha256sum "$CARD_DATA_FILENAME" | cut -c1-16).json"
+          grep -Fxq "Commander Table browser build from ${GITHUB_SHA}" jaws-build.txt
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Restore immutable prior browser engine for save compatibility
+        if: matrix.suite == 'saves'
+        shell: bash
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/prior-save-engine"
+          mkdir -p "$old"
+          git fetch --no-tags --depth=1 origin a8c7b2e347a2987fcb3d679e15baae8e3596dcbc
+          git show a8c7b2e347a2987fcb3d679e15baae8e3596dcbc:ci-fixtures/legacy-engine-18095880155.zip > "$old/fixture.zip"
+          printf '%s  %s\n' '9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd' "$old/fixture.zip" | sha256sum --check
+          unzip -q "$old/fixture.zip" -d "$old"
+      - name: Restore pinned upstream database for old save tests
+        if: matrix.suite == 'saves'
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/commander-upstream-card-data.json"
+          curl --fail --silent --show-error --location --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$source"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$source" | sha256sum --check
+      - name: Verify exact packaged engine and card database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t engines < <(find client/dist/assets -name 'engine_wasm-*.js' -type f)
+          mapfile -t modules < <(find client/dist/assets -name 'engine_wasm_bg-*.wasm' -type f)
+          test "${#engines[@]}" -eq 1
+          test "${#modules[@]}" -eq 1
+          case "$SUITE" in
+            rules-a)
+              node scripts/commander-reviewed-rules-smoke.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              for card in commander-laboratory-drudge-regression commander-laboratory-drudge-response-regression commander-laboratory-drudge-unearth-regression; do
+                timeout 900 node "scripts/$card.mjs" "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              done
+              timeout 900 node scripts/commander-call-the-coppercoats-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" verified
+              timeout 900 node scripts/commander-titan-hunter-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              timeout 900 node scripts/commander-summoners-sending-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              timeout 900 node scripts/commander-wildfire-devils-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              timeout 900 node scripts/commander-rankle-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" candidate interactive
+              timeout 900 node scripts/commander-rankle-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" candidate single
+              node scripts/commander-immovable-rod-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              node scripts/commander-rose-room-treasurer-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-scythe-specter-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-scythe-specter-hidden-discard-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-altered-ego-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-dark-salvation-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              node scripts/commander-empty-laboratory-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-empty-laboratory-simultaneous-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" simultaneous
+              node scripts/commander-empty-laboratory-simultaneous-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" reverse
+              node scripts/commander-ghouls-night-out-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-kynaios-and-tiro-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-kynaios-and-tiro-replacement-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-stitcher-geralf-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-vizier-of-many-faces-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-zombie-master-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-sunforger-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              timeout 600 node --max-old-space-size=4096 scripts/commander-shield-broker-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-wand-of-orcus-regression.mjs "client/dist/$CARD_DATA_FILENAME" "${engines[0]}" "${modules[0]}"
+              node scripts/commander-combat-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-bronzebeak-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-steel-hellkite-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-frontier-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-neoform-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-zone-election-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-tower-winder-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              ;;
+            rules-b)
+              node scripts/commander-trouble-pairs-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-perception-bobblehead-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-jason-bright-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-prisoner-dilemma-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-silver-shroud-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-mob-verdict-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-vault21-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-vault21-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --decline
+              node scripts/commander-cass-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-stalking-leonin-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-three-dog-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-wayta-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-bretagard-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --strict
+              node scripts/commander-love-song-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-calix-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-aerial-extortionist-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-angel-of-serenity-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-assault-suit-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-citadel-siege-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-hate-mirage-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-hostage-taker-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-inscription-abundance-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-tectonic-edge-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-wild-ricochet-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-avatar-of-fury-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-boreas-charger-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-defense-of-heart-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-forge-of-heroes-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-izzet-chemister-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-orims-thunder-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-tectonic-giant-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-arcane-lighthouse-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-curse-inertia-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-necromantic-selection-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-zero-point-ballad-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-primaris-chaplain-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-massacre-girl-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-vedalken-humiliator-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              ;;
+            rules-c)
+              node scripts/commander-stranglehold-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --strict
+              node scripts/commander-bloodthirster-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-disa-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-study-hall-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-hooded-horror-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-adarkar-valkyrie-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-bloodspore-thrinax-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-bloodspore-thrinax-dynamic-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-drach-nyen-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-endless-detour-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-fumiko-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-lightning-runner-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-scholar-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-trail-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-yennett-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-reins-of-power-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-deathmist-raptor-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-bathe-in-light-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-desert-warfare-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-druidic-satchel-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-ever-watching-threshold-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
+              ;;
+            saves)
+              old="$RUNNER_TEMP/prior-save-engine"
+              (cd "$old" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          29de6b8019e0ed9459a92788442527f4d55c09189d269ba9d3aec8a7dc2646d6  engine_wasm_bg.wasm
+          SHA
+              )
+              cp "$old/engine_wasm.js" "$old/engine.mjs"
+              # Reconstruct the exact prior deployed bytes from its immutable
+              # reviewed manifest and the same pinned upstream database; a newer
+              # Pages deployment may no longer serve the old content-addressed URL.
+              git fetch --no-tags --depth=1 origin cb7c9e23e51d16209ae6adac21bc5353f460eb22
+              git show cb7c9e23e51d16209ae6adac21bc5353f460eb22:scripts/commander-reviewed-rules.json > "$old/manifest.json"
+              prior_filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/commander-upstream-card-data.json" --manifest "$old/manifest.json" --out-dir "$old")
+              test "$prior_filename" = card-data-8189d605aecd4e0e.json
+              mv "$old/$prior_filename" "$old/card-data.json"
+              printf '%s  %s\n' '8189d605aecd4e0eeb53683c23e8935653ff2d8a970b81edc2ba1d876487523f' "$old/card-data.json" | sha256sum --check
+              node scripts/commander-calix-save-compat-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "${engines[0]}" "${modules[0]}" "$old/card-data.json" "client/dist/$CARD_DATA_FILENAME"
+              node scripts/commander-self-sacrifice-confirmation-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "$old/card-data.json" --baseline-save "$old/fetch-land-save.json"
+              node scripts/commander-self-sacrifice-confirmation-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" --restore-old "$old/fetch-land-save.json"
+              ;;
+            *) exit 1 ;;
+          esac
+
+  verify_review:
+    name: Verify all gates and exact deployable package (no publishing)
+    needs: [web, study_hall_native, browser_tests, rules_tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Verify exact production candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = c7fb23e1d9d636944ec6385a96a1572268f60010
+          test "$(git hash-object .github/workflows/jaws-playable-web.yml)" = 0710515e104373459d163056c443080b24ddbefd
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jaws-playable-web
+          path: site
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: commander-dist-checksums
+          path: ${{ runner.temp }}/commander-dist-checksums
+      - name: Verify exact tested bytes and deliberately reject a changed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd site
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/commander-dist.observed"
+          diff -u "$RUNNER_TEMP/commander-dist-checksums/commander-dist.sha256" "$RUNNER_TEMP/commander-dist.observed"
+          grep -Fxq "Commander Table browser build from ${GITHUB_SHA}" jaws-build.txt
+          printf '\nchanged\n' >> index.html
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/commander-dist.changed"
+          if diff -q "$RUNNER_TEMP/commander-dist-checksums/commander-dist.sha256" "$RUNNER_TEMP/commander-dist.changed"; then
+            exit 1
+          fi
+          echo ALL_PARALLEL_GATES_PASSED_AND_CHANGED_PACKAGE_REJECTED
