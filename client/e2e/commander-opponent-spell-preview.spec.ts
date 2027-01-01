@@ -62,7 +62,7 @@ async function openPreview(page: Page) {
     if (!rail || rail.hasAttribute("data-corner-held") || rail.hasAttribute("data-corner-moving")) return false;
     if (button.matches(':disabled, [aria-disabled="true"]')) return false;
     if (rail.querySelector(".corner-action-fading > *")) return false;
-    if ([button, ...button.querySelectorAll("[data-corner-label]")].some(el =>
+    if ([button, ...Array.from(button.querySelectorAll("[data-corner-label]"))].some(el =>
       el.getAnimations().some(animation => animation.playState === "running" &&
         (animation.effect?.getComputedTiming().progress ?? 1) < 0.5))) return false;
     const rect = button.getBoundingClientRect();
