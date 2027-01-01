@@ -54097,8 +54097,8 @@ fn apply_ability_root_transforms(def: &mut AbilityDefinition, transforms: &[Abil
                     source,
                     ..
                 } if def.sub_ability.is_none()
-                    && (matches!(count, QuantityExpr::Fixed { value: 4 })
-                        || matches!(count, QuantityExpr::Ref { qty: QuantityRef::Variable { name } } if name.eq_ignore_ascii_case("X"))) => {
+                    && (matches!(&*count, QuantityExpr::Fixed { value: 4 })
+                        || matches!(&*count, QuantityExpr::Ref { qty: QuantityRef::Variable { name } } if name.eq_ignore_ascii_case("X"))) => {
                     *reveal = false;
                     *source = crate::types::ability::DigSource::LibraryRevealChosen;
                 }
