@@ -1,0 +1,35 @@
+name: Crimson Honor Guard scoped commander rules review
+on:
+  push:
+    branches: [commander-crimson-review]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Verify exact canonical parser definition and near miss
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_crimson_reviewed -- --nocapture | tee "$RUNNER_TEMP/crimson-native.log"
+          grep -Fq '2 passed; 0 failed' "$RUNNER_TEMP/crimson-native.log"
+          grep -F 'CRIMSON_RULES:' "$RUNNER_TEMP/crimson-native.log" | sed 's/^.*CRIMSON_RULES://' > "$RUNNER_TEMP/crimson-rules.json"
+          python -m json.tool "$RUNNER_TEMP/crimson-rules.json" > /dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crimson-native-rules
+          path: ${{ runner.temp }}/crimson-rules.json
+          if-no-files-found: error
+          retention-days: 7
