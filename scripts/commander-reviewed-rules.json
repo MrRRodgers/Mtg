@@ -43901,6 +43901,12 @@
       "confirmed_misparse": "wrong_zone",
       "identity_rules_sha256": "e775f449de3069ef439d2ae3ee4d7cc7c471fab1bbd82da0048850c3667942a5",
       "regression": "scripts/commander-raven-familiar-regression.mjs"
+    },
+    {
+      "key": "jar of eyeballs",
+      "confirmed_misparse": "missing_effect",
+      "identity_rules_sha256": "b341f92e224f16791e95ff76314b092c7b4243dde4946a2a2986a65be26b4709",
+      "regression": "scripts/commander-jar-of-eyeballs-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

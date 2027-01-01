@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 245,
+      "date": "2027-01-01",
+      "title": "Commander Table: Jar of Eyeballs",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Jar of Eyeballs gains two counters when your creature dies. Its activation removes all counters, lets you keep one of the looked-at cards, and puts the remaining cards on the bottom in your chosen order.\n• Verified zero, two and four counters, including saving and resuming the private ordering choice. Its outdated coverage warning is now cleared."
+    },
+    {
       "id": 244,
       "date": "2027-01-01",
       "title": "Commander Table: Library ordering and follow-up abilities",
