@@ -1,0 +1,177 @@
+{
+  "key": "djinn of infinite deceits",
+  "identity": {
+    "name": "Djinn of Infinite Deceits",
+    "scryfall_oracle_id": "f9de4cea-27c4-4343-8a7a-09b8f346c3b5",
+    "oracle_text": "Flying\n{T}: Exchange control of two target nonlegendary creatures. You can't activate this ability during combat.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "Blue",
+        "Blue"
+      ],
+      "generic": 4
+    },
+    "card_type": {
+      "supertypes": [],
+      "core_types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Djinn"
+      ]
+    },
+    "power": {
+      "type": "Fixed",
+      "value": 2
+    },
+    "toughness": {
+      "type": "Fixed",
+      "value": 7
+    },
+    "loyalty": null,
+    "defense": null,
+    "keywords": [
+      "Flying"
+    ]
+  },
+  "before": {
+    "abilities": [
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "ExchangeControl",
+          "target_a": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": null,
+            "properties": [
+              {
+                "type": "NotSupertype",
+                "value": "Legendary"
+              }
+            ]
+          },
+          "target_b": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": null,
+            "properties": [
+              {
+                "type": "NotSupertype",
+                "value": "Legendary"
+              }
+            ]
+          }
+        },
+        "cost": {
+          "type": "Tap"
+        },
+        "sub_ability": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Unimplemented",
+            "name": "unrecognized_clause_head",
+            "description": "can't activate this ability during combat"
+          },
+          "cost": null,
+          "sub_ability": null,
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false,
+          "sub_link": "SequentialSibling"
+        },
+        "duration": null,
+        "description": "{T}: Exchange control of two target nonlegendary creatures. You can't activate this ability during combat.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "after": {
+    "abilities": [
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "ExchangeControl",
+          "target_a": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": null,
+            "properties": [
+              {
+                "type": "NotSupertype",
+                "value": "Legendary"
+              }
+            ]
+          },
+          "target_b": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": null,
+            "properties": [
+              {
+                "type": "NotSupertype",
+                "value": "Legendary"
+              }
+            ]
+          }
+        },
+        "cost": {
+          "type": "Tap"
+        },
+        "sub_ability": null,
+        "duration": null,
+        "description": "{T}: Exchange control of two target nonlegendary creatures. You can't activate this ability during combat.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false,
+        "activation_restrictions": [
+          {
+            "type": "RequiresCondition",
+            "data": {
+              "condition": {
+                "type": "Not",
+                "condition": {
+                  "type": "CurrentPhaseIs",
+                  "phases": [
+                    "BeginCombat",
+                    "DeclareAttackers",
+                    "DeclareBlockers",
+                    "CombatDamage",
+                    "EndCombat"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  }
+}
