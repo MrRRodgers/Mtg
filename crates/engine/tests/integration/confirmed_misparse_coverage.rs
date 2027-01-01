@@ -2982,6 +2982,7 @@ fn sunforger_wrong_zone_marker_is_retired_without_relaxing_other_markers() {
     assert_eq!(committed.class_of("raven familiar"), None);
     assert_eq!(committed.class_of("jar of eyeballs"), None);
     assert_eq!(committed.class_of("belisarius cawl"), None);
+    assert_eq!(committed.class_of("hraesvelgr of the first brood"), None);
     assert_eq!(committed.class_of("fortune teller's talent"), Some(MisparseClass::WrongZone));
     let raw: Map<String, Value> = [(KEY.to_string(), fixture()[KEY].clone())]
         .into_iter().collect();

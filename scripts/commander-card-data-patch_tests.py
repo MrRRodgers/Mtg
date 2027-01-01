@@ -152,7 +152,8 @@ class PatchTests(unittest.TestCase):
         prior.append(patcher.VERIFIED_PROPHETIC_BOLT_STALE_MARKER)
         prior.append(patcher.VERIFIED_EXPERIMENTAL_AUGURY_STALE_MARKER)
         prior.append(patcher.VERIFIED_RAVEN_FAMILIAR_STALE_MARKER)
-        candidate = patcher.VERIFIED_JAR_OF_EYEBALLS_STALE_MARKER
+        prior.append(patcher.VERIFIED_JAR_OF_EYEBALLS_STALE_MARKER)
+        candidate = patcher.VERIFIED_HRAESVELGR_STALE_MARKER
         approved = prior + [candidate]
         base = {}
         for item in approved:

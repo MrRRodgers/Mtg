@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 247,
+      "date": "2027-01-01",
+      "title": "Commander Table: Hraesvelgr combat and spell triggers",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Verified Hraesvelgr’s entry and own noncreature spell triggers grant the selected creature +1/+0 and prevent blocking until end of turn. The outdated coverage warning is cleared.\n• Tested legal blocking of a different attacker, rejected illegal blocks, expiration, and that creature spells and opponents’ spells do not trigger this ability."
+    },
+    {
       "id": 246,
       "date": "2027-01-01",
       "title": "Commander Table: Belisarius Cawl private selections",

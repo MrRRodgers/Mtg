@@ -44229,6 +44229,12 @@
       "confirmed_misparse": "missing_effect",
       "identity_rules_sha256": "b341f92e224f16791e95ff76314b092c7b4243dde4946a2a2986a65be26b4709",
       "regression": "scripts/commander-jar-of-eyeballs-regression.mjs"
+    },
+    {
+      "key": "hraesvelgr of the first brood",
+      "confirmed_misparse": "wrong_object",
+      "identity_rules_sha256": "50aec967b067a5fa350d93fb9583fb0a2b22fd2005275f733ea106876b1ba45a",
+      "regression": "scripts/commander-hraesvelgr-combat-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [
