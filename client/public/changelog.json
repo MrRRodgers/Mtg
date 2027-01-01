@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 242,
+      "date": "2026-12-31",
+      "title": "Commander Table: Card image recovery",
+      "tags": [
+        "interface",
+        "gameplay"
+      ],
+      "body": "🖥️ Interface\n• If a temporary connection problem prevents a card image from loading, the game now makes one automatic retry for that card while online and in the foreground. Scattered retries avoid overloading the image server; existing manual image reload remains available.\n• Verified recovery from a deliberately failed image request in Chrome and Safari without changing the game state."
+    },
+    {
       "id": 241,
       "date": "2026-12-31",
       "title": "Commander Table: Step-by-step Undo",

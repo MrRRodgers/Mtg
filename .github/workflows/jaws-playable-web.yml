@@ -346,12 +346,15 @@ jobs:
           name: jaws-browser-wasm
           path: client/src/wasm
       - name: Restore immutable prior browser engine for save compatibility
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: jaws-browser-wasm
-          run-id: 52400004648
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ runner.temp }}/prior-save-engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/prior-save-engine"
+          mkdir -p "$old"
+          git fetch --no-tags --depth=1 origin a8c7b2e347a2987fcb3d679e15baae8e3596dcbc
+          git show a8c7b2e347a2987fcb3d679e15baae8e3596dcbc:ci-fixtures/legacy-engine-18095880155.zip > "$old/fixture.zip"
+          printf '%s  %s\n' '9fd6bc083baf82cb869fb2bed377a6cb451f82d48361eef3d103bcbdea892cbd' "$old/fixture.zip" | sha256sum --check
+          unzip -q "$old/fixture.zip" -d "$old"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 9.15.9
@@ -446,6 +449,10 @@ jobs:
             src/services/__tests__/gamePersistenceStore.test.ts \
             src/services/__tests__/gamePersistenceCleanup.test.ts \
             src/components/card/__tests__/CardPreview.test.tsx \
+            src/hooks/__tests__/useCardImage*.test.tsx \
+            src/components/card/__tests__/CardImage.test.tsx \
+            src/components/card/__tests__/DecodedCardImage.test.tsx \
+            src/components/card/__tests__/CardArtFallback.reload.test.tsx \
             src/components/modal/__tests__/NamedChoiceModal.test.tsx \
             src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
             src/components/modal/__tests__/FreeCastWindowModal.test.tsx \
@@ -501,6 +508,14 @@ jobs:
           pnpm exec playwright test --config playwright.commander-audio.config.ts
           pnpm exec playwright test --config playwright.commander-foreground-music.config.ts
           pnpm exec playwright test --config playwright.commander-stable-rail.config.ts
+      - name: Preserve browser regression failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commander-browser-failure
+          path: client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify the exact packaged engine and card database
         shell: bash
         run: |
