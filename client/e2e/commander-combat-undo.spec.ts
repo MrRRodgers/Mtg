@@ -27,20 +27,34 @@ for (const mobile of [false, true]) {
       page.on("dialog", async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
       await openSave(page, save, "auto", {}, cards);
       const poll = { timeout: 60_000, intervals: [500, 1000, 1500] };
-      const press = async (locator: ReturnType<typeof page.locator>) => mobile ? locator.tap() : locator.click();
+      const press = async (locator: ReturnType<typeof page.locator>) => mobile ? locator.tap({ timeout: 20_000 }) : locator.click({ timeout: 20_000 });
+      console.log("COMBAT_UNDO_BOARD_LOADED", mobile);
       const initial = await savedGame(page);
+      console.log("COMBAT_UNDO_INITIAL_SAVED", mobile);
       expect(initial.phase).toBe("DeclareAttackers");
       expect(initial.stack.map(s => s.source_id)).toEqual([403]);
       expect(initial.objects[401].tapped).toBe(false);
-      await press(page.locator('[data-permanent-card="401"]'));
+      // On a compact phone, the earlier spell opens the stack panel over the
+      // battlefield. Collapse it using the same control a player uses, without
+      // passing priority or removing any stack entries.
+      if (mobile) {
+        const collapse = page.getByRole("button", { name: "Collapse stack panel" });
+        if (await collapse.isVisible()) await press(collapse);
+      }
+      const source = page.locator('[data-permanent-card="401"]');
+      await expect(source).toBeVisible();
+      await press(source);
+      console.log("COMBAT_UNDO_ACTIVATION_TAPPED", mobile);
       const target = page.locator('[data-permanent-card="402"]');
       await expect(page.locator("[data-targeting-prompt]")).toBeVisible({ timeout: 30_000 });
       await press(target);
+      console.log("COMBAT_UNDO_TARGET_TAPPED", mobile);
       await expect.poll(async () => (await savedGame(page)).objects[401]?.tapped, poll).toBe(true);
       await expect.poll(async () => (await savedGame(page)).stack.map(s => s.source_id), poll).toEqual([403, 401]);
       const undo = page.locator("[data-undo-button]");
       await expect(undo).toBeEnabled({ timeout: 30_000 });
       await press(undo);
+      console.log("COMBAT_UNDO_PRESSED", mobile);
       await expect.poll(async () => (await savedGame(page)).objects[401]?.tapped, poll).toBe(false);
       const restored = await savedGame(page);
       expect(restored.turn_number).toBe(initial.turn_number);

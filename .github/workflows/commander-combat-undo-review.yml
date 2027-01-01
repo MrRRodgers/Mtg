@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: jaws-browser-wasm
@@ -46,6 +46,7 @@ jobs:
           OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
         run: |
           pnpm install --frozen-lockfile
+          git fetch --no-tags --depth=1 origin d78c556aab628247d7592764031ec28943aff586
           git show d78c556aab628247d7592764031ec28943aff586:client/src/adapter/types.ts > src/adapter/types.ts
           if pnpm exec vitest run --config vitest.integration.config.ts --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts -t 'undoes a tapped creature response' > /tmp/undo-baseline.log 2>&1; then cat /tmp/undo-baseline.log; exit 1; fi
           cat /tmp/undo-baseline.log
@@ -61,7 +62,7 @@ jobs:
           VITE_BASE_PATH: /Mtg/
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm exec playwright test --config playwright.commander-combat-undo.config.ts
+          pnpm exec playwright test --trace retain-on-failure --config playwright.commander-combat-undo.config.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:
