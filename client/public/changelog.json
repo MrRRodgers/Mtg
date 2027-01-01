@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 256,
+      "date": "2027-01-01",
+      "title": "Commander Table: undo combat responses",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Undo now saves a deliberate response even if another spell or triggered ability is already on the stack. Rewinding a mistaken activation restores the creature and preserves the earlier attacker declaration and stack entries. The existing large-rewind confirmation still applies to distant checkpoints."
+    },
+    {
       "id": 255,
       "date": "2027-01-01",
       "title": "Commander Table: optional auto fullscreen and Djinn of Infinite Deceits",

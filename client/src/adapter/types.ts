@@ -6130,7 +6130,10 @@ export function runLocalMutationInline(
       if (capture.kind === "captured" && capture.context.position === before.position
         && capture.context.scope === before.scope) {
         const state = persistedGameStateView(JSON.parse(capture.json) as PersistedGameState);
-        if (state.stack.length === 0 && !state.has_pending_cast && !state.resolving_stack_entry) {
+        // A priority window with earlier stack entries is a valid checkpoint.
+        // Preserve those entries when undoing a response; never checkpoint
+        // halfway through the response itself or a resolving instruction.
+        if (!state.has_pending_cast && !state.resolving_stack_entry) {
           checkpoint = capture;
         }
       }
