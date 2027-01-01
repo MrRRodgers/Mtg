@@ -52,8 +52,25 @@ async function openPreview(page: Page) {
   await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled({ timeout: 20_000 });
   await expect(page.locator(`[data-stack-entry="${cardId}"]`)).toBeVisible();
   await expect(preview).toHaveCount(0);
+  const pass = page.getByRole("button", { name: "Pass Priority", exact: true });
+  // Restoring a pending AI cast can change the action rail during the first
+  // crossfade. The production press guard intentionally refuses taps on a
+  // still-changing offer, even if Playwright considers its DOM button enabled.
+  // Wait for the real offer to settle and be hit-testable, then use one tap.
+  await expect.poll(() => pass.evaluate(button => {
+    const rail = button.closest("[data-action-button-panel]");
+    if (!rail || rail.hasAttribute("data-corner-held") || rail.hasAttribute("data-corner-moving")) return false;
+    if (button.matches(':disabled, [aria-disabled="true"]')) return false;
+    if (rail.querySelector(".corner-action-fading > *")) return false;
+    if ([button, ...button.querySelectorAll("[data-corner-label]")].some(el =>
+      el.getAnimations().some(animation => animation.playState === "running" &&
+        (animation.effect?.getComputedTiming().progress ?? 1) < 0.5))) return false;
+    const rect = button.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 &&
+      button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  }), { timeout: 10_000 }).toBe(true);
   const mutationBeforePass = await page.evaluate(() => window.opponentPreviewMutationCount);
-  await page.getByRole("button", { name: "Pass Priority", exact: true }).tap();
+  await pass.tap();
   await expect(preview).toBeVisible({ timeout: 20_000 });
   await expect(preview.getByText("Lightning Bolt", { exact: true }).first()).toBeVisible();
   await expect(preview).toContainText(/deals 3 damage to any target/);
