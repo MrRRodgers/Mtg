@@ -387,8 +387,8 @@ jobs:
           filename=$(python scripts/commander-card-data-patch.py apply --base "$source" --manifest "$manifest" --out-dir client/public)
           [[ "$filename" =~ ^card-data-[0-9a-f]{16}\.json$ ]]
           test -s "client/public/$filename"
-          test "$filename" = card-data-f93e37d6354ca9bf.json
-          printf '%s  %s\n' f93e37d6354ca9bf9c58bb30cd8fbd893f37b272f341d464004de51106c343a2 "client/public/$filename" | sha256sum --check
+          test "$filename" = card-data-fe1836201d1f7666.json
+          printf '%s  %s\n' fe1836201d1f7666fdd7038678d29f3fe77e904ca5ce3da4cf115ae651938049 "client/public/$filename" | sha256sum --check
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "CARD_DATA_FILENAME=$filename" >> "$GITHUB_ENV"
           echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
