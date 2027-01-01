@@ -47,11 +47,12 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           git show d78c556aab628247d7592764031ec28943aff586:client/src/adapter/types.ts > src/adapter/types.ts
-          if pnpm exec vitest run --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts -t 'undoes a tapped creature response' > /tmp/undo-baseline.log 2>&1; then cat /tmp/undo-baseline.log; exit 1; fi
+          if pnpm exec vitest run --config vitest.integration.config.ts --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts -t 'undoes a tapped creature response' > /tmp/undo-baseline.log 2>&1; then cat /tmp/undo-baseline.log; exit 1; fi
           cat /tmp/undo-baseline.log
           grep -q 'Missing checkpoint for activation in response' /tmp/undo-baseline.log
           git restore src/adapter/types.ts
-          pnpm exec vitest run --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts src/game/__tests__/undoCheckpoints.test.ts src/game/__tests__/undoInFlightWork.test.tsx src/stores/__tests__/gameStoreUndoLog.test.ts src/components/board/__tests__/UndoButton.test.tsx
+          pnpm exec vitest run --config vitest.integration.config.ts --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts
+          pnpm exec vitest run --coverage.enabled=false src/game/__tests__/undoCheckpoints.test.ts src/game/__tests__/undoInFlightWork.test.tsx src/stores/__tests__/gameStoreUndoLog.test.ts src/components/board/__tests__/UndoButton.test.tsx
           pnpm build
           cp dist/index.html dist/404.html
       - name: Verify packaged combat undo on desktop and Android
