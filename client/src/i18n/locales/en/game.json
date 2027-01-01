@@ -844,6 +844,7 @@
     "lifeAmount": "2 life",
     "lifeCostSummary": "({{count}} life)",
     "paymentPending": "Payment is still pending. Tap permanents or cancel this action.",
+    "paymentNotReady": "Tap an available mana source or choose another payment option.",
     "poolLabel": "Pool:",
     "poolEmpty": "Empty",
     "pinUnit": "Pin this mana to pay first",
