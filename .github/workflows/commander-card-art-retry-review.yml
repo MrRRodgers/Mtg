@@ -1,0 +1,80 @@
+name: Commander card art retry review
+on:
+  push:
+    branches: [commander-card-art-retry-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Verify exact image retry candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = c563ae0f5c77772a39ea78c05dde963bff4b65be
+          test "$(git hash-object 'client/src/hooks/useLegacyCardImage.ts')" = a39b09a61092f2a4730ef4c813159ecbdfa2fd62
+          test "$(git hash-object 'client/src/hooks/useCardImage.ts')" = 58e8149660d67bdca7e0a9bc32871e0a14ff8505
+          test "$(git hash-object 'client/src/hooks/__tests__/useCardImage.artReload.test.tsx')" = 3860e9f639283dcf27a5d644cd3b0d2a9a6b1b95
+          test "$(git hash-object 'client/src/components/card/CardArtFallback.tsx')" = 3118eaadcd0fb13ff98bc6cf3a3880554a4f23c6
+          test "$(git hash-object 'client/e2e/phoneLayoutState.ts')" = 2af484ea2780d9fa3d1bad30b2454a67f67150d6
+          test "$(git hash-object 'client/e2e/commander-card-art-retry.spec.ts')" = a4cd556036cf2fb4ea137717121cb11f0cb75566
+          test "$(git hash-object 'client/playwright.commander-safari.config.ts')" = ff20507e63a8c5ff95673604cd1f89a723a98f7c
+          test "$(git hash-object 'client/playwright.commander-stable-rail.config.ts')" = 5cef68e82cefd8cbcc2e20a6feaf96f12f97f059
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53043158580
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/src/wasm
+      - name: Verify exact engine and production card data
+        run: |
+          set -euo pipefail
+          sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  client/src/wasm/engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  client/src/wasm/engine_wasm_bg.wasm
+          SHA
+          curl -fLsS --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base-card-data.json" | sha256sum --check
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base-card-data.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 client/public/card-data-a9e173aad2071475.json | sha256sum --check
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Test image fallback, owner printing and native card surfaces
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+          CARD_DATA_URL: /Mtg/card-data-a9e173aad2071475.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/hooks/__tests__/useCardImage*.test.tsx src/components/card/__tests__/CardImage.test.tsx src/components/card/__tests__/DecodedCardImage.test.tsx src/components/card/__tests__/CardArtFallback.reload.test.tsx
+          pnpm build
+      - name: Verify real browser image recovery on Mac-size desktop
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-card-art-retry.spec.ts
+          pnpm exec playwright test --config playwright.commander-safari.config.ts commander-card-art-retry.spec.ts
+      - name: Save browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: card-art-retry-failure
+          path: client/test-results
+          if-no-files-found: ignore
