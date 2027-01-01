@@ -43802,6 +43802,247 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "target_wrong"
+    },
+    {
+      "key": "moldgraf monstrosity",
+      "identity": {
+        "name": "Moldgraf Monstrosity",
+        "scryfall_oracle_id": "3c4d5392-27cf-492e-9ae1-dee330b82223",
+        "oracle_text": "Trample\nWhen this creature dies, exile it, then return two creature cards at random from your graveyard to the battlefield.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green",
+            "Green",
+            "Green"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Insect"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 8
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Trample"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Exile",
+                "target": {
+                  "type": "TriggeringSource"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": "Graveyard",
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "InZone",
+                        "zone": "Graveyard"
+                      },
+                      {
+                        "type": "Owned",
+                        "controller": "You"
+                      }
+                    ]
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "target_choice_timing": "Resolution",
+                "forward_result": false,
+                "target_selection_mode": {
+                  "type": "Random"
+                }
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ dies, exile it, then return two creature cards at random from your graveyard to the battlefield.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Exile",
+                "target": {
+                  "type": "TriggeringSource"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChooseFromZone",
+                  "count": 2,
+                  "zone": "Graveyard",
+                  "zone_owner": "Controller",
+                  "filter": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  },
+                  "chooser": "Controller",
+                  "candidate_source": "Direct",
+                  "up_to": false,
+                  "random": true
+                },
+                "cost": null,
+                "sub_ability": {
+                  "kind": "Spell",
+                  "effect": {
+                    "type": "ChangeZone",
+                    "origin": "Graveyard",
+                    "destination": "Battlefield",
+                    "target": {
+                      "type": "ParentTarget"
+                    },
+                    "owner_library": false,
+                    "enter_transformed": false,
+                    "enter_tapped": false,
+                    "enters_attacking": false
+                  },
+                  "cost": null,
+                  "sub_ability": null,
+                  "duration": null,
+                  "description": null,
+                  "target_prompt": null,
+                  "condition": null,
+                  "optional_targeting": false,
+                  "optional": false,
+                  "forward_result": false,
+                  "sub_link": "SequentialSibling"
+                },
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "SelfRef"
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Graveyard"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "When ~ dies, exile it, then return two creature cards at random from your graveyard to the battlefield.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
     }
   ],
   "reviewed_exports": [
@@ -44314,6 +44555,15 @@
       "candidate_snapshot_sha256": "dbdd550d339dc4b9d3a8d5cd43a6853040556a8c73dde967f81617e477cb27f7",
       "keys": [
         "tariel, reckoner of souls"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true
+    },
+    {
+      "candidate_snapshot_sha256": "8e61877910f8c7c4732e2bf586cef533e9876088458043188884e45c1555a39b",
+      "keys": [
+        "moldgraf monstrosity"
       ],
       "native_compilation_required": true,
       "native_exact_reparse_required": true,

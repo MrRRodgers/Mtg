@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 250,
+      "date": "2027-01-01",
+      "title": "Commander Table: Moldgraf Monstrosity random return",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Moldgraf Monstrosity’s death trigger now randomly returns two different creature cards from your graveyard, or every eligible card if fewer than two are available. No manual selection is needed.\n• Its return still resolves if another spell exiles it first. Verified empty, one-, two- and three-creature graveyards and saved death triggers."
+    },
+    {
       "id": 249,
       "date": "2027-01-01",
       "title": "Commander Table: Tariel graveyard targeting",
