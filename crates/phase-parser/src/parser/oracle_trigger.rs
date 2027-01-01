@@ -4367,10 +4367,60 @@ pub(crate) fn lower_trigger_ir_with_provenance(
     if let Some(execute) = def.execute.as_deref_mut() {
         bind_random_player_graveyard_choice(execute, &modifiers.effect_lower);
     }
+    if let Some(execute) = def.execute.as_deref_mut() {
+        bind_random_two_creature_graveyard_return(execute, &modifiers.effect_lower);
+    }
     crate::parser::oracle_ir::history_provenance::Lowered {
         value: def,
         history,
     }
+}
+
+/// CR 608.2c/d: the death trigger exiles the source, then randomly selects
+/// up to the available two creature cards in the controller's graveyard.
+/// Keep the return independent from whether exiling the source succeeds.
+fn bind_random_two_creature_graveyard_return(execute: &mut AbilityDefinition, text: &str) {
+    use crate::types::ability::{SubAbilityLink, TargetSelectionMode, ZoneChoiceChooser, ZoneOwner};
+    if text.trim().trim_end_matches('.') != "exile it, then return two creature cards at random from your graveyard to the battlefield" {
+        return;
+    }
+    if !matches!(&*execute.effect, Effect::ChangeZone { destination: Zone::Exile, target: TargetFilter::TriggeringSource, .. }) {
+        return;
+    }
+    let Some(tail) = execute.sub_ability.as_deref() else { return; };
+    if !matches!(&*tail.effect, Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Battlefield, .. })
+        || tail.target_selection_mode != TargetSelectionMode::Random
+        || tail.sub_ability.is_some()
+    {
+        return;
+    }
+    let mut returned = execute.sub_ability.take().expect("checked return tail");
+    if let Effect::ChangeZone { target, .. } = returned.effect.as_mut() {
+        *target = TargetFilter::ParentTarget;
+    }
+    returned.target_choice_timing = Default::default();
+    returned.target_selection_mode = Default::default();
+    returned.sub_link = SubAbilityLink::SequentialSibling;
+    let mut choice = AbilityDefinition::new(AbilityKind::Spell, Effect::ChooseFromZone {
+        count: 2,
+        zone: Zone::Graveyard,
+        additional_zones: Vec::new(),
+        zone_owner: ZoneOwner::Controller,
+        filter: Some(TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Creature],
+            ..Default::default()
+        })),
+        chooser: ZoneChoiceChooser::Controller,
+        candidate_source: ZoneChoiceCandidateSource::Direct,
+        reciprocal_role: None,
+        gather_role: None,
+        up_to: false,
+        selection: CardSelectionMode::Random,
+        constraint: None,
+    });
+    choice.sub_link = SubAbilityLink::SequentialSibling;
+    choice.sub_ability = Some(returned);
+    execute.sub_ability = Some(Box::new(choice));
 }
 
 /// CR 608.2d: "that player exiles ..." after a random player choice names the
