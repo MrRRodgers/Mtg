@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useResumables } from "../useResumables";
+import * as gamePersistence from "../../services/gamePersistence";
 import {
   clearOnlineSession,
   loadActiveGame,
@@ -128,6 +129,26 @@ describe("useResumables — resume route", () => {
     await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(7));
     expect(loadActiveGame()).toEqual(pointer);
     expect(result.current.resumables.match).toEqual(pointer);
+  });
+
+  it("does not erase a new local pointer while another tab is still saving its first checkpoint", async () => {
+    const id = "delayed-other-tab-start";
+    const pointer: ActiveGameMeta = { id, mode: "ai", difficulty: "Medium", aiSeats: [{ difficulty: "Medium" }] };
+    const read = vi.spyOn(gamePersistence, "loadResumableLocalGame");
+    try {
+      const { result } = renderResumables();
+      act(() => saveActiveGame(pointer));
+      await waitFor(() => expect(read).toHaveBeenCalledWith(id));
+      // Await the exact real IndexedDB lookup that observed the missing save.
+      const index = read.mock.calls.findIndex(([key]) => key === id);
+      await act(async () => { expect(await read.mock.results[index].value).toBeNull(); });
+      expect(result.current.resumables.match).toBeNull();
+      expect(loadActiveGame()?.id).toBe(id);
+      await saveGame(id, gameStateFactory.build({ turn_number: 7 }));
+      act(() => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(7));
+      expect(result.current.resumables.match?.id).toBe(id);
+    } finally { read.mockRestore(); }
   });
 
   it("keeps Resume actionable when IndexedDB refuses both primary reads", async () => {

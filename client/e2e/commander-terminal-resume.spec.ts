@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { openSave, savedGame, sceneState } from "./phoneLayoutState";
+import { database, openSave, savedGame, sceneState } from "./phoneLayoutState";
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
 
@@ -53,4 +53,80 @@ test("completed match clears resume, unfinished game still resumes", async ({ pa
   await expect(page.getByRole("heading",{name:"Commander Table"})).toBeVisible();
   await expect(resume).not.toBeVisible();
   expect(await page.evaluate(id=>JSON.parse(localStorage.getItem("phase-solo-deck-match:" + id)!).outcome, activeId)).toBe("win");
+});
+
+test("another Home tab cannot erase an unfinished launch before its first checkpoint arrives", async ({ page, context }) => {
+  await page.route("**/audio/**", route => route.abort());
+  await openSave(page, JSON.stringify(sceneState("board", 4)), "split");
+  const original = await page.evaluate(() => JSON.parse(localStorage.getItem("phase-active-game")!));
+  const checkpoint = await page.evaluate(async id => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("phase-game-state");
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => resolve(req.result);
+    });
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        const req = db.transaction("phase-game-state").objectStore("phase-game-state").get("phase-game:" + id);
+        req.onerror = () => reject(req.error); req.onsuccess = () => resolve(req.result);
+      });
+    } finally { db.close(); }
+  }, original.id);
+  expect(checkpoint).toBeTruthy();
+  await page.getByRole("button", { name: "Game menu", exact: true }).click();
+  await page.getByRole("button", { name: "Main Menu", exact: true }).click();
+  await expect(page.getByRole("heading",{name:"Commander Table"})).toBeVisible();
+
+  const other = await context.newPage();
+  await other.route("**/audio/**", route => route.abort());
+  await other.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, route => route.fulfill({ json: database }));
+  await other.route("**/scryfall-data.json", route => route.fulfill({ json: {} }));
+  await other.route("**/scryfall-sets.json", route => route.fulfill({ json: {} }));
+  await other.route("https://api.scryfall.com/**", route => route.fulfill({ json:{object:"list",total_cards:0,has_more:false,data:[]} }));
+  const pendingId = "00000000-0000-4000-8000-000000000099";
+  await other.addInitScript(id => {
+    const reads = new Set<string>();
+    const originalGet = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const request = originalGet.call(this, key);
+      if (typeof key === "string" && key.endsWith(id)) {
+        request.addEventListener("success", () => reads.add(key));
+      }
+      return request;
+    };
+    Object.defineProperty(window, "__resumeRaceReads", { get: () => [...reads] });
+  }, pendingId);
+  await other.goto("./");
+  await expect(other.getByRole("button", {name:/Resume Game/i})).toBeVisible();
+
+  // Same order as a real fresh launch: pointer is published synchronously
+  // from the starting tab, while the initial checkpoint is still pending.
+  const pending = { ...original, id: pendingId };
+  await page.evaluate(meta => localStorage.setItem("phase-active-game", JSON.stringify(meta)), pending);
+  await expect.poll(() => other.evaluate(() => (window as unknown as {__resumeRaceReads:string[]}).__resumeRaceReads))
+    .toContain("phase-game-checkpoints:" + pendingId);
+  await expect(other.getByRole("button", {name:/Resume Game/i})).not.toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("phase-active-game") ?? "null")?.id)).toBe(pendingId);
+
+  // The originating tab finishes saving. This is an actual engine-authored
+  // envelope, not a fake terminal state. Resume it via the other Home tab.
+  await page.evaluate(async ({id, record}) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("phase-game-state");
+      req.onerror = () => reject(req.error); req.onsuccess = () => resolve(req.result);
+    });
+    try {
+      await new Promise<void>((resolve,reject) => {
+        const tx = db.transaction("phase-game-state","readwrite");
+        tx.objectStore("phase-game-state").put(record, "phase-game:"+id);
+        tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  }, {id: pendingId, record: checkpoint});
+  await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(other.getByRole("button",{name:/Resume Game/i})).toBeVisible();
+  await other.getByRole("button",{name:/Resume Game/i}).click();
+  await expect(other.locator("[data-testid=player-area-0]")).toBeVisible({timeout:90000});
+  expect((await savedGame(other)).waiting_for.type).toBe("Priority");
+  await other.close();
 });

@@ -183,7 +183,15 @@ export function useResumables(): Resumables {
           } else {
             setMatch(null);
             setMatchSummary(null);
-            clearActiveGameIfUnchanged(pointerToken);
+            if (solo) {
+              // A fresh local launch publishes its pointer before the strict
+              // initial IndexedDB save. Another Home tab can observe absence
+              // during that gap. Do not erase the only game identity: hide
+              // Resume until saved data arrives, and retry on focus.
+              window.addEventListener("focus", validate, { once: true });
+            } else {
+              clearActiveGameIfUnchanged(pointerToken);
+            }
           }
         }, (error: unknown) => {
           if (!isCurrent()) return;

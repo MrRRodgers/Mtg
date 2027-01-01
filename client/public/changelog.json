@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 252,
+      "date": "2027-01-01",
+      "title": "Commander Table: protect unfinished match resume",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "💾 Match recovery\n• A second open Home tab can no longer erase a new game's resume pointer while its first save is still being written. Resume appears only when a playable checkpoint is available.\n• Returning to the menu continues to offer unfinished games, while completed games stay cleared."
+    },
+    {
       "id": 251,
       "date": "2027-01-01",
       "title": "Commander Table: readable landscape game log",
