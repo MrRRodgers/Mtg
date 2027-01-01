@@ -420,34 +420,45 @@ describe("gameStore", () => {
     expect(useGameStore.getState().adapter).toBe(replacement);
   });
 
-  it("dispatch does not push to stateHistory when the stack is non-empty", async () => {
-    // Even an undoable action like PassPriority must skip the checkpoint
-    // while something is mid-resolution. Otherwise undoing later would
-    // land the player back on a stack-with-stuff state instead of a clean
-    // pre-trigger boundary.
-    const triggerOnStack = buildStackEntry({
-      id: 100,
-      kind: {
-        type: "TriggeredAbility",
-        data: {
-          source_id: 1,
-          ability: { targets: [] },
+  it.each(["priority", "pending cast", "resolving stack entry"] as const)(
+    "preserves Undo at a stable stack priority but not during %s",
+    async (boundary) => {
+      const triggerOnStack = buildStackEntry({
+        id: 100,
+        kind: {
+          type: "TriggeredAbility",
+          data: {
+            source_id: 1,
+            ability: { targets: [] },
+          },
         },
-      },
-    });
-    const state1 = buildGameState({ turn_number: 1, stack: [triggerOnStack] });
-    const state2 = buildGameState({ turn_number: 2 });
-    const exportPersistenceState = vi.fn().mockResolvedValue("{}");
-    const adapter = buildEngineAdapterMock(state1, { exportPersistenceState });
+      });
+      const state1 = buildGameState({
+        turn_number: 1,
+        stack: [triggerOnStack],
+        has_pending_cast: boundary === "pending cast",
+        resolving_stack_entry: boundary === "resolving stack entry" ? triggerOnStack : undefined,
+      });
+      const state2 = buildGameState({ turn_number: 2 });
+      const envelope = { state: state1, precast_shortcut_runtime: null };
+      const exportPersistenceState = vi.fn().mockResolvedValue(JSON.stringify(envelope));
+      const adapter = buildEngineAdapterMock(state1, { exportPersistenceState });
 
-    await act(() => useGameStore.getState().initGame("test-id", adapter));
-    adapter.getState.mockResolvedValue(state2);
+      await act(() => useGameStore.getState().initGame("test-id", adapter));
+      adapter.getState.mockResolvedValue(state2);
 
-    await act(() => dispatchAction({ type: "PassPriority" }));
+      await act(() => dispatchAction({ type: "PassPriority" }));
 
-    expect(useGameStore.getState().stateHistory).toHaveLength(0);
-    expect(exportPersistenceState).not.toHaveBeenCalled();
-  });
+      if (boundary === "priority") {
+        expect(exportPersistenceState).toHaveBeenCalledOnce();
+        expect(exportPersistenceState.mock.invocationCallOrder[0]).toBeLessThan(adapter.submitAction.mock.invocationCallOrder[0]);
+        expect(useGameStore.getState().stateHistory).toEqual([{ state: envelope, scope: mockLocalPosition(state1).scope, logSeq: 0 }]);
+      } else {
+        expect(exportPersistenceState).not.toHaveBeenCalled();
+        expect(useGameStore.getState().stateHistory).toHaveLength(0);
+      }
+    },
+  );
 
   it("dispatch does not push to stateHistory for revealed-info actions", async () => {
     const state1 = buildGameState();
