@@ -1,0 +1,104 @@
+name: Commander Prophetic Bolt runtime review
+on:
+  push:
+    branches: [commander-prophetic-bolt-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Exact runtime candidate
+        run: |
+          test "$(git rev-parse HEAD^)" = 71682624ac055ed128a761e3e392b39f3a646af1
+          test "$(git hash-object crates/engine/src/game/engine_resolution_choices.rs)" = 7267d2d53869d9ec0e60a9bfe6aa20c73f041ac0
+          test "$(git hash-object crates/engine/tests/integration/commander_prophetic_bolt.rs)" = 6173df03d0a142fa6cea99b88c0d301c5ca13385
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Test exact Oracle and private bottom arrangement natively
+        run: |
+          set -euo pipefail
+          fixture=crates/engine/tests/commander_prophetic_ci.rs
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf '#![recursion_limit="512"]\n#[path="integration/commander_prophetic_bolt.rs"]\nmod commander_prophetic_bolt;\n' > "$fixture"
+          cargo test --locked -p phase-engine --features test-support --test commander_prophetic_ci -- --nocapture | tee "$RUNNER_TEMP/prophetic-native.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/prophetic-native.log"
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Exact runtime and regression
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 71682624ac055ed128a761e3e392b39f3a646af1
+          test "$(git hash-object crates/engine/src/game/engine_resolution_choices.rs)" = 7267d2d53869d9ec0e60a9bfe6aa20c73f041ac0
+          test "$(git hash-object scripts/commander-prophetic-bolt-regression.mjs)" = 828502467cc705da6f4068b3d9a0834af1e26949
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          run-id: 53060086135
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/baseline-engine
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify baseline red with same card database
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/baseline-engine"
+          (cd "$old" && sha256sum --check <<'SHA'
+          cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
+          dcd8fe2c01c9b32cbd955f40e95e5fe4a1f43f57ef065cfe9c1972890341c632  engine_wasm_bg.wasm
+          SHA
+          )
+          cp "$old/engine_wasm.js" "$old/engine.mjs"
+          curl -fLsS --retry 3 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base-card-data.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base-card-data.json" | sha256sum --check
+          python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base-card-data.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP"
+          db="$RUNNER_TEMP/card-data-a9e173aad2071475.json"
+          printf '%s  %s\n' a9e173aad207147574a33585457f38f902e11b529833300013042439f625f8a2 "$db" | sha256sum --check
+          if node scripts/commander-prophetic-bolt-regression.mjs "$old/engine.mjs" "$old/engine_wasm_bg.wasm" "$db" warning > "$RUNNER_TEMP/prophetic-red.log" 2>&1; then cat "$RUNNER_TEMP/prophetic-red.log"; exit 1; fi
+          cat "$RUNNER_TEMP/prophetic-red.log"
+          grep -Fq 'the remainder must be ordered by its owner' "$RUNNER_TEMP/prophetic-red.log"
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - name: Compile actual browser engine
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Verify real four-seat gameplay and saved order prompt
+        run: |
+          set -euo pipefail
+          cp client/src/wasm/engine_wasm.js "$RUNNER_TEMP/candidate-engine.mjs"
+          node scripts/commander-prophetic-bolt-regression.mjs "$RUNNER_TEMP/candidate-engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/card-data-a9e173aad2071475.json" warning | tee "$RUNNER_TEMP/prophetic-green.log"
+          test "$(grep -c PROPHETIC_BOLT_ORDER_AND_SAVED_PROMPT_PASS "$RUNNER_TEMP/prophetic-green.log")" = 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prophetic-candidate-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
