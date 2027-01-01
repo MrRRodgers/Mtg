@@ -1663,6 +1663,33 @@ pub(crate) fn parse_cant_cast_type_spells(
 
     let trimmed = after_cant_cast.trim_end_matches('.');
 
+    // Lavinia, Azorius Renegade — CR 601.3a + CR 202.3e. The threshold
+    // belongs to the individual caster, not to the controller of this
+    // static or to the total land count of all opponents.
+    if matches!(&who, ProhibitionScope::Opponents)
+        && trimmed == "noncreature spells with mana value greater than the number of lands that player controls"
+    {
+        let count = QuantityExpr::Ref {
+            qty: QuantityRef::ObjectCount {
+                filter: TargetFilter::Typed(
+                    TypedFilter::new(TypeFilter::Land).controller(ControllerRef::ScopedPlayer),
+                ),
+            },
+        };
+        return attach_parsed_static_gate(
+            StaticDefinition::new(StaticMode::CantBeCast { who })
+                .affected(TargetFilter::Typed(
+                    TypedFilter::new(TypeFilter::Non(Box::new(TypeFilter::Creature)))
+                        .properties(vec![FilterProp::Cmc {
+                            comparator: Comparator::GT,
+                            value: count,
+                        }]),
+                ))
+                .description(text.to_string()),
+            gate_condition_text,
+        );
+    }
+
     // --- "spells with mana value N or less/greater" ---
     if let Some(rest) = nom_tag_lower(trimmed, trimmed, "spells with mana value ") {
         return attach_parsed_static_gate(
