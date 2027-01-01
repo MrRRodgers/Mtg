@@ -66,8 +66,19 @@ async function hold(page: Page, browserName: string, point: {x:number;y:number},
     }
   }
   await expect(preview).toBeVisible();
-  expect(await preview.evaluate((el,name) => el.textContent?.includes(name) ||
-    !!Array.from(el.querySelectorAll("[alt],[aria-label]")).find(child => child.getAttribute("alt") === name || child.getAttribute("aria-label") === name), expected)).toBe(true);
+  // The floating shell can be visible before its image or named fallback.
+  // Keep the exact identity assertion, but wait for the async art presentation.
+  await expect.poll(async () => preview.evaluate((el,name) => ({
+    matches: !!(el.textContent?.includes(name) ||
+      Array.from(el.querySelectorAll("[alt],[aria-label]")).find(child =>
+        child.getAttribute("alt") === name || child.getAttribute("aria-label") === name)),
+    labels: Array.from(el.querySelectorAll("[alt],[aria-label]")).map(child =>
+      child.getAttribute("alt") ?? child.getAttribute("aria-label")),
+  }), expected).then(result => {
+    if (!result.matches) console.log("COUNTED_PREVIEW_PENDING_IDENTITY", expected, result.labels);
+    return result.matches;
+  }), { timeout: 10000, message: "COUNTED_PREVIEW_MUST_RENDER_EXPECTED_IDENTITY" }).toBe(true);
+  await expect(preview).toBeVisible();
   await page.touchscreen.tap(3,3);
   await expect(preview).not.toBeVisible();
 }
