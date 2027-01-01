@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 244,
+      "date": "2027-01-01",
+      "title": "Commander Table: Library ordering and follow-up abilities",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Experimental Augury lets you choose and order the remaining cards before proliferating, including the option to proliferate nothing.\n• Raven Familiar lets you choose and order the remaining cards on entry, then pay its echo cost or sacrifice it at your next upkeep.\n• Both card-ordering prompts were verified through saving and resuming."
+    },
+    {
       "id": 243,
       "date": "2027-01-01",
       "title": "Commander Table: Prophetic Bolt choices",

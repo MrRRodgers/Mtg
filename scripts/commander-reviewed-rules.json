@@ -43889,6 +43889,18 @@
       "confirmed_misparse": "wrong_zone",
       "identity_rules_sha256": "8a2d1eb77cc5ae49615ff628ed52038d822453dee4649dde11f7543bf0c706f9",
       "regression": "scripts/commander-prophetic-bolt-regression.mjs"
+    },
+    {
+      "key": "experimental augury",
+      "confirmed_misparse": "dropped_qualifier",
+      "identity_rules_sha256": "6404859447de259cce63dcc34249cbf166d6ad4385e11b0c3c54140e27fd720b",
+      "regression": "scripts/commander-experimental-augury-regression.mjs"
+    },
+    {
+      "key": "raven familiar",
+      "confirmed_misparse": "wrong_zone",
+      "identity_rules_sha256": "e775f449de3069ef439d2ae3ee4d7cc7c471fab1bbd82da0048850c3667942a5",
+      "regression": "scripts/commander-raven-familiar-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [
