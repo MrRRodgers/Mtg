@@ -4370,10 +4370,62 @@ pub(crate) fn lower_trigger_ir_with_provenance(
     if let Some(execute) = def.execute.as_deref_mut() {
         bind_random_two_creature_graveyard_return(execute, &modifiers.effect_lower);
     }
+    if let Some(execute) = def.execute.as_deref_mut() {
+        bind_enchantment_self_damage_unless_sacrificed(execute, &modifiers.effect_lower);
+    }
     crate::parser::oracle_ir::history_provenance::Lowered {
         value: def,
         history,
     }
+}
+
+/// CR 118.12a + CR 120.1 + CR 202.3: the targeted enchantment's controller
+/// may sacrifice exactly that enchantment. Otherwise that same enchantment,
+/// not the ability's source, deals its current mana value to its controller.
+/// Explicitly bind the damage-source read to the announced target group so
+/// the noncreature permanent follows the ordinary local-target damage path.
+fn bind_enchantment_self_damage_unless_sacrificed(execute: &mut AbilityDefinition, text: &str) {
+    use crate::types::ability::{ChosenGroupId, DamageSource, EffectOutcomeSignal, SubAbilityLink};
+    if text.trim().trim_end_matches('.') !=
+        "target enchantment deals damage equal to its mana value to its controller unless that player sacrifices it"
+        || execute.sub_ability.is_some() || !matches!(execute.effect.as_ref(), Effect::Unimplemented { .. })
+    {
+        return;
+    }
+    let group = ChosenGroupId(0);
+    let mut damage = AbilityDefinition::new(AbilityKind::Spell, Effect::DealDamage {
+        amount: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Target } },
+        target: TargetFilter::ParentTargetController,
+        damage_source: Some(DamageSource::Target),
+        excess: None,
+    });
+    damage.reads_chosen_group = Some(group);
+    damage.condition = Some(AbilityCondition::Not { condition: Box::new(AbilityCondition::EffectOutcome {
+        signal: EffectOutcomeSignal::OptionalEffectPerformed,
+    }) });
+    damage.sub_link = SubAbilityLink::SequentialSibling;
+    let mut sacrifice = AbilityDefinition::new(AbilityKind::Spell, Effect::Sacrifice {
+        target: TargetFilter::And { filters: vec![
+            TargetFilter::ParentTarget,
+            TargetFilter::Typed(TypedFilter {
+                type_filters: vec![TypeFilter::Permanent],
+                controller: Some(ControllerRef::ParentTargetController),
+                properties: vec![],
+            })
+        ] },
+        count: Default::default(),
+        min_count: 0,
+    });
+    sacrifice.optional = true;
+    sacrifice.optional_player = Some(TargetFilter::ParentTargetController);
+    sacrifice.sub_ability = Some(Box::new(damage));
+    sacrifice.sub_link = SubAbilityLink::SequentialSibling;
+    let mut choose = AbilityDefinition::new(AbilityKind::Spell, Effect::TargetOnly {
+        target: TargetFilter::Typed(TypedFilter::new(TypeFilter::Enchantment)),
+    });
+    choose.declares_chosen_group = Some(group);
+    choose.sub_ability = Some(Box::new(sacrifice));
+    *execute = choose;
 }
 
 /// CR 608.2c/d: the death trigger exiles the source, then randomly selects

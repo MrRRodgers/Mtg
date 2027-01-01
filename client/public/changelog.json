@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 253,
+      "date": "2027-01-01",
+      "title": "Commander Table: Lavinia, Florian and Enchanter’s Bane",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Lavinia, Azorius Renegade now checks each opponent’s own land count when restricting noncreature spells, and still counters spells cast without spending mana.\n• Florian, Voldaren Scion counts opponents’ life lost this turn, lets you privately choose one of the revealed cards to play that turn, and puts the rest on the bottom in random order.\n• Enchanter’s Bane now gives the targeted enchantment’s controller the choice to sacrifice it or take damage equal to its mana value."
+    },
+    {
       "id": 252,
       "date": "2027-01-01",
       "title": "Commander Table: protect unfinished match resume",

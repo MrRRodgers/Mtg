@@ -11306,6 +11306,7 @@ pub(super) fn spell_object_matches_filter_with_view(
             state,
             source_id,
             source_controller: source_obj.controller,
+            caster,
             // CR 109.1 is cited as the identity foundation here (an object
             // is uniquely the object that it is) because the Comprehensive
             // Rules have no dedicated entry defining "another" — the
@@ -11348,6 +11349,9 @@ struct SpellFilterContext<'a> {
     state: &'a GameState,
     source_id: ObjectId,
     source_controller: PlayerId,
+    /// CR 601.3: the individual player whose proposed spell is being
+    /// filtered. Distinct from the source controller for opponent restrictions.
+    caster: PlayerId,
     /// CR 109.1 (cited as identity foundation — CR has no dedicated
     /// "another" entry): ObjectId of the spell being filtered. `None` when
     /// the caller reaches this helper matching a historical `SpellCastRecord`
@@ -11809,11 +11813,17 @@ fn spell_object_matches_property(
                     let Some(context) = context else {
                         return false;
                     };
-                    resolve_quantity(
+                    // Keep source-relative quantities anchored on their
+                    // source, while "that player" inside a live spell filter
+                    // reads the caster (Lavinia's land-count threshold).
+                    resolve_quantity_with_ctx(
                         context.state,
                         value,
                         context.source_controller,
-                        context.source_id,
+                        QuantityContext {
+                            scoped_player: Some(context.caster),
+                            ..QuantityContext::new(context.source_id)
+                        },
                     )
                 }
             };

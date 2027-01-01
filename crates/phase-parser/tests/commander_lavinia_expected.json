@@ -1,0 +1,134 @@
+{
+  "abilities": [],
+  "triggers": [
+    {
+      "mode": "SpellCast",
+      "execute": {
+        "kind": "Spell",
+        "effect": {
+          "type": "Counter",
+          "target": {
+            "type": "TriggeringSource"
+          }
+        },
+        "cost": null,
+        "sub_ability": null,
+        "duration": null,
+        "description": null,
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      },
+      "valid_card": null,
+      "origin": null,
+      "destination": null,
+      "trigger_zones": [
+        "Battlefield"
+      ],
+      "phase": null,
+      "optional": false,
+      "damage_kind": "Any",
+      "secondary": false,
+      "valid_target": {
+        "type": "Typed",
+        "type_filters": [],
+        "controller": "Opponent",
+        "properties": []
+      },
+      "valid_source": null,
+      "description": "Whenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
+      "constraint": null,
+      "condition": {
+        "type": "ManaSpentCondition",
+        "text": "no mana was spent to cast it"
+      },
+      "batched": false
+    }
+  ],
+  "static_abilities": [
+    {
+      "mode": {
+        "CantBeCast": {
+          "who": "Opponents"
+        }
+      },
+      "affected": {
+        "type": "Typed",
+        "type_filters": [
+          {
+            "Non": "Creature"
+          }
+        ],
+        "controller": null,
+        "properties": [
+          {
+            "type": "Cmc",
+            "comparator": "GT",
+            "value": {
+              "type": "Ref",
+              "qty": {
+                "type": "ObjectCount",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Land"
+                  ],
+                  "controller": "ScopedPlayer",
+                  "properties": []
+                }
+              }
+            }
+          }
+        ]
+      },
+      "modifications": [],
+      "condition": null,
+      "affected_zone": null,
+      "effect_zone": null,
+      "active_zones": [],
+      "characteristic_defining": false,
+      "description": "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls."
+    }
+  ],
+  "replacements": [],
+  "parse_warnings": [],
+  "casting_options": [],
+  "identity": {
+    "name": "Lavinia, Azorius Renegade",
+    "scryfall_oracle_id": "81ba3a33-0e04-4f68-9a42-1dd717733b57",
+    "oracle_text": "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls.\nWhenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "White",
+        "Blue"
+      ],
+      "generic": 0
+    },
+    "card_type": {
+      "supertypes": [
+        "Legendary"
+      ],
+      "core_types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Human",
+        "Soldier"
+      ]
+    },
+    "power": {
+      "type": "Fixed",
+      "value": 2
+    },
+    "toughness": {
+      "type": "Fixed",
+      "value": 2
+    },
+    "loyalty": null,
+    "defense": null,
+    "keywords": []
+  }
+}
