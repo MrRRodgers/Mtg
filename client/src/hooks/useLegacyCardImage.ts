@@ -44,7 +44,7 @@ import type {
   VisualImageRung,
 } from "../services/visualPacks/types.ts";
 import { packId } from "../services/visualPacks/types.ts";
-import { useEffectiveOffline } from "../stores/connectivityStore.ts";
+import { getEffectiveOffline, useEffectiveOffline } from "../stores/connectivityStore.ts";
 import { usePreferencesStore, registerStrategyCacheClearFn } from "../stores/preferencesStore.ts";
 import type { ArtChainEntry } from "../stores/preferencesStore.ts";
 import { useFixedVisualImage } from "./useFixedVisualImage.ts";
@@ -94,8 +94,8 @@ interface UseCardImageResult {
   advanceFailedSource?(failedSrc: string): void;
   /**
    * Discards this card's cached art, failed sources included, and resolves it
-   * again, for every surface showing the card. Nothing calls it but the
-   * player's tap. Absent without an oracle id. Offline, present only when this
+   * again, for every surface showing the card. The player may also retry
+   * manually after the bounded automatic remote retry. Absent without an oracle id. Offline, present only when this
    * request recorded a failed source or `cardArtFailed` is set; owner art
    * (`useCardImage`'s owner-printing overlay) applies that rule online too.
    */
@@ -113,6 +113,8 @@ interface UseCardImageResult {
    * for the result it actually returns.
    */
   failedArtOracleId?: string;
+  /** An actual HTTP(S) image source failed, not an absent printing or offline miss. */
+  retryableArtFailure?: boolean;
 }
 
 export interface UseCardBackImageResult {
@@ -243,6 +245,53 @@ export function holdFailedCardArt(oracleId: string): () => void {
     }
     failedArtSurfaceCounts.delete(oracleId);
     artCacheEvents.dispatchEvent(new CustomEvent("failure", { detail: oracleId }));
+  };
+}
+
+// One automatic retry per Oracle per page, only while an actually failed
+// remote image is still being displayed. All surfaces share one queue, so a
+// burst of missing images cannot restart an entire battlefield at once.
+const retryableArtSurfaces = new Map<string, number>();
+const automaticallyRetried = new Set<string>();
+let artRetryTimer: ReturnType<typeof setTimeout> | undefined;
+const ART_RETRY_DELAY_MS = 4_000;
+
+function clearArtRetryWake(): void {
+  if (artRetryTimer !== undefined) clearTimeout(artRetryTimer);
+  artRetryTimer = undefined;
+  document.removeEventListener("visibilitychange", wakeArtRetry);
+}
+
+function wakeArtRetry(): void {
+  if (!retryableArtSurfaces.size) {
+    clearArtRetryWake();
+    return;
+  }
+  if (artRetryTimer !== undefined || document.hidden || getEffectiveOffline()) return;
+  artRetryTimer = setTimeout(() => {
+    artRetryTimer = undefined;
+    if (document.hidden || getEffectiveOffline()) return;
+    const oracleId = retryableArtSurfaces.keys().next().value;
+    if (oracleId) {
+      retryableArtSurfaces.delete(oracleId);
+      automaticallyRetried.add(oracleId);
+      reloadCardArt(oracleId);
+    }
+    wakeArtRetry();
+  }, ART_RETRY_DELAY_MS);
+}
+
+export function holdRetryableCardArt(oracleId: string): () => void {
+  if (automaticallyRetried.has(oracleId) || typeof document === "undefined") return () => {};
+  if (!retryableArtSurfaces.size) document.addEventListener("visibilitychange", wakeArtRetry);
+  retryableArtSurfaces.set(oracleId, (retryableArtSurfaces.get(oracleId) ?? 0) + 1);
+  wakeArtRetry();
+  return () => {
+    const held = retryableArtSurfaces.get(oracleId);
+    if (held === undefined) return;
+    if (held <= 1) retryableArtSurfaces.delete(oracleId);
+    else retryableArtSurfaces.set(oracleId, held - 1);
+    if (!retryableArtSurfaces.size) clearArtRetryWake();
   };
 }
 
@@ -1507,6 +1556,8 @@ export function useCardImage(
     reload: offeredReload,
     cardArtFailed,
     failedArtOracleId: showsFailedArt && resolvedOracleId ? resolvedOracleId : undefined,
+    retryableArtFailure: showsFailedArt && !effectiveOffline
+      && [...failedSources.current.values].some(failed => /^https?:\/\//i.test(failed)),
   };
 }
 

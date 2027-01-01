@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Regression tests for #11008: art that failed to load stayed failed for the
-// life of the page. The hook now offers a reload that only the player triggers.
+// life of the page. The hook offers one bounded remote retry and a manual reload.
 
 const SCULPTOR = "oracle-etherium-sculptor";
 const SCULPTOR_ART = "https://img.example/oracle-etherium-sculptor.jpg";
@@ -92,7 +92,7 @@ describe("useCardImage art reload (#11008)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps failed art failed until the reload, which loads it again", async () => {
+  it("retries a transient remote failure once, then remembers persistent failure until manual reload", async () => {
     const env = await setup();
     const rendered: Array<string | null> = [];
     const mount = () => renderHook(() => {
@@ -109,8 +109,13 @@ describe("useCardImage art reload (#11008)", () => {
     expect(first.result.current).toMatchObject({ src: null, isLoading: false });
     expect(first.result.current.reload).toBeTypeOf("function");
 
-    // No automatic retry: ten minutes passing, regaining focus and a remount
-    // all keep the failure, and the failed image is never offered again.
+    // The visible online failure gets one automatic reload after the delay.
+    act(() => vi.advanceTimersByTime(4_000));
+    await settle();
+    expect(first.result.current.src).toBe(SCULPTOR_ART);
+    act(() => first.result.current.advanceFailedSource?.(SCULPTOR_ART));
+    expect(first.result.current.src).toBeNull();
+    // A persistent failure never loops; time, focus and remount do not restart it.
     rendered.length = 0;
     act(() => {
       vi.advanceTimersByTime(10 * 60_000);
@@ -130,6 +135,42 @@ describe("useCardImage art reload (#11008)", () => {
     act(() => second.result.current.reload?.());
     await waitFor(() => expect(second.result.current.src).toBe(SCULPTOR_ART));
     expect(env.fetchCardImageAssetByOracleId.mock.calls.length).toBeGreaterThan(lookups);
+  });
+
+  it("deduplicates two failed surfaces and defers the retry while hidden", async () => {
+    const env = await setup();
+    const first = renderHook(() => env.useCardImage("Etherium Sculptor", { oracleId: SCULPTOR }));
+    const second = renderHook(() => env.useCardImage("Etherium Sculptor", { oracleId: SCULPTOR, size: "art_crop" }));
+    await waitFor(() => expect(first.result.current.src).toBe(SCULPTOR_ART));
+    await waitFor(() => expect(second.result.current.src).toBe(SCULPTOR_ART));
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    vi.useFakeTimers();
+    act(() => {
+      first.result.current.advanceFailedSource?.(SCULPTOR_ART);
+      second.result.current.advanceFailedSource?.(SCULPTOR_ART);
+      vi.advanceTimersByTime(60_000);
+    });
+    await settle();
+    expect(first.result.current.src).toBeNull();
+    expect(second.result.current.src).toBeNull();
+    hidden.mockReturnValue(false);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(4_000);
+    });
+    await settle();
+    expect(first.result.current.src).toBe(SCULPTOR_ART);
+    expect(second.result.current.src).toBe(SCULPTOR_ART);
+    // Both consumed the same Oracle retry; failing again cannot loop.
+    act(() => {
+      first.result.current.advanceFailedSource?.(SCULPTOR_ART);
+      second.result.current.advanceFailedSource?.(SCULPTOR_ART);
+      vi.advanceTimersByTime(60_000);
+    });
+    await settle();
+    expect(first.result.current.src).toBeNull();
+    expect(second.result.current.src).toBeNull();
+    hidden.mockRestore();
   });
 
   it("reloads only the card that was tapped", async () => {

@@ -86,7 +86,7 @@ const tileClassesByVariant = {
  * because art resolution produced no src (issue #6156: tokens with no official
  * paper printing, e.g. Kibo, Uktabi Prince's Banana) or because the resolved
  * image failed to load. A failed load is remembered, so the mobile preview's
- * tile offers a one-tap reload (#11008); it never retries on its own.
+ * tile offers a one-tap reload (#11008); a transient remote image failure also gets one bounded automatic retry.
  * Battlefield tiles also show it while their art loads, and keep it under the
  * image until that paints.
  *
