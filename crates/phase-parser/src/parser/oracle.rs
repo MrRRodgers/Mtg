@@ -11016,6 +11016,13 @@ fn parse_activated_ability_ir(
     // or emitted a target-fallback warning.
     let previous_body = ctx.pending_printed_activation_body.replace(activation_body);
     let mut ir = parse_activated_ability_ir_with_self_ref_fallback(&effect_text, card_name, ctx);
+    // CR 701.20e/a: the inspected pile is private. Only the optional selected
+    // artifact is revealed. Keep this at the exact X-dig text, not all Digs.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Look at the top X cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
+    }
     ctx.pending_printed_activation_body = previous_body;
 
     ctx.current_ability_exile_cost_zone = prev_exile_zone;
