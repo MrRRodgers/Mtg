@@ -1,0 +1,211 @@
+{
+  "key": "florian, voldaren scion",
+  "identity": {
+    "name": "Florian, Voldaren Scion",
+    "scryfall_oracle_id": "d74a2cbf-4d13-401d-9b3f-bfbde4942afd",
+    "oracle_text": "First strike\nAt the beginning of each of your postcombat main phases, look at the top X cards of your library, where X is the total amount of life your opponents lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may play the exiled card this turn.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "Black",
+        "Red"
+      ],
+      "generic": 1
+    },
+    "card_type": {
+      "supertypes": [
+        "Legendary"
+      ],
+      "core_types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Vampire",
+        "Noble"
+      ]
+    },
+    "power": {
+      "type": "Fixed",
+      "value": 3
+    },
+    "toughness": {
+      "type": "Fixed",
+      "value": 3
+    },
+    "loyalty": null,
+    "defense": null,
+    "keywords": [
+      "FirstStrike"
+    ]
+  },
+  "before": {
+    "abilities": [],
+    "triggers": [
+      {
+        "mode": "Phase",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Unimplemented",
+            "name": "where_x_binding",
+            "description": "where X is the total amount of life your opponents lost this turn"
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "GrantCastingPermission",
+              "permission": {
+                "type": "PlayFromExile",
+                "duration": "UntilEndOfTurn",
+                "granted_to": 0
+              },
+              "target": {
+                "type": "TrackedSetFiltered",
+                "id": 0,
+                "filter": {
+                  "type": "Any"
+                },
+                "caused_by": "Exiled"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "sub_link": "SequentialSibling"
+          },
+          "duration": "UntilEndOfTurn",
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": null,
+        "origin": null,
+        "destination": null,
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": "PostCombatMain",
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "At the beginning of each of your postcombat main phases, look at the top X cards of your library, where X is the total amount of life your opponents lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may play the exiled card this turn.",
+        "constraint": {
+          "type": "OnlyDuringYourTurn"
+        },
+        "condition": null,
+        "batched": false
+      }
+    ],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "after": {
+    "abilities": [],
+    "triggers": [
+      {
+        "mode": "Phase",
+        "execute": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Dig",
+            "player": {
+              "type": "Controller"
+            },
+            "count": {
+              "type": "Ref",
+              "qty": {
+                "type": "LifeLost",
+                "player": {
+                  "type": "Opponent",
+                  "aggregate": "Sum"
+                }
+              }
+            },
+            "destination": "Exile",
+            "keep_count": 1,
+            "up_to": false,
+            "filter": {
+              "type": "Any"
+            },
+            "rest_destination": "Library",
+            "rest_order": "random",
+            "reveal": false,
+            "enter_tapped": false,
+            "enters_attacking": false
+          },
+          "cost": null,
+          "sub_ability": {
+            "kind": "Spell",
+            "effect": {
+              "type": "GrantCastingPermission",
+              "permission": {
+                "type": "PlayFromExile",
+                "duration": "UntilEndOfTurn",
+                "granted_to": 0
+              },
+              "target": {
+                "type": "TrackedSetFiltered",
+                "id": 0,
+                "filter": {
+                  "type": "Any"
+                },
+                "caused_by": "Exiled"
+              }
+            },
+            "cost": null,
+            "sub_ability": null,
+            "duration": null,
+            "description": null,
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "sub_link": "SequentialSibling"
+          },
+          "duration": "UntilEndOfTurn",
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false
+        },
+        "valid_card": null,
+        "origin": null,
+        "destination": null,
+        "trigger_zones": [
+          "Battlefield"
+        ],
+        "phase": "PostCombatMain",
+        "optional": false,
+        "damage_kind": "Any",
+        "secondary": false,
+        "valid_target": null,
+        "valid_source": null,
+        "description": "At the beginning of each of your postcombat main phases, look at the top X cards of your library, where X is the total amount of life your opponents lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may play the exiled card this turn.",
+        "constraint": {
+          "type": "OnlyDuringYourTurn"
+        },
+        "condition": null,
+        "batched": false
+      }
+    ],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  }
+}

@@ -5532,6 +5532,7 @@ fn parse_life_lost_ref(input: &str) -> OracleResult<'_, QuantityRef> {
         ));
     }
     alt((
+        // CR 119.3 + 800.4i: current Oracle may omit "have" (Florian).
         value(
             QuantityRef::LifeLost {
                 player: PlayerScope::Opponent {
@@ -5539,16 +5540,12 @@ fn parse_life_lost_ref(input: &str) -> OracleResult<'_, QuantityRef> {
                 },
                 window: TurnWindow::ThisTurn,
             },
-            tag("the total amount of life your opponents have lost this turn"),
-        ),
-        value(
-            QuantityRef::LifeLost {
-                player: PlayerScope::Opponent {
-                    aggregate: AggregateFunction::Sum,
-                },
-                window: TurnWindow::ThisTurn,
-            },
-            tag("total amount of life your opponents have lost this turn"),
+            (
+                opt(tag("the ")),
+                tag("total amount of life your opponents "),
+                opt(tag("have ")),
+                tag("lost this turn"),
+            ),
         ),
         // CR 119.3 + CR 608.2h: total the selected players' losses at resolution.
         map(
@@ -14431,19 +14428,24 @@ mod tests {
 
     #[test]
     fn test_parse_opponents_total_life_lost_this_turn() {
-        let (rest, q) =
-            parse_quantity_ref("the total amount of life your opponents have lost this turn")
-                .unwrap();
-        assert_eq!(
-            q,
-            QuantityRef::LifeLost {
-                player: PlayerScope::Opponent {
-                    aggregate: AggregateFunction::Sum,
-                },
-                window: TurnWindow::ThisTurn,
-            }
-        );
-        assert_eq!(rest, "");
+        for phrase in [
+            "the total amount of life your opponents have lost this turn",
+            "the total amount of life your opponents lost this turn",
+            "total amount of life your opponents have lost this turn",
+            "total amount of life your opponents lost this turn",
+        ] {
+            let (rest, q) = parse_quantity_ref(phrase).unwrap();
+            assert_eq!(
+                q,
+                QuantityRef::LifeLost {
+                    player: PlayerScope::Opponent {
+                        aggregate: AggregateFunction::Sum,
+                    },
+                    window: TurnWindow::ThisTurn,
+                }
+            );
+            assert_eq!(rest, "");
+        }
     }
 
     #[test]
