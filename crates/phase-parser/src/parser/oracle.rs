@@ -11023,6 +11023,13 @@ fn parse_activated_ability_ir(
     ) {
         ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
     }
+    // CR 115.1c, 608.2d: announce the opponent, not the randomly selected
+    // creature card. The latter is chosen only while the ability resolves.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::BindRandomOpponentGraveyard);
+    }
     ctx.pending_printed_activation_body = previous_body;
 
     ctx.current_ability_exile_cost_zone = prev_exile_zone;

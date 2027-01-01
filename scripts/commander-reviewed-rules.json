@@ -43606,6 +43606,202 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "wrong_count"
+    },
+    {
+      "key": "tariel, reckoner of souls",
+      "identity": {
+        "name": "Tariel, Reckoner of Souls",
+        "scryfall_oracle_id": "9c00b503-ae5e-4ce3-ad6a-92b541b2e3cd",
+        "oracle_text": "Flying, vigilance\n{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "White",
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [
+            "Legendary"
+          ],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Angel"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 7
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Flying",
+          "Vigilance"
+        ]
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChooseFromZone",
+              "count": 1,
+              "zone": "Graveyard",
+              "zone_owner": "TargetedPlayer",
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": []
+              },
+              "chooser": "Controller",
+              "candidate_source": "Direct",
+              "up_to": false,
+              "random": true
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZone",
+                "origin": null,
+                "destination": "Battlefield",
+                "target": {
+                  "type": "ParentTarget"
+                },
+                "owner_library": false,
+                "enter_transformed": false,
+                "enters_under": "You",
+                "enter_tapped": false,
+                "enters_attacking": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "TargetOnly",
+              "target": {
+                "type": "Typed",
+                "type_filters": [],
+                "controller": "Opponent",
+                "properties": []
+              }
+            },
+            "cost": {
+              "type": "Tap"
+            },
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChooseFromZone",
+                "count": 1,
+                "zone": "Graveyard",
+                "zone_owner": "TargetedPlayer",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": []
+                },
+                "chooser": "Controller",
+                "candidate_source": "Direct",
+                "up_to": false,
+                "random": true
+              },
+              "cost": null,
+              "sub_ability": {
+                "kind": "Spell",
+                "effect": {
+                  "type": "ChangeZone",
+                  "origin": null,
+                  "destination": "Battlefield",
+                  "target": {
+                    "type": "ParentTarget"
+                  },
+                  "owner_library": false,
+                  "enter_transformed": false,
+                  "enters_under": "You",
+                  "enter_tapped": false,
+                  "enters_attacking": false
+                },
+                "cost": null,
+                "sub_ability": null,
+                "duration": null,
+                "description": null,
+                "target_prompt": null,
+                "condition": null,
+                "optional_targeting": false,
+                "optional": false,
+                "forward_result": false,
+                "sub_link": "SequentialSibling"
+              },
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "reads_chosen_group": 2147483649,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false,
+            "declares_chosen_group": 2147483649
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "target_wrong"
     }
   ],
   "reviewed_exports": [
@@ -44109,6 +44305,15 @@
       "candidate_snapshot_sha256": "5d9375f0d25232fa9cd8c0254c55412b04d62b404aab0a17d5f3e8d055aa777d",
       "keys": [
         "belisarius cawl"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true
+    },
+    {
+      "candidate_snapshot_sha256": "dbdd550d339dc4b9d3a8d5cd43a6853040556a8c73dde967f81617e477cb27f7",
+      "keys": [
+        "tariel, reckoner of souls"
       ],
       "native_compilation_required": true,
       "native_exact_reparse_required": true,

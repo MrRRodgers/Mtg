@@ -550,6 +550,9 @@ pub(crate) enum AbilityRootTransform {
     /// CR 701.20e/a: exact printed private look followed by a reveal of
     /// the optional chosen card, not a public reveal of the entire pile.
     RevealOnlyChosenDig,
+    /// CR 115.1c and 608.2d: announce an opponent before selecting a random
+    /// creature card from that player's graveyard at resolution.
+    BindRandomOpponentGraveyard,
     /// CR 614.6 + CR 614.15: replace an unbindable self-replacement's final
     /// lowered root with the explicit honest-failure floor.
     InsteadOverrideResidual {

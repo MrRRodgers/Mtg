@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 249,
+      "date": "2027-01-01",
+      "title": "Commander Table: Tariel graveyard targeting",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Tariel now announces a target opponent before randomly choosing a creature card from that opponent’s graveyard as the ability resolves. It returns that creature under your control.\n• Verified legal opponent selection, an empty graveyard, random outcomes, ownership, tap cost, and saved target prompts."
+    },
+    {
       "id": 248,
       "date": "2027-01-01",
       "title": "Commander Table: Theoretical Duplication",

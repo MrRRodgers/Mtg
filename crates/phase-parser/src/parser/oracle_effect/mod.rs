@@ -54110,6 +54110,33 @@ fn apply_ability_root_transforms(def: &mut AbilityDefinition, transforms: &[Abil
                     def.sub_ability = None;
                 }
             },
+            AbilityRootTransform::BindRandomOpponentGraveyard => {
+                if matches!(&*def.effect, Effect::ChooseFromZone {
+                    count: 1, zone: Zone::Graveyard, zone_owner: ZoneOwner::TargetedPlayer, ..
+                }) && def.sub_ability.is_some() && def.declares_chosen_group.is_none() {
+                    let group = ChosenGroupId::declared_player(1);
+                    let mut choice = def.clone();
+                    choice.kind = AbilityKind::Spell;
+                    choice.cost = None;
+                    choice.description = None;
+                    choice.reads_chosen_group = Some(group);
+                    choice.sub_link = SubAbilityLink::SequentialSibling;
+                    *def.effect = Effect::TargetOnly {
+                        target: TargetFilter::Typed(TypedFilter {
+                            controller: Some(ControllerRef::Opponent),
+                            ..Default::default()
+                        }),
+                    };
+                    def.declares_chosen_group = Some(group);
+                    def.sub_ability = Some(Box::new(choice));
+                } else {
+                    *def.effect = Effect::unimplemented(
+                        "random_opponent_graveyard_target",
+                        "Choose a random creature card from target opponent's graveyard",
+                    );
+                    def.sub_ability = None;
+                }
+            }
             AbilityRootTransform::InsteadOverrideResidual {
                 fragment,
                 condition_policy,
