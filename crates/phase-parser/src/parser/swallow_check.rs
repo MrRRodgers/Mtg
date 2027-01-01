@@ -7579,6 +7579,37 @@ fn unit_has_received_player_vote_payoff(parsed: &ParsedAbilities) -> bool {
         )
 }
 
+/// A shared-amount targeted player/planeswalker and untargeted creature sweep
+/// is a linked, simultaneous instruction in the resolver. Only accept the exact
+/// parsed audience and amount shape that the targeted fan-out runtime supports.
+fn unit_has_targeted_controller_damage_sweep(cleaned: &str, parsed: &ParsedAbilities) -> bool {
+    use crate::types::ability::{ControllerRef, SubAbilityLink, TypedFilter};
+    let tail = "target player or planeswalker and each creature that player or that planeswalker's controller controls";
+    if !cleaned.trim().trim_end_matches('.').ends_with(tail) {
+        return false;
+    }
+    let mut roots = unit_roots(parsed);
+    let Some(root) = roots.next() else { return false; };
+    if roots.next().is_some() || root.else_ability.is_some() || root.condition.is_some() {
+        return false;
+    }
+    let Effect::DealDamage { target: TargetFilter::Or { filters }, amount, damage_source, excess: None } = root.effect.as_ref() else {
+        return false;
+    };
+    if filters.as_slice() != [TargetFilter::Player, TargetFilter::Typed(TypedFilter::new(TypeFilter::Planeswalker))] {
+        return false;
+    }
+    let Some(sweep) = root.sub_ability.as_deref() else { return false; };
+    sweep.sub_link == SubAbilityLink::ContinuationStep
+        && sweep.sub_ability.is_none()
+        && sweep.else_ability.is_none()
+        && sweep.condition.is_none()
+        && matches!(sweep.effect.as_ref(), Effect::DamageAll {
+            target: TargetFilter::Typed(filter), amount: other, player_filter: None, damage_source: other_source,
+        } if other == amount && other_source == damage_source
+            && *filter == TypedFilter::creature().controller(ControllerRef::ParentTargetController))
+}
+
 /// True when some `DamageAll` in this unit's subtree carries BOTH audiences —
 /// an object `target` and a non-null `player_filter`.
 ///
@@ -7655,7 +7686,9 @@ fn detect_damage_subject_conjunction(
     if !cleaned.lines().any(line_has_qualifying_damage_anchor) {
         return;
     }
-    if unit_represents_both_damage_audiences(parsed) {
+    if unit_represents_both_damage_audiences(parsed)
+        || unit_has_targeted_controller_damage_sweep(cleaned, parsed)
+    {
         return;
     }
     diagnostics.push(OracleDiagnostic::swallowed_clause(

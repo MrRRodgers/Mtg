@@ -1,0 +1,73 @@
+name: Commander Lavalanche rules review
+on:
+  push:
+    branches: [commander-lavalanche-review]
+permissions:
+  contents: read
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Exact native printed-card parser review
+        run: cargo test --locked -p phase-parser --test commander_lavalanche_reviewed -- --nocapture
+      - name: Native simultaneous damage collection and deferred gap guard
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --lib damage_subject_conjunction_detector_sees_the_deferred_families | tee "$RUNNER_TEMP/negative.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/negative.log"
+          cargo test --locked -p phase-engine --features test-support --lib commander_lavalanche_controller_sweep_collected_as_one_run -- --nocapture | tee "$RUNNER_TEMP/engine.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/engine.log"
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Build candidate rules engine
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Exercise exact reviewed face in four-seat Commander
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://mrrrodgers.github.io/Mtg/card-data-24e5c5683f3151d3.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' 24e5c5683f3151d36f92c7e97a150c5900dfd27f16211ecdb8faeba3fe70cac5 "$RUNNER_TEMP/base.json" | sha256sum --check
+          python - "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/review.json" <<'PY'
+          import json, sys
+          db=json.load(open(sys.argv[1]))
+          expected=json.load(open('crates/phase-parser/tests/commander_lavalanche_expected.json'))
+          v=db['lavalanche']
+          assert all(v[k]==val for k,val in expected['identity'].items())
+          for k in ['abilities','triggers','static_abilities','replacements','parse_warnings']:
+              v[k]=expected['after'][k]
+          json.dump(db,open(sys.argv[2],'w'),separators=(',',':'))
+          PY
+          node scripts/commander-lavalanche-regression.mjs client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/review.json" correct
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lavalanche-reviewed-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
