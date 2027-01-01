@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 243,
+      "date": "2027-01-01",
+      "title": "Commander Table: Prophetic Bolt choices",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Prophetic Bolt now deals 4 damage, lets its controller privately choose a card from the top four of their library, and lets them put the rest on the bottom in their chosen order.\n• The ordering choice also survives saving and resuming a match."
+    },
+    {
       "id": 242,
       "date": "2026-12-31",
       "title": "Commander Table: Card image recovery",

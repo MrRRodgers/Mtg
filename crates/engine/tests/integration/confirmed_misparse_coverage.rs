@@ -2977,7 +2977,8 @@ fn sunforger_wrong_zone_marker_is_retired_without_relaxing_other_markers() {
     const KEY: &str = "sunforger";
     let committed = ConfirmedMisparses::committed();
     assert_eq!(committed.class_of(KEY), None);
-    assert_eq!(committed.class_of("prophetic bolt"), Some(MisparseClass::WrongZone));
+    assert_eq!(committed.class_of("prophetic bolt"), None);
+    assert_eq!(committed.class_of("fortune teller's talent"), Some(MisparseClass::WrongZone));
     let raw: Map<String, Value> = [(KEY.to_string(), fixture()[KEY].clone())]
         .into_iter().collect();
     let clean = stamped_export(&raw, committed);

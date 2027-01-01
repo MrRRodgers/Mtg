@@ -954,6 +954,7 @@ export function DigRestSplitModal({ data }: { data: DigRestSplitChoice["data"] }
   const objects = useGameStore((s) => s.gameState?.objects);
   const destination = useGameStore((s) => s.gameState?.derived?.arrangement_destination);
   const graveyard = destination === "Graveyard";
+  const bottomOnly = !graveyard && data.top_count === 0;
   const arrivalNames = useGameStore((s) => s.gameState?.derived?.graveyard_arrangement_names);
   const hoverProps = useInspectHoverProps();
   const scrollRef = useHorizontalScroll<HTMLDivElement>({ drag: false });
@@ -1004,9 +1005,11 @@ export function DigRestSplitModal({ data }: { data: DigRestSplitChoice["data"] }
 
   return (
     <ChoiceOverlay
-      title={t(graveyard ? "cardChoice.dig.titleGraveyardOrder" : "cardChoice.dig.titleSplit")}
+      title={t(graveyard ? "cardChoice.dig.titleGraveyardOrder" : bottomOnly ? "cardChoice.revealUntilBottom.title" : "cardChoice.dig.titleSplit")}
       subtitle={graveyard
         ? t("cardChoice.dig.hintGraveyardOrder")
+        : bottomOnly
+        ? t("cardChoice.revealUntilBottom.subtitle", { count: data.bottom_count })
         : t("cardChoice.dig.subtitleSplit", {
           count: data.top_count,
           remaining: data.bottom_count,
@@ -1070,7 +1073,9 @@ export function DigRestSplitModal({ data }: { data: DigRestSplitChoice["data"] }
       </div>
       {!graveyard && (
         <p className="mt-1 shrink-0 text-center text-xs text-slate-400">
-          {boundaryIsLocked
+          {bottomOnly
+            ? t("cardChoice.revealUntilBottom.hint")
+            : boundaryIsLocked
             ? t("cardChoice.dig.hintSplitOrderOnly")
             : t("cardChoice.dig.hintSplit")}
         </p>

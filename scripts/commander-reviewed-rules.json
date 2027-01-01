@@ -43883,6 +43883,12 @@
       "confirmed_misparse": "target_wrong",
       "identity_rules_sha256": "e20c0d4cea83bad4c70bc8ef16ee81e0472d783a7ead4c170c8e61f00b149118",
       "regression": "scripts/commander-shield-broker-regression.mjs"
+    },
+    {
+      "key": "prophetic bolt",
+      "confirmed_misparse": "wrong_zone",
+      "identity_rules_sha256": "8a2d1eb77cc5ae49615ff628ed52038d822453dee4649dde11f7543bf0c706f9",
+      "regression": "scripts/commander-prophetic-bolt-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

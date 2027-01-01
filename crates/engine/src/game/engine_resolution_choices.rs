@@ -14428,8 +14428,14 @@ pub(crate) fn run_batch_completion(
                 // deserialized state that violates that pairing on the
                 // unchanged uniform route rather than silently relocating the
                 // pile into a library it was not sent to.
+                // CR 401.4: a Dig that puts every unkept card on the bottom
+                // "in any order" still requires an arrangement. Reuse the
+                // owner-addressed split carrier with zero cards on top so the
+                // exact kept/rest completion survives the ordering prompt.
+                let order_top_count = rest_split_top_count
+                    .or_else(|| (rest_order == DigRestOrder::PlayerChoice).then_some(0));
                 if let Some(top_count) =
-                    rest_split_top_count.filter(|_| rest_destination == Zone::Library)
+                    order_top_count.filter(|_| rest_destination == Zone::Library)
                 {
                     return split_rest_pile_or_park(
                         state,
