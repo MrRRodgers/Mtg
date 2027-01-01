@@ -1,0 +1,73 @@
+name: Commander Djinn rules review
+on:
+  push:
+    branches: [commander-djinn-review-v2]
+permissions:
+  contents: read
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Exact native printed-card parser review
+        run: cargo test --locked -p phase-parser --test commander_djinn_reviewed -- --nocapture
+      - name: Native quantified exchange distinctness and cross-instance negative
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-engine --features test-support --lib commander_djinn_quantified_exchange_targets_are_distinct -- --nocapture | tee "$RUNNER_TEMP/djinn-engine.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/djinn-engine.log"
+          cargo test --locked -p phase-engine --features test-support --lib cross_instance_object_reuse_is_allowed | tee "$RUNNER_TEMP/negative.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/negative.log"
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Build candidate rules engine
+        run: ./scripts/build-wasm.sh wasm-e2e
+      - name: Exercise exact reviewed face in four-seat Commander
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base.json" | sha256sum --check
+          python - "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/review.json" <<'PY'
+          import json, sys
+          db=json.load(open(sys.argv[1]))
+          expected=json.load(open('crates/phase-parser/tests/commander_djinn_expected.json'))
+          v=db['djinn of infinite deceits']
+          assert all(v[k]==val for k,val in expected['identity'].items())
+          for k in ['abilities','triggers','static_abilities','replacements','parse_warnings']:
+              v[k]=expected['after'][k]
+          json.dump(db,open(sys.argv[2],'w'),separators=(',',':'))
+          PY
+          node scripts/commander-djinn-regression.mjs client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/review.json" correct
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: djinn-reviewed-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7

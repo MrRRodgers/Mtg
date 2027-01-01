@@ -19572,7 +19572,10 @@ fn try_parse_exchange_control_targets(
     {
         let (filter, remainder) = parse_target(span);
         if remainder.trim().is_empty() && !matches!(filter, TargetFilter::Any) {
-            return Some((filter.clone(), filter, None));
+            // CR 115.3: one printed instance of "two target" requires two
+            // distinct targets, unlike two independent "target ... and target"
+            // clauses. Carry the count so both paired slots share one instance.
+            return Some((filter.clone(), filter, Some(MultiTargetSpec::fixed(2, 2))));
         }
     }
 
