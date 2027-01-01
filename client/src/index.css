@@ -4564,3 +4564,22 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   min-width: 100%;
   justify-content: safe flex-start;
 }
+
+/* Give readers a proper log viewport on a phone held sideways. The log is
+   a temporary reading surface: the battlefield keeps its full geometry
+   beneath it. The existing 44px control targets, safe-area and scroll
+   behavior remain intact, and portrait/desktop keep their docked layouts. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 600px) {
+  [data-game-log-panel] {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    height: 90dvh;
+    width: 100%;
+  }
+  [data-game-log-panel] [data-log-header],
+  [data-game-log-panel] [data-log-views],
+  [data-game-log-panel] [data-log-filters] {
+    padding-block: 0;
+  }
+}

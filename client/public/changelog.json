@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "id": 251,
+      "date": "2027-01-01",
+      "title": "Commander Table: readable landscape game log",
+      "tags": [
+        "interface"
+      ],
+      "body": "📱 Landscape game log\n• The game log opens as a much taller reading panel on phones held sideways, with less padding around the controls and more room for the actual entries.\n• The battlefield stays in place underneath. Timeline, Details, Diagnostics, filters, Copy and Export remain available; portrait and desktop layouts are unchanged."
+    },
+    {
       "id": 250,
       "date": "2027-01-01",
       "title": "Commander Table: Moldgraf Monstrosity random return",
