@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 254,
+      "date": "2027-01-01",
+      "title": "Commander Table: Lavalanche damage resolution",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Lavalanche now resolves the chosen player or planeswalker and that player’s creatures as a single simultaneous damage instruction. Creatures are not targets; protection still prevents damage, and an illegal sole target prevents the entire spell from resolving.\n• The correction was verified with actual four-player matches, including X=0 and a saved casting decision."
+    },
+    {
       "id": 253,
       "date": "2027-01-01",
       "title": "Commander Table: Lavinia, Florian and Enchanter’s Bane",

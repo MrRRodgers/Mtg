@@ -20959,6 +20959,206 @@
       "clear_confirmed_misparse": "condition_wrong"
     },
     {
+      "key": "lavalanche",
+      "identity": {
+        "name": "Lavalanche",
+        "scryfall_oracle_id": "4475e9a7-4e94-4965-8e7e-211d40a98217",
+        "oracle_text": "Lavalanche deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "X",
+            "Black",
+            "Red",
+            "Green"
+          ],
+          "generic": 0
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "DealDamage",
+              "amount": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Player"
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Planeswalker"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                ]
+              }
+            },
+            "declares_chosen_group": 2147483650,
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DamageAll",
+                "amount": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Variable",
+                    "name": "X"
+                  }
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "ParentTargetController",
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "~ deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": [
+          {
+            "type": "SwallowedClause",
+            "detector": "DamageSubjectConjunction",
+            "description": "Lavalanche deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+            "line_index": 0,
+            "unit_span": {
+              "first_line": 0,
+              "last_line": 0,
+              "start_byte": 0,
+              "end_byte": 132,
+              "precision": "Exact",
+              "ordinal_within_span": 0
+            },
+            "items": [
+              0
+            ]
+          }
+        ]
+      },
+      "after": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "DealDamage",
+              "amount": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "target": {
+                "type": "Or",
+                "filters": [
+                  {
+                    "type": "Player"
+                  },
+                  {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Planeswalker"
+                    ],
+                    "controller": null,
+                    "properties": []
+                  }
+                ]
+              }
+            },
+            "declares_chosen_group": 2147483650,
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DamageAll",
+                "amount": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "Variable",
+                    "name": "X"
+                  }
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": "ParentTargetController",
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "~ deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "key": "lavinia, azorius renegade",
       "identity": {
         "name": "Lavinia, Azorius Renegade",

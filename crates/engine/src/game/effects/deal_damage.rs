@@ -6980,14 +6980,9 @@ fn joins_next_damage_clause(node: &ResolvedAbility) -> bool {
 /// CR 608.2f + CR 615.5: the target and each other object matching it
 /// receive one simultaneous instruction, even with a lone prevention rider.
 fn is_targeted_damage_fanout(head: &ResolvedAbility) -> bool {
-    use crate::types::ability::{FilterProp, SharedQualityRelation};
+    use crate::types::ability::{ControllerRef, FilterProp, SharedQualityRelation, TypeFilter, TypedFilter};
 
-    let Effect::DealDamage {
-        target: TargetFilter::Typed(primary),
-        amount,
-        ..
-    } = &head.effect
-    else {
+    let Effect::DealDamage { target: primary, amount, .. } = &head.effect else {
         return false;
     };
     let Some(Effect::DamageAll {
@@ -6999,8 +6994,28 @@ fn is_targeted_damage_fanout(head: &ResolvedAbility) -> bool {
     else {
         return false;
     };
-    amount == other_amount
-        && primary.type_filters == population.type_filters
+    if amount != other_amount {
+        return false;
+    }
+
+    // CR 608.2f: the announced player or planeswalker and that player's
+    // (or that planeswalker's controller's) creatures are a single damage
+    // instruction, not independently resolved portions. Collect both
+    // populations before damage or a prevention rider can change the board.
+    let controller_sweep = matches!(primary, TargetFilter::Or { filters }
+        if filters.as_slice() == [
+            TargetFilter::Player,
+            TargetFilter::Typed(TypedFilter::new(TypeFilter::Planeswalker)),
+        ])
+        && *population == TypedFilter::creature().controller(ControllerRef::ParentTargetController);
+    if controller_sweep {
+        return true;
+    }
+
+    let TargetFilter::Typed(primary) = primary else {
+        return false;
+    };
+    primary.type_filters == population.type_filters
         && population.properties.iter().any(|prop| matches!(
             prop, FilterProp::DistinctFrom { reference } if matches!(**reference, TargetFilter::ParentTarget)
         ))
@@ -10363,6 +10378,43 @@ mod tests {
     use crate::types::identifiers::{CardId, ObjectId, TrackedSetId};
     use crate::types::player::PlayerId;
     use crate::types::zones::Zone;
+
+    #[test]
+    fn commander_lavalanche_controller_sweep_collected_as_one_run() {
+        use crate::game::scenario::{GameScenario, P0, P1};
+
+        let mut scenario = GameScenario::new();
+        let creature = scenario.add_creature(P1, "Bear", 2, 6).id();
+        let bystander = scenario.add_creature(P0, "Bystander", 2, 6).id();
+        let mut runner = scenario.build();
+        let state = runner.state_mut();
+        let source = create_object(state, CardId(2000), P0, "Lavalanche".to_owned(), Zone::Stack);
+        let amount = QuantityExpr::Fixed { value: 3 };
+        let mut ability = ResolvedAbility::new(
+            Effect::DealDamage {
+                amount: amount.clone(),
+                target: TargetFilter::Or { filters: vec![TargetFilter::Player, TargetFilter::Typed(TypedFilter::new(TypeFilter::Planeswalker))] },
+                damage_source: None,
+                excess: None,
+            },
+            vec![TargetRef::Player(P1)], source, P0,
+        );
+        ability.sub_ability = Some(Box::new(ResolvedAbility::new(
+            Effect::DamageAll {
+                amount,
+                target: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::ParentTargetController)),
+                player_filter: None,
+                damage_source: None,
+            },
+            vec![], source, P0,
+        )));
+        let joined = prepare_joined_damage_run(state, &ability).expect("a shared-amount player/controller sweep must never resolve as separate damage instructions");
+        let hits: Vec<_> = joined.portions.iter().map(|(_, target, amount)| (target.clone(), *amount)).collect();
+        assert!(hits.contains(&(TargetRef::Player(P1), 3)));
+        assert!(hits.contains(&(TargetRef::Object(creature), 3)));
+        assert!(!hits.iter().any(|(target, _)| *target == TargetRef::Object(bystander)));
+        assert_eq!(hits.len(), 2);
+    }
 
     #[test]
     fn combat_forecast_bounds_placement_misses_and_keeps_cached_answers() {

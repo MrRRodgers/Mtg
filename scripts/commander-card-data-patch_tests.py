@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -56,6 +57,28 @@ class PatchTests(unittest.TestCase):
         self.base["fixture artifact"]["abilities"][0]["condition"] = {"type":"Different"}
         with self.assertRaisesRegex(ValueError, "rules differ"):
             patcher.apply_manifest(self.base, self.manifest)
+
+    def test_exact_lavalanche_engine_repair_only(self):
+        review = json.loads((Path(__file__).parent.parent / "crates/phase-parser/tests/commander_lavalanche_expected.json").read_text())
+        original = {**review["identity"], **review["before"], "metadata": {"keep": True}, "printings": ["TEST"]}
+        manifest = {"schema": 1, "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8", "patches": [review]}
+        actual = patcher.apply_manifest({"lavalanche": copy.deepcopy(original)}, manifest)
+        self.assertEqual(actual["lavalanche"], {**original, "parse_warnings": []})
+        for changed in ("wrong_key", "wrong_pin", "wrong_warning", "wrong_after"):
+            altered = copy.deepcopy(manifest)
+            source = {"lavalanche": copy.deepcopy(original)}
+            if changed == "wrong_key":
+                altered["patches"][0]["key"] = "another face"
+                source["another face"] = source.pop("lavalanche")
+            elif changed == "wrong_pin":
+                altered["review_base_sha256"] = "wrong"
+            elif changed == "wrong_warning":
+                source["lavalanche"]["parse_warnings"][0]["description"] = "other"
+                altered["patches"][0]["before"]["parse_warnings"][0]["description"] = "other"
+            else:
+                altered["patches"][0]["after"]["parse_warnings"] = [{"type": "Other"}]
+            with self.assertRaisesRegex(ValueError, "No actual rules repair"):
+                patcher.apply_manifest(source, altered)
 
     def test_diagnostics_only_cannot_be_candidate(self):
         fake = copy.deepcopy(self.base)

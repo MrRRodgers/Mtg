@@ -398,6 +398,23 @@ def apply_verified_stale_diagnostic(base, manifest, seen):
     base[key] = {**original, "parse_warnings": []}
 
 
+# Lavalanche's printed AST already represented both audiences, but the old
+# resolver could process them separately. The reviewed engine now collects
+# both as one damage instruction; the exact native parser removes its
+# DamageSubjectConjunction diagnostic. Never permit general warning-only edits.
+def verified_lavalanche_engine_repair(original, patch, manifest):
+    return (
+        patch.get("key") == "lavalanche"
+        and manifest.get("review_base_sha256") == "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8"
+        and reviewed_identity_rules_hash(original) == "8c8c90b25042154270d0091bcdf56423bf533e7caacacce21972354d50a77d7c"
+        and patch["before"] == fields(original, patch["before"].keys())
+        and len(patch["before"]["parse_warnings"]) == 1
+        and patch["before"]["parse_warnings"][0].get("detector") == "DamageSubjectConjunction"
+        and patch["after"] == {**patch["before"], "parse_warnings": []}
+        and "clear_confirmed_misparse" not in patch
+    )
+
+
 def apply_manifest(base, manifest):
     if manifest.get("schema") != 1:
         raise ValueError("Unsupported patch manifest schema")
@@ -416,7 +433,8 @@ def apply_manifest(base, manifest):
                 or not rule_fields <= set(RULE_FIELDS + OPTIONAL_RULE_FIELDS)):
             raise ValueError(f"Unexpected rules fields for {key!r}")
         if all(before[field] == after[field] for field in rule_fields if field != "parse_warnings"):
-            raise ValueError(f"No actual rules repair for {key!r}")
+            if not verified_lavalanche_engine_repair(original, patch, manifest):
+                raise ValueError(f"No actual rules repair for {key!r}")
         current = fields(original, rule_fields)
         if current != before and current != after:
             raise ValueError(f"Upstream rules differ for {key!r}; re-review patch")
