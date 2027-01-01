@@ -1847,7 +1847,6 @@ face = [
   { key = "the windy city", class = "cost_wrong", clauses = ["For as long as it remains exiled, its owner may cast it by paying {2} rather than paying its mana cost."] },
   { key = "the wrath of khan", class = "wrong_duration", clauses = ["At the beginning of the next combat this turn, gain control of that creature until end of turn.", "Untap it.", "It gains haste until end of turn."] },
   { key = "thelon's curse", class = "dropped_qualifier", clauses = ["Blue creatures don't untap during their controllers' untap steps."] },
-  { key = "theoretical duplication", class = "wrong_duration", clauses = ["Whenever a nontoken creature an opponent controls enters this turn, create a token that's a copy of that creature."] },
   { key = "thick-skinned goblin", class = "missing_effect", clauses = ["You may pay {0} rather than pay the echo cost for permanents you control."] },
   { key = "thieving amalgam", class = "wrong_zone", clauses = ["At the beginning of each opponent's upkeep, you manifest the top card of that player's library."] },
   { key = "thieving sprite", class = "wrong_zone", clauses = ["You choose one of those cards.", "That player discards that card."] },

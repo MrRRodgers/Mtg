@@ -44235,6 +44235,12 @@
       "confirmed_misparse": "wrong_object",
       "identity_rules_sha256": "50aec967b067a5fa350d93fb9583fb0a2b22fd2005275f733ea106876b1ba45a",
       "regression": "scripts/commander-hraesvelgr-combat-regression.mjs"
+    },
+    {
+      "key": "theoretical duplication",
+      "confirmed_misparse": "wrong_duration",
+      "identity_rules_sha256": "014948a9f1c0498d00332b2415a7d4d5f5dd7c1df4ee9672e850b3c1cef94626",
+      "regression": "scripts/commander-theoretical-duplication-repeat-regression.mjs"
     }
   ],
   "verified_stale_diagnostics": [

@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 248,
+      "date": "2027-01-01",
+      "title": "Commander Table: Theoretical Duplication",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Verified this spell copies each non-token creature entering under an opponent’s control during the current turn. It never copies token creatures or creatures you control, and the effect ends when the turn does.\n• Verified multiple copies, copied characteristics, saving and resuming, and the next-turn expiration. Its outdated coverage warning is cleared."
+    },
+    {
       "id": 247,
       "date": "2027-01-01",
       "title": "Commander Table: Hraesvelgr combat and spell triggers",
