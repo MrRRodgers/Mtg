@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isDesktopTauri, isTauri } from "../../services/platform";
+import { setBrowserFullscreen } from "../../services/matchFullscreen";
 
 function EnterFullscreenIcon({ className }: { className?: string }) {
   return (
@@ -107,11 +108,7 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
 
       if (unknownOrMobileTauri) return;
 
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else {
-        await document.documentElement.requestFullscreen();
-      }
+      await setBrowserFullscreen(!document.fullscreenElement);
     } catch (error) {
       console.warn("[phase.rs] Could not toggle fullscreen.", error);
     } finally {

@@ -305,6 +305,23 @@ describe("GameSetupPage — cEDH bracket warning chip", () => {
       return (await screen.findByTestId("game-route")).textContent ?? "";
     }
 
+    it("requests opt-in fullscreen synchronously on valid Start Match and still navigates if denied", async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(document.documentElement, "requestFullscreen");
+      const enter = vi.fn().mockRejectedValue(new Error("fullscreen denied"));
+      Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: enter });
+      try {
+        usePreferencesStore.setState({ lastFormat: "Momir", lastPlayerCount: 2, autoMatchFullscreen: true });
+        renderGameSetupPage();
+        const search = await startMatchAndReadSearch();
+        expect(enter).toHaveBeenCalledOnce();
+        expect(search).toContain("format=Momir");
+      } finally {
+        usePreferencesStore.getState().setAutoMatchFullscreen(false);
+        if (descriptor) Object.defineProperty(document.documentElement, "requestFullscreen", descriptor);
+        else Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+      }
+    });
+
     it("G1: Dandan disables Bo3, navigates match=bo1, and keeps the remembered Bo3", async () => {
       act(() => {
         usePreferencesStore.setState({ lastFormat: "Dandan", lastPlayerCount: 2, lastMatchType: "Bo3" });

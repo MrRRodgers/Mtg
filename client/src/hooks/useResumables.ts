@@ -9,6 +9,7 @@ import {
   nativeEngineKeyForCurrentOrigin,
 } from "../services/nativeEngine";
 import { usePreferencesStore } from "../stores/preferencesStore";
+import { requestMatchFullscreen } from "../services/matchFullscreen";
 import {
   loadActiveQuickDraft,
   type ActiveQuickDraftMeta,
@@ -264,6 +265,7 @@ export function useResumables(): Resumables {
         return;
       }
     }
+    requestMatchFullscreen();
     openMatch(match);
   };
 

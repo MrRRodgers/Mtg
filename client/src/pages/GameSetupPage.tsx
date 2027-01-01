@@ -55,6 +55,7 @@ import { FORMAT_DEFAULTS } from "../stores/multiplayerStore";
 import { usePreferencesStore } from "../stores/preferencesStore";
 import { useCardDataStore } from "../stores/cardDataStore";
 import { launchAiGame } from "../services/aiGameLaunch";
+import { requestMatchFullscreen } from "../services/matchFullscreen";
 import type { DeckCompatibilityResult } from "../services/deckCompatibility";
 import { DEFAULT_PILE_CHOICE, pileSourceParam, type PileChoice } from "../services/pileSource";
 
@@ -315,6 +316,7 @@ export function GameSetupPage() {
     // `FORMAT_DEFAULTS` and silently discards the edit. Router state — the
     // same channel `useBroker` uses — rather than a URL param, because the
     // native-engine route above deliberately writes no resume pointer.
+    requestMatchFullscreen();
     launchAiGame(navigate, {
       formatConfig: submitConfig,
       resume: !canAttemptNativeEngine(prefs.nativeEngineEnabled) || first

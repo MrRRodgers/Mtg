@@ -46,3 +46,25 @@ test("a four-seat Android match survives fullscreen exit, lifecycle freeze and i
   await openGameMenu(page);
   await expect(page.getByRole("button", { name: "Enter fullscreen" })).toBeEnabled();
 });
+
+test("opt-in resume requests fullscreen and respects manual exit and reload", async ({ page }) => {
+  await openScene(page, "board", 4, "auto", { autoMatchFullscreen: true });
+  const before = await savedGame(page);
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await openGameMenu(page);
+  await page.getByRole("button", { name: "Main Menu", exact: true }).tap();
+  const resume = page.getByRole("button", { name: /Resume Game/i });
+  await expect(resume).toBeVisible();
+  await resume.tap();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(page.getByTestId("player-area-0")).toBeVisible({ timeout: 90000 });
+  await openGameMenu(page);
+  await page.getByRole("button", { name: "Exit fullscreen" }).tap();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await page.reload();
+  await expect(page.getByTestId("player-area-0")).toBeVisible({ timeout: 90000 });
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  const after = await savedGame(page);
+  expect(after.turn_number).toBe(before.turn_number);
+  expect(after.players[0].hand).toEqual(before.players[0].hand);
+});
