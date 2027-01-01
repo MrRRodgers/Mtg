@@ -404,6 +404,39 @@ describe("PermanentCard", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["full_card", "art_crop"] as const)("marks only actual battlefield commanders in %s display", (display) => {
+    usePreferencesStore.setState({ battlefieldCardDisplay: display });
+    const gameState = makeState();
+    gameState.objects[1].is_commander = true;
+    gameState.objects[1].owner = 0;
+    gameState.objects[1].controller = 1; // a stolen commander remains a commander
+    gameState.objects[2].card_types.supertypes = ["Legendary"];
+    gameState.objects[2].is_commander = false;
+    useGameStore.setState({ gameState, waitingFor: gameState.waiting_for });
+    const { container } = renderPermanent();
+    const outline = container.querySelector("[data-commander-outline]");
+    expect(outline).toBeInTheDocument();
+    expect(outline?.closest("[data-permanent-card]")).toHaveAttribute("data-permanent-card", "1");
+    expect(outline).toHaveClass("pointer-events-none", "border-amber-300");
+    expect(container.querySelectorAll("[data-commander-outline]")).toHaveLength(1);
+    act(() => useGameStore.setState({
+      gameState: { ...gameState, objects: { ...gameState.objects, 1: { ...gameState.objects[1], is_commander: false } } },
+    }));
+    expect(container.querySelector("[data-commander-outline]")).not.toBeInTheDocument();
+  });
+
+  it("keeps the gold commander outline separate from the legal attack highlight", () => {
+    const waitingFor: WaitingFor = { type: "DeclareAttackers", data: { player: 0, valid_attacker_ids: [1] } };
+    const gameState = { ...makeState(), waiting_for: waitingFor };
+    gameState.objects[1].is_commander = true;
+    useGameStore.setState({ gameState, waitingFor });
+    useUiStore.setState({ combatMode: "attackers" });
+    const { container } = renderPermanent(undefined, undefined, undefined, undefined, undefined, undefined,
+      { validAttackerIds: new Set([1]) });
+    expect(container.querySelector("[data-commander-outline]")).toBeInTheDocument();
+    expect(affordanceHighlightClass(container)).toContain("outline-orange-400");
+  });
+
   it("badges a face-up card-art token copy as a token", () => {
     const gameState = makeState();
     gameState.objects[1].is_token = true;
