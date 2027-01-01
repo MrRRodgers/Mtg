@@ -219,6 +219,8 @@ export function PreferencesModal({
   const experimentalTournamentsEnabled = usePreferencesStore((s) => s.experimentalTournamentsEnabled);
   const boardBackground = usePreferencesStore((s) => s.boardBackground);
   const vfxQuality = usePreferencesStore((s) => s.vfxQuality);
+  const autoMatchFullscreen = usePreferencesStore((s) => s.autoMatchFullscreen);
+  const setAutoMatchFullscreen = usePreferencesStore((s) => s.setAutoMatchFullscreen);
   const cardAnimationStyle = usePreferencesStore((s) => s.cardAnimationStyle);
   const animationSpeedMultiplier = usePreferencesStore((s) => s.animationSpeedMultiplier);
   const pacingMultipliers = usePreferencesStore((s) => s.pacingMultipliers);
@@ -628,6 +630,20 @@ export function PreferencesModal({
 
               {activeTab === "visual" && (
                 <SettingsSection title={t("visual.title")}>
+                  <SettingGroup label={t("visual.autoMatchFullscreen")}>
+                    <label className="flex min-h-11 items-start gap-2">
+                      <input type="checkbox" checked={autoMatchFullscreen}
+                        onChange={(event) => setAutoMatchFullscreen(event.target.checked)}
+                        className="mt-1 accent-cyan-500" />
+                      <span className="text-sm text-slate-200">
+                        {t("visual.autoMatchFullscreen")}
+                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-400">
+                          {t("visual.autoMatchFullscreenDescription")}
+                        </span>
+                      </span>
+                    </label>
+                  </SettingGroup>
+
                   <SettingGroup label={t("visual.vfxQuality")}>
                     <SegmentedControl
                       options={VFX_QUALITIES}

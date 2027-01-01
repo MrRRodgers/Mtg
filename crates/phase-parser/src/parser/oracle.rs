@@ -15666,6 +15666,31 @@ pub(super) fn strip_activated_constraints(text: &str) -> (String, ActivatedConst
                 None
             };
 
+        // CR 602.5 + CR 506.1: negative timing is the complement of all
+        // five combat steps, not sorcery speed nor "before combat". Restrict
+        // the activation itself, including on opponents' turns, using the
+        // existing typed phase predicate. Only strip a whole trailing sentence.
+        if let Some((prefix_len, _)) = strip_activated_constraint_suffix(
+            &lower,
+            &[
+                "you can't activate this ability during combat",
+                "you cannot activate this ability during combat",
+            ],
+        ) {
+            if is_empty_or_sentence_boundary(&remaining[..prefix_len]) {
+                remaining = remaining[..prefix_len].trim_end_matches(|c: char| c == '.' || c == ',' || c.is_whitespace()).to_string();
+                constraints.restrictions.push(ActivationRestriction::RequiresCondition {
+                    condition: Some(ParsedCondition::Not {
+                        condition: Box::new(ParsedCondition::CurrentPhaseIs {
+                            phases: crate::types::phase::PhaseGroup::Combat.steps().to_vec(),
+                        }),
+                    }),
+                });
+                if remaining.is_empty() { break; }
+                continue;
+            }
+        }
+
         if let Some((prefix_len, suffix_len)) = strip_activated_constraint_suffix(
             &lower,
             &[

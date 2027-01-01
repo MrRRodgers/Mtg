@@ -19,6 +19,17 @@ describe("PreferencesModal card animation style", () => {
 
   afterEach(() => cleanup());
 
+  it("offers an opt-in fullscreen preference and persists the choice", () => {
+    usePreferencesStore.getState().setAutoMatchFullscreen(false);
+    render(<PreferencesModal onClose={vi.fn()} initialTab="visual" />);
+    const checkbox = screen.getByRole("checkbox", { name: /auto fullscreen when entering a match/i });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(usePreferencesStore.getState().autoMatchFullscreen).toBe(true);
+    expect(JSON.parse(localStorage.getItem("phase-preferences")!).state.autoMatchFullscreen).toBe(true);
+    usePreferencesStore.getState().setAutoMatchFullscreen(false);
+  });
+
   it("switches between the New and Classic card animations", () => {
     render(<PreferencesModal onClose={vi.fn()} initialTab="visual" />);
 

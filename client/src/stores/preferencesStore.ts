@@ -331,6 +331,7 @@ function buildDefaultPreferences(): PreferencesState {
     boardBackground: "auto-wubrg",
     customBackgroundUrl: "",
     vfxQuality: "full",
+    autoMatchFullscreen: false,
     // The WebGL card overlay adds GPU contexts and textures on top of an engine
     // that already sits near iOS Safari's memory ceiling.
     cardAnimationStyle: isMemoryConstrainedDevice() ? "classic" : "webgl",
@@ -415,6 +416,7 @@ interface PreferencesState {
   boardBackground: BoardBackground;
   customBackgroundUrl: string;
   vfxQuality: VfxQuality;
+  autoMatchFullscreen: boolean;
   /** New (`"webgl"`) or Classic card animations. Independent of `vfxQuality`. */
   cardAnimationStyle: CardAnimationStyle;
   /** Continuous global animation-speed multiplier. `0` = instant (skip waits).
@@ -578,6 +580,7 @@ interface PreferencesActions {
   setBoardBackground: (bg: BoardBackground) => void;
   setCustomBackgroundUrl: (url: string) => void;
   setVfxQuality: (quality: VfxQuality) => void;
+  setAutoMatchFullscreen: (enabled: boolean) => void;
   setCardAnimationStyle: (style: CardAnimationStyle) => void;
   setAnimationSpeedMultiplier: (multiplier: number) => void;
   setPacingMultiplier: (category: PacingCategory, multiplier: number) => void;
@@ -744,6 +747,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
       setBoardBackground: (bg) => set({ boardBackground: bg }),
       setCustomBackgroundUrl: (url) => set({ customBackgroundUrl: url.trim() }),
       setVfxQuality: (quality) => set({ vfxQuality: quality }),
+      setAutoMatchFullscreen: (enabled) => set({ autoMatchFullscreen: enabled }),
       setCardAnimationStyle: (style) => set({ cardAnimationStyle: style }),
       setAnimationSpeedMultiplier: (multiplier) =>
         set({ animationSpeedMultiplier: clamp(multiplier, ANIMATION_SPEED_MIN, ANIMATION_SPEED_MAX) }),

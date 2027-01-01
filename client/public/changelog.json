@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": 255,
+      "date": "2027-01-01",
+      "title": "Commander Table: optional auto fullscreen and Djinn of Infinite Deceits",
+      "tags": [
+        "interface",
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Settings → Visual now offers Auto fullscreen when entering a match. It is off by default, requests fullscreen when you tap Start Match or Resume in a supported browser, and respects manual exit. Unsupported browsers continue normally.\n• Djinn of Infinite Deceits now prevents activation during every combat step and requires two distinct nonlegendary creature targets. Legal exchanges, failed exchanges, and saved targeting choices were tested in four-player matches."
+    },
+    {
       "id": 254,
       "date": "2027-01-01",
       "title": "Commander Table: Lavalanche damage resolution",

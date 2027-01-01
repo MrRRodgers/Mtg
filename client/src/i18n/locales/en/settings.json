@@ -86,6 +86,8 @@
   },
   "visual": {
     "title": "Visual",
+    "autoMatchFullscreen": "Auto fullscreen when entering a match",
+    "autoMatchFullscreenDescription": "Request fullscreen when you start or resume a match in a supported browser. Exiting fullscreen during play stays your choice.",
     "vfxQuality": "VFX Quality",
     "cardAnimationStyle": "Card Animations",
     "keywordStrip": "Keyword Strip",

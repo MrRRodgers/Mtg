@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useResumables } from "../useResumables";
+import { usePreferencesStore } from "../../stores/preferencesStore";
 import * as gamePersistence from "../../services/gamePersistence";
 import {
   clearOnlineSession,
@@ -170,6 +171,28 @@ describe("useResumables — resume route", () => {
       act(() => window.dispatchEvent(new Event("focus")));
       await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(8));
     } finally { spy.mockRestore(); }
+  });
+
+  it("requests optional fullscreen only from the explicit resume click", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(document.documentElement, "requestFullscreen");
+    const enter = vi.fn().mockRejectedValue(new Error("fullscreen denied"));
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: enter });
+    try {
+      usePreferencesStore.getState().setAutoMatchFullscreen(true);
+      await saveGame("fullscreen-resume", gameStateFactory.build());
+      saveActiveGame({ id: "fullscreen-resume", mode: "ai", difficulty: "Medium" });
+      const { result } = renderResumables();
+      await waitFor(() => expect(result.current.resumables.match?.id).toBe("fullscreen-resume"));
+      expect(enter).not.toHaveBeenCalled();
+      act(() => result.current.resumables.resumeMatch());
+      expect(enter).toHaveBeenCalledOnce();
+      expect(result.current.location.pathname).toBe("/game/fullscreen-resume");
+      expect(loadActiveGame()?.id).toBe("fullscreen-resume");
+    } finally {
+      usePreferencesStore.getState().setAutoMatchFullscreen(false);
+      if (descriptor) Object.defineProperty(document.documentElement, "requestFullscreen", descriptor);
+      else Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+    }
   });
 
   it("writes the stored pile and first-player choice back onto the game URL", async () => {
