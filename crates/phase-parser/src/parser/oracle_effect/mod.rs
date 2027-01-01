@@ -54087,7 +54087,7 @@ fn apply_ability_root_transforms(def: &mut AbilityDefinition, transforms: &[Abil
             }
             AbilityRootTransform::RevealOnlyChosenDig => match &mut *def.effect {
                 Effect::Dig {
-                    count: QuantityExpr::Fixed { value: 4 },
+                    count,
                     keep_count: Some(1),
                     up_to: true,
                     destination: Some(Zone::Hand),
@@ -54096,14 +54096,16 @@ fn apply_ability_root_transforms(def: &mut AbilityDefinition, transforms: &[Abil
                     reveal,
                     source,
                     ..
-                } if def.sub_ability.is_none() => {
+                } if def.sub_ability.is_none()
+                    && (matches!(&*count, QuantityExpr::Fixed { value: 4 })
+                        || matches!(&*count, QuantityExpr::Ref { qty: QuantityRef::Variable { name } } if name.eq_ignore_ascii_case("X"))) => {
                     *reveal = false;
                     *source = crate::types::ability::DigSource::LibraryRevealChosen;
                 }
                 _ => {
                     *def.effect = Effect::unimplemented(
                         "private_dig_reveal_chosen",
-                        "Look at the top four cards; reveal the chosen enchantment only",
+                        "Look at the top cards; reveal the chosen card only",
                     );
                     def.sub_ability = None;
                 }

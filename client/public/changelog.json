@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 246,
+      "date": "2027-01-01",
+      "title": "Commander Table: Belisarius Cawl private selections",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Belisarius Cawl now keeps the cards it looks at private, revealing only the artifact chosen to put into your hand. The other cards go to the bottom in random order.\n• Verified X payments, zero-card and declined choices, illegal selections, saving and resuming, and its Astartes Warrior token ability."
+    },
+    {
       "id": 245,
       "date": "2027-01-01",
       "title": "Commander Table: Jar of Eyeballs",
