@@ -958,9 +958,9 @@ async function runAction(
   // 2. Save undo history if applicable. Five conditions must hold:
   //    a) Action is a deliberate player move (UNDOABLE_ACTIONS).
   //    b) Single-player — rewinding one client desyncs multiplayer.
-  //    c) Stack is currently empty. Checkpoints exist only at stack-empty
-  //       boundaries so undo always lands before the activation/trigger
-  //       sequence that put things on the stack, never mid-resolution.
+  //    c) No pending cast or resolving stack entry. A nonempty stack at
+  //       priority is valid: an earlier spell or attack trigger must survive
+  //       undo of a response. Never capture mid-announcement or resolution.
   //    d) Actor is not an AI seat — machine passes would fill the ring with
   //       states the AI loop instantly re-applies, so undo would land nowhere.
   //    e) Not loop-automated (auto-pass) — same re-application one beat later.
@@ -975,7 +975,7 @@ async function runAction(
   const binding = getLocalGameBinding();
   if (!binding && adapter.mutateLocal && !isAuthorityRemote(gameMode)) return lost();
   if (binding && useGameStore.getState().pendingUndoId !== null) return decide({ status: "superseded", cause: "undo" });
-  const checkpointPromise = !binding && shouldSaveHistory && gameState.stack.length === 0
+  const checkpointPromise = !binding && shouldSaveHistory
     ? capturePlayableCheckpoint(adapter).catch(() => undefined)
     : null;
   let receipt: Extract<LocalMutationResult, { kind: "completed" }> | undefined;
