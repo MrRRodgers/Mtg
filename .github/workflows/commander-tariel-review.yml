@@ -1,0 +1,28 @@
+name: Commander Tariel targeted graveyard review
+on:
+  push:
+    branches: [commander-tariel-review]
+permissions:
+  contents: read
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: '64'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-study-hall-native
+          rustflags: ""
+      - name: Verify exact parser outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_tariel_reviewed -- --nocapture | tee "$RUNNER_TEMP/tariel-reviewed.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/tariel-reviewed.log"

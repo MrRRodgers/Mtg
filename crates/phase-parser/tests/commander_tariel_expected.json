@@ -1,0 +1,108 @@
+{
+  "abilities": [
+    {
+      "kind": "Activated",
+      "effect": {
+        "type": "TargetOnly",
+        "target": {
+          "type": "Typed",
+          "type_filters": [],
+          "controller": "Opponent",
+          "properties": []
+        }
+      },
+      "cost": {
+        "type": "Tap"
+      },
+      "sub_ability": {
+        "kind": "Spell",
+        "effect": {
+          "type": "ChooseFromZone",
+          "count": 1,
+          "zone": "Graveyard",
+          "zone_owner": "TargetedPlayer",
+          "filter": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": null,
+            "properties": []
+          },
+          "chooser": "Controller",
+          "candidate_source": "Direct",
+          "up_to": false,
+          "random": true
+        },
+        "cost": null,
+        "sub_ability": {
+          "kind": "Spell",
+          "effect": {
+            "type": "ChangeZone",
+            "origin": null,
+            "destination": "Battlefield",
+            "target": {
+              "type": "ParentTarget"
+            },
+            "owner_library": false,
+            "enter_transformed": false,
+            "enters_under": "You",
+            "enter_tapped": false,
+            "enters_attacking": false
+          },
+          "cost": null,
+          "sub_ability": null,
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false,
+          "sub_link": "SequentialSibling"
+        },
+        "duration": null,
+        "description": null,
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false,
+        "reads_chosen_group": 2147483649,
+        "sub_link": "SequentialSibling"
+      },
+      "duration": null,
+      "description": "{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+      "target_prompt": null,
+      "condition": null,
+      "optional_targeting": false,
+      "optional": false,
+      "forward_result": false,
+      "declares_chosen_group": 2147483649
+    }
+  ],
+  "triggers": [],
+  "static_abilities": [],
+  "replacements": [],
+  "parse_warnings": [],
+  "casting_options": [],
+  "identity": {
+    "name": "Tariel, Reckoner of Souls",
+    "oracle_text": "Flying, vigilance\n{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+    "keywords": [
+      "Flying",
+      "Vigilance"
+    ],
+    "card_type": {
+      "supertypes": [
+        "Legendary"
+      ],
+      "core_types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Angel"
+      ]
+    }
+  }
+}
