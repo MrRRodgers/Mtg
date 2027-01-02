@@ -12532,6 +12532,40 @@ fn parse_oracle_pipeline(
             }
         }
     }
+    // CR 603.2 + CR 608.2c + CR 903.3d: this is an unconditional
+    // end-step trigger. Its "unless" clause reads the affected player at
+    // resolution, not the source's controller or the controller at trigger time.
+    if oracle_text.trim() == "Trample\nAt the beginning of each player's end step, this creature deals 4 damage to that player unless they control a commander." {
+        use crate::types::ability::Comparator;
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if trigger.mode == TriggerMode::Phase && trigger.phase == Some(Phase::End)
+                && trigger.valid_target == Some(TargetFilter::Player)
+                && trigger.condition.is_none() && trigger.constraint.is_none()
+            {
+                if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                    ability.condition.is_none() && ability.sub_ability.is_none()
+                        && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, .. }
+                            if name == "Unsupported unless clause")
+                }) {
+                    execute.effect = Box::new(Effect::DealDamage {
+                        amount: QuantityExpr::Fixed { value: 4 },
+                        target: TargetFilter::ScopedPlayer,
+                        damage_source: None,
+                        excess: None,
+                    });
+                    execute.condition = Some(AbilityCondition::QuantityCheck {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(TypedFilter::permanent()
+                                .controller(ControllerRef::ScopedPlayer)
+                                .properties(vec![FilterProp::IsCommander])),
+                        } },
+                        comparator: Comparator::EQ,
+                        rhs: QuantityExpr::Fixed { value: 0 },
+                    });
+                }
+            }
+        }
+    }
     // CR 603.4 + CR 700.4: a death-free turn is an intervening-if
     // condition; the affected player is the one whose end step triggered it.
     if oracle_text.trim() == "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life." {

@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 258,
+      "date": "2027-01-01",
+      "title": "Commander Table: Crimson Honor Guard",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Crimson Honor Guard now checks whether the active player controls any commander when its end-step trigger resolves. It deals 4 damage only when they control none, and controlling another player's commander satisfies the condition. Tested across all four seats, including gaining or losing a commander in response."
+    },
+    {
       "id": 257,
       "date": "2027-01-01",
       "title": "Commander Table: mana payment, battlefield stability and commander outlines",

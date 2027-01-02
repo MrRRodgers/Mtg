@@ -7728,6 +7728,167 @@
       }
     },
     {
+      "key": "crimson honor guard",
+      "identity": {
+        "name": "Crimson Honor Guard",
+        "scryfall_oracle_id": "3e638aa1-31ff-4e57-9e4e-444211031eb5",
+        "oracle_text": "Trample\nAt the beginning of each player's end step, this creature deals 4 damage to that player unless they control a commander.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Red",
+            "Red"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Vampire",
+            "Knight"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 5
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": [
+          "Trample"
+        ]
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Unimplemented",
+                "name": "Unsupported unless clause",
+                "description": "~ deals 4 damage to that player unless they control a commander (unless: they control a commander)"
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": {
+              "type": "Player"
+            },
+            "valid_source": null,
+            "description": "At the beginning of each player's end step, ~ deals 4 damage to that player unless they control a commander.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "At the beginning of each player's end step, ~ deals 4 damage to that player unless they control a commander.",
+            "destination": null,
+            "execute": {
+              "condition": {
+                "comparator": "EQ",
+                "lhs": {
+                  "qty": {
+                    "filter": {
+                      "controller": "ScopedPlayer",
+                      "properties": [
+                        {
+                          "type": "IsCommander"
+                        }
+                      ],
+                      "type": "Typed",
+                      "type_filters": [
+                        "Permanent"
+                      ]
+                    },
+                    "type": "ObjectCount"
+                  },
+                  "type": "Ref"
+                },
+                "rhs": {
+                  "type": "Fixed",
+                  "value": 0
+                },
+                "type": "QuantityCheck"
+              },
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "amount": {
+                  "type": "Fixed",
+                  "value": 4
+                },
+                "target": {
+                  "type": "ScopedPlayer"
+                },
+                "type": "DealDamage"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "Phase",
+            "optional": false,
+            "origin": null,
+            "phase": "End",
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": null,
+            "valid_source": null,
+            "valid_target": {
+              "type": "Player"
+            }
+          }
+        ],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      }
+    },
+    {
       "after": {
         "abilities": [],
         "parse_warnings": [],
@@ -45569,6 +45730,16 @@
       "native_compilation_required": true,
       "native_exact_reparse_required": true,
       "fresh_browser_regression_required": true
+    },
+    {
+      "candidate_snapshot_sha256": "163848f99053003d7296179b063bb87a302df67e9ca16b8ebe28f931184cfa51",
+      "keys": [
+        "crimson honor guard"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true,
+      "generated_export_sha256": "17354ec949b0bef1943c98b6b65984f464d7c7d115f16fe77fd8e5357c3e604b"
     }
   ],
   "verified_stale_markers": [
