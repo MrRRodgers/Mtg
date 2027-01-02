@@ -1,0 +1,27 @@
+name: Commander Mandate of Abaddon reviewed rules
+on:
+  push:
+    branches: [commander-mandate-abaddon-review]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-native
+          rustflags: ""
+      - run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_mandate_abaddon_reviewed -- --nocapture | tee "$RUNNER_TEMP/mandate-native.log"
+          grep -Fq '2 passed; 0 failed' "$RUNNER_TEMP/mandate-native.log"
+          python -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); text=(p/"mandate-native.log").read_text(); line=next(l for l in text.splitlines() if l.startswith("MANDATE_RULES:")); (p/"mandate-generated.json").write_text(json.dumps(json.loads(line.split(":",1)[1]),ensure_ascii=False,separators=(",",":"))+"\n")'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mandate-abaddon-reviewed-rules
+          path: ${{ runner.temp }}/mandate-generated.json
+          if-no-files-found: error
+          retention-days: 7
