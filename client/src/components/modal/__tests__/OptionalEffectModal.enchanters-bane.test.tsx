@@ -22,16 +22,16 @@ afterEach(()=>{cleanup();dispatch.mockClear();});
 
 it.each([true,false])("dispatches the actual sacrifice decision (%s)",accept=>{
   render(<OptionalEffectModalContent waitingFor={wait} presentation={presentation} dispatch={dispatch}/>);
-  expect(screen.getByRole("button",{name:"Sacrifice enchantment",exact:true})).toBeInTheDocument();
-  expect(screen.getByRole("button",{name:"Take damage",exact:true})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:accept?"Sacrifice enchantment":"Take damage",exact:true}));
+  expect(screen.getByRole("button",{name:/^Sacrifice enchantment$/})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:/^Take damage$/})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:accept?/^Sacrifice enchantment$/:/^Take damage$/}));
   expect(dispatch).toHaveBeenCalledExactlyOnceWith({type:"DecideOptionalEffect",data:{accept}});
 });
 
 it("labels the exact engine wait when a legacy projection is missing",()=>{
   render(<OptionalEffectModalContent waitingFor={wait} dispatch={dispatch}/>);
-  expect(screen.getByRole("button",{name:"Sacrifice enchantment",exact:true})).toBeInTheDocument();
-  expect(screen.getByRole("button",{name:"Take damage",exact:true})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:/^Sacrifice enchantment$/})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:/^Take damage$/})).toBeInTheDocument();
 });
 
 it.each([
@@ -39,8 +39,8 @@ it.each([
   {...wait,data:{...wait.data,description:"You may draw a card."}}
 ])("does not relabel an unrelated generic choice", waitingFor => {
   render(<OptionalEffectModalContent waitingFor={waitingFor} dispatch={dispatch}/>);
-  expect(screen.getByRole("button",{name:"Yes",exact:true})).toBeInTheDocument();
-  expect(screen.getByRole("button",{name:"No",exact:true})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:/^Yes$/})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:/^No$/})).toBeInTheDocument();
 });
 
 it("keeps remembered sacrifice and damage consequences explicit",()=>{
@@ -50,7 +50,7 @@ it("keeps remembered sacrifice and damage consequences explicit",()=>{
   }}};
   render(<OptionalEffectModalContent waitingFor={waitingFor} presentation={presentation} dispatch={dispatch}/>);
   fireEvent.click(screen.getByRole("checkbox",{name:"Don't ask again this game"}));
-  expect(screen.getByRole("button",{name:"Always sacrifice enchantment",exact:true})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"Always take damage",exact:true}));
+  expect(screen.getByRole("button",{name:/^Always sacrifice enchantment$/})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:/^Always take damage$/}));
   expect(dispatch).toHaveBeenCalledExactlyOnceWith({type:"DecideOptionalEffectAndRemember",data:{choice:{type:"Decline"},scope:{type:"ExactInstance"}}});
 });
