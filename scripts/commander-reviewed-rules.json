@@ -46040,6 +46040,166 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "nurgle's conscription",
+      "identity": {
+        "name": "Nurgle's Conscription",
+        "scryfall_oracle_id": "967f0c23-7af2-4e86-9ebc-dc2f8856c7c5",
+        "oracle_text": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": null,
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Owned",
+                    "controller": "Opponent"
+                  },
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": true,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZoneAll",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "description": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+            "duration": null,
+            "effect": {
+              "destination": "Battlefield",
+              "enter_tapped": true,
+              "enter_transformed": false,
+              "enters_attacking": false,
+              "enters_under": "You",
+              "origin": null,
+              "owner_library": false,
+              "target": {
+                "controller": null,
+                "properties": [
+                  {
+                    "controller": "Opponent",
+                    "type": "Owned"
+                  },
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "ChangeZone"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "destination": "Exile",
+                "origin": "Graveyard",
+                "target": {
+                  "type": "ParentTargetOwner"
+                },
+                "type": "ChangeZoneAll"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
     }
   ],
   "reviewed_exports": [

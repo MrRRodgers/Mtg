@@ -12547,6 +12547,40 @@ fn parse_oracle_pipeline(
             }
         }
     }
+    // CR 108.3 + CR 404.1 + CR 608.2c: a targeted card in an opponent's
+    // graveyard identifies that graveyard's owner. The reanimated permanent
+    // changes controller, so the following mass move must read its owner,
+    // not the object itself or its new battlefield controller.
+    if oracle_text.trim() == "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard." {
+        use crate::types::zones::EtbTapState;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if matches!(root.effect.as_ref(), Effect::ChangeZone {
+                destination: Zone::Battlefield,
+                target: TargetFilter::Typed(filter),
+                enters_under: Some(ControllerRef::You),
+                enter_tapped: EtbTapState::Tapped,
+                ..
+            } if filter.type_filters == vec![TypeFilter::Creature]
+                && filter.controller.is_none()
+                && filter.properties == vec![
+                    FilterProp::Owned { controller: ControllerRef::Opponent },
+                    FilterProp::InZone { zone: Zone::Graveyard }
+                ]) {
+                if let Some(tail) = root.sub_ability.as_deref_mut().filter(|node| node.sub_ability.is_none() && node.else_ability.is_none()) {
+                    if let Effect::ChangeZoneAll {
+                        origin: Some(Zone::Graveyard),
+                        destination: Zone::Exile,
+                        target,
+                        ..
+                    } = tail.effect.as_mut() {
+                        if *target == TargetFilter::ParentTarget {
+                            *target = TargetFilter::ParentTargetOwner;
+                        }
+                    }
+                }
+            }
+        }
+    }
     // CR 115.1a + CR 608.2b/c/h: "that creature's power" is a live
     // read of the already-announced target, not an untargeted cost-paid
     // object. Keep the single real target, and compare signed power strictly

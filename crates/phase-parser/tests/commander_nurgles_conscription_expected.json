@@ -1,0 +1,67 @@
+{
+  "abilities": [
+    {
+      "kind": "Spell",
+      "effect": {
+        "type": "ChangeZone",
+        "origin": null,
+        "destination": "Battlefield",
+        "target": {
+          "type": "Typed",
+          "type_filters": [
+            "Creature"
+          ],
+          "controller": null,
+          "properties": [
+            {
+              "type": "Owned",
+              "controller": "Opponent"
+            },
+            {
+              "type": "InZone",
+              "zone": "Graveyard"
+            }
+          ]
+        },
+        "owner_library": false,
+        "enter_transformed": false,
+        "enters_under": "You",
+        "enter_tapped": true,
+        "enters_attacking": false
+      },
+      "cost": null,
+      "sub_ability": {
+        "kind": "Spell",
+        "effect": {
+          "type": "ChangeZoneAll",
+          "origin": "Graveyard",
+          "destination": "Exile",
+          "target": {
+            "type": "ParentTargetOwner"
+          }
+        },
+        "cost": null,
+        "sub_ability": null,
+        "duration": null,
+        "description": null,
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      },
+      "duration": null,
+      "description": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+      "target_prompt": null,
+      "condition": null,
+      "optional_targeting": false,
+      "optional": false,
+      "forward_result": false
+    }
+  ],
+  "triggers": [],
+  "static_abilities": [],
+  "replacements": [],
+  "parse_warnings": [],
+  "casting_options": []
+}
