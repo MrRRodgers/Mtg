@@ -22,6 +22,7 @@ import { installChunkReloadHandler } from "./pwa/chunkReloadHandler";
 import { installTauriExternalLinkHandler } from "./services/externalLinks";
 import { importLegacyStorage, markRemoteLoadOk } from "./services/legacyMigration";
 import { installTelemetry } from "./services/telemetryEvents";
+import { installAndroidFullscreenLifecycle } from "./services/matchFullscreen";
 import { initializeHostPlatform } from "./services/platform";
 import { observeCommittedLocalMatch } from "./services/localMatchLifecycle";
 import { useGameStore } from "./stores/gameStore";
@@ -33,6 +34,7 @@ export async function bootstrap(): Promise<void> {
   installHiddenDocumentMotion();
 
   await initializeHostPlatform();
+  installAndroidFullscreenLifecycle();
 
   // Cloud-sync restores its Supabase session from an App effect, so migration
   // must finish before React mounts and that effect can observe localStorage.
