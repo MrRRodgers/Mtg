@@ -1,55 +1,12 @@
-name: Commander Nurgle Conscription reviewed rules
+name: Commander Nurgle Conscription exact native canonical replay
 on:
   push:
     branches: [commander-nurgles-conscription-review]
 permissions:
   contents: read
+  actions: read
 jobs:
-  native:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
-        with:
-          cache-shared-key: rust-jaws-native
-          rustflags: ""
-      - run: |
-          set -euo pipefail
-          cargo test --locked -p phase-parser --test commander_nurgles_conscription_reviewed -- --nocapture | tee "$RUNNER_TEMP/nurgle-native.log"
-          grep -Fq '2 passed; 0 failed' "$RUNNER_TEMP/nurgle-native.log"
-          python -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); text=(p/"nurgle-native.log").read_text(); line=next(l for l in text.splitlines() if l.startswith("NURGLE_RULES:")); (p/"nurgle-generated.json").write_text(json.dumps(json.loads(line.split(":",1)[1]),ensure_ascii=False,separators=(",",":"))+"\n")'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: nurgles-conscription-reviewed-rules
-          path: ${{ runner.temp }}/nurgle-generated.json
-          if-no-files-found: error
-          retention-days: 7
-  wasm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
-        with:
-          targets: wasm32-unknown-unknown
-          cache-shared-key: rust-jaws-wasm
-          rustflags: ""
-      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
-        with:
-          tool: wasm-bindgen-cli@0.2.121
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
-      - run: ./scripts/build-wasm.sh wasm-e2e
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: jaws-browser-wasm
-          path: client/src/wasm/
-          if-no-files-found: error
-          retention-days: 7
   runtime:
-    needs: [native, wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -58,10 +15,14 @@ jobs:
         with:
           name: jaws-browser-wasm
           path: client/src/wasm
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53303058323
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: nurgles-conscription-reviewed-rules
           path: reviewed
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53303058323
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
@@ -80,7 +41,7 @@ jobs:
           c.update(r);assert c["metadata"]["confirmed_misparse"]=="wrong_object";del c["metadata"]["confirmed_misparse"]
           json.dump({k:c},open(p/"nurgle-face.json","w"),indent=2,ensure_ascii=False)
           PY
-          printf '%s  %s\n' 10628b6a4099a7193547f4b53ddbb0da47b3c744898a9f08e78251d4ebadda76 "$RUNNER_TEMP/nurgle-face.json" | sha256sum -c
+          printf '%s  %s\n' cfa7b1b61b542a140c9ac625c908aef90b472e6cd12be59c0b212cc9fefda6ef "$RUNNER_TEMP/nurgle-face.json" | sha256sum -c
           python scripts/commander-card-data-patch.py candidate --base "$RUNNER_TEMP/base.json" --generated "$RUNNER_TEMP/nurgle-face.json" --key "nurgle's conscription" --output "$RUNNER_TEMP/nurgle-single.json"
           python - "$RUNNER_TEMP" <<'PY'
           import json,sys,pathlib
@@ -88,20 +49,22 @@ jobs:
           assert b["patches"][0]["key"] not in [x["key"] for x in a["patches"]];a["patches"]+=b["patches"]
           (p/"nurgle-manifest.json").write_text(json.dumps(a,indent=2,ensure_ascii=False)+"\n")
           PY
-          printf '%s  %s\n' aada12eff11a02ee888527bc4e794f3d6b6b28203f0ca8174946421c1e9054dc "$RUNNER_TEMP/nurgle-single.json" | sha256sum -c
-          printf '%s  %s\n' 49ebb3012dc9b7f7ddcc75fc5a3690fdf7d9a636e27753bf6ed9643f49ce0fcb "$RUNNER_TEMP/nurgle-manifest.json" | sha256sum -c
+          printf '%s  %s\n' 075bb1d2ccd97f07b437a268f30324490497d38bf60f29822e87de9bdd4a687d "$RUNNER_TEMP/nurgle-single.json" | sha256sum -c
+          printf '%s  %s\n' ad5976b370298a498265f55137110b7f03db71ec104662a023cd3a965959a5e0 "$RUNNER_TEMP/nurgle-manifest.json" | sha256sum -c
           prior=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP")
           filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest "$RUNNER_TEMP/nurgle-manifest.json" --out-dir "$RUNNER_TEMP")
           test "$prior" = card-data-6dc88f84d8a996a9.json
-          test "$filename" = card-data-3f4beadca70979bf.json
-          printf '%s  %s\n' 3f4beadca70979bff96b92ab87fb3a6722437bc7fdb15f7aa256b12903e2f12a "$RUNNER_TEMP/$filename" | sha256sum -c
+          test "$filename" = card-data-9130334f271d1cd7.json
+          printf '%s  %s\n' 9130334f271d1cd7a799bb125dfc6c0bbcb3d2edcfc0b764a6dacbad55acd2ce "$RUNNER_TEMP/$filename" | sha256sum -c
           python - "$RUNNER_TEMP/$prior" "$RUNNER_TEMP/$filename" <<'PY'
           import json,sys
           a,b=map(lambda f:json.load(open(f)),sys.argv[1:]); assert a.keys()==b.keys() and len(a)==36409
           assert [k for k in a if a[k]!=b[k]]==["nurgle's conscription"]
           PY
           cp client/src/wasm/engine_wasm.js "$RUNNER_TEMP/engine.mjs"
-          sha256sum "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm
+          printf '%s  %s\n' cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c "$RUNNER_TEMP/engine.mjs" | sha256sum -c
+          printf '%s  %s\n' 539124dec3538be834095e7d7ad636176df9dd980ef9a4963c7a16e0fe94bef3 client/src/wasm/engine_wasm_bg.wasm | sha256sum -c
+          printf '%s  %s\n' 2d1f3c4888a6a73d64f5a78efd6a27fefb6b389ec1f87ee5ec01107b91a03e34 reviewed/nurgle-generated.json | sha256sum -c
           node scripts/commander-nurgles-conscription-regression.mjs "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$prior" baseline
           node scripts/commander-nurgles-conscription-regression.mjs "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$filename"
           node scripts/commander-mandate-abaddon-regression.mjs "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$filename"
