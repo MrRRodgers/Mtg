@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "id": 263,
+      "date": "2027-01-02",
+      "title": "Commander Table: Hungry Lynx, Mandate of Abaddon and Nurgle’s Conscription",
+      "tags": [
+        "card-fixes"
+      ],
+      "body": "• Hungry Lynx now correctly gives protection from Rats to all Cats you control, including noncreature Cats. Protection also recognizes changeling spells with the right creature type.\n• Mandate of Abaddon now destroys creatures with strictly less current power than the creature you chose, including changes made in response. If the target becomes illegal, the spell does nothing. Negative and zero power are compared correctly.\n• Nurgle’s Conscription now brings the selected enemy creature onto your battlefield tapped, then exiles the rest of its original owner's graveyard. Other graveyards remain untouched; an illegal target causes the spell to fizzle.\n• Verified all three cards in four-player rules scenarios. Preconstructed deck coverage now measures 95.46% across the 206-deck catalog (+6 supported entries)."
+    },
+    {
       "id": 262,
       "date": "2027-01-02",
       "title": "Commander Table: clearer card previews and safer mobile combat",

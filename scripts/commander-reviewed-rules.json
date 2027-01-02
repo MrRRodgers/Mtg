@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "review_base_sha256": "18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8",
-  "generated_export_sha256": "6bdbd552df7b77e49d20bff718649a21b0a5f3fde3315c6f46f6144d2a25bbda",
+  "generated_export_sha256": "70d649174a3d1ffd6ec7ab1fe588d786085db1ff8f7ccaa8dccb021c8ea4d7c4",
   "patches": [
     {
       "key": "adarkar valkyrie",
@@ -19094,6 +19094,371 @@
         "replacements": [],
         "parse_warnings": []
       }
+    },
+    {
+      "key": "hungry lynx",
+      "identity": {
+        "name": "Hungry Lynx",
+        "scryfall_oracle_id": "a5fdc358-25de-4a5b-b965-53a01df6019c",
+        "oracle_text": "Cats you control have protection from Rats. (They can't be blocked, targeted, or dealt damage by Rats.)\nAt the beginning of your end step, target opponent creates a 1/1 black Rat creature token with deathtouch.\nWhenever a Rat dies, put a +1/+1 counter on each Cat you control.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Green"
+          ],
+          "generic": 1
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Cat"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 2
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [],
+        "triggers": [
+          {
+            "mode": "Phase",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "Token",
+                "name": "Rat",
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "types": [
+                  "Creature",
+                  "Rat"
+                ],
+                "colors": [
+                  "Black"
+                ],
+                "keywords": [
+                  "Deathtouch"
+                ],
+                "tapped": false,
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "owner": {
+                  "type": "Typed",
+                  "type_filters": [],
+                  "controller": "Opponent",
+                  "properties": []
+                },
+                "enters_attacking": false
+              },
+              "declares_chosen_group": 2147483648,
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": null,
+            "origin": null,
+            "destination": null,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": "End",
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "At the beginning of your end step, target opponent creates a 1/1 black Rat creature token with deathtouch.",
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "condition": null,
+            "batched": false
+          },
+          {
+            "mode": "ChangesZone",
+            "execute": {
+              "kind": "Spell",
+              "effect": {
+                "type": "PutCounterAll",
+                "counter_type": "P1P1",
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Cat"
+                    }
+                  ],
+                  "controller": "You",
+                  "properties": []
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "valid_card": {
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Rat"
+                }
+              ],
+              "controller": null,
+              "properties": []
+            },
+            "origin": "Battlefield",
+            "destination": "Graveyard",
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "phase": null,
+            "optional": false,
+            "damage_kind": "Any",
+            "secondary": false,
+            "valid_target": null,
+            "valid_source": null,
+            "description": "Whenever a Rat dies, put a +1/+1 counter on each Cat you control.",
+            "constraint": null,
+            "condition": null,
+            "batched": false
+          }
+        ],
+        "static_abilities": [
+          {
+            "mode": "Continuous",
+            "affected": {
+              "type": "Typed",
+              "type_filters": [
+                "Creature",
+                {
+                  "Subtype": "Cat"
+                }
+              ],
+              "controller": "You",
+              "properties": []
+            },
+            "modifications": [
+              {
+                "type": "AddKeyword",
+                "keyword": {
+                  "Protection": {
+                    "CardType": "rats"
+                  }
+                }
+              }
+            ],
+            "condition": null,
+            "affected_zone": null,
+            "effect_zone": null,
+            "active_zones": [],
+            "characteristic_defining": false,
+            "description": "Cats you control have protection from Rats."
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [],
+        "triggers": [
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": {
+              "type": "OnlyDuringYourTurn"
+            },
+            "damage_kind": "Any",
+            "description": "At the beginning of your end step, target opponent creates a 1/1 black Rat creature token with deathtouch.",
+            "destination": null,
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "declares_chosen_group": 2147483648,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "colors": [
+                  "Black"
+                ],
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "enters_attacking": false,
+                "keywords": [
+                  "Deathtouch"
+                ],
+                "name": "Rat",
+                "owner": {
+                  "controller": "Opponent",
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": []
+                },
+                "power": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "tapped": false,
+                "toughness": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "type": "Token",
+                "types": [
+                  "Creature",
+                  "Rat"
+                ]
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "Phase",
+            "optional": false,
+            "origin": null,
+            "phase": "End",
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": null,
+            "valid_source": null,
+            "valid_target": null
+          },
+          {
+            "batched": false,
+            "condition": null,
+            "constraint": null,
+            "damage_kind": "Any",
+            "description": "Whenever a Rat dies, put a +1/+1 counter on each Cat you control.",
+            "destination": "Graveyard",
+            "execute": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "count": {
+                  "type": "Fixed",
+                  "value": 1
+                },
+                "counter_type": "P1P1",
+                "target": {
+                  "controller": "You",
+                  "properties": [],
+                  "type": "Typed",
+                  "type_filters": [
+                    {
+                      "Subtype": "Cat"
+                    }
+                  ]
+                },
+                "type": "PutCounterAll"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "mode": "ChangesZone",
+            "optional": false,
+            "origin": "Battlefield",
+            "phase": null,
+            "secondary": false,
+            "trigger_zones": [
+              "Battlefield"
+            ],
+            "valid_card": {
+              "controller": null,
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Rat"
+                }
+              ]
+            },
+            "valid_source": null,
+            "valid_target": null
+          }
+        ],
+        "static_abilities": [
+          {
+            "active_zones": [],
+            "affected": {
+              "controller": "You",
+              "properties": [],
+              "type": "Typed",
+              "type_filters": [
+                {
+                  "Subtype": "Cat"
+                }
+              ]
+            },
+            "affected_zone": null,
+            "characteristic_defining": false,
+            "condition": null,
+            "description": "Cats you control have protection from Rats.",
+            "effect_zone": null,
+            "mode": "Continuous",
+            "modifications": [
+              {
+                "keyword": {
+                  "Protection": {
+                    "CardType": "rats"
+                  }
+                },
+                "type": "AddKeyword"
+              }
+            ]
+          }
+        ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
     },
     {
       "key": "ian the reckless",
@@ -45494,6 +45859,343 @@
             "description": "Other Zombies have \"{B}: Regenerate ~.\""
           }
         ],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "mandate of abaddon",
+      "identity": {
+        "name": "Mandate of Abaddon",
+        "scryfall_oracle_id": "20582c7b-edd3-4189-98ec-8fabd39034b0",
+        "oracle_text": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "TargetOnly",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "declares_chosen_group": 0,
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DestroyAll",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "PtComparison",
+                      "stat": "Power",
+                      "scope": "Current",
+                      "comparator": "LE",
+                      "value": {
+                        "type": "Offset",
+                        "inner": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "Power",
+                            "scope": {
+                              "type": "CostPaidObject"
+                            }
+                          }
+                        },
+                        "offset": -1
+                      }
+                    }
+                  ]
+                },
+                "cant_regenerate": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "declares_chosen_group": 0,
+            "description": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "controller": "You",
+                "properties": [],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "TargetOnly"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "cant_regenerate": false,
+                "target": {
+                  "controller": null,
+                  "properties": [
+                    {
+                      "comparator": "LT",
+                      "scope": "Current",
+                      "stat": "Power",
+                      "type": "PtComparison",
+                      "value": {
+                        "qty": {
+                          "scope": {
+                            "type": "Target"
+                          },
+                          "target_slot": "ReadsAnnounced",
+                          "type": "Power"
+                        },
+                        "type": "Ref"
+                      }
+                    }
+                  ],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "DestroyAll"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "nurgle's conscription",
+      "identity": {
+        "name": "Nurgle's Conscription",
+        "scryfall_oracle_id": "967f0c23-7af2-4e86-9ebc-dc2f8856c7c5",
+        "oracle_text": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Instant"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": null,
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": null,
+                "properties": [
+                  {
+                    "type": "Owned",
+                    "controller": "Opponent"
+                  },
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enters_under": "You",
+              "enter_tapped": true,
+              "enters_attacking": false
+            },
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "ChangeZoneAll",
+                "origin": "Graveyard",
+                "destination": "Exile",
+                "target": {
+                  "type": "ParentTarget"
+                }
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false
+            },
+            "duration": null,
+            "description": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "description": "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.",
+            "duration": null,
+            "effect": {
+              "destination": "Battlefield",
+              "enter_tapped": true,
+              "enter_transformed": false,
+              "enters_attacking": false,
+              "enters_under": "You",
+              "origin": null,
+              "owner_library": false,
+              "target": {
+                "controller": null,
+                "properties": [
+                  {
+                    "controller": "Opponent",
+                    "type": "Owned"
+                  },
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "ChangeZone"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "destination": "Exile",
+                "origin": "Graveyard",
+                "target": {
+                  "type": "ParentTargetOwner"
+                },
+                "type": "ChangeZoneAll"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
         "replacements": [],
         "parse_warnings": []
       },
