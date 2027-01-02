@@ -27,6 +27,10 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
       - name: Witness the old behavior with the same new browser test
         working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+          CARD_DATA_URL: /Mtg/card-data-48c0d6a4f7b61320.json
+          CARD_DATA_FILENAME: card-data-48c0d6a4f7b61320.json
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
