@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { devices, expect, test } from "@playwright/test";
-import { BOLT_SAVE, openSave, savedGame } from "./phoneLayoutState";
+import { BOLT_SAVE, database, openSave, savedGame } from "./phoneLayoutState";
 import { expectReach44 } from "./hitTargetReach";
 
 test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
@@ -198,3 +198,52 @@ for (const viewport of [
     });
   });
 }
+
+
+test.describe("Portrait mixed targets never cover a legal permanent", () => {
+  test.use({ viewport: { width: 412, height: 839 } });
+  test("Kaervek / Dan Lewis: the player buttons and Kederekt Parasite are separately reachable", async ({ page }) => {
+    await page.route("**/audio/**", route => route.abort());
+    // A second real engine-authored fixture: Kaervek's mandatory trigger after
+    // seat 2 casts Dan Lewis. The old portrait full-width player-choice footer
+    // physically intercepted a tap intended for Kederekt Parasite (id 402).
+    const save = gunzipSync(readFileSync(new URL("./fixtures/commanderKaervekUndoSave.json.gz", import.meta.url))).toString("utf8");
+    const cards = { ...database };
+    for (const name of ["kaervek the merciless", "kederekt parasite", "grizzly bears", "dan lewis",
+      "isamaru, hound of konda", "rograkh, son of rohgahh", "hope of ghirapur", "swamp", "mountain", "plains", "wastes"]) {
+      const record = readFileSync(new URL(`../../crates/engine/tests/fixtures/integration_cards/${name[0]}.jsonl`, import.meta.url), "utf8")
+        .split("\n").find(line => line.startsWith(`{"key":${JSON.stringify(name)},`));
+      if (!record) throw new Error("Missing fixture card: " + name);
+      Object.assign(cards, { [name]: JSON.parse(record).card });
+    }
+    await openSave(page, save, "auto", { priorityPassingMode: "FullControl", phaseStops: [] }, cards);
+    const collapse = page.getByRole("button", { name: "Collapse stack panel" });
+    if (await collapse.isVisible()) await collapse.tap();
+    const initial = (await savedGame(page)).waiting_for;
+    expect(initial?.type).toBe("TriggerTargetSelection");
+    const playerChoices = page.locator("[data-board-choice-actions] button");
+    await expect(playerChoices).toHaveCount(4);
+    for (const choice of await playerChoices.all()) {
+      await expectReach44(choice);
+      await expect.poll(() => choice.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return !!hit && button.contains(hit);
+      })).toBe(true);
+    }
+    for (const id of [402, 403]) {
+      const creature = page.locator(`[data-permanent-card="${id}"]`);
+      await expect(creature).toBeVisible();
+      await expect.poll(() => creature.evaluate(card => {
+        const rect = card.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return !!hit && card.contains(hit);
+      })).toBe(true);
+    }
+    expect((await savedGame(page)).waiting_for).toEqual(initial);
+    // Now make an intentional different choice by tapping the player control.
+    await playerChoices.nth(1).tap();
+    await expect.poll(async () => (await savedGame(page)).waiting_for?.type).not.toBe("TriggerTargetSelection");
+    expect((await savedGame(page)).objects[402]?.zone).toBe("Battlefield");
+  });
+});
