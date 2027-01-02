@@ -1,0 +1,54 @@
+name: Commander opponent reading localization proof
+on:
+  push:
+    branches: [proof/commander-opponent-reading-i18n-20270102]
+permissions:
+  contents: read
+  actions: read
+env:
+  VITE_BASE_PATH: /Mtg/
+  CARD_DATA_FILENAME: card-data-cb79328a56c90e8e.json
+  CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
+  NODE_OPTIONS: --max-old-space-size=4096
+  DATA_BASE_URL: https://data.phase-rs.dev
+  AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+  OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53247459558
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53247459558
+          name: jaws-playable-web
+          path: ${{ runner.temp }}/urgent-pages
+      - name: Verify exact urgent stabilization engine and database
+        run: |
+          echo 'f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b  client/src/wasm/engine_wasm_bg.wasm' | sha256sum -c -
+          cd "$RUNNER_TEMP/urgent-pages"
+          echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  card-data-cb79328a56c90e8e.json' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/urgent-pages/card-data-cb79328a56c90e8e.json" client/public/
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: TypeScript and exact app build
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tsc -b
+          pnpm exec vitest run --coverage.enabled=false src/components/stack/__tests__/OpponentSpellPreview.test.tsx

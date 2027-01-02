@@ -192,7 +192,7 @@ function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boo
         }}
         onKeyUp={(event) => event.stopPropagation()}
         className="min-h-11 min-w-11 rounded border border-slate-500/80 bg-slate-800 px-3 text-xs font-semibold hover:bg-slate-700"
-        aria-label={hold ? "Done reading opponent card" : t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{hold ? "Done" : t("stack.skipPreview", { defaultValue: "Skip" })}</button>
+        aria-label={hold ? t("stack.doneReadingOpponentCard", { defaultValue: "Done reading opponent card" }) : t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{hold ? t("stack.doneOpponentPreview", { defaultValue: "Done" }) : t("stack.skipPreview", { defaultValue: "Skip" })}</button>
     </aside>
   );
   if (!hold) return contents;

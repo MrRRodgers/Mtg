@@ -1652,7 +1652,7 @@ function PacingSection({
       <div className="flex flex-col gap-5">
         <label className="flex min-h-11 items-center gap-3 text-sm text-slate-200">
           <input type="checkbox" checked={pauseToRead} onChange={event => setPauseToRead(event.target.checked)} />
-          <span>Keep opponent cards open until dismissed<span className="block text-xs font-normal text-slate-400">Tap outside the card or Done to dismiss. Play continues; required choices take priority.</span></span>
+          <span>{t("pacing.keepOpponentCardsOpen")}<span className="block text-xs font-normal text-slate-400">{t("pacing.keepOpponentCardsOpenDescription")}</span></span>
         </label>
         <MultiplierSlider
           label={t("pacing.animationSpeed")}

@@ -988,6 +988,8 @@
     "originalAbility": "Original ability text"
   },
   "stack": {
+    "doneReadingOpponentCard": "Done reading opponent card",
+    "doneOpponentPreview": "Done",
     "activatedAbility": "Activated ability",
     "activatedAbilityNumber": "Activated ability {{number}}",
     "triggeredAbility": "Triggered ability",
