@@ -90,4 +90,13 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 3 https://mrrrodgers.github.io/Mtg/card-data-48c0d6a4f7b61320.json -o "$RUNNER_TEMP/champion/db.json"
           printf '%s  %s\n' 48c0d6a4f7b613206357f154bc15d9efbc2c108d09010e9855b889f49fc5d404 "$RUNNER_TEMP/champion/db.json" | sha256sum -c
-          node scripts/commander-champion-regression.mjs "$RUNNER_TEMP/champion/engine.mjs" "$RUNNER_TEMP/champion/engine.wasm" "$RUNNER_TEMP/champion/db.json" "$RUNNER_TEMP/champion/champion-rules.json"
+          python - "$RUNNER_TEMP/champion" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          db=json.loads((root/'db.json').read_bytes())
+          rules=json.loads((root/'champion-rules.json').read_bytes())
+          db['champion of stray souls'].update(rules)
+          (root/'merged-db.json').write_text(json.dumps(db,ensure_ascii=False,separators=(',',':')))
+          PY
+          node scripts/commander-champion-regression.mjs "$RUNNER_TEMP/champion/engine.mjs" "$RUNNER_TEMP/champion/engine.wasm" "$RUNNER_TEMP/champion/merged-db.json" "$RUNNER_TEMP/champion/champion-rules.json"

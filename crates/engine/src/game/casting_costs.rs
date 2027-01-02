@@ -28512,6 +28512,25 @@ pub fn enter_payment_step(
             let max = tap_x_max.map_or(max, |tap_max| max.min(tap_max));
             let max =
                 tighten_activation_tap_x_max(state, player, pending, &excluded_sources, min, max);
+            // CR 601.2b-c + 602.2b: the announced sacrifice X also requires
+            // X distinct legal targets at announcement. Do not advertise a
+            // value payable with creatures but impossible to target.
+            let max = if pending.activation_cost.as_ref().is_some_and(|cost| {
+                activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            }) {
+                (min..=max).rev().find(|&x| {
+                    let mut trial = pending.as_ref().clone();
+                    trial.ability.chosen_x = Some(x);
+                    let constraints = if trial.target_constraints.is_empty() {
+                        trial.ability.target_constraints.as_slice()
+                    } else {
+                        trial.target_constraints.as_slice()
+                    };
+                    target_declaration_is_feasible(state, player, &trial, constraints)
+                }).unwrap_or(0)
+            } else {
+                max
+            };
             let ((min, max), searched) = graveyard_exile_x_range_once(
                 state,
                 pending,

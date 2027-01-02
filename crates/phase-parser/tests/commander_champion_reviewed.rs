@@ -17,6 +17,8 @@ fn champion_graveyard_activation_zone_and_variable_target_count() {
     assert_eq!(second["effect"]["target"]["type"], "SelfRef");
     assert_eq!(second["effect"]["position"]["type"], "Top");
     let actual = json!({"abilities":parsed.abilities,"triggers":parsed.triggers,"static_abilities":parsed.statics,"replacements":parsed.replacements,"parse_warnings":parsed.parse_warnings,"casting_options":parsed.casting_options});
+    let expected: serde_json::Value = serde_json::from_str(include_str!("commander_champion_expected.json")).unwrap();
+    assert_eq!(actual, expected);
     println!("CHAMPION_RULES:{}", actual);
 }
 
