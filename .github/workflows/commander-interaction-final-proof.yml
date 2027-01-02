@@ -1,0 +1,228 @@
+name: Commander combined interaction nonpublishing proof
+on:
+  push:
+    branches: [proof/commander-interaction-final-20270102]
+permissions:
+  contents: read
+  actions: read
+env:
+  VITE_BASE_PATH: /Mtg/
+  CARD_DATA_FILENAME: card-data-cb79328a56c90e8e.json
+  CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
+  NODE_OPTIONS: --max-old-space-size=4096
+  DATA_BASE_URL: https://data.phase-rs.dev
+  AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+  OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53257613361
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53257613361
+          name: jaws-playable-web
+          path: ${{ runner.temp }}/prior-pages
+      - name: Verify exact published engine and database
+        run: |
+          echo 'f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b  client/src/wasm/engine_wasm_bg.wasm' | sha256sum -c -
+          cd "$RUNNER_TEMP/prior-pages"
+          echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  card-data-cb79328a56c90e8e.json' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/prior-pages/card-data-cb79328a56c90e8e.json" client/public/
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Full production units and exact combined app
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false \
+            src/components/setup/__tests__/DeckRulesReadiness.test.tsx \
+            src/components/modal/__tests__/AlternativeCostModal.test.tsx \
+            src/components/modal/__tests__/OptionalEffectModal.enchanters-bane.test.tsx \
+            src/components/modal/__tests__/DigRestSplitModal.test.tsx \
+            src/pages/__tests__/GameSetupPage.test.tsx \
+            src/pages/__tests__/MyDecksPage.importLink.test.tsx \
+            src/components/chrome/__tests__/AppShell.responsiveDraft.test.tsx \
+            src/components/menu/__tests__/ImportDeckModal.test.tsx \
+            src/components/menu/home/__tests__/HomeDashboard.visualPacks.test.tsx \
+            src/components/menu/home/__tests__/PlayerProfileCard.test.tsx \
+            src/services/__tests__/profileTransfer.test.ts \
+            src/components/menu/__tests__/MyDecks.test.tsx \
+            src/pages/__tests__/GameSetupPage.startingLife.test.tsx \
+            src/pages/__tests__/GameSetupPage.archenemySeat.test.tsx \
+            src/components/chrome/__tests__/navIcons.basePath.test.tsx \
+            src/pwa/__tests__/registerServiceWorker.test.ts \
+            src/pages/__tests__/MenuPage.android.test.tsx \
+            src/utils/__tests__/device.test.ts \
+            src/game/controllers/__tests__/aiController.test.ts \
+            src/game/controllers/__tests__/gameLoopController.passTurnLoop.test.tsx \
+            src/services/__tests__/deckMatchRecords.test.ts \
+            src/hooks/__tests__/useConcedeHandler.test.tsx \
+            src/providers/__tests__/GameProvider.localResumePersistence.test.tsx \
+            src/providers/__tests__/GameProvider.hordeDeckList.test.tsx \
+            src/components/ui/__tests__/LanguageFlag.test.tsx \
+            src/components/chrome/__tests__/HostControlTile.test.tsx \
+            src/components/log/__tests__/GameLogPanel.test.tsx \
+            src/components/board/__tests__/BattlefieldBackground.test.tsx \
+            src/stores/__tests__/gameStoreCommitGate.test.ts \
+            src/stores/__tests__/gameStoreUndoLog.test.ts \
+            src/stores/__tests__/gameStore.test.ts \
+            src/game/__tests__/undoInFlightWork.test.tsx \
+            src/game/__tests__/undoCheckpoints.test.ts \
+            src/hooks/__tests__/useKeyboardShortcuts.test.tsx \
+            src/components/board/__tests__/UndoButton.test.tsx \
+            src/pages/__tests__/GamePage.freeRevealMulligan.test.tsx \
+            src/pages/__tests__/GamePage.bracketViolation.test.tsx \
+            src/components/hand/__tests__/PlayerHand.holdPatch.test.tsx \
+            src/components/stack/__tests__/OpponentSpellPreview.test.tsx \
+            src/components/animation/cardVfx/__tests__/cardAnchors.test.ts \
+            src/pwa/__tests__/multiplayerGuard.test.ts \
+            src/pwa/__tests__/chunkReloadHandler.test.ts \
+            src/utils/__tests__/screenScale.test.ts \
+            src/components/chrome/__tests__/FullscreenButton.test.tsx \
+            src/services/__tests__/matchFullscreen.test.ts \
+            src/components/settings/__tests__/PreferencesModal.cardAnimationStyle.test.tsx \
+            src/adapter/__tests__/wasm-adapter.test.ts \
+            src/adapter/__tests__/engine-worker-client.test.ts \
+            src/providers/__tests__/GameProvider.nativeEngine.test.tsx \
+            src/providers/__tests__/GameProvider.dandanPile.test.tsx \
+            src/providers/__tests__/GameProvider.savedDeckDeclarations.test.tsx \
+            src/providers/__tests__/GameProvider.p2pHostLifecycle.test.tsx \
+            src/providers/__tests__/GameProvider.sharedCodec.test.tsx \
+            src/hooks/__tests__/useResumables.test.tsx \
+            src/services/__tests__/gamePersistence.test.ts \
+            src/services/__tests__/gamePersistenceStore.test.ts \
+            src/services/__tests__/gamePersistenceCleanup.test.ts \
+            src/components/card/__tests__/CardPreview.test.tsx \
+            src/hooks/__tests__/useCardImage*.test.tsx \
+            src/components/card/__tests__/CardImage.test.tsx \
+            src/components/card/__tests__/DecodedCardImage.test.tsx \
+            src/components/card/__tests__/CardArtFallback.reload.test.tsx \
+            src/components/modal/__tests__/NamedChoiceModal.test.tsx \
+            src/components/modal/__tests__/CascadeChoiceModal.test.tsx \
+            src/components/modal/__tests__/FreeCastWindowModal.test.tsx \
+            src/components/stack/__tests__/StackDisplayTargetingPrompt.test.tsx \
+            src/components/stack/__tests__/StackDisplayCalloutFit.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.test.tsx \
+            src/components/targeting/__tests__/TargetingOverlay.priorChoices.test.tsx \
+            src/components/modal/__tests__/ChooseFromZoneModal.test.tsx \
+            src/network/__tests__/protocol.test.ts \
+            src/audio/__tests__/AudioManager.test.ts \
+            src/audio/__tests__/AudioManagerDisabled.test.ts \
+            src/audio/__tests__/themeRegistry.test.ts \
+            src/components/chrome/__tests__/VolumeControl.test.tsx \
+            src/startup/__tests__/preloadAssets.test.ts \
+            src/components/board/__tests__/ActionRailStatusRow.test.tsx \
+            src/components/board/__tests__/ActionButton.test.tsx \
+            src/components/controls/__tests__/MobilePhaseChip.test.tsx \
+            src/components/hud/__tests__/PlayerHud.test.tsx \
+            src/animation/__tests__/hiddenDocumentMotion.test.tsx \
+            src/game/__tests__/promptAnswerSound.test.ts \
+            src/components/board/__tests__/PlayerArea.test.tsx \
+            src/components/board/__tests__/BattlefieldZoneOverflow.test.tsx \
+            src/components/board/__tests__/useFitSeatZoom.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.bounds.test.tsx \
+            src/components/board/__tests__/BattlefieldRow.outsets.test.tsx \
+            src/components/board/__tests__/groupRenderMode.test.ts \
+            src/viewmodel/__tests__/battlefieldGrouping.test.ts \
+            src/viewmodel/__tests__/handManaSources.test.ts \
+            src/components/hand/__tests__/MobileHandDrawer.keyboardBoundary.test.tsx \
+            src/components/hand/__tests__/useHandScrubPreview.test.tsx \
+            src/hooks/__tests__/useCardNativeContextMenuGuard.test.ts \
+            src/components/board/__tests__/sparseSupportFit.test.ts \
+            src/components/board/__tests__/ResolutionProgressOverlay.test.tsx \
+            src/components/board/__tests__/ResolutionProgressOverlay.keyboardBoundary.test.tsx \
+            src/services/__tests__/changelog.test.ts \
+            src/components/modal/__tests__/WhatsNewModal.test.tsx \
+            src/components/board/__tests__/GroupedPermanent.test.tsx \
+            src/components/board/__tests__/PermanentCard.test.tsx \
+            src/components/board/__tests__/KeywordStrip.test.tsx \
+            src/components/board/__tests__/PermanentStatuses.test.tsx \
+            src/components/board/__tests__/useCornerPressGuard.test.tsx \
+            src/components/card/__tests__/CardPreview.liveStatusRail.test.tsx \
+            src/components/mana/__tests__/ManaPaymentUI.test.tsx \
+            src/hooks/__tests__/useLongPress.test.tsx \
+            src/components/controls/__tests__/AttackTargetPicker.test.tsx \
+            src/components/controls/__tests__/AttackTargetPicker.keyboardBoundary.test.tsx \
+            src/audio/__tests__/BufferedMusic.test.ts \
+            src/audio/__tests__/audioCache.test.ts
+          pnpm exec vitest run --config vitest.integration.config.ts --coverage.enabled=false src/adapter/__tests__/largeIntegerCheckpoint.integration.test.ts
+          pnpm build
+          test "$(sha256sum dist/assets/engine_wasm_bg*.wasm | cut -d' ' -f1)" = f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b
+          echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  dist/card-data-cb79328a56c90e8e.json' | sha256sum -c -
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commander-combined-interaction-package
+          path: client/dist/
+          if-no-files-found: error
+  browser:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            group: combat
+          - browser: chromium
+            group: previews
+          - browser: webkit
+            group: combat
+          - browser: webkit
+            group: previews
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-combined-interaction-package
+          path: client/dist
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Verify combined interaction and related regressions
+        working-directory: client
+        env:
+          BROWSER: ${{ matrix.browser }}
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          test "$(sha256sum dist/assets/engine_wasm_bg*.wasm | cut -d' ' -f1)" = f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b
+          echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  dist/card-data-cb79328a56c90e8e.json' | sha256sum -c -
+          pnpm exec playwright install --with-deps "$BROWSER"
+          if [ "$BROWSER" = webkit ]; then export SHELL_WEBKIT=1 PREVIEW_WEBKIT_PROFILE=1; config=playwright.commander-safari.config.ts; else config=playwright.commander-stable-rail.config.ts; fi
+          if [ "$GROUP" = combat ]; then
+            specs=(commander-mobile-combat-skip.spec.ts commander-keyword-target-priority.spec.ts commander-shell-choice-visibility.spec.ts commander-trigger-target-undo.spec.ts)
+            if [ "$BROWSER" = chromium ]; then specs+=(commander-mobile-target-overlay.spec.ts commander-mobile-hand-mana.spec.ts); fi
+          else
+            specs=(commander-opponent-spell-preview.spec.ts commander-live-preview-status.spec.ts commander-card-native-menu.spec.ts commander-card-longpress-menu.spec.ts commander-gold-outline.spec.ts)
+            if [ "$BROWSER" = chromium ]; then specs+=(commander-mobile-attachment-packing.spec.ts commander-counter-visibility.spec.ts commander-settings-navigation.spec.ts); fi
+          fi
+          pnpm exec playwright test --config "$config" "${specs[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: commander-combined-interaction-${{ matrix.browser }}-${{ matrix.group }}
+          path: client/test-results/
+          if-no-files-found: ignore
