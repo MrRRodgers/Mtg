@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      VITE_BASE_PATH: /Mtg/
       CARD_DATA_FILENAME: card-data-cb79328a56c90e8e.json
       CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
     steps:
