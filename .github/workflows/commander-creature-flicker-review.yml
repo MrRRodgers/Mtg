@@ -1,0 +1,65 @@
+name: Commander creature row stability review
+on:
+  push:
+    branches: [commander-creature-flicker-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+          github-token: ${{ github.token }}
+          run-id: 53209101578
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Prepare same pinned production card data
+        run: |
+          set -euo pipefail
+          curl -fsSL https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base.json" | sha256sum -c
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir client/public)
+          test "$filename" = card-data-48c0d6a4f7b61320.json
+          printf '%s  %s\n' 48c0d6a4f7b613206357f154bc15d9efbc2c108d09010e9855b889f49fc5d404 "client/public/$filename" | sha256sum -c
+          echo "CARD_DATA_URL=/Mtg/$filename" >> "$GITHUB_ENV"
+      - name: Build and verify existing board interactions
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/PermanentCard.test.tsx src/viewmodel/__tests__/battlefieldGrouping.test.ts
+          pnpm build
+          cp dist/index.html dist/404.html
+      - name: Verify landscape creature row and drawer stability
+        working-directory: client
+        env:
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config playwright.commander-stable-rail.config.ts commander-landscape-combat-layout.spec.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: creature-flicker-review-failure
+          path: client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+
