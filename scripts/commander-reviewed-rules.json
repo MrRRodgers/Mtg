@@ -45863,6 +45863,183 @@
         "parse_warnings": []
       },
       "clear_confirmed_misparse": "wrong_object"
+    },
+    {
+      "key": "mandate of abaddon",
+      "identity": {
+        "name": "Mandate of Abaddon",
+        "scryfall_oracle_id": "20582c7b-edd3-4189-98ec-8fabd39034b0",
+        "oracle_text": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black"
+          ],
+          "generic": 3
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Sorcery"
+          ],
+          "subtypes": []
+        },
+        "power": null,
+        "toughness": null,
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Spell",
+            "effect": {
+              "type": "TargetOnly",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            },
+            "declares_chosen_group": 0,
+            "cost": null,
+            "sub_ability": {
+              "kind": "Spell",
+              "effect": {
+                "type": "DestroyAll",
+                "target": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "PtComparison",
+                      "stat": "Power",
+                      "scope": "Current",
+                      "comparator": "LE",
+                      "value": {
+                        "type": "Offset",
+                        "inner": {
+                          "type": "Ref",
+                          "qty": {
+                            "type": "Power",
+                            "scope": {
+                              "type": "CostPaidObject"
+                            }
+                          }
+                        },
+                        "offset": -1
+                      }
+                    }
+                  ]
+                },
+                "cant_regenerate": false
+              },
+              "cost": null,
+              "sub_ability": null,
+              "duration": null,
+              "description": null,
+              "target_prompt": null,
+              "condition": null,
+              "optional_targeting": false,
+              "optional": false,
+              "forward_result": false,
+              "sub_link": "SequentialSibling"
+            },
+            "duration": null,
+            "description": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": null,
+            "declares_chosen_group": 0,
+            "description": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+            "duration": null,
+            "effect": {
+              "target": {
+                "controller": "You",
+                "properties": [],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "TargetOnly"
+            },
+            "forward_result": false,
+            "kind": "Spell",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": {
+              "condition": null,
+              "cost": null,
+              "description": null,
+              "duration": null,
+              "effect": {
+                "cant_regenerate": false,
+                "target": {
+                  "controller": null,
+                  "properties": [
+                    {
+                      "comparator": "LT",
+                      "scope": "Current",
+                      "stat": "Power",
+                      "type": "PtComparison",
+                      "value": {
+                        "qty": {
+                          "scope": {
+                            "type": "Target"
+                          },
+                          "target_slot": "ReadsAnnounced",
+                          "type": "Power"
+                        },
+                        "type": "Ref"
+                      }
+                    }
+                  ],
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ]
+                },
+                "type": "DestroyAll"
+              },
+              "forward_result": false,
+              "kind": "Spell",
+              "optional": false,
+              "optional_targeting": false,
+              "sub_ability": null,
+              "sub_link": "SequentialSibling",
+              "target_prompt": null
+            },
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_object"
     }
   ],
   "reviewed_exports": [

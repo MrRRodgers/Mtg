@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
         with:
           cache-shared-key: rust-jaws-native
@@ -23,5 +25,115 @@ jobs:
         with:
           name: mandate-abaddon-reviewed-rules
           path: ${{ runner.temp }}/mandate-generated.json
+          if-no-files-found: error
+          retention-days: 7
+
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          targets: wasm32-unknown-unknown
+          cache-shared-key: rust-jaws-wasm
+          rustflags: ""
+      - uses: taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b
+        with:
+          tool: wasm-bindgen-cli@0.2.121
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: ./scripts/build-wasm.sh wasm-e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm/
+          if-no-files-found: error
+          retention-days: 7
+  runtime:
+    needs: [native, wasm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mandate-abaddon-reviewed-rules
+          path: reviewed
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Canonical full database and exact fresh gameplay
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 https://data.phase-rs.dev/card-data-18cd98e658b6572c.json -o "$RUNNER_TEMP/base.json"
+          printf '%s  %s\n' 18cd98e658b6572c8069ddf439abe51f986f00cf335485a03688a37392d25ca8 "$RUNNER_TEMP/base.json" | sha256sum -c
+          printf '%s  %s\n' f951c36f06aea0e1da494c8b219782cb404f5ab540213423673d8b38213602bb reviewed/mandate-generated.json | sha256sum -c
+          printf '%s  %s\n' 87e1ab48c889d1a7fca1b38baa611ca04b47c63d605e2f98823ee49d20e4264d scripts/commander-reviewed-rules.json | sha256sum -c
+          git show 17e3ba0bc20eafb0a88c737ff2086cb0cc9e32c6:scripts/commander-reviewed-rules.json > "$RUNNER_TEMP/prior.json"
+          python scripts/commander-card-data-patch_tests.py
+          filename=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest scripts/commander-reviewed-rules.json --out-dir "$RUNNER_TEMP")
+          prior=$(python scripts/commander-card-data-patch.py apply --base "$RUNNER_TEMP/base.json" --manifest "$RUNNER_TEMP/prior.json" --out-dir "$RUNNER_TEMP")
+          test "$filename" = card-data-6dc88f84d8a996a9.json
+          test "$prior" = card-data-9c7980ae452ee799.json
+          printf '%s  %s\n' 6dc88f84d8a996a9b35c3d5b0dd23e1638671ddb8de3beae70cfbb2eeed1bcd9 "$RUNNER_TEMP/$filename" | sha256sum -c
+          printf '%s  %s\n' 9c7980ae452ee7997e84d23b548564efaacf209d6ffc55378b3d524d4feb5a5e "$RUNNER_TEMP/$prior" | sha256sum -c
+          python - "$RUNNER_TEMP/$prior" "$RUNNER_TEMP/$filename" <<'PY'
+          import json,sys
+          a,b=map(lambda f:json.load(open(f)),sys.argv[1:]); assert a.keys()==b.keys() and len(a)==36409
+          assert [k for k in a if a[k]!=b[k]]==["mandate of abaddon"]
+          rules=json.load(open("reviewed/mandate-generated.json"))
+          assert rules==json.load(open("crates/phase-parser/tests/commander_mandate_abaddon_expected.json"))
+          assert all(b["mandate of abaddon"].get(f,[])==v for f,v in rules.items())
+          assert "confirmed_misparse" not in b["mandate of abaddon"]["metadata"]
+          PY
+          cp client/src/wasm/engine_wasm.js "$RUNNER_TEMP/engine.mjs"
+          sha256sum "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm
+          node scripts/commander-mandate-abaddon-regression.mjs "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$filename"
+          node scripts/commander-hungry-lynx-regression.mjs "$RUNNER_TEMP/engine.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$filename"
+          curl -fsSL --retry 5 https://data.phase-rs.dev/decks.json -o "$RUNNER_TEMP/decks.json"
+          printf '%s  %s\n' cb03b08ea10c3457c4cbad8bf033ddc99f8ebd0f158d71e7856bb62ce1476bec "$RUNNER_TEMP/decks.json" | sha256sum -c
+          cat > "$RUNNER_TEMP/audit.mjs" <<'JS'
+          import assert from 'node:assert/strict';import fs from 'node:fs';import * as e from './engine.mjs';
+          const [wasm,db,catalog,out]=process.argv.slice(2);e.initSync({module:fs.readFileSync(wasm)});assert(e.load_card_database(fs.readFileSync(db))>36000);
+          const decks=Object.entries(JSON.parse(fs.readFileSync(catalog))).filter(([,d])=>d.type==='Commander Deck');assert.equal(decks.length,206);const expand=cards=>(cards??[]).flatMap(c=>Array(c.count).fill(c.name));const data={};
+          for(const [id,d] of decks){const r=e.evaluate_deck_compatibility_js({main_deck:expand(d.mainBoard),commander:d.commander?.map(c=>c.name)??[],sideboard:expand(d.sideBoard),selected_format:'Commander',selected_match_type:'Bo1',player_count:4,summary_only:false});assert(r.coverage?.unsupported_cards);data[id]={name:d.name,coverage:r.coverage,compatible:r.selected_format_compatible};}fs.writeFileSync(out,JSON.stringify(data));
+          JS
+          for spec in "$prior before" "$filename after"; do
+            read -r db suffix <<< "$spec"
+            node "$RUNNER_TEMP/audit.mjs" client/src/wasm/engine_wasm_bg.wasm "$RUNNER_TEMP/$db" "$RUNNER_TEMP/decks.json" "$RUNNER_TEMP/coverage-$suffix.json"
+          done
+          python - "$RUNNER_TEMP" <<'PY'
+          import json,sys,pathlib
+          p=pathlib.Path(sys.argv[1]);a=json.load(open(p/"coverage-before.json"));b=json.load(open(p/"coverage-after.json"));assert a.keys()==b.keys()
+          changes=[]
+          for k in a:
+              x,y=a[k],b[k];assert x["compatible"]==y["compatible"]
+              if x!=y:
+                  xc,yc=x["coverage"],y["coverage"]
+                  assert yc["supported_unique"]==xc["supported_unique"]+1
+                  assert yc["total_unique"]==xc["total_unique"]
+                  assert [c for c in xc["unsupported_cards"] if c["name"]!="Mandate of Abaddon"]==yc["unsupported_cards"]
+                  assert any(c["name"]=="Mandate of Abaddon" for c in xc["unsupported_cards"])
+                  changes.append(x["name"])
+          assert len(changes)==2 and all("Ruinous Powers" in s for s in changes),changes
+          def summary(rows):
+              return dict(decks=len(rows),supported=sum(x["coverage"]["supported_unique"] for x in rows.values()),total=sum(x["coverage"]["total_unique"] for x in rows.values()),gaps=sum(len(x["coverage"]["unsupported_cards"]) for x in rows.values()),names=len({c["name"] for x in rows.values() for c in x["coverage"]["unsupported_cards"]}),perfect=sum(not x["coverage"]["unsupported_cards"] for x in rows.values()))
+          r=dict(before=summary(a),after=summary(b),changes=changes,new_or_unrelated_warnings=0)
+          print(json.dumps(r)); (p/"audit-summary.json").write_text(json.dumps(r,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mandate-canonical-audit
+          path: ${{ runner.temp }}/audit-summary.json
           if-no-files-found: error
           retention-days: 7
