@@ -1430,7 +1430,7 @@ pub(crate) fn matching_protection_quality_with_controller<'a>(
             .with_colors(|colors| colors.contains(color))
             .then_some(MatchedProtectionQuality::Color(*color)),
         ProtectionTarget::CardType(type_name) => {
-            return match_card_type_quality(source?.core_types(), source?.subtypes(), type_name);
+            return match_source_card_type_quality(source?, type_name);
         }
         ProtectionTarget::Quality(quality) => {
             source?.with_colors(|colors| matching_colorlessness_quality(colors, quality))
@@ -1698,7 +1698,29 @@ pub(crate) fn source_ref_matches_card_type(
     source: ProtectionSourceRef<'_>,
     type_name: &str,
 ) -> bool {
-    match_card_type_quality(source.core_types(), source.subtypes(), type_name).is_some()
+    match_source_card_type_quality(source, type_name).is_some()
+}
+
+/// CR 702.73a: a Changeling in a nonbattlefield zone has every creature
+/// subtype even though the battlefield layer pass hasn't materialized those
+/// subtypes. Keep battlefield and LKI types authoritative (a type replacement
+/// may have removed them). Both the legality and prevention-key paths use
+/// this same source-aware match; no artifact subtype or core type is inferred.
+fn match_source_card_type_quality<'a>(
+    source: ProtectionSourceRef<'_>,
+    type_name: &'a str,
+) -> Option<ProtectionMatch<'a>> {
+    match_card_type_quality(source.core_types(), source.subtypes(), type_name).or_else(|| {
+        if !matches!(source, ProtectionSourceRef::Live(object) if object.zone != Zone::Battlefield)
+            || !source.keywords().iter().any(|keyword| matches!(keyword, Keyword::Changeling))
+        {
+            return None;
+        }
+        let (canonical, consumed) = parse_subtype_borrowed(type_name)?;
+        (consumed == type_name.len()
+            && crate::types::text_grammar::is_creature_subtype(canonical))
+            .then_some(ProtectionMatch::CardSubtype(type_name))
+    })
 }
 
 /// CR 702.16g + CR 615.13 (Matt R8-F1): resolve the card-type quality
@@ -4971,6 +4993,29 @@ mod typed_protection_quality_tests {
             .is_none(),
             "a Changeling is not an Equipment"
         );
+    }
+
+    #[test]
+    fn literal_rat_protection_matches_kindred_changeling_spell_not_replaced_permanent() {
+        let bearer = object(1, OWNER, &[CoreType::Creature], &["Cat"]);
+        let protection = ProtectionTarget::CardType("rats".to_string());
+        let mut spell = object(2, OPPONENT, &[CoreType::Kindred, CoreType::Instant], &[]);
+        spell.zone = Zone::Stack;
+        spell.keywords.push(Keyword::Changeling);
+        assert!(matches(&protection, &bearer, ProtectionSourceRef::Live(&spell)).is_some());
+        assert!(source_matches_card_type(&spell, "rats"));
+        assert!(!source_matches_card_type(&spell, "equipment"));
+        assert!(!source_matches_card_type(&spell, "creatures"));
+        let mut plain = spell.clone();
+        plain.keywords.clear();
+        assert!(matches(&protection, &bearer, ProtectionSourceRef::Live(&plain)).is_none());
+        let mut battlefield = spell.clone();
+        battlefield.zone = Zone::Battlefield;
+        battlefield.card_types.core_types = vec![CoreType::Creature];
+        battlefield.card_types.subtypes = vec!["Bear".into()];
+        assert!(matches(&protection, &bearer, ProtectionSourceRef::Live(&battlefield)).is_none());
+        battlefield.card_types.subtypes.push("Rat".into());
+        assert!(matches(&protection, &bearer, ProtectionSourceRef::Live(&battlefield)).is_some());
     }
 
     #[test]

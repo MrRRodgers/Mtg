@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 260,
+      "date": "2027-01-01",
+      "title": "Commander Table: Hungry Lynx and Changeling protection",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Hungry Lynx now protects every Cat permanent you control, including noncreature Kindred Cats. The selected opponent creates and owns the Rat token, and Rat deaths put a +1/+1 counter on each of your Cats.\n• Protection from a creature subtype now also applies to Changeling spells and cards outside the battlefield, without treating Changeling as an artifact subtype or bypassing battlefield type changes."
+    },
+    {
       "id": 259,
       "date": "2027-01-01",
       "title": "Commander Table: total available mana and Champion of Stray Souls",
