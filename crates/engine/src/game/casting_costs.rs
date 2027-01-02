@@ -27181,7 +27181,8 @@ fn choose_auto_tap_plan(
 /// unused sources fund all sub-costs, and execute that proven payment first.
 /// Otherwise use the former scalar estimate for counted rows in every phase;
 /// the resolver still produces their live full output. Fixed/filter-only plans
-/// retain their existing accounting and activation order.
+/// retain their existing accounting; a mixed generic payment may use the
+/// existing independent-funding proof to avoid double-spending reserved pips.
 fn plan_all_auto_tap_rows(
     state: &GameState,
     mana_trigger_sources: &[ObjectId],
@@ -27200,15 +27201,51 @@ fn plan_all_auto_tap_rows(
         AutoTapFunding::Conservative,
         output_projection,
     );
-    if !plan
+    let has_counted_bundle = plan
         .to_tap
         .iter()
-        .any(|option| counted_single_color_bundle(state, option, output_projection))
-        || !plan
-            .to_tap
-            .iter()
-            .any(|option| mana_source_has_mana_sub_cost(state, option))
-    {
+        .any(|option| counted_single_color_bundle(state, option, output_projection));
+    let has_mana_sub_cost = plan
+        .to_tap
+        .iter()
+        .any(|option| mana_source_has_mana_sub_cost(state, option));
+    if !has_counted_bundle || !has_mana_sub_cost {
+        // CR 118.10: a fixed two-color Signet plus a free colorless rock
+        // can plan exactly enough outer mana, but free-source-first execution
+        // spends the rock's already-reserved generic pip on the Signet.
+        // For an empty pool and a mixed generic obligation, choose the
+        // existing independent-funding proof and execute the proven sub-cost
+        // first. The proof reserves every outer source. Unproven shapes keep
+        // the old policy unless a complete, sub-cost-free plan is available.
+        if !has_counted_bundle && has_mana_sub_cost && !floating_mana
+            && requirements.generic_units > 0 && plan.covers_cost
+        {
+            if planned_mana_sub_costs_fundable(
+                state,
+                mana_trigger_sources,
+                available,
+                &plan,
+                &mut plan.used_sources.clone(),
+                floating_mana,
+                AutoTapRowPolicy::AllRows,
+                output_projection,
+            ) {
+                let mut funded = plan;
+                funded.activation_order = AutoTapActivationOrder::ManaCostsFirst;
+                return funded;
+            }
+            let free_rows: Vec<_> = available.iter()
+                .filter(|option| !mana_source_has_mana_sub_cost(state, option))
+                .cloned()
+                .collect();
+            let free_plan = plan_auto_tap_rows(
+                state, mana_trigger_sources, &free_rows, requirements, payment_context,
+                AutoTapFunding::Conservative, output_projection,
+            );
+            if free_plan.covers_cost {
+                return free_plan;
+            }
+        }
         return plan;
     }
     let mut expanded = plan_auto_tap_rows(
@@ -36066,6 +36103,32 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, GameEvent::PermanentTapped { .. })));
+    }
+
+    #[test]
+    fn commander_auto_payment_reserves_generic_mana_with_rakdos_signet_and_mind_stone() {
+        use crate::game::scenario::GameScenario;
+        use crate::types::mana::parse_mtgjson_mana_cost;
+        let player = PlayerId(0);
+        for temple_present in [true, false] {
+            let mut scenario = GameScenario::new();
+            scenario.add_basic_land(player, ManaColor::Red);
+            scenario.add_basic_land(player, ManaColor::Black);
+            scenario.add_basic_land(player, ManaColor::Black);
+            scenario.add_artifact_from_oracle(player, "Mind Stone", "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.");
+            if temple_present {
+                scenario.add_land_from_oracle(player, "Temple of Malice", "{T}: Add {B} or {R}.");
+            }
+            scenario.add_artifact_from_oracle(player, "Rakdos Signet", "{1}, {T}: Add {B}{R}.");
+            let mut runner = scenario.build();
+            let cost = parse_mtgjson_mana_cost("{2}{B}{R}");
+            let mut events = Vec::new();
+            auto_tap_mana_sources(runner.state_mut(), player, &cost, &mut events, None);
+            let pool = &runner.state().players[0].mana_pool;
+            assert!(pool.total() >= 4, "Signet must not consume a reserved generic pip: {pool:?}");
+            assert!(pool.count_color(ManaType::Black) >= 1);
+            assert!(pool.count_color(ManaType::Red) >= 1);
+        }
     }
 
     #[test]

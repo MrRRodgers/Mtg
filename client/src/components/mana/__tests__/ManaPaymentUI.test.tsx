@@ -100,6 +100,27 @@ describe("ManaPaymentUI", () => {
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "CancelCast" });
   });
 
+  it("does not offer Pay before the engine permits the payment, then enables it on the next legal snapshot", () => {
+    const spell = stackSpellObject(42, "Valgavoth, Harrower of Souls", {
+      type: "Cost", generic: 2, shards: ["Black", "Red"],
+    }, ["Creature"]);
+    const gameState = createGameState({ objects: buildObjectMap(spell), stack: [spellStackEntry(42)] });
+    act(() => {
+      useGameStore.setState({ gameState, waitingFor: gameState.waiting_for, legalActions: [{ type: "CancelCast" }] });
+    });
+    render(<ManaPaymentUI />);
+    const pay = screen.getByRole("button", { name: "Pay" });
+    expect(pay).toBeDisabled();
+    expect(screen.getByText("Tap an available mana source or choose another payment option.")).toBeInTheDocument();
+    fireEvent.click(pay);
+    expect(dispatch).not.toHaveBeenCalled();
+    act(() => useGameStore.setState({ legalActions: [{ type: "CancelCast" }, { type: "PassPriority" }] }));
+    expect(pay).toBeEnabled();
+    expect(screen.queryByText("Tap an available mana source or choose another payment option.")).not.toBeInTheDocument();
+    fireEvent.click(pay);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "PassPriority" });
+  });
+
   it("renders the mana ability payment window without a Pay button and cancels it", () => {
     const gameState = createGameState({
       waiting_for: {

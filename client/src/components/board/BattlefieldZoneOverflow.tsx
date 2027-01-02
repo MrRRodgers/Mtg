@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { LayoutGroup } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
 import type { GameObject, ManaColor, ObjectId } from "../../adapter/types.ts";
@@ -936,6 +937,7 @@ function BattlefieldZoneDrawer({
 }: BattlefieldZoneDrawerProps) {
   const { t } = useTranslation("game");
   const objectCount = groups.reduce((total, group) => total + group.count, 0);
+  const drawerLayoutId = useId();
 
   return (
     <div className="fixed inset-0 z-[58] overscroll-contain">
@@ -985,6 +987,10 @@ function BattlefieldZoneDrawer({
             "--card-h": "7rem",
           } as CSSProperties}
         >
+          {/* A drawer shows a second view of the same objects. Its motion
+              IDs must not match the live battlefield, or a card entering
+              the fitted row can animate away from its drawer copy. */}
+          <LayoutGroup id={drawerLayoutId}>
           <BattlefieldRow
             groups={groups}
             rowType={zone}
@@ -994,6 +1000,7 @@ function BattlefieldZoneDrawer({
             dividerBeforeIndex={dividerBeforeIndex}
             className={`${zone === "lands" ? "justify-start" : zone === "creatures" ? "[justify-content:safe_center]" : "[justify-content:safe_flex-end]"} ${className ?? ""}`}
           />
+          </LayoutGroup>
         </div>
       </div>
     </div>

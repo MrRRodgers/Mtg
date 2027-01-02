@@ -4271,7 +4271,7 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   }
   /* Leave the top of the entire rotated card (not only its ordinary layout
      box) clear of the nameplate. Untapped rows retain their entire height. */
-  [data-phone-dock] [data-opponent-compact-lanes] > [data-creature-row]:has([data-tap-angle]) {
+  [data-phone-dock] [data-opponent-compact-lanes] > [data-creature-row][data-creature-row-tapped] {
     padding-top: 8px;
   }
   [data-phone-dock] [data-opponent-compact-command] {

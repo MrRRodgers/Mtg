@@ -994,6 +994,11 @@ export function PlayerArea({
               className={`flex min-h-0 flex-1 ${mirroredCreatureAlign} px-2`}
               data-debug-label="Opp Creatures"
               data-creature-row=""
+              // Reserve tap clearance from the game state, even when the
+              // fitted row temporarily shows only its summary. Measuring
+              // mounted cards would change the space that determines the
+              // layout itself, repeatedly mounting/unmounting the creatures.
+              data-creature-row-tapped={creatures.some(group => group.ids.some(id => gameState.objects[id]?.tapped)) ? "" : undefined}
               // A dock tall enough to hang over this row would cover its right end, regroup button included.
               style={!compactOpponentLanes && commandReserve?.reachesCreatures && commandDockReserve > 0 ? { paddingRight: commandDockReserve } : undefined}
             >

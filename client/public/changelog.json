@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 257,
+      "date": "2027-01-01",
+      "title": "Commander Table: mana payment, battlefield stability and commander outlines",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Automatic mana payment now properly reserves mana for a Signet's activation cost without spending mana already needed for the spell. Valgavoth, Harrower of Souls and Mayhem Devil were tested with Rakdos Signet, Mind Stone and lands.\n• Commanders on the battlefield have a thin gold outline, even when controlled by another player.\n• Opponent creature rows keep tapped-card clearance when collapsed, and the creature drawer uses independent animations so its cards do not flicker between views."
+    },
+    {
       "id": 256,
       "date": "2027-01-01",
       "title": "Commander Table: undo combat responses",

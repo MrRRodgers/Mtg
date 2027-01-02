@@ -13,6 +13,7 @@ on:
       - 'scripts/commander-reviewed-rules-smoke.mjs'
       - 'scripts/commander-combat-regression.mjs'
       - 'scripts/commander-bronzebeak-regression.mjs'
+      - 'scripts/commander-valgavoth-mana-regression.mjs'
       - 'scripts/commander-steel-hellkite-regression.mjs'
       - 'scripts/commander-frontier-siege-regression.mjs'
       - 'scripts/commander-neoform-regression.mjs'
@@ -181,6 +182,10 @@ jobs:
           grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/wildfire-parser.log"
           cargo test --locked -p phase-engine --features test-support --lib explicit_chosen_player_resolution_zone_choice_follows_actor_without_rewriting_legacy | tee "$RUNNER_TEMP/wildfire-engine.log"
           grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/wildfire-engine.log"
+          for case in commander_auto_payment_reserves_generic_mana_with_rakdos_signet_and_mind_stone auto_tap_pays_mana_source_sub_cost_from_other_source auto_tap_filter_land_covers_colored_plus_generic auto_tap_does_not_use_combo_for_pure_generic auto_tap_prefers_colorless_rock_over_colored_lands_for_generic; do
+            cargo test --locked -p phase-engine --features test-support --lib "$case" | tee "$RUNNER_TEMP/$case.log"
+            grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/$case.log"
+          done
       - name: Verify Rankle modal choices and simultaneous discard
         shell: bash
         run: |
@@ -530,6 +535,7 @@ jobs:
             src/components/modal/__tests__/WhatsNewModal.test.tsx \
             src/components/board/__tests__/GroupedPermanent.test.tsx \
             src/components/board/__tests__/PermanentCard.test.tsx \
+            src/components/mana/__tests__/ManaPaymentUI.test.tsx \
             src/hooks/__tests__/useLongPress.test.tsx \
             src/components/controls/__tests__/AttackTargetPicker.test.tsx \
             src/components/controls/__tests__/AttackTargetPicker.keyboardBoundary.test.tsx \
@@ -821,6 +827,7 @@ jobs:
               node scripts/commander-vedalken-humiliator-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME"
               ;;
             rules-c)
+              timeout 900 node scripts/commander-valgavoth-mana-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" correct
               timeout 900 node scripts/commander-lavinia-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" correct
               timeout 900 node scripts/commander-lavinia-natural-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" green 5
               timeout 900 node scripts/commander-florian-regression.mjs "${engines[0]}" "${modules[0]}" "client/dist/$CARD_DATA_FILENAME" supported gross
@@ -881,14 +888,13 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url || steps.deploy_retry_final.outputs.page_url }}
     steps:
       - name: Check Pages is enabled
         id: configure
-        continue-on-error: true
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Pages requires one-time repository enablement
-        if: steps.configure.outcome == 'failure'
+        if: failure() && steps.configure.outcome == 'failure'
         run: |
           echo "::warning::GitHub Pages is not configured. The finished site is still available as the jaws-playable-web Actions artifact."
           echo "::warning::In repository Settings > Pages, select Source: GitHub Actions to enable automatic deployment."
@@ -916,8 +922,31 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
       - name: Deploy
         if: steps.configure.outcome == 'success'
         id: deploy
+        continue-on-error: true
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before retrying the same tested Pages bundle
+        if: steps.configure.outcome == 'success' && steps.deploy.outcome == 'failure'
+        run: sleep 10
+      - name: Retry deployment
+        if: steps.configure.outcome == 'success' && steps.deploy.outcome == 'failure'
+        id: deploy_retry
+        continue-on-error: true
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before final deployment retry
+        if: steps.deploy_retry.outcome == 'failure'
+        run: sleep 30
+      - name: Final deployment retry
+        if: steps.deploy_retry.outcome == 'failure'
+        id: deploy_retry_final
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 

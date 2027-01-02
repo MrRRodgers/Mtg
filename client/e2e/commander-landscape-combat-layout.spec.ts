@@ -252,3 +252,69 @@ test("three-seat Commander with one surviving opponent retains six own/five enem
   }
   await sampleStable(page);
 });
+
+// Regression: the phone's tapped-creature clearance used to depend on the
+// mounted cards. The short row would drop its clearance when it collapsed,
+// find room for the cards again, then lose the room when the cards mounted.
+test("three opposing creatures keep tap clearance and a stable drawer across short lane sizes", async ({page}) => {
+  await page.setViewportSize({width:780,height:360});
+  const state=combatBoard(3);
+  const objects=state.objects as Record<number,Record<string,unknown>>;
+  const removed=new Set([107,108,109,117,118,119]);
+  state.battlefield=(state.battlefield as number[]).filter(id=>!removed.has(id));
+  state.waiting_for={type:"DeclareAttackers",data:{player:0,valid_attacker_ids:[104,105,106],valid_attack_targets:[{type:"Player",data:1}]}};
+  for(const [id,name,power,toughness,tapped] of [
+    [104,"Gleeful Arsonist",1,2,false],[105,"Valgavoth, Harrower of Souls",6,6,false],[106,"Mayhem Devil",3,3,false],
+    [114,"Hypnotic Sprite",2,1,true],[115,"Wizard Token",0,1,true],[116,"Y'shtola, Night's Blessed",2,4,false],
+  ] as const) Object.assign(objects[id],{name,base_name:name,power,base_power:power,toughness,base_toughness:toughness,tapped});
+  await openSave(page,JSON.stringify(state),"auto",{animationSpeedMultiplier:1,battlefieldCardDisplay:"art_crop",collapseLands:"auto",collapseSupport:"off",commandZoneDisplay:"compact"});
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const lane=page.locator('[data-testid="player-area-1"] [data-creature-row]');
+  await expect(lane).toBeVisible();
+  expect(await lane.evaluate(el=>!!el.closest("[data-opponent-compact-lanes]"))).toBe(true);
+  const sample=async(size:number)=>{
+    await lane.evaluate((node,h)=>{(node as HTMLElement).style.height=h+"px";},size);
+    await page.waitForTimeout(1200);
+    const results=await lane.evaluate(async(el)=>{
+      const results=[];
+      for(let i=0;i<36;i++){
+        await new Promise(r=>setTimeout(r,25));
+        const cards=Array.from(el.querySelectorAll("[data-permanent-card]"));
+        results.push({
+          padding:getComputedStyle(el).paddingTop,
+          summary:!!el.querySelector("[data-creature-summary-only]"),
+          cards:cards.map(c=>c.getAttribute("data-permanent-card")).sort(),
+        });
+      }
+      return results;
+    });
+    const unique=new Set(results.map(r=>JSON.stringify(r)));
+    expect(unique.size,`lane ${size}px repeatedly changed layout: ${JSON.stringify([...unique])}`).toBe(1);
+    expect(results[0].padding,`tapped clearance at ${size}px`).toBe("8px");
+    return results[0];
+  };
+  let summarized=false;
+  for(const size of [64,48,40,32,24,16]){
+    const result=await sample(size);
+    if(!result.summary)continue;
+    summarized=true;
+    const launcher=lane.getByRole("button",{name:/open.*creatures|view all/i}).first();
+    await launcher.tap();
+    const drawer=page.getByRole("dialog");
+    await expect(drawer.locator("[data-permanent-card]")).toHaveCount(3);
+    // Grow and shrink the underlying row while the duplicate card views are
+    // open. The drawer must remain mounted, stable, and readable.
+    for(const h of [80,32,80]){
+      await sample(h);
+      const cards=await drawer.locator("[data-permanent-card]").evaluateAll(els=>els.map(el=>{
+        const r=el.getBoundingClientRect();return {id:el.getAttribute("data-permanent-card"),width:r.width,height:r.height,visible:el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+      }));
+      expect(cards).toHaveLength(3);
+      expect(cards.every(c=>c.width>40&&c.height>40&&c.visible)).toBe(true);
+    }
+    await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+    await expect(drawer).not.toBeVisible();
+    break;
+  }
+  expect(summarized,"the deliberately short lane must reach the counted fallback").toBe(true);
+});
