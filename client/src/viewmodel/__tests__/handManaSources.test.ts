@@ -77,7 +77,7 @@ describe("hand mana source presentation", () => {
     ]));
     expect(handManaCounts(groups, [{ color: "Blue", pip_id: 1, source_id: 1, snow: false, restrictions: [] }])).toMatchObject({
       available: { W: 1, U: 2, B: 0, R: 2, G: 1, C: 2 },
-      artifact: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 2 }, pool: 1,
+      artifact: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 2 }, pool: 1, total: 7, totalIncomplete: false,
     });
     expect(groups).toEqual([
       expect.objectContaining({ kind: "land", names: ["Dual land"], outputs: [["U"], ["W"]], uncertain: false }),
@@ -85,6 +85,22 @@ describe("hand mana source presentation", () => {
       expect.objectContaining({ kind: "artifact", names: ["Sol Ring"], outputs: [["C", "C"]] }),
       expect.objectContaining({ kind: "other", names: ["Mana creature"], outputs: [["G"]] }),
     ]);
+  });
+  it("adds only the net yield of reachable simple generic-funded mana sources", () => {
+    const signet = {...ability, cost:{type:"Composite", costs:[{type:"Mana",cost:{type:"Cost",generic:1,shards:[]}},{type:"Tap"}]}};
+    const large = {...ability, cost:{type:"Composite", costs:[{type:"Mana",cost:{type:"Cost",generic:4,shards:[]}},{type:"Tap"}]}};
+    const objects = {
+      1:card(1,"Dual land","land"), 2:card(2,"Rakdos Signet","artifact",{abilities:[signet]}),
+      3:card(3,"Azorius Signet","artifact",{abilities:[signet]}), 4:card(4,"Large costed rock","artifact",{abilities:[large]}),
+      5:card(5,"Sol Ring","artifact"),
+    };
+    const actions={1:[landTap(1,"landW","White"),landTap(1,"landU","Blue")],2:[activation(2,"2")],3:[activation(3,"3")],4:[activation(4,"4")],5:[activation(5,"5")]};
+    const choices=[landChoice("landW","W"),landChoice("landU","U"),choice("2",[["B","R"]]),choice("3",[["W","U"]]),choice("4",[["C","C","C","C","C","C"]]),choice("5",[["C","C"]])];
+    const groups=handManaSources(0,objects,actions,interaction(choices));
+    expect(handManaCounts(groups,[])).toMatchObject({total:7,totalIncomplete:false,available:{W:1,U:1,B:0,R:0,G:0,C:2}});
+    const costedOnly=groups.filter(g=>g.availableOutputs.length===0);
+    expect(handManaCounts(costedOnly,[])).toMatchObject({total:0,totalIncomplete:false});
+    expect(handManaCounts(costedOnly,[{color:"Blue",source_id:1,pip_id:1,snow:false,restrictions:[]}])).toMatchObject({total:3,totalIncomplete:false});
   });
   it("does not invent mana from an unresolved cost or from a prompt without authority", () => {
     const objects = { 1: card(1, "Costed artifact", "artifact", { abilities: [{ ...ability, cost: { type: "Composite" } }] }) };
@@ -135,7 +151,7 @@ describe("hand mana source presentation", () => {
       available: { W:4, U:5, B:4, R:4, G:4, C:1 },
       artifact: { W:4, U:4, B:4, R:4, G:4, C:0 },
       floating: { W:0, U:1, B:0, R:0, G:0, C:0 },
-      pool:2, restrictedPool:1, excludedSources:3,
+      pool:2, restrictedPool:1, excludedSources:3, total:6, totalIncomplete:true,
     });
     expect(groups.flatMap(g => g.names)).not.toContain("Stale");
     expect(groups.find(g => g.names.includes("Wooded Bastion"))).toMatchObject({

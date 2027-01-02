@@ -12,7 +12,7 @@ function fixtureCard(letter: string, name: string) {
 
 function abilitiesOf(letter: string, name: string): object[] { return fixtureCard(letter, name).abilities; }
 
-function manaState(extended = false) {
+function manaState(extended = false, signets = false) {
   const state = sceneState("board", 4);
   const objects = state.objects as Record<number, Record<string, unknown>>;
   const solRing = abilitiesOf("s", "sol ring");
@@ -45,6 +45,15 @@ function manaState(extended = false) {
       (state.battlefield as number[]).push(id);
     }
   }
+  if (signets) {
+    for (const [id, key] of [[185, "rakdos signet"], [186, "azorius signet"]] as const) {
+      const card=fixtureCard(key[0],key);
+      objects[id]={...objects[103], id,card_id:id,name:card.name,base_name:card.name,
+        card_types:card.card_type,base_card_types:card.card_type,mana_cost:card.mana_cost,base_mana_cost:card.mana_cost,
+        abilities:card.abilities,base_abilities:card.abilities,tapped:false};
+      (state.battlefield as number[]).push(id);
+    }
+  }
   return state;
 }
 
@@ -64,6 +73,7 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 852, height: 393 }
       const counts = {W:1,U:2,B:1,R:2,G:2,C:2};
       for (const [color, amount] of Object.entries(counts)) await expect(summary.locator(`[data-mana-color="${color}"] [data-mana-count]`)).toHaveText(String(amount));
       await expect(summary.locator(`[data-mana-color="C"] [data-artifact-count]`)).toHaveText("A2");
+      await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("6");
       await expect(summary.getByText("Up to each · choose colors")).toBeVisible();
       const details = summary.locator("summary");
       await details.click();
@@ -113,6 +123,7 @@ test.describe("Multiple real choice sources", () => {
       await expect(summary.locator(`[data-mana-color="${color}"] [data-artifact-count]`)).toHaveText(color==="C"?"A2":"A3");
     }
     await expect(summary.locator("[data-mana-excluded]")).toHaveText("Conditional extra not counted");
+    await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("≥11");
     await summary.locator("summary").click();
     await expect(summary.locator('[data-hand-mana-source][title*="Wooded Bastion"]')).toBeVisible();
     await expect(summary.locator('[data-hand-mana-source][title*="Ancient Ziggurat"]')).toBeVisible();
@@ -131,11 +142,28 @@ test("real tapped Forest moves from source to pool without double counting", asy
   let summary=page.getByRole("group",{name:"Available mana and mana pool"});
   await expect(summary.locator('[data-mana-color="G"] [data-mana-count]')).toHaveText("2");
   await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 1");
+  await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("6");
   await page.getByRole("dialog",{name:/^Hand \(/}).getByRole("button",{name:"Close"}).tap();
   await page.locator('[data-permanent-card="101"]').tap();
   await opener.tap();
   await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 2");
+  await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("6");
   await expect(summary.locator('[data-mana-color="G"] [data-mana-count]')).toHaveText("2");
   await summary.locator("summary").click();
   await expect(summary.locator('[data-hand-mana-kind="land"] [data-mana-output="{G}"]')).toHaveCount(0);
+});
+
+test("real Signets add net available mana without double-counting their payment", async ({page})=>{
+  await page.setViewportSize({width:852,height:393});
+  await page.route("**/audio/**", route=>route.abort());
+  await openSave(page,JSON.stringify(manaState(false,true)));
+  const opener=page.getByRole("button",{name:/^View full hand/});
+  await opener.tap();
+  const summary=page.getByRole("group",{name:"Available mana and mana pool"});
+  await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("8");
+  await expect(summary.locator("[data-mana-excluded]")).toHaveText("Conditional colors not counted");
+  await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 1");
+  await summary.locator("summary").click();
+  await expect(summary.locator('[data-hand-mana-source][title*="Rakdos Signet"]')).toHaveAttribute("data-mana-output","{B}{R}");
+  await expect(summary.locator('[data-hand-mana-source][title*="Azorius Signet"]')).toHaveAttribute("data-mana-output","{U}{W}");
 });

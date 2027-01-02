@@ -7296,6 +7296,299 @@
       "clear_confirmed_misparse": "dropped_qualifier"
     },
     {
+      "key": "champion of stray souls",
+      "identity": {
+        "name": "Champion of Stray Souls",
+        "scryfall_oracle_id": "4edbaac4-dcb3-40b4-abd7-ff2683bd366d",
+        "oracle_text": "{3}{B}{B}, {T}, Sacrifice X other creatures: Return X target creature cards from your graveyard to the battlefield.\n{5}{B}{B}: Put this card from your graveyard on top of your library.",
+        "mana_cost": {
+          "type": "Cost",
+          "shards": [
+            "Black",
+            "Black"
+          ],
+          "generic": 4
+        },
+        "card_type": {
+          "supertypes": [],
+          "core_types": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Skeleton",
+            "Warrior"
+          ]
+        },
+        "power": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "toughness": {
+          "type": "Fixed",
+          "value": 4
+        },
+        "loyalty": null,
+        "defense": null,
+        "keywords": []
+      },
+      "before": {
+        "abilities": [
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "ChangeZone",
+              "origin": "Graveyard",
+              "destination": "Battlefield",
+              "target": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ]
+              },
+              "owner_library": false,
+              "enter_transformed": false,
+              "enter_tapped": false,
+              "enters_attacking": false
+            },
+            "cost": {
+              "type": "Composite",
+              "costs": [
+                {
+                  "type": "Mana",
+                  "cost": {
+                    "type": "Cost",
+                    "shards": [
+                      "Black",
+                      "Black"
+                    ],
+                    "generic": 3
+                  }
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "type": "Sacrifice",
+                  "target": {
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ],
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Another"
+                      }
+                    ]
+                  },
+                  "count": 4294967295
+                }
+              ]
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{3}{B}{B}, {T}, Sacrifice X other creatures: Return X target creature cards from your graveyard to the battlefield.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "multi_target": {
+              "min": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              },
+              "max": {
+                "type": "Ref",
+                "qty": {
+                  "type": "Variable",
+                  "name": "X"
+                }
+              }
+            },
+            "forward_result": false
+          },
+          {
+            "kind": "Activated",
+            "effect": {
+              "type": "PutAtLibraryPosition",
+              "target": {
+                "type": "SelfRef"
+              },
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "position": {
+                "type": "Top"
+              }
+            },
+            "cost": {
+              "type": "Mana",
+              "cost": {
+                "type": "Cost",
+                "shards": [
+                  "Black",
+                  "Black"
+                ],
+                "generic": 5
+              }
+            },
+            "sub_ability": null,
+            "duration": null,
+            "description": "{5}{B}{B}: Put this card from your graveyard on top of your library.",
+            "target_prompt": null,
+            "condition": null,
+            "optional_targeting": false,
+            "optional": false,
+            "forward_result": false
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "after": {
+        "abilities": [
+          {
+            "condition": null,
+            "cost": {
+              "costs": [
+                {
+                  "cost": {
+                    "generic": 3,
+                    "shards": [
+                      "Black",
+                      "Black"
+                    ],
+                    "type": "Cost"
+                  },
+                  "type": "Mana"
+                },
+                {
+                  "type": "Tap"
+                },
+                {
+                  "count": 4294967295,
+                  "target": {
+                    "controller": null,
+                    "properties": [
+                      {
+                        "type": "Another"
+                      }
+                    ],
+                    "type": "Typed",
+                    "type_filters": [
+                      "Creature"
+                    ]
+                  },
+                  "type": "Sacrifice"
+                }
+              ],
+              "type": "Composite"
+            },
+            "description": "{3}{B}{B}, {T}, Sacrifice X other creatures: Return X target creature cards from your graveyard to the battlefield.",
+            "duration": null,
+            "effect": {
+              "destination": "Battlefield",
+              "enter_tapped": false,
+              "enter_transformed": false,
+              "enters_attacking": false,
+              "origin": "Graveyard",
+              "owner_library": false,
+              "target": {
+                "controller": "You",
+                "properties": [
+                  {
+                    "type": "InZone",
+                    "zone": "Graveyard"
+                  }
+                ],
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ]
+              },
+              "type": "ChangeZone"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "multi_target": {
+              "max": {
+                "qty": {
+                  "name": "X",
+                  "type": "Variable"
+                },
+                "type": "Ref"
+              },
+              "min": {
+                "qty": {
+                  "name": "X",
+                  "type": "Variable"
+                },
+                "type": "Ref"
+              }
+            },
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          },
+          {
+            "activation_zone": "Graveyard",
+            "condition": null,
+            "cost": {
+              "cost": {
+                "generic": 5,
+                "shards": [
+                  "Black",
+                  "Black"
+                ],
+                "type": "Cost"
+              },
+              "type": "Mana"
+            },
+            "description": "{5}{B}{B}: Put this card from your graveyard on top of your library.",
+            "duration": null,
+            "effect": {
+              "count": {
+                "type": "Fixed",
+                "value": 1
+              },
+              "position": {
+                "type": "Top"
+              },
+              "target": {
+                "type": "SelfRef"
+              },
+              "type": "PutAtLibraryPosition"
+            },
+            "forward_result": false,
+            "kind": "Activated",
+            "optional": false,
+            "optional_targeting": false,
+            "sub_ability": null,
+            "target_prompt": null
+          }
+        ],
+        "triggers": [],
+        "static_abilities": [],
+        "replacements": [],
+        "parse_warnings": []
+      },
+      "clear_confirmed_misparse": "wrong_count"
+    },
+    {
       "key": "chandra's firemaw",
       "identity": {
         "name": "Chandra's Firemaw",
@@ -45740,6 +46033,16 @@
       "native_exact_reparse_required": true,
       "fresh_browser_regression_required": true,
       "generated_export_sha256": "17354ec949b0bef1943c98b6b65984f464d7c7d115f16fe77fd8e5357c3e604b"
+    },
+    {
+      "candidate_snapshot_sha256": "82723fbdaf7e649f2893f17fc64c1dc8a94655d94fd0081238c283f189bf300e",
+      "keys": [
+        "champion of stray souls"
+      ],
+      "native_compilation_required": true,
+      "native_exact_reparse_required": true,
+      "fresh_browser_regression_required": true,
+      "generated_export_sha256": "4443525adfe9f8d145544badb7534737f1e24766252c01016b646f73b9d6e624"
     }
   ],
   "verified_stale_markers": [

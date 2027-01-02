@@ -43,6 +43,12 @@ export function HandManaSummary({ playerId }: { playerId: number }) {
         ))}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-300">
+        <span data-hand-mana-total="" title={t("hand.manaTotalHelp")}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300/45 bg-emerald-950/65 px-1.5 py-0.5 font-semibold text-emerald-100">
+          {t("hand.manaTotal")} <span data-hand-mana-total-count="" className="text-sm font-bold tabular-nums text-white">
+            {interaction?.canSubmit ? `${counts.totalIncomplete ? "≥" : ""}${counts.total}` : "—"}
+          </span>
+        </span>
         <span className="font-semibold">{t("hand.manaColorMaxima")}</span>
         <span data-hand-mana-pool="" className="text-violet-200">{t("hand.manaPool")} {counts.pool}{counts.restrictedPool > 0 && <span className="text-amber-200"> ({t("hand.manaRestrictedCount", { count: counts.restrictedPool })})</span>}</span>
         {!interaction?.canSubmit && <span>{t("hand.manaAwaitPriority")}</span>}
@@ -101,7 +107,7 @@ export function HandManaSummary({ playerId }: { playerId: number }) {
         )}
           </div>}
         </details>
-        {(counts.excludedSources > 0 || counts.restrictedPool > 0) && <span className="text-amber-200" data-mana-excluded="">{t("hand.manaConditionalExcluded")}</span>}
+        {(counts.excludedSources > 0 || counts.restrictedPool > 0) && <span className="text-amber-200" data-mana-excluded="">{t(counts.totalIncomplete ? "hand.manaConditionalExcluded" : "hand.manaConditionalColorsExcluded")}</span>}
       </div>
     </div>
   );

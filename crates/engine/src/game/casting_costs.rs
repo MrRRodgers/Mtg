@@ -10984,6 +10984,14 @@ pub(crate) fn handle_sacrifice_for_cost(
             EngineError::InvalidAction("sacrifice payment has no selected non-self cost".into())
         })?;
     let requirement = sacrifice.requirement.clone();
+    if selected_cost.is_some_and(|cost| {
+        activation_has_target_count_sacrifice_x(&pending.ability, cost)
+    }) && pending.ability.chosen_x.is_some_and(|x| chosen.len() != x as usize)
+    {
+        return Err(EngineError::InvalidAction(
+            "Sacrifice count must equal the announced X".to_string(),
+        ));
+    }
     let determined_set = matches!(requirement, SacrificeRequirement::All);
     let arranged_set;
     let chosen = if determined_set {
@@ -13603,8 +13611,11 @@ fn surface_next_interactive_activation_cost_leg(
                 )));
             }
         }
+        let announced_x = activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            .then_some(pending.ability.chosen_x)
+            .flatten();
         let (min_count, max_count) =
-            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), None)
+            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), announced_x)
                 .expect("exact and variable sacrifices have selection bounds");
         if eligible.len() < min_count {
             return Err(EngineError::ActionNotAllowed(
@@ -20472,7 +20483,22 @@ pub(super) fn activation_cost_needs_x_choice(
     ability: &ResolvedAbility,
     cost: &AbilityCost,
 ) -> bool {
-    ability.chosen_x.is_none() && cost_needs_activation_x_announcement(cost)
+    ability.chosen_x.is_none()
+        && (cost_needs_activation_x_announcement(cost)
+            || activation_has_target_count_sacrifice_x(ability, cost))
+}
+
+/// CR 601.2b-c + 602.2b: when the same X determines an exact target count
+/// and the number of other permanents sacrificed, choose it before targets.
+/// Leave the legacy "sacrifice any number" payment-choice paths alone.
+fn activation_has_target_count_sacrifice_x(
+    ability: &ResolvedAbility,
+    cost: &AbilityCost,
+) -> bool {
+    ability.multi_target.as_ref().is_some_and(|spec| {
+        is_bare_x_count(&spec.min) && spec.max.as_ref().is_some_and(is_bare_x_count)
+    }) && super::casting::find_non_self_sacrifice_cost(cost)
+        .is_some_and(|sacrifice| sacrifice.requirement == SacrificeRequirement::Variable)
 }
 
 /// True when an activated ability's cost carries a symbolic X that must be
@@ -20529,6 +20555,18 @@ pub(crate) fn activation_cost_is_payable_after_x_choice(
     ability: &ResolvedAbility,
     unpaid_mana: &ManaCost,
 ) -> bool {
+    if activation_has_target_count_sacrifice_x(ability, cost) {
+        if let (Some(x), Some(sacrifice)) = (
+            ability.chosen_x,
+            super::casting::find_non_self_sacrifice_cost(cost),
+        ) {
+            if super::casting::find_eligible_sacrifice_targets(
+                state, player, source_id, ability.context.granting_object, &sacrifice.target,
+            ).len() < x as usize {
+                return false;
+            }
+        }
+    }
     match cost {
         AbilityCost::Discard {
             count,
@@ -28474,6 +28512,25 @@ pub fn enter_payment_step(
             let max = tap_x_max.map_or(max, |tap_max| max.min(tap_max));
             let max =
                 tighten_activation_tap_x_max(state, player, pending, &excluded_sources, min, max);
+            // CR 601.2b-c + 602.2b: the announced sacrifice X also requires
+            // X distinct legal targets at announcement. Do not advertise a
+            // value payable with creatures but impossible to target.
+            let max = if pending.activation_cost.as_ref().is_some_and(|cost| {
+                activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            }) {
+                (min..=max).rev().find(|&x| {
+                    let mut trial = pending.as_ref().clone();
+                    trial.ability.chosen_x = Some(x);
+                    let constraints = if trial.target_constraints.is_empty() {
+                        trial.ability.target_constraints.as_slice()
+                    } else {
+                        trial.target_constraints.as_slice()
+                    };
+                    target_declaration_is_feasible(state, player, &trial, constraints)
+                }).unwrap_or(0)
+            } else {
+                max
+            };
             let ((min, max), searched) = graveyard_exile_x_range_once(
                 state,
                 pending,

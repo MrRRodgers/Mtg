@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": 259,
+      "date": "2027-01-01",
+      "title": "Commander Table: total available mana and Champion of Stray Souls",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Opening your hand now shows a Total for currently available mana, including unrestricted floating mana, lands, mana rocks and creatures. Flexible sources count once; ordinary Signets count their net yield after activation cost. A ≥ indicates additional conditional or restricted mana.\n• Champion of Stray Souls now chooses X and exactly X distinct creature cards in your graveyard before paying its sacrifice cost. It sacrifices exactly X other creatures, and the second ability works only from the graveyard, putting Champion on top of your library.\n• Added regression coverage for automatic mana payment across all ten two-color pairs, three- and five-color spells, hybrid mana, lands and mana artifacts."
+    },
+    {
       "id": 258,
       "date": "2027-01-01",
       "title": "Commander Table: Crimson Honor Guard",
