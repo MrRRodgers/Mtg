@@ -59,9 +59,20 @@ for (const mobile of [false, true]) {
       await expect(undo).not.toBeVisible();
       console.log("KAERVEK_PENDING_OFFER_RESTORED", mobile);
       // The surviving own creature is not altered by choosing a different
-      // target; use the other player's creature in the same exact offer.
+      // target. On a focused phone board, navigate once to the opponent's
+      // seat without targeting the player or changing the actual offer.
       if (await collapse.isVisible()) await press(collapse);
       const alt = page.locator('[data-permanent-card="403"]');
+      if (mobile && !await alt.isVisible()) {
+        const focus = page.getByRole("button", { name: "View Isamaru's board (click again to target Isamaru)", exact: true });
+        await expect(focus).toBeVisible();
+        await press(focus);
+        await expect(alt).toBeVisible({ timeout: 30_000 });
+        const focused = await savedGame(page);
+        expect(focused.waiting_for).toEqual(initial.waiting_for);
+        expect(focused.stack).toEqual(initial.stack);
+        expect(focused.players.map(p => p.life)).toEqual(initial.players.map(p => p.life));
+      }
       await expect(alt).toBeVisible();
       await press(alt);
       await expect.poll(async () => (await savedGame(page)).objects[403]?.zone, poll).toBe("Graveyard");
