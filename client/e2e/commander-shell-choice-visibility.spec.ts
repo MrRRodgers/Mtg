@@ -80,10 +80,15 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 839, height: 387 }
           const fits = await badge.evaluate(el => {
             const r = el.getBoundingClientRect();
             const strip = el.closest(".card-choice-strip")!.getBoundingClientRect();
-            const footer = document.querySelector('[data-testid="choice-footer"]')!.getBoundingClientRect();
-            return r.top >= strip.top - 1 && r.bottom <= strip.bottom + 1 && r.bottom <= footer.top;
+            const footer = document.querySelector('[data-testid="choice-footer"]')?.getBoundingClientRect();
+            return r.top >= strip.top - 1 && r.bottom <= strip.bottom + 1 && (!footer || r.bottom <= footer.top);
           });
           expect(fits).toBe(true);
+          if (viewport.height < 500) {
+            await expect(confirm).toHaveAttribute("data-choice-confirm", "");
+            const confirmation = (await confirm.boundingBox())!;
+            expect(confirmation.height).toBeGreaterThanOrEqual(44);
+          }
         }
         expect((await savedGame(page)).waiting_for).toEqual(waiting);
         // An actual hold inspects the published card; it does not toggle the

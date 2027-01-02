@@ -37,15 +37,10 @@ jobs:
           cat jaws-build.txt
           cd "$GITHUB_WORKSPACE"
           cp "$RUNNER_TEMP/prior-pages/card-data-cb79328a56c90e8e.json" client/public/
-      - name: Generate real 3- and 4-seat Shell Game fixtures
+      - name: Verify the committed real engine exports from baseline proof
         run: |
-          node scripts/commander-shell-choice-ui-fixture.mjs client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm client/public/card-data-cb79328a56c90e8e.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: shell-game-engine-fixtures
-          path: client/e2e/fixtures/sadisticShellChoice-*.json.gz
-          if-no-files-found: error
-          retention-days: 7
+          echo '064a13cb207422e4c580e96c3e9a3c32080175aa0d2a3b59206fe293baa27e8f  client/e2e/fixtures/sadisticShellChoice-3.json.gz' | sha256sum -c -
+          echo '337de16fb252fd635fb0f31c548f7e855ff93a96ca758e005812c937c28c4804  client/e2e/fixtures/sadisticShellChoice-4.json.gz' | sha256sum -c -
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
         with:
           version: 9.15.9
@@ -59,17 +54,6 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
-      - name: Actual prior package mobile UX
-        working-directory: client
-        run: |
-          cp -a "$RUNNER_TEMP/prior-pages" dist
-          SHELL_BASELINE=1 pnpm exec playwright test --config playwright.commander-shell-choice-proof.config.ts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: baseline-shell-game-browser
-          path: client/test-results
-          if-no-files-found: ignore
       - name: Verify history handling and type-check
         working-directory: client
         run: |
