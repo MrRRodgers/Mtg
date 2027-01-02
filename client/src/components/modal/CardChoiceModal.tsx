@@ -1242,6 +1242,18 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
   const objects = useGameStore((s) => s.gameState?.objects);
   const hoverProps = useInspectHoverProps();
   const [selectedSet, setSelectedSet] = useState<Set<ObjectId>>(new Set());
+  // Count only published choices by exact object ID. Identical names can
+  // designate different objects, and public_name may intentionally be absent.
+  const priorPickPlayers = useMemo(() => {
+    const players = new Map<ObjectId, Set<number>>();
+    for (const { player, chosen } of data.prior_choices ?? []) {
+      if (!chosen) continue;
+      const cardPlayers = players.get(chosen.id) ?? new Set<number>();
+      cardPlayers.add(player);
+      players.set(chosen.id, cardPlayers);
+    }
+    return players;
+  }, [data.prior_choices]);
   const selectedIds = useMemo(() => Array.from(selectedSet), [selectedSet]);
   const selectionRule = data.constraint;
   const distinctNames =
@@ -1335,15 +1347,17 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
       subtitle={subtitle}
       footer={<ConfirmButton onClick={handleConfirm} disabled={!canConfirm} />}
     >
-      <PriorZoneChoices choices={data.prior_choices} />
+      <PriorZoneChoices choices={data.prior_choices} compact />
       <ScrollableCardStrip>
         {data.cards.map((id, index) => {
           const obj = objects[id];
           if (!obj) return null;
           const isSelected = selectedSet.has(id);
+          const priorCount = priorPickPlayers.get(id)?.size ?? 0;
           return (
             <motion.button
               key={id}
+              data-prior-choice-card={data.prior_choices?.length ? id : undefined}
               className={`relative shrink-0 rounded-lg transition ${
                 isSelected
                   ? "z-10 ring-2 ring-emerald-400/80"
@@ -1362,8 +1376,13 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
                 className={CHOICE_CARD_IMAGE_CLASS}
               />
               {!!data.prior_choices?.length && (
-                <span className="relative z-10 block rounded bg-black/80 px-2 py-1 text-xs text-white">
-                  {t("priorZoneChoices.object", { id })}
+                <span className="relative z-10 flex flex-col items-center rounded bg-slate-950 px-1 py-0.5 text-[11px] leading-tight text-white">
+                  {priorCount > 0 && (
+                    <span data-prior-picked-count={priorCount} className="rounded bg-amber-400 px-1 py-0.5 font-bold text-amber-950">
+                      {t("priorZoneChoices.chosenBy", { count: priorCount })}
+                    </span>
+                  )}
+                  <span>{t("priorZoneChoices.object", { id })}</span>
                 </span>
               )}
               {isSelected && (

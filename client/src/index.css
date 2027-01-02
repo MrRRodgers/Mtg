@@ -2266,6 +2266,11 @@ button.permanent-count-badge:hover {
     min-height: 9rem;
     container-type: size;
   }
+  /* A public history badge and object ID live under the candidate artwork.
+     Reserve their full caption height instead of clipping the art or badge. */
+  .card-strip-frame:has([data-prior-choice-card]) {
+    --card-strip-chrome-h: 4.75rem;
+  }
 }
 /* Card choices on a phone. Below lg, where the overlay fills the screen and a
    sideways strip leaves the cards small, ChoiceCardGrid draws a choice's cards
