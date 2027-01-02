@@ -1299,7 +1299,7 @@ export const PermanentCard = memo(function PermanentCard({
   // Commander identity is a neutral, static marker rather than a ring:
   // rings remain reserved for legal actions, targeting and combat.
   // The cropped card reserves space in its name strip; a full card uses
-  // only its illustration area, below the printed name and mana cost.
+  // only its illustration area, or a reserved heading slot if art is absent.
   const crownSize = useArtCrop
     ? `calc(${artCropHeaderHeight(isCompactHeight)} - 2px)`
     : "clamp(8px, calc(var(--card-w) * 0.18), calc(18px * var(--screen-scale)))";
@@ -1308,7 +1308,7 @@ export const PermanentCard = memo(function PermanentCard({
       role="img"
       aria-label={t("zone.commander")}
       data-commander-badge=""
-      className={`pointer-events-none inline-flex shrink-0 items-center justify-center ${useArtCrop ? "mr-0.5" : "absolute left-1/2 top-[34%] z-20 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-gray-950/90"}`}
+      className="pointer-events-none inline-flex shrink-0 items-center justify-center"
       style={{ width: crownSize, height: crownSize }}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-full w-full">
@@ -1497,8 +1497,7 @@ export const PermanentCard = memo(function PermanentCard({
       ) : (
         <>
           <div className="relative z-10 rounded-lg overflow-hidden">
-            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} />
-            {commanderBadge}
+            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} commanderBadge={commanderBadge} />
             {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
                 matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
             {isPhasedOut && (

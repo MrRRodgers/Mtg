@@ -34,7 +34,21 @@ for (const scene of scenarios) {
     test("only the actual battlefield commanders have a static gold crown, not a ring", async ({ page }) => {
       test.setTimeout(180_000);
       await page.route("**/audio/**", route => route.abort());
-      await openSave(page, save, "auto", { battlefieldCardDisplay:scene.display, commandZoneDisplay:"compact" }, cards);
+      // Use a deterministic, synthetic face on exactly one full-card commander
+      // to exercise the loaded-art branch; the other uses the readable fallback.
+      let artData: object = {};
+      if (scene.label==="desktop full") {
+        const normal="https://cards.scryfall.io/normal/b/a/baf80db7-2ca8-4bfc-b5b6-25ed51878dd7.jpg";
+        const oracle="baf80db7-2ca8-4bfc-b5b6-25ed51878dd7";
+        const entry={oracle_id:oracle,name:"Baral, Chief of Compliance",face_names:["baral, chief of compliance"],faces:[{normal,small:normal,art_crop:normal}],mana_cost:"{1}{U}",cmc:2,type_line:"Legendary Creature — Human Wizard",colors:["U"],color_identity:["U"],keywords:[]};
+        artData={"baral, chief of compliance":entry,[oracle]:entry};
+        await page.route("https://cards.scryfall.io/**/b/a/baf80db7-2ca8-4bfc-b5b6-25ed51878dd7.jpg*",route=>route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680"><rect width="488" height="680" fill="#101827"/><rect x="25" y="75" width="438" height="310" rx="12" fill="#0e7490"/><text x="30" y="45" fill="#fff">Baral</text><text x="425" y="45" fill="#fff">1U</text><text x="425" y="630" fill="#fff">1/3</text></svg>'}));
+      }
+      await openSave(page, save, "auto", { battlefieldCardDisplay:scene.display, commandZoneDisplay:"compact" }, cards, artData);
+      if (scene.label==="desktop full") {
+        const image=page.locator('[data-permanent-card="397"] img[alt="Baral, Chief of Compliance"]');
+        await expect.poll(()=>image.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth)).toBe(488);
+      }
       const state = await savedGame(page);
       for (const id of [397,398]) expect(state.objects[id].is_commander).toBe(true);
       for (const id of [401,402]) expect(state.objects[id].is_commander ?? false).toBe(false);
@@ -46,22 +60,28 @@ for (const scene of scenarios) {
         const mark = card.locator("[data-commander-badge]");
         await expect(mark).toBeVisible();
         await expect(mark).toHaveAccessibleName("Commander");
-        expect(await mark.evaluate(el => {
+        const geometry=await mark.evaluate(el => {
           const card=el.closest("[data-permanent-card]")!;
           const bounds=el.getBoundingClientRect(), face=card.getBoundingClientRect(), style=getComputedStyle(el);
           const hit=document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
-          return bounds.width>=3 && bounds.height>=3 && bounds.width<=22 && bounds.height<=22
-            && bounds.x>=face.x-1 && bounds.y>=face.y-1 && bounds.right<=face.right+1 && bounds.bottom<=face.bottom+1
-            && style.pointerEvents==="none" && style.boxShadow==="none" && style.animationName==="none"
-            && parseFloat(style.borderTopWidth)===0 && !!hit && card.contains(hit) && !el.contains(hit)
-            && el.querySelector("svg path")?.getAttribute("fill")==="#fbbf24";
-        })).toBe(true);
+          return {
+            bounds:bounds.toJSON(),face:face.toJSON(),hit:hit?.outerHTML.slice(0,250),
+            size:bounds.width>=3&&bounds.height>=3&&bounds.width<=22&&bounds.height<=22,
+            contained:bounds.x>=face.x-1&&bounds.y>=face.y-1&&bounds.right<=face.right+1&&bounds.bottom<=face.bottom+1,
+            neutral:style.pointerEvents==="none"&&style.boxShadow==="none"&&style.animationName==="none"&&parseFloat(style.borderTopWidth)===0,
+            hitCard:!!hit&&card.contains(hit)&&!el.contains(hit),
+            notControl:!hit?.closest("button,[role=button]"),
+            gold:el.querySelector("svg path")?.getAttribute("fill")==="#fbbf24",
+          };
+        });
+        console.log("CROWN_GEOMETRY", JSON.stringify({scene:scene.label,id,...geometry}));
+        expect(geometry.size&&geometry.contained&&geometry.neutral&&geometry.hitCard&&geometry.notControl&&geometry.gold,JSON.stringify(geometry)).toBe(true);
         const pt=card.locator("[data-permanent-pt]");
         if (await pt.count()) expect(overlaps((await mark.boundingBox())!,(await pt.boundingBox())!),"crown cannot cover power/toughness").toBe(false);
-        if (scene.display==="art_crop") {
-          const name=card.locator('[data-card-label="name"]');
-          expect(overlaps((await mark.boundingBox())!,(await name.boundingBox())!),"crown has its own name-strip slot").toBe(false);
-        }
+        const name=card.locator('[data-card-label="name"]');
+        if(await name.count()) expect(overlaps((await mark.boundingBox())!,(await name.first().boundingBox())!),"crown cannot obscure name, either printed or fallback").toBe(false);
+        const keywords=card.getByRole("button",{name:/Keywords of/});
+        if(await keywords.count()) expect(overlaps((await mark.boundingBox())!,(await keywords.boundingBox())!),"crown cannot cover the keyword inspection control").toBe(false);
       }
       for (const id of [401,402]) await expect(page.locator(`[data-permanent-card="${id}"] [data-commander-badge]`)).toHaveCount(0);
       await expect(page.locator("[data-commander-badge]")).toHaveCount(2);
@@ -92,9 +112,16 @@ for (const scene of scenarios) {
       if (scene.label==="portrait artwork" || scene.label==="desktop full") {
         // A different seat's commander remains in its existing command dock.
         // No extra ring or badge is added to command-zone content.
-        const tab=page.getByRole("button",{name:/View Isamaru.*board/i});
-        if(scene.touch) await tab.tap(); else await tab.click();
-        const dock=page.locator('[data-command-dock="opponent"]');
+        // Desktop auto-layout displays the three split seat panes
+        // simultaneously; only a phone has opponent focus tabs.
+        if(scene.touch){
+          const tab=page.getByRole("button",{name:"View Isamaru's board",exact:true});
+          await expect(tab).toBeVisible();
+          await tab.tap();
+        }
+        const dock=scene.touch
+          ? page.locator('[data-command-dock="opponent"]')
+          : page.getByTestId("opponent-seat-pane-2").locator('[data-command-dock="opponent"]');
         await expect(dock).toBeVisible();
         await expect(dock.locator("[data-commander-badge]")).toHaveCount(0);
         const launcher=dock.locator("button").first();

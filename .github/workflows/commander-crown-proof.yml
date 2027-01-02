@@ -50,6 +50,7 @@ jobs:
         working-directory: client
         run: |
           pnpm install --frozen-lockfile
+          pnpm exec tsc -b
           pnpm build
           test "$(sha256sum dist/assets/engine_wasm_bg*.wasm | cut -d' ' -f1)" = f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b
       - name: Real mobile Chromium layout regressions

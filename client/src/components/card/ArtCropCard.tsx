@@ -181,18 +181,18 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
             className={`w-full flex items-center shrink-0 z-10 border-b border-black/40 shadow-[0_1px_2px_rgba(0,0,0,0.4)] ${isToken ? 'bg-black/10' : ''}`}
             style={headerStyle}
           >
-            {commanderBadge}
             {/* `truncate` clips at the padding edge: the padding shows accents on
                 capitals and the tails of g, y and p, and equal negative margins keep
                 the name in place. The shortest phone bars (about 8px) still lose the
                 accents to the card frame's own clip. */}
             <span
               data-card-label="name"
-              className={`min-w-0 font-extrabold tracking-tight leading-none truncate mt-[calc(1px-0.3em)] pt-[0.3em] pb-[0.25em] -mb-[0.25em] ${lightText ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' : isToken ? 'text-[#1a1a1a] drop-shadow-[0_1px_1px_rgba(255,255,255,0.6)]' : 'text-[#111] drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]'}`}
+              className={`${commanderBadge ? "min-w-0 flex-1" : ""} font-extrabold tracking-tight leading-none truncate mt-[calc(1px-0.3em)] pt-[0.3em] pb-[0.25em] -mb-[0.25em] ${lightText ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' : isToken ? 'text-[#1a1a1a] drop-shadow-[0_1px_1px_rgba(255,255,255,0.6)]' : 'text-[#111] drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]'}`}
               style={headerTextStyle}
             >
               {cardName}
             </span>
+            {commanderBadge && <span className="ml-0.5 inline-flex shrink-0">{commanderBadge}</span>}
           </div>
 
           {/* 4. ART AREA */}
