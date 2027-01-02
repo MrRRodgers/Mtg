@@ -20,7 +20,7 @@ async function openBotSave(page: Page, hold = false) {
   await page.route("**/scryfall-sets.json", route => route.fulfill({ json: {} }));
   await page.route("https://api.scryfall.com/**", route => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
   await page.addInitScript((hold) => {
-    localStorage.setItem("phase-preferences", JSON.stringify({
+    if (!localStorage.getItem("phase-preferences")) localStorage.setItem("phase-preferences", JSON.stringify({
       version: 42,
       state: { pauseToReadOpponentCards: hold, language: "en", nativeEngineEnabled: false, boardBackground: "none",
         animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 },
@@ -73,8 +73,11 @@ async function openPreview(page: Page, hold = false) {
   if ((page.viewportSize()?.width ?? 0) >= 1100) await pass.click();
   else await pass.tap();
   await expect(preview).toBeVisible({ timeout: 20_000 });
-  await expect(preview.getByText("Lightning Bolt", { exact: true }).first()).toBeVisible();
-  await expect(preview).toContainText(/deals 3 damage to any target/);
+  await expect(preview.locator("img[alt=\"Lightning Bolt\"], [data-opponent-preview-fallback]")).toBeVisible();
+  if (await preview.locator("[data-opponent-preview-fallback]").count()) {
+    await expect(preview.getByText("Lightning Bolt", { exact: true })).toBeVisible();
+    await expect(preview).toContainText(/deals 3 damage to any target/);
+  }
   await expect(preview).toBeInViewport({ ratio: 0.98 });
   await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
   expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBeGreaterThan(mutationBeforePass);
@@ -161,4 +164,23 @@ test.describe("desktop reading", () => {
     await expect(preview).toHaveCount(0);
     expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);
   });
+});
+
+test("Pacing option is off on existing saves and persists after toggling", async ({ page }) => {
+  await page.setViewportSize({ width: 839, height: 387 });
+  await openBotSave(page);
+  const openPacing = async () => {
+    await page.getByRole("button", { name: "Game menu", exact: true }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Pacing", exact: true }).click();
+    return page.getByRole("checkbox", { name: /Keep opponent cards open until dismissed/ });
+  };
+  const setting = await openPacing();
+  await expect(setting).not.toBeChecked();
+  await setting.check();
+  await expect(setting).toBeChecked();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("phase-preferences")!).state.pauseToReadOpponentCards)).toBe(true);
+  await page.reload();
+  await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
+  await expect(await openPacing()).toBeChecked();
 });

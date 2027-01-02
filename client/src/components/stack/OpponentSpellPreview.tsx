@@ -149,6 +149,8 @@ export function OpponentSpellPreview() {
 
 function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boolean; onSkip: () => void }) {
   const { t } = useTranslation("game");
+  const doneRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (hold) doneRef.current?.focus({ preventScroll: true }); }, [hold]);
   const card = useEngineCardData(preview.picture.faceName ?? preview.name);
   const { cardName, ...picture } = preview.picture;
   const { src, rungs, advanceFailedSource } = useCardImage(cardName, { ...picture, size: "normal" });
@@ -178,11 +180,15 @@ function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boo
           </div>
         )}
       </div>
-      <button type="button" onClick={(event) => { event.stopPropagation(); onSkip(); }}
-        onKeyDown={(event) => event.stopPropagation()}
+      <button ref={doneRef} type="button" onClick={(event) => { event.stopPropagation(); onSkip(); }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (hold && event.key === "Escape") { event.preventDefault(); onSkip(); }
+          if (hold && event.key === "Tab") event.preventDefault();
+        }}
         onKeyUp={(event) => event.stopPropagation()}
         className="min-h-11 min-w-11 rounded border border-slate-500/80 bg-slate-800 px-3 text-xs font-semibold hover:bg-slate-700"
-        aria-label={t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{hold ? "Done" : t("stack.skipPreview", { defaultValue: "Skip" })}</button>
+        aria-label={hold ? "Done reading opponent card" : t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{hold ? "Done" : t("stack.skipPreview", { defaultValue: "Skip" })}</button>
     </aside>
   );
   if (!hold) return contents;

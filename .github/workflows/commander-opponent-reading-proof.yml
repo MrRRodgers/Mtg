@@ -51,7 +51,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec tsc -b
-          pnpm exec vitest run src/components/stack/__tests__/OpponentSpellPreview.test.tsx
+          pnpm exec vitest run --coverage.enabled=false src/components/stack/__tests__/OpponentSpellPreview.test.tsx
           pnpm build
           test "$(sha256sum dist/assets/engine_wasm_bg*.wasm | cut -d' ' -f1)" = f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b
           echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  dist/card-data-cb79328a56c90e8e.json' | sha256sum -c -

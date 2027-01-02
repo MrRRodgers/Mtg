@@ -90,6 +90,32 @@ describe("retained public opponent spell", () => {
     expect(notice()).toBeNull();
     expect(useGameStore.getState()).toBe(before);
   });
+  it("persists opt-in and leaves legacy and invalid preferences off", async () => {
+    const store = usePreferencesStore;
+    const initial = store.getState();
+    const key = "phase-preferences";
+    const previous = localStorage.getItem(key);
+    try {
+      expect(store.getInitialState().pauseToReadOpponentCards).toBe(false);
+      store.getState().setPauseToReadOpponentCards(true);
+      const saved = JSON.parse(localStorage.getItem(key)!);
+      expect(saved.state.pauseToReadOpponentCards).toBe(true);
+      store.setState(store.getInitialState());
+      localStorage.setItem(key, JSON.stringify(saved));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(true);
+      localStorage.setItem(key, JSON.stringify({ version: 42, state: {} }));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(false);
+      localStorage.setItem(key, JSON.stringify({ version: 43, state: { pauseToReadOpponentCards: "true" } }));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(false);
+    } finally {
+      store.setState(initial);
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
+  });
   it("blocks hidden identities, copies, own casts, and other game modes", () => {
     const initial = useGameStore.getState();
     const publicState = board(true);
