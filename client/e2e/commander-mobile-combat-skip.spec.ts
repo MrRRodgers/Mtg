@@ -37,17 +37,44 @@ for(const viewport of [{width:393,height:852},{width:852,height:393}]){
       const none=page.getByRole("button",{name:label,exact:true});
       await expect(none).toBeEnabled();
       await page.waitForTimeout(1200);
-      const initialBox=(await none.boundingBox())!;
-      await page.touchscreen.tap(initialBox.x+initialBox.width/2,initialBox.y+initialBox.height/2);
       const confirm=page.getByRole("button",{name:`Tap Again: ${label}`,exact:true});
-      await expect(confirm).toBeVisible({timeout:500});
-      const before=await observation(page);
-      expect(before.actions.filter(a=>a.type===action)).toEqual([]);
-      // Second fresh touch after the 160ms crossfade, still inside the explicit
-      // 1200ms arm window. Log the browser's actual detail/pointer type.
-      await page.waitForTimeout(220);
-      const confirmBox=(await confirm.boundingBox({timeout:500}))!;
-      await page.touchscreen.tap(confirmBox.x+confirmBox.width/2,confirmBox.y+confirmBox.height/2);
+      const confirmationPress=kind==="attackers"?"attackNoneConfirm":"blockNoneConfirm";
+      // At most one fresh arm if the *test driver* misses the entire existing
+      // 1200ms window. WebKit's trace proved a nominal 220ms wait can return
+      // 1475ms later under CI scheduling. Never retry a valid failed press.
+      let touchedConfirmation=false;
+      for(let attempt=0;attempt<2;attempt++){
+        const initialBox=(await none.boundingBox())!;
+        await page.touchscreen.tap(initialBox.x+initialBox.width/2,initialBox.y+initialBox.height/2);
+        await expect(confirm).toBeVisible({timeout:500});
+        const before=await observation(page);
+        expect(before.actions.filter(a=>a.type===action)).toEqual([]);
+        const firstClick=before.inputs.find(i=>i.kind==="click")!;
+        await page.waitForTimeout(220);
+        const sample=await page.evaluate(({press,firstAt})=>{
+          const button=document.querySelector<HTMLElement>(`button[data-corner-press="${press}"]`);
+          const elapsed=performance.now()-firstAt;
+          if(!button)return {elapsed,point:null,text:null};
+          const box=button.getBoundingClientRect();
+          const center={x:box.x+box.width/2,y:box.y+box.height/2};
+          return {elapsed,point:button.contains(document.elementFromPoint(center.x,center.y))?center:null,text:button.innerText};
+        },{press:confirmationPress,firstAt:firstClick.time});
+        if(!sample.point && sample.elapsed>=1200 && attempt===0){
+          console.log("COMBAT_SKIP_DRIVER_MISSED_ARM_WINDOW",kind,viewport,sample.elapsed);
+          expect((await observation(page)).actions.filter(a=>a.type===action)).toEqual([]);
+          await expect(none).toBeVisible();
+          await page.evaluate(()=>{(window as unknown as {__skipInput:Input[]}).__skipInput=[];});
+          continue;
+        }
+        expect(sample.point,"the visible confirmation must own its center before the second real touch").not.toBeNull();
+        expect(sample.text).toBe(`Tap Again: ${label}`);
+        expect(sample.elapsed).toBeGreaterThanOrEqual(180);
+        expect(sample.elapsed).toBeLessThan(1200);
+        await page.touchscreen.tap(sample.point!.x,sample.point!.y);
+        touchedConfirmation=true;
+        break;
+      }
+      expect(touchedConfirmation).toBe(true);
       await page.waitForTimeout(200);
       await expect.poll(async()=>(await observation(page)).actions.filter(a=>a.type===action).length).toBe(1);
       const after=await observation(page);
@@ -55,6 +82,7 @@ for(const viewport of [{width:393,height:852},{width:852,height:393}]){
       expect(after.inputs.filter(i=>i.kind==="pointerdown").map(i=>i.pointerType)).toEqual(["touch","touch"]);
       expect(clicks).toHaveLength(2);
       expect(clicks[1].time-clicks[0].time).toBeGreaterThanOrEqual(180);
+      expect(clicks[1].time-clicks[0].time).toBeLessThan(1200);
       expect(clicks[1].press).toBe(kind==="attackers"?"attackNoneConfirm":"blockNoneConfirm");
       console.log("COMBAT_SKIP_TWO_TOUCHES",kind,viewport,JSON.stringify(after));
       if(clicks[1].detail===2)console.log("COMBAT_SKIP_DETAIL2_ACCEPTED",kind,viewport);
