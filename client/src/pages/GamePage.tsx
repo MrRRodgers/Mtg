@@ -2592,7 +2592,6 @@ function GamePageContent({
         </div>
       </DraggableWidget>
 
-      <MobileHandDrawer interactionDisabled={boardChoiceLayerActive} />
       <FlexEditOverlay />
 
       {/* Game menu — top-left hamburger */}
@@ -2652,6 +2651,12 @@ function GamePageContent({
           the board's paint containment and the overlay subtree mounted. */}
       {createPortal(
         <div ref={overlayRootRef} className="game-no-select text-white" style={gamePageStyle}>
+          {/* The drawer is modal: give it the same viewport stacking context
+              as TargetingOverlay and StackDisplay. The contained board column
+              cannot rise above the portaled prompts even with a larger z-index.
+              Keep their pending selection mounted behind the drawer so Close
+              returns to the exact same choice without dispatching an action. */}
+          <MobileHandDrawer interactionDisabled={boardChoiceLayerActive} />
           <HelpSheet />
           <CardReportDialog returnFocusRef={gameMenuTriggerRef} />
 

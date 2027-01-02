@@ -33,6 +33,7 @@ import {
 } from "../../adapter/types.ts";
 import { GAME_Z_LAYER } from "../../constants/ui.ts";
 import { flattenRichLabel, RichLabel } from "../mana/RichLabel.tsx";
+import { FullscreenButton } from "../chrome/FullscreenButton.tsx";
 import { PriorZoneChoices } from "../modal/PriorZoneChoices.tsx";
 
 /** Ties the disclosure button to the panel it opens (`aria-controls`). */
@@ -386,12 +387,13 @@ export function TargetingOverlay({
       : [],
     [isTargetSelection, isChooseObjectsSinglePick, waitingFor],
   );
-  // On very short touch screens, several full-width "Choose: Name" buttons
-  // wrap across both battlefield rows. These choices can only target a player
-  // or a board object, so use the normally inactive footer instead of covering
-  // the legal creatures. Every action remains a full-size touch target.
-  const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 360px)");
-  const compactMixedTargets = shortTouchLandscape && legalPlayerTargets.length > 0
+  // On touch phones, several full-width "Choose: Name" buttons can wrap
+  // across the battlefield in either orientation. Mixed player/permanent
+  // targeting uses the normally inactive bottom footer instead, so every
+  // legal creature remains tappable and player actions retain 44px reach.
+  const touchLandscapeFullscreen = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
+  const touchPortrait = useMediaQuery("(pointer: coarse) and (orientation: portrait) and (max-width: 699px)");
+  const compactMixedTargets = (touchLandscapeFullscreen || touchPortrait) && legalPlayerTargets.length > 0
     && getWaitingForObjectChoiceIds(waitingFor).some((id) => objects?.[id]?.zone === "Battlefield");
   const sourceId = boardChoice?.sourceId ?? (
     waitingFor?.type === "TriggerTargetSelection"
@@ -914,6 +916,9 @@ export function TargetingOverlay({
               </div>
             )}
             </div>
+            {/* If the target prompt itself covers the menu, fullscreen must
+                remain reachable without dismissing or choosing a target. */}
+            {touchLandscapeFullscreen && <FullscreenButton variant="targeting" />}
             {/* StackDisplay supplies a touch-phone inspection toggle here when
                 the stack would otherwise cover legal targets. An empty host
                 has no layout footprint on desktop or stack-only prompts. */}
@@ -952,7 +957,9 @@ export function TargetingOverlay({
           ref={actionsRef}
           data-board-choice-actions
           className={`absolute inset-x-0 flex flex-wrap justify-center px-2 ${compactMixedTargets
-            ? "gap-1 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:flex-none [&>button]:w-24 max-[519px]:[&>button]:w-20 max-[435px]:[&>button]:w-16 [&>button]:break-words [&>button]:px-1! [&>button]:py-0! [&>button]:text-xs [&>button]:leading-tight [&>button]:[zoom:1]"
+            ? `gap-1 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:break-words [&>button]:px-1! [&>button]:py-0! [&>button]:text-xs [&>button]:leading-tight [&>button]:[zoom:1] ${touchPortrait
+              ? "[&>button]:flex-1 [&>button]:basis-11 [&>button]:max-w-24"
+              : "[&>button]:flex-none [&>button]:w-24 max-[519px]:[&>button]:w-20 max-[435px]:[&>button]:w-16"}`
             : "gap-4"}`}
           style={{ bottom: compactMixedTargets
             ? "calc(env(safe-area-inset-bottom) + 0.5rem)"

@@ -2416,9 +2416,16 @@ export async function requestUndoLastAction(): Promise<void> {
   // or successive small undos would eventually look like a huge rewind.
   const movesToRemove = store.logHistory.filter(entry => entry.seq >= previous.logSeq).length;
   const large = target.turn_number !== current.turn_number || distance > 1 || movesToRemove > 8;
-  if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t("game:board.undoLargeConfirm", {
-    turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
-  })))) return;
+  // The trusted checkpoint contains the original pending target offer. Name
+  // that exact decision (not the start of its phase), while retaining the
+  // same confirmation threshold and the explicit turn/phase destination.
+  const targetChoice = target.waiting_for.type === "TargetSelection" ||
+    target.waiting_for.type === "TriggerTargetSelection";
+  if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t(
+    targetChoice ? "game:board.undoTargetChoiceConfirm" : "game:board.undoLargeConfirm", {
+      turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
+    },
+  )))) return;
   // Never restore a different checkpoint than the one described.
   const live = useGameStore.getState();
   if (live.gameSessionGeneration !== store.gameSessionGeneration

@@ -305,7 +305,8 @@
     "waitingForGame": "Waiting for game...",
     "clickOpponent": "Click an opponent to view their board",
     "undo": "Undo",
-    "undoLargeConfirm": "Undo to turn {{turn}} ({{phase}})? This will also rewind any moves or bot actions since that point."
+    "undoLargeConfirm": "Undo to turn {{turn}} ({{phase}})? This will also rewind any moves or bot actions since that point.",
+    "undoTargetChoiceConfirm": "Undo this target choice on turn {{turn}} ({{phase}})? This also rewinds any moves and bot actions after that choice."
   },
   "battlefieldOverflow": {
     "close": "Close",
@@ -2917,6 +2918,10 @@
     "title": "{{name}} - Optional Effect",
     "yes": "Yes",
     "no": "No",
+    "sacrificeEnchantment": "Sacrifice enchantment",
+    "takeDamage": "Take damage",
+    "alwaysSacrificeEnchantment": "Always sacrifice enchantment",
+    "alwaysTakeDamage": "Always take damage",
     "dontAskAgain": "Don't ask again this game",
     "dontAskAgainForSameCard": "Use this choice for every copy of this card this game"
   },

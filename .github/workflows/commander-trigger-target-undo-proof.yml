@@ -45,7 +45,7 @@ jobs:
         working-directory: client
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec vitest run --coverage.enabled=false src/game/__tests__/undoCheckpoints.test.ts src/stores/__tests__/gameStoreUndoLog.test.ts src/game/__tests__/undoInFlightWork.test.tsx
+          pnpm exec vitest run --coverage.enabled=false src/game/__tests__/undoCheckpoints.test.ts src/stores/__tests__/gameStore.test.ts src/stores/__tests__/gameStoreUndoLog.test.ts src/game/__tests__/undoInFlightWork.test.tsx
       - name: Build tested app with exact WASM
         working-directory: client
         run: |

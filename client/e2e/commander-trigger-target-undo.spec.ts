@@ -70,6 +70,7 @@ for (const mobile of [false, true]) {
       // A large actual rewind may legitimately ask confirmation if many bot
       // actions landed, but the exact turn/phase assertions above must pass.
       expect(dialogs.length).toBeLessThanOrEqual(1);
+      if (dialogs.length) expect(dialogs[0]).toContain(`Undo this target choice on turn ${initial.turn_number} (Main Phase 1)`);
     });
   });
 }
