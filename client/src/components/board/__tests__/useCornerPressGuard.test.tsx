@@ -190,6 +190,83 @@ describe("useCornerPressGuard", () => {
     expect(act.mock.calls).toEqual([["attackNone"], ["attackNoneConfirm"]]);
   });
 
+  // A real touchscreen may set detail=2 even when a user has intentionally
+  // read the confirmation. Exercise the physical pointer type, not just detail.
+  it.each(["attackNone", "blockNone"])("accepts a deliberate second touch on %s without requiring a third", (first) => {
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const touchDown = () => {
+      const event = new Event("pointerdown", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      fireEvent(label(), event);
+    };
+    try {
+      const view = render(<Panel press={first} />);
+      touchDown();
+      click(1);
+      view.rerender(<Panel press={first + "Confirm"} confirmation />);
+      now += 240;
+      fading(0.75);
+      touchDown();
+      click(2);
+      expect(act.mock.calls).toEqual([[first], [first + "Confirm"]]);
+      // A later tap in the same run must not fall through to a changed action.
+      view.rerender(<Panel press="pass" />);
+      now += 40;
+      touchDown();
+      click(3);
+      expect(act.mock.calls).toEqual([[first], [first + "Confirm"]]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each(["attackNone", "blockNone"])("requires visible wording and a reading interval for touch %s", (first) => {
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const touchDown = () => {
+      const event = new Event("pointerdown", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      fireEvent(label(), event);
+    };
+    try {
+      const view = render(<Panel press={first} />);
+      touchDown();
+      click(1);
+      view.rerender(<Panel press={first + "Confirm"} confirmation />);
+      // Reduced motion can reveal the wording immediately; rapid contact is
+      // still unsafe even if the browser reports a separate click detail=1.
+      fading(null);
+      now += 70;
+      touchDown();
+      click(1);
+      now += 70;
+      touchDown();
+      click(2);
+      expect(act.mock.calls).toEqual([[first]]);
+      // Even after the read interval, a hidden label or action changed under
+      // a held finger is not a confirmation.
+      now += 100;
+      fading(0.1);
+      touchDown();
+      click(3);
+      expect(act.mock.calls).toEqual([[first]]);
+      fading(0.75);
+      touchDown();
+      view.rerender(<Panel press="pass" />);
+      click(4);
+      expect(act.mock.calls).toEqual([[first]]);
+      // New deliberate touch on the unchanged visible confirmation.
+      view.rerender(<Panel press={first + "Confirm"} confirmation />);
+      fading(0.75);
+      touchDown();
+      click(5);
+      expect(act.mock.calls).toEqual([[first], [first + "Confirm"]]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("does not carry the click spent on a confirmation over to the action that follows it", () => {
     const view = render(<Panel press="attackNone" />);
     down();
