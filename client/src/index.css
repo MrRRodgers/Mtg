@@ -4441,6 +4441,11 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   [data-phone-dock]:has([data-viewer-wide-creatures]) [data-focused-opponent] {
     flex-grow: .85;
   }
+  /* Only the taller compact landscape layout uses the fixed seat share.
+     Ultra-short landscape keeps its exact former tracks and ratios. */
+  [data-phone-dock]:has([data-viewer-stable-combat-lanes]) [data-focused-opponent] {
+    flex-grow: 1.45;
+  }
   [data-phone-dock] [data-opponent-wide-creatures] {
     grid-template-columns: minmax(0, .78fr) minmax(0, 2.34fr) minmax(0, .88fr);
   }

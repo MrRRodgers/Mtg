@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "id": 261,
+      "date": "2027-01-02",
+      "title": "Commander Table: clearer commanders and steadier battlefields",
+      "tags": [
+        "interface"
+      ],
+      "body": "• Commanders now have a small, static gold crown instead of a glowing outline. Normal playable and targeting highlights are unchanged.\n• On landscape screens at least 350 pixels tall, the creature lanes stay centered and their surrounding zones stay in place as the board fills. Shorter landscape and portrait layouts retain their existing placement.\n• The hand, commander docks and opponent-board navigation remain unchanged."
+    },
+    {
       "id": 260,
       "date": "2027-01-01",
       "title": "Commander Table: safer targeting, Undo and fullscreen recovery",

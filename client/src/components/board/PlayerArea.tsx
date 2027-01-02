@@ -412,6 +412,10 @@ export function PlayerArea({
   const isCompactHeight = useIsCompactHeight();
   const isPhone = useIsPhoneScreen();
   const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
+  // The established ultra-short board already packs a delicate set of
+  // controls into its final pixels. Keep that layout byte-for-behavior below
+  // 350px rather than taking more height out of either seat.
+  const stableCombatLanes = useMediaQuery("(min-height: 350px)");
   const battlefieldCardDisplay = usePreferencesStore((s) => s.battlefieldCardDisplay);
   const tapRotation = usePreferencesStore((s) => s.tapRotation);
   const showKeywordStrip = usePreferencesStore((s) => s.showKeywordStrip) ?? true;
@@ -599,9 +603,14 @@ export function PlayerArea({
   // bands on a handful of creatures. A support-heavy board retains the
   // ordinary stacked layout.
   const opponentCreatureCount = battlefieldView?.creatures.length ?? 0;
+  // Keep the middle combat lane in place as small boards grow. A sparse
+  // support/land wing can stay beside seven or eight distinct creatures;
+  // the existing fitted row and drawer handle pressure inside that lane.
+  // Truly busy boards still have the full-width, two-band fallback.
+  const opponentWingRoom = supportGroups.length <= 3 && (battlefieldView?.lands.length ?? 0) <= 6;
   const compactOpponentLanes = phoneDock && shortTouchLandscape && isPhone && constrainOpponentRows
     && (getSeatCount(gameState) > 2 || opponentCreatureCount >= 5) && opponentCreatureCount >= 1
-    && opponentCreatureCount <= 6
+    && opponentCreatureCount <= (stableCombatLanes && opponentWingRoom ? 8 : 6)
     && supportGroups.length <= 5 && (battlefieldView?.other.length ?? 0) === 0;
   const opponentRowsHeightFraction = compactOpponentLanes ? 1 : sparsePhoneOpponent ? 0.8 : isCompactHeight ? 0.4 : 0.5;
   const tapPadding = (groups: GroupedPermanent[]): CSSProperties => {
@@ -680,12 +689,15 @@ export function PlayerArea({
   const supportCount = supportLen + planeswalkerLen;
   // Match the opponent's compact geometry on a sparse local board, but
   // retain the separate rows for crowded/support-heavy boards or editing.
+  const viewerWingRoom = supportCount <= 3 && landCount <= 6;
   const compactViewerLanes = phoneDock && shortTouchLandscape && isPhone && isOwnArea
-    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0) && creatures.length <= 6
+    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0)
+    && creatures.length <= (stableCombatLanes && viewerWingRoom ? 8 : 6)
     && supportCount <= 5 && (partitioned?.other.length ?? 0) === 0;
-  // Diverse lands can scroll in their own narrow wing without stealing the
-  // entire second band from a six-creature combat line.
-  const wideViewerCreatures = compactViewerLanes && (creatures.length >= 5 || landCount > 6);
+  // Use the same three tracks at one creature or six, so adding a creature
+  // or a land cannot suddenly compress both seats. The narrower land wing
+  // keeps its existing horizontal scroll/summary options.
+  const wideViewerCreatures = compactViewerLanes && (stableCombatLanes || creatures.length >= 5 || landCount > 6);
 
   // Divider sits at the enchantment/artifact → planeswalker boundary within the
   // single combined support row, but only when both sub-clusters are present.
@@ -960,9 +972,10 @@ export function PlayerArea({
         ref={seatContentRef}
         data-viewer-battlefield={mode === "full" ? "" : undefined}
         data-opponent-compact-lanes={compactOpponentLanes ? "" : undefined}
-        data-opponent-wide-creatures={compactOpponentLanes && opponentCreatureCount >= 5 ? "" : undefined}
+        data-opponent-wide-creatures={compactOpponentLanes && (stableCombatLanes || opponentCreatureCount >= 5) ? "" : undefined}
         data-viewer-compact-lanes={compactViewerLanes ? "" : undefined}
         data-viewer-wide-creatures={wideViewerCreatures ? "" : undefined}
+        data-viewer-stable-combat-lanes={compactViewerLanes && stableCombatLanes ? "" : undefined}
         data-viewer-crowded-creatures={mode === "full" && creatures.length >= 10 ? "" : undefined}
         data-tap-through={mode === "full" ? "" : undefined}
         className={`flex min-w-0 flex-1 flex-col px-1 ${constrainOpponentRows ? "min-h-0 " : ""}${areaGap} ${verticalPlacement}`}
