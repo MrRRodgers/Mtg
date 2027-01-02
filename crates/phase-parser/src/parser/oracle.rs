@@ -11077,7 +11077,7 @@ fn parse_activated_ability_ir(
                 "put this card from your graveyard on top of your library"
                     | "put ~ from your graveyard on top of your library"
             ) && matches!(
-                &lowered_for_activation_zone.effect,
+                lowered_for_activation_zone.effect.as_ref(),
                 Effect::PutAtLibraryPosition { target: TargetFilter::SelfRef, .. }
             )).then_some(Zone::Graveyard)
         });
