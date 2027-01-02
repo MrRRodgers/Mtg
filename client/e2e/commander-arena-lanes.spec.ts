@@ -9,6 +9,7 @@ function board(count:number, supp=2) {
   const battlefield=state.battlefield as number[];
   state.battlefield=battlefield.filter(id=>{
     const o=objects[id];
+    if(o.controller===1)return id<118;
     if(o.controller!==0)return true;
     return id<104||id<104+count;
   });
@@ -34,7 +35,9 @@ async function collect(page:Page){
       own:'[data-testid="player-area-0"]',
       ownC:'[data-testid="player-area-0"] [data-debug-label="Creatures"]',
       ownL:'[data-testid="player-area-0"] [data-flex-zone="lands-col"]',
-      ownS:'[data-testid="player-area-0"] [data-flex-zone="support-col"]',
+      // The support card content deliberately grows/shrinks with sparse room.
+      // Its backing wing, not its content box, is the invariant grid track.
+      ownS:'[data-testid="player-area-0"] [data-viewer-compact-support], [data-testid="player-area-0"] [data-flex-zone="support-col"]',
       opp:'[data-focused-opponent]',
       oppC:'[data-focused-opponent] [data-creature-row]',
       hand:'[data-flex-zone="playerHandRow"]',
@@ -103,6 +106,15 @@ for(const viewport of [{width:568,height:320},{width:839,height:387},{width:412,
         expect(g.boxes.ownCommand).not.toBeNull();
         expect(g.boxes.oppCommand).not.toBeNull();
         if(viewport.width>viewport.height){
+          const enemyCards=p.locator('[data-focused-opponent] [data-creature-row] [data-permanent-card]');
+          await expect(enemyCards).toHaveCount(4);
+          for(const enemy of await enemyCards.all()){
+            const face=(await enemy.boundingBox())!;
+            const lane=(await p.locator('[data-focused-opponent] [data-creature-row]').boundingBox())!;
+            expect(face.y).toBeGreaterThanOrEqual(lane.y-2);
+            expect(face.y+face.height).toBeLessThanOrEqual(lane.y+lane.height+2);
+            expect(await enemy.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+          }
           for(const key of ["own","ownC","ownL","ownS","opp","hand","ownCommand","oppCommand","pile","rail","footer"]){
             const a=reference.boxes[key]?.box,b=g.boxes[key]?.box;
             if(!a||!b)continue;
