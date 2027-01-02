@@ -20,5 +20,5 @@ fn explicit_cat_creatures_remain_creature_constrained() {
     let parsed = parse_oracle_text("Other Cats you control have protection from Dogs.", "Fixture", &[], &["Creature".into()], &["Cat".into()]);
     let static_def = serde_json::to_value(&parsed.statics[0]).unwrap();
     assert_eq!(static_def["affected"]["type_filters"], json!([{"Subtype":"Cat"}]));
-    assert_eq!(static_def["affected"]["properties"], json!(["Another"]));
+    assert_eq!(static_def["affected"]["properties"], json!([{"type":"Another"}]));
 }
