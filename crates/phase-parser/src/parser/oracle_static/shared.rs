@@ -6733,10 +6733,10 @@ pub(crate) fn parse_creature_subject_filter(subject: &str) -> Option<TargetFilte
         // of that subtype, not just creatures. Kindred artifacts may be
         // Zombies as well (e.g. a permanent with changeling). The explicit
         // "Zombie creatures" form remains Creature-constrained below.
-        // Keep the wider grammar change scoped to Zombie until the other
-        // plural subtype export and gameplay regressions have been audited.
+        // Keep the wider grammar change scoped to the reviewed Zombie and
+        // Cat subtypes until other plural subtype gameplay is audited.
         if let Some((canonical, _)) = parse_subtype(descriptor_text) {
-            let base = if canonical == "Zombie" {
+            let base = if matches!(canonical.as_str(), "Zombie" | "Cat") {
                 TypedFilter::default()
             } else {
                 TypedFilter::creature()

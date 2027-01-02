@@ -1,0 +1,30 @@
+name: Commander Hungry Lynx reviewed rules
+on:
+  push:
+    branches: [commander-hungry-lynx-review]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          cache-shared-key: rust-jaws-native
+          rustflags: ""
+      - name: Verify exact Hungry Lynx parser and explicit creature negative
+        run: |
+          set -euo pipefail
+          cargo test --locked -p phase-parser --test commander_hungry_lynx_reviewed -- --nocapture | tee "$RUNNER_TEMP/lynx-native.log"
+          grep -Fq '2 passed; 0 failed' "$RUNNER_TEMP/lynx-native.log"
+          cargo test --locked -p phase-parser --lib zombie_master_swampwalk_creature_and_regenerate_any_zombie_permanent | tee "$RUNNER_TEMP/lynx-zombie.log"
+          grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/lynx-zombie.log"
+          python -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); text=(p/"lynx-native.log").read_text(); line=next(l for l in text.splitlines() if l.startswith("HUNGRY_LYNX_RULES:")); (p/"lynx-generated.json").write_text(json.dumps(json.loads(line.split(":",1)[1]),ensure_ascii=False,separators=(",",":"))+"\n")'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hungry-lynx-reviewed-rules
+          path: ${{ runner.temp }}/lynx-generated.json
+          if-no-files-found: error
+          retention-days: 7
