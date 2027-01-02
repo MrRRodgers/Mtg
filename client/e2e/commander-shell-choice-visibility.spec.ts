@@ -92,15 +92,23 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 839, height: 387 }
           }
         }
         expect((await savedGame(page)).waiting_for).toEqual(waiting);
-        // An actual hold inspects the published card; it does not toggle the
-        // selection or commit the waiting choice. Dismiss outside the preview.
-        if (!baseline && browserName === "chromium" && viewport.width === 839 && seats === 3) {
+        // A reachable hold inspects the published card without selection. Chromium
+        // uses genuine CDP touch; WebKit uses the established pointer-event
+        // hold fallback. Dismissal and all selection taps remain native.
+        if (!baseline && viewport.width === 839 && seats === 3) {
           const rect = (await priorButton.boundingBox())!;
-          const cdp = await page.context().newCDPSession(page);
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: rect.x + rect.width * .5, y: rect.y + rect.height * .3 }] });
+          const point = { x: rect.x + rect.width * .5, y: rect.y + rect.height * .3 };
+          expect(await priorButton.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)), point)).toBe(true);
+          const finger = { bubbles: true, cancelable: true, pointerId: 78, pointerType: "touch",
+            isPrimary: true, button: 0, clientX: point.x, clientY: point.y };
+          const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+          if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+          else await priorButton.dispatchEvent("pointerdown", finger);
           await page.waitForTimeout(700);
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-          await cdp.detach();
+          if (cdp) {
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await cdp.detach();
+          } else await priorButton.dispatchEvent("pointerup", finger);
           const preview = page.locator("[data-card-preview]");
           await expect(preview).toBeVisible();
           await expect(confirm).toBeDisabled();
