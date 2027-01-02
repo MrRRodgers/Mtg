@@ -1,0 +1,34 @@
+name: Repair duplicate Pages upload from failed deployment
+on:
+  push:
+    branches: [commander-undo-pages-artifact-repair]
+    paths:
+      - '.github/workflows/commander-undo-pages-artifact-repair.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  remove_duplicate_transient_pages_uploads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Remove only the two failed Pages transport copies, preserve immutable tested package
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=53219663526
+          sha=2f85daf5116b2491ebc66e2c6b32523e756e431a
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/$run" > "$RUNNER_TEMP/run.json"
+          jq -e --arg sha "$sha" '.head_sha == $sha and .status == "completed" and .conclusion == "failure"' "$RUNNER_TEMP/run.json"
+          gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          jq -e '([.artifacts[] | select(.name=="github-pages") | .id] | sort) == ([18435297586,18434548297] | sort)' "$RUNNER_TEMP/artifacts.json"
+          jq -e 'any(.artifacts[]; .id==18433796930 and .name=="jaws-playable-web" and .expired==false) and any(.artifacts[]; .id==18433717153 and .name=="commander-dist-checksums" and .expired==false) and any(.artifacts[]; .id==18433283968 and .name=="jaws-browser-wasm" and .expired==false)' "$RUNNER_TEMP/artifacts.json"
+          for artifact in 18435297586 18434548297; do
+            gh api --method DELETE "repos/$repo/actions/artifacts/$artifact"
+          done
+          gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/after.json"
+          jq -e '([.artifacts[] | select(.name=="github-pages")] | length)==0 and any(.artifacts[]; .id==18433796930) and any(.artifacts[]; .id==18433717153) and any(.artifacts[]; .id==18433283968)' "$RUNNER_TEMP/after.json"
+          echo "Verified transient duplicate uploads removed; original tested package, checksums, and engine preserved."
