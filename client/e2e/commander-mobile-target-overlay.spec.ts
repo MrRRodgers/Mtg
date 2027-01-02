@@ -96,3 +96,45 @@ test.describe("Bronzebeak target selection on a phone", () => {
     }).toContainEqual({ Object: 110 });
   });
 });
+
+for (const viewport of [
+  { width: 839, height: 387 },
+  { width: 568, height: 320 },
+  { width: 412, height: 839 },
+]) {
+  test.describe(`Hand inspection during a real triggered target choice on ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+    test("can close the drawer without changing the trigger, then choose its target", async ({ page }) => {
+      await page.route("**/audio/**", (route) => route.abort());
+      await openSave(page, gunzipSync(readFileSync(new URL("./fixtures/bronzebeakTargetSave.json.gz", import.meta.url))).toString("utf8"));
+      const prompt = page.locator("[data-targeting-prompt]");
+      await expect(prompt).toBeVisible();
+      const before = (await savedGame(page)).waiting_for;
+      expect(before?.type).toBe("TriggerTargetSelection");
+
+      await page.getByRole("button", { name: /^View full hand/ }).tap();
+      const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
+      const close = drawer.getByRole("button", { name: "Close", exact: true });
+      await expect(close).toBeVisible();
+      // Painted hit-testing, not just layout: the portaled targeting banner
+      // and stack toggle used to sit ABOVE this full-screen modal drawer.
+      await expect.poll(() => close.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return !!hit && button.contains(hit);
+      })).toBe(true);
+      expect((await savedGame(page)).waiting_for).toEqual(before);
+      await close.tap();
+      await expect(drawer).not.toBeVisible();
+      await expect(prompt).toBeVisible();
+      expect((await savedGame(page)).waiting_for).toEqual(before);
+
+      // The real engine accepts the same selection after closing the drawer.
+      await page.locator('[data-permanent-card="110"]').tap();
+      await expect.poll(async () => {
+        const waiting = (await savedGame(page)).waiting_for;
+        return waiting?.type === "TriggerTargetSelection" ? waiting.data.selection.selected_slots : undefined;
+      }).toContainEqual({ Object: 110 });
+    });
+  });
+}
