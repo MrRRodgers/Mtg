@@ -3,7 +3,7 @@ import { useEffect } from "react";
 const cardSurfaceSelector = [
   "[data-card-native-surface]", "[data-card-preview]", "[data-preview-face]",
   "[data-card-hover]", "[data-permanent-card]", "[data-hand-card]",
-  "[data-drawer-card]", "[data-zone-fan-card]", "[data-stack-entry]",
+  "[data-drawer-card]", "[data-zone-fan-card]", "[data-stack-entry]", "[data-marker-list]",
 ].join(",");
 const nativeControlSelector = [
   "a[href]", "[role='link']", "input", "textarea", "select", "[role='textbox']",

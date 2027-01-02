@@ -17,6 +17,8 @@ import {
 } from "../../../test/factories/gameStateFactory";
 import { keywordMarkerOrigins, wardTwo } from "../../../test/fixtures/keywordMarkerOrigins";
 import { KeywordStrip } from "../KeywordStrip";
+import { MarkerDetails } from "../MarkerDetails";
+import { BoardInteractionContext, useBoardInteractionState } from "../BoardInteractionContext";
 
 vi.mock("../../../game/dispatch", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../game/dispatch")>(),
@@ -54,6 +56,64 @@ describe("KeywordStrip", () => {
     await act(async () => {
       usePreferencesStore.getState().setLanguage("en");
     });
+  });
+
+  it.each(["keywords", "statuses"] as const)("prioritizes the card's target gesture over %s details and safely closes an old panel", (kind) => {
+    const onCardClick = vi.fn();
+    const onCardPress = vi.fn();
+    function Harness({ targeting, targetCard = true }: { targeting: boolean; targetCard?: boolean }) {
+      const board = useBoardInteractionState();
+      return <BoardInteractionContext.Provider value={{ ...board, validTargetObjectIds: new Set(targeting ? [1] : []) }}>
+        <div onClick={onCardClick} onPointerDown={onCardPress}>
+          <MarkerDetails kind={kind} cardName={cardName} targetCard={targetCard} details={<span>Marker details</span>}>
+            <span>Marker glyph</span>
+          </MarkerDetails>
+        </div>
+      </BoardInteractionContext.Provider>;
+    }
+    const view = render(<Harness targeting={false} />);
+    const marker = screen.getByRole("button", { name: new RegExp(cardName) });
+    const pointer = { pointerType: "touch", pointerId: 1, isPrimary: true, button: 0 };
+    fireEvent.pointerDown(marker, pointer);
+    fireEvent.pointerUp(marker, pointer);
+    fireEvent.click(marker);
+    const panel = screen.getByRole("dialog");
+    expect(panel).toBeVisible();
+    const close = within(panel).getByRole("button", { name: "Close" });
+    fireEvent.pointerDown(close, pointer);
+    fireEvent.click(close);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onCardPress).not.toHaveBeenCalled();
+    expect(onCardClick).not.toHaveBeenCalled();
+    // An AI/local game can enter the new target prompt while the previous
+    // information popover was pinned. Remove that panel, not an implied tap.
+    fireEvent.click(marker);
+    expect(screen.getByRole("dialog")).toBeVisible();
+    view.rerender(<Harness targeting />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onCardClick).not.toHaveBeenCalled();
+    const glyph = screen.getByText("Marker glyph").closest("[data-target-priority-marker]")!;
+    expect(glyph).not.toHaveAttribute("data-owns-tap");
+    fireEvent.pointerDown(glyph, pointer);
+    fireEvent.pointerUp(glyph, pointer);
+    fireEvent.click(glyph);
+    expect(onCardPress).toHaveBeenCalledTimes(1);
+    expect(onCardClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.rerender(<Harness targeting targetCard={false} />);
+    const invalid = screen.getByText("Marker glyph").closest("[data-target-priority-marker]")!;
+    expect(invalid).toHaveAttribute("data-owns-tap");
+    fireEvent.pointerDown(invalid, pointer);
+    fireEvent.pointerUp(invalid, pointer);
+    fireEvent.click(invalid);
+    expect(onCardPress).toHaveBeenCalledTimes(2); // still allows a host long press
+    expect(onCardClick).toHaveBeenCalledTimes(1); // but short tap is consumed
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.rerender(<Harness targeting={false} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(cardName) }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(onCardClick).toHaveBeenCalledTimes(1);
   });
 
   it.each<{
