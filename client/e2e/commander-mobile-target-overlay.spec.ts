@@ -232,6 +232,15 @@ test.describe("Portrait mixed targets never cover a legal permanent", () => {
       })).toBe(true);
     }
     for (const id of [402, 403]) {
+      // Seat 1's Grizzly Bears is not mounted while portrait follows active
+      // seat 2. An intentional first tap on the opponent's focus affordance
+      // updates only the displayed board, then the actual enemy is reachable.
+      if (id === 403) {
+        const focus = page.getByRole("button", { name: "View Isamaru's board (click again to target Isamaru)", exact: true });
+        await expect(focus).toBeVisible();
+        await focus.tap();
+        expect((await savedGame(page)).waiting_for).toEqual(initial);
+      }
       const creature = page.locator(`[data-permanent-card="${id}"]`);
       await expect(creature).toBeVisible();
       await expect.poll(() => creature.evaluate(card => {
