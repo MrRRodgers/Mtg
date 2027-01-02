@@ -428,6 +428,8 @@
     "confirmAction": "Reset"
   },
   "pacing": {
+    "keepOpponentCardsOpen": "Keep opponent cards open until dismissed",
+    "keepOpponentCardsOpenDescription": "Tap outside the card or Done to dismiss. Play continues; required choices take priority.",
     "title": "Pacing",
     "resetSection": "Reset section",
     "animationSpeed": "Animation Speed",

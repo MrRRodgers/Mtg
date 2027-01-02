@@ -38,6 +38,7 @@ beforeEach(() => {
       <div data-card-native-surface id="fallback"><span id="fallbackText">Card name</span>
         <button id="reload">Reload</button></div>
       <img data-card-native-surface id="knownCard" />
+      <div data-marker-list><span id="markerText">Flying</span><button id="markerClose">Close</button></div>
     </div>`;
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
   dispose = installCardNativeContextMenuGuard(document);
@@ -52,18 +53,18 @@ describe("card-only native touch menu guard", () => {
   it("cancels touch/pen on board, hand, full preview sibling, portal choice art, known card and fallback", () => {
     const bubble = vi.fn();
     document.addEventListener("contextmenu", bubble);
-    for (const id of ["art", "hand", "cardText", "preview", "choiceArt", "fallbackText", "knownCard"]) {
+    for (const id of ["art", "hand", "cardText", "preview", "choiceArt", "fallbackText", "knownCard", "markerText"]) {
       expect(context(node(id), "touch").cancelled, id).toBe(true);
       expect(context(node(id), "pen").cancelled, id).toBe(true);
     }
-    expect(bubble).toHaveBeenCalledTimes(14);
+    expect(bubble).toHaveBeenCalledTimes(16);
     document.removeEventListener("contextmenu", bubble);
   });
   it("preserves real mouse on all cards, and touch on ordinary or explicit controls", () => {
-    for (const id of ["art", "hand", "preview", "choiceArt", "knownCard"]) {
+    for (const id of ["art", "hand", "preview", "choiceArt", "knownCard", "markerText"]) {
       expect(context(node(id), "mouse").cancelled, id).toBe(false);
     }
-    for (const id of ["avatar", "text", "activate", "report", "link", "input", "textarea", "editable", "selectable", "reload", "choice"]) {
+    for (const id of ["avatar", "text", "activate", "report", "link", "input", "textarea", "editable", "selectable", "reload", "choice", "markerClose"]) {
       expect(context(node(id), "touch").cancelled, id).toBe(false);
     }
   });

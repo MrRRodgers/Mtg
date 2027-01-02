@@ -31,8 +31,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   useGameStore.getState().reset();
   useGameStore.setState({ gameMode: "ai", aiSeatIds: [1], gameState: board(false), waitingFor: priority });
-  usePreferencesStore.setState({ animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 } });
-  useUiStore.setState({ inspectedObjectId: null, inspectedCardName: null });
+  usePreferencesStore.setState({ pauseToReadOpponentCards: false, animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 } });
+  useUiStore.setState({ inspectedObjectId: null, inspectedCardName: null, mobileHandOpen: false, mobileHandGesture: null, gameMenuOpen: false, boardChoiceLayerActive: false, pendingAbilityChoice: null, cardGestureHoldOwners: new Set() });
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   decision.act = false;
 });
@@ -60,6 +60,65 @@ describe("retained public opponent spell", () => {
     expect(useGameStore.getState()).toBe(before);
     change({ gameState: board(false) });
     expect(notice()).toBeNull();
+  });
+  it("retains and queues public cards until explicit dismissal, yielding to local decisions", () => {
+    usePreferencesStore.setState({ pauseToReadOpponentCards: true });
+    render(<OpponentSpellPreview />);
+    castNow(); resolveNow();
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(notice()).toBeVisible();
+    const secondCard = { ...card, name: "Water Elemental" };
+    const secondBoard = { ...board(true), objects: { 40: secondCard } };
+    change({ gameState: secondBoard, presentedEvents: new Set([{ ...cast } as GameEvent]) });
+    expect(notice()).toHaveTextContent("Air Elemental");
+    resolveNow();
+    expect(notice()).toHaveTextContent("Air Elemental");
+    decision.act = true;
+    change({ waitingFor: { type: "DeclareAttackers", data: { player: 0, valid_attacker_ids: [], valid_attack_targets: [] } } });
+    expect(notice()).toBeNull();
+    decision.act = false;
+    resolveNow();
+    expect(notice()).toHaveTextContent("Air Elemental");
+    act(() => useUiStore.setState({ inspectedObjectId: 100 }));
+    expect(notice()).toBeNull();
+    act(() => useUiStore.setState({ inspectedObjectId: null }));
+    expect(notice()).toHaveTextContent("Air Elemental");
+    act(() => useUiStore.setState({ mobileHandOpen: true }));
+    expect(notice()).toBeNull();
+    act(() => useUiStore.setState({ mobileHandOpen: false }));
+    expect(notice()).toHaveTextContent("Air Elemental");
+    const before = useGameStore.getState();
+    fireEvent.click(screen.getByTestId("opponent-preview-backdrop"));
+    expect(notice()).toHaveTextContent("Water Elemental");
+    fireEvent.click(screen.getByTestId("opponent-preview-backdrop"));
+    expect(notice()).toBeNull();
+    expect(useGameStore.getState()).toBe(before);
+  });
+  it("persists opt-in and leaves legacy and invalid preferences off", async () => {
+    const store = usePreferencesStore;
+    const initial = store.getState();
+    const key = "phase-preferences";
+    const previous = localStorage.getItem(key);
+    try {
+      expect(store.getInitialState().pauseToReadOpponentCards).toBe(false);
+      store.getState().setPauseToReadOpponentCards(true);
+      const saved = JSON.parse(localStorage.getItem(key)!);
+      expect(saved.state.pauseToReadOpponentCards).toBe(true);
+      store.setState(store.getInitialState());
+      localStorage.setItem(key, JSON.stringify(saved));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(true);
+      localStorage.setItem(key, JSON.stringify({ version: 42, state: {} }));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(false);
+      localStorage.setItem(key, JSON.stringify({ version: 43, state: { pauseToReadOpponentCards: "true" } }));
+      await store.persist.rehydrate();
+      expect(store.getState().pauseToReadOpponentCards).toBe(false);
+    } finally {
+      store.setState(initial);
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
   });
   it("blocks hidden identities, copies, own casts, and other game modes", () => {
     const initial = useGameStore.getState();

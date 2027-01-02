@@ -551,6 +551,10 @@ jobs:
             src/components/modal/__tests__/WhatsNewModal.test.tsx \
             src/components/board/__tests__/GroupedPermanent.test.tsx \
             src/components/board/__tests__/PermanentCard.test.tsx \
+            src/components/board/__tests__/KeywordStrip.test.tsx \
+            src/components/board/__tests__/PermanentStatuses.test.tsx \
+            src/components/board/__tests__/useCornerPressGuard.test.tsx \
+            src/components/card/__tests__/CardPreview.liveStatusRail.test.tsx \
             src/components/mana/__tests__/ManaPaymentUI.test.tsx \
             src/hooks/__tests__/useLongPress.test.tsx \
             src/components/controls/__tests__/AttackTargetPicker.test.tsx \
@@ -658,7 +662,7 @@ jobs:
           set -euo pipefail
           pnpm exec playwright install --with-deps webkit chromium
           case "$SUITE" in
-            safari) pnpm exec playwright test --config playwright.commander-safari.config.ts ;;
+            safari) SHELL_WEBKIT=1 PREVIEW_WEBKIT_PROFILE=1 pnpm exec playwright test --config playwright.commander-safari.config.ts ;;
             stable-rail) pnpm exec playwright test --config playwright.commander-stable-rail.config.ts ;;
             reopen-audio)
               pnpm exec playwright test --config playwright.commander-reopen.config.ts

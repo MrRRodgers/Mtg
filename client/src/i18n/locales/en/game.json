@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Previous choices",
     "declined": "Declined",
-    "object": "Object #{{id}}"
+    "object": "Object #{{id}}",
+    "chosenBy": "Chosen by {{count}}"
   },
   "playerLatency": {
     "host": "Host",
@@ -1027,7 +1028,9 @@
     "paidKicked": "kicked",
     "paidKickedTimes": "kicked ×{{count}}",
     "paidAdditionalCost": "extra cost",
-    "paidConvoked": "convoked ×{{count}}"
+    "paidConvoked": "convoked ×{{count}}",
+    "doneReadingOpponentCard": "Done reading opponent card",
+    "doneOpponentPreview": "Done"
   },
   "priorityYield": {
     "listHeader": "Priority yields",

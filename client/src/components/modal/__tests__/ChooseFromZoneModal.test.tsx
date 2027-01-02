@@ -100,8 +100,13 @@ describe("ChooseFromZone modal", () => {
       await waitFor(() => expect(within(button).getByText(`Object #${id}`)).toBeVisible());
     }
     const match = screen.getByRole("button", { name: new RegExp(label) });
+    const other = screen.getByRole("button", { name: /Object #41/ });
+    expect(within(match).getByText("Chosen by 2")).toBeVisible();
+    expect(within(other).queryByText(/Chosen by/)).toBeNull();
+    expect(match.querySelector("[data-prior-picked-count]")).toHaveAttribute("data-prior-picked-count", "2");
     fireEvent.click(match);
     expect(within(match).getByText(label)).toBeVisible();
+    expect(within(match).getByText("Chosen by 2")).toBeVisible();
     confirm([73]);
     expect(dispatchMock).toHaveBeenCalledTimes(1);
   });
@@ -112,6 +117,7 @@ describe("ChooseFromZone modal", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Confirm" })).toBeVisible());
     expect(screen.queryByRole("list", { name: "Previous choices" })).toBeNull();
     expect(screen.queryByText("Object #41")).toBeNull();
+    expect(screen.queryByText(/Chosen by/)).toBeNull();
   });
 
   it("submits an empty selection with visible eligible candidates", () => {
