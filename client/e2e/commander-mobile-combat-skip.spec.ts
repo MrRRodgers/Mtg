@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openSave, sceneState, savedGame } from "./phoneLayoutState";
 type Sent={type:string;data:unknown};
-type Input={kind:string;detail:number;pointerType?:string;press?:string;label?:string;time:number};
+type Input={kind:string;detail:number;pointerType?:string;press?:string;label?:string;time:number;animationProgress?:Array<number|null>};
 async function observe(page:Page){
   await page.addInitScript(()=>{
     const state=window as unknown as {__skipSent:Sent[];__skipInput:Input[]};
@@ -16,7 +16,8 @@ async function observe(page:Page){
     for(const kind of ["pointerdown","pointerup","click","dblclick"])document.addEventListener(kind,ev=>{
       const button=(ev.target as Element).closest<HTMLElement>("button[data-corner-press]");
       if(button)state.__skipInput.push({kind,detail:(ev as MouseEvent).detail,pointerType:(ev as PointerEvent).pointerType,
-        press:button.dataset.cornerPress,label:button.innerText,time:performance.now()});
+        press:button.dataset.cornerPress,label:button.innerText,time:performance.now(),
+        animationProgress:[button,...button.querySelectorAll<HTMLElement>("[data-corner-label]")].flatMap(el=>el.getAnimations?.().map(a=>a.effect?.getComputedTiming().progress??null)??[])});
     },true);
   });
 }
@@ -71,6 +72,23 @@ for(const viewport of [{width:393,height:852},{width:852,height:393}]){
         expect(sample.elapsed).toBeGreaterThanOrEqual(180);
         expect(sample.elapsed).toBeLessThan(1200);
         await page.touchscreen.tap(sample.point!.x,sample.point!.y);
+        const actual=await observation(page);
+        console.log("COMBAT_SKIP_REAL_TOUCH",kind,viewport,JSON.stringify({sample,...actual}));
+        const contacts=actual.inputs.filter(i=>i.kind==="pointerdown");
+        const second=contacts[1];
+        // A second tap can be delayed *after* the ready sample in the protocol
+        // transport. Re-arm only when its real browser event proves the 1200ms
+        // window elapsed, it hit the original (not confirmation) label, and no
+        // declaration was dispatched. Never retry an in-window ignored press.
+        if(attempt===0 && contacts.length===2 && second.pointerType==="touch"
+          && second.time-firstClick.time>=1200 && second.press===contacts[0].press
+          && actual.actions.filter(a=>a.type===action).length===0){
+          console.log("COMBAT_SKIP_DRIVER_LATE_ACTUAL_TOUCH",kind,viewport,second.time-firstClick.time);
+          await expect(none).toBeVisible({timeout:2500});
+          expect((await observation(page)).actions.filter(a=>a.type===action)).toEqual([]);
+          await page.evaluate(()=>{(window as unknown as {__skipInput:Input[]}).__skipInput=[];});
+          continue;
+        }
         touchedConfirmation=true;
         break;
       }
