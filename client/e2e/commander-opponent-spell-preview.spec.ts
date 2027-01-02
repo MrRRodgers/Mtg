@@ -13,10 +13,20 @@ declare global { interface Window { opponentPreviewMutationCount: number } }
 
 // This is a genuine engine-produced Commander pending cast. Starting on the
 // required AI target choice avoids a Medium bot declining an optional cast.
-async function openBotSave(page: Page, hold = false) {
+async function openBotSave(page: Page, hold = false, artLoaded = false) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, route => route.fulfill({ json: cards }));
-  await page.route("**/scryfall-data.json", route => route.fulfill({ json: {} }));
+  const imaged = artLoaded ? Object.fromEntries(Object.entries(cards as Record<string, { name?: unknown; scryfall_oracle_id?: unknown }>).flatMap(([key, card], index) => {
+    const oracle = typeof card.scryfall_oracle_id === "string" ? card.scryfall_oracle_id : `00000000-0000-4000-8000-${String(index).padStart(12,"0")}`;
+    const entry = { oracle_id: oracle, name: card.name ?? key, mana_cost: "", cmc: 1, type_line: "", face_names: [key], colors: [], color_identity: [], keywords: [],
+      faces: [{ normal: `https://cards.scryfall.io/normal/1/2/${oracle}.jpg`, art_crop: `https://cards.scryfall.io/art_crop/1/2/${oracle}.jpg` }] };
+    return [[key, entry], [oracle, entry]];
+  })) : {};
+  await page.route("**/scryfall-data.json", route => route.fulfill({ json: imaged }));
+  if (artLoaded) await page.route("https://cards.scryfall.io/**", route => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#345"/><rect x="20" y="55" width="448" height="350" fill="#ab9"/><rect x="20" y="425" width="448" height="210" fill="#ddd"/></svg>',
+  }));
   await page.route("**/scryfall-sets.json", route => route.fulfill({ json: {} }));
   await page.route("https://api.scryfall.com/**", route => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
   await page.addInitScript((hold) => {
@@ -44,8 +54,8 @@ async function openBotSave(page: Page, hold = false) {
   await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
 }
 
-async function openPreview(page: Page, hold = false) {
-  await openBotSave(page, hold);
+async function openPreview(page: Page, hold = false, artLoaded = false) {
+  await openBotSave(page, hold, artLoaded);
   await page.evaluate(installReach);
   const preview = page.getByTestId("opponent-spell-preview");
   // The saved pending cast was never artificially made public. The real AI
@@ -75,7 +85,7 @@ async function openPreview(page: Page, hold = false) {
   else await pass.tap();
   await expect(preview).toBeVisible({ timeout: 20_000 });
   await expect(preview.locator("img[alt=\"Lightning Bolt\"], [data-opponent-preview-fallback]")).toBeVisible();
-  if (await preview.locator("[data-opponent-preview-fallback]").count()) {
+  if (!artLoaded && await preview.locator("[data-opponent-preview-fallback]").count()) {
     await expect(preview.getByText("Lightning Bolt", { exact: true })).toBeVisible();
     await expect(preview).toContainText(/deals 3 damage to any target/);
   }
@@ -193,3 +203,40 @@ test("Pacing option is off on existing saves and persists after toggling", async
   await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
   await expect(await openPacing()).toBeChecked();
 });
+
+for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }]) {
+  for (const hold of [false, true]) {
+    test(`real opponent cast renders complete mocked card art, no duplicate text, ${hold ? "held" : "timed"} ${viewport.width}×${viewport.height}`, async ({ page, browserName }) => {
+      await page.setViewportSize(viewport);
+      const preview = await openPreview(page, hold, true);
+      const art = preview.locator('img[alt="Lightning Bolt"]');
+      await expect(art).toBeVisible();
+      await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 488 && img.naturalHeight === 680)).toBe(true);
+      const button = preview.getByRole("button", { name: hold ? "Done reading opponent card" : "Skip opponent card preview" });
+      await expect(preview.locator("[data-opponent-preview-text], [data-opponent-preview-fallback]")).toHaveCount(0);
+      await expect(preview).not.toContainText(/deals 3 damage to any target/);
+      const rects = await preview.evaluate(el => {
+        const art = el.querySelector("img")!.getBoundingClientRect();
+        const frame = el.querySelector("[data-opponent-preview-art]")!.getBoundingClientRect();
+        const button = el.querySelector("button")!.getBoundingClientRect();
+        return { height: art.height, width: art.width, frameHeight: frame.height, frameWidth: frame.width,
+          separate: button.right <= art.left || button.left >= art.right || button.bottom <= art.top || button.top >= art.bottom };
+      });
+      expect(rects.height).toBeGreaterThan(180);
+      expect(rects.width / rects.height).toBeGreaterThan(0.70);
+      expect(rects.width / rects.height).toBeLessThan(0.74);
+      expect(rects.height).toBeGreaterThanOrEqual(rects.frameHeight - 3);
+      expect(rects.width).toBeGreaterThanOrEqual(rects.frameWidth - 3);
+      expect(rects.separate).toBe(true);
+      expect(await button.evaluate(el => (window as unknown as ReachWindow).reachOf(el))).toEqual({ centre: true, wide: true, tall: true });
+      const before = await page.evaluate(() => window.opponentPreviewMutationCount);
+      if (hold) await page.waitForTimeout(3200);
+      await expect(art).toBeVisible();
+      await page.screenshot({ path: `test-results/opponent-full-art-${browserName}-${viewport.width}-${hold ? "held" : "timed"}.png` });
+      await button.tap({ timeout: 1500 });
+      await expect(preview).toHaveCount(0);
+      expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);
+      await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
+    });
+  }
+}
