@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePreferencesStore } from "../../stores/preferencesStore";
-import { requestMatchFullscreen, setBrowserFullscreen } from "../matchFullscreen";
+import { installAndroidFullscreenLifecycle, requestMatchFullscreen, setBrowserFullscreen } from "../matchFullscreen";
 
 vi.mock("../platform", () => ({ isTauri: () => false }));
 let fullscreen: Element | null = null;
@@ -75,5 +75,99 @@ describe("match fullscreen gesture", () => {
     await Promise.resolve(); await Promise.resolve();
     requestMatchFullscreen();
     expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Android fullscreen background release", () => {
+  let hidden = false;
+  let stop = () => {};
+  const ua = () => Object.getOwnPropertyDescriptor(navigator, "userAgent");
+  let originalUA: PropertyDescriptor | undefined;
+  function setHidden(value: boolean) {
+    hidden = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  async function settle() {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  }
+  beforeEach(() => {
+    originalUA = ua();
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Android Chrome" });
+    hidden = false;
+    stub(document, "hidden", { get: () => hidden });
+    stop = installAndroidFullscreenLifecycle();
+  });
+  afterEach(() => {
+    stop();
+    if (originalUA) Object.defineProperty(navigator, "userAgent", originalUA);
+    else Reflect.deleteProperty(navigator, "userAgent");
+  });
+  it("leaves only app-root fullscreen on background, without reentering on return", async () => {
+    await setBrowserFullscreen(true);
+    setHidden(true);
+    document.dispatchEvent(new Event("freeze"));
+    await settle();
+    expect(exit).toHaveBeenCalledOnce();
+    expect(fullscreen).toBeNull();
+    setHidden(false);
+    window.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(request).toHaveBeenCalledOnce();
+    expect(exit).toHaveBeenCalledOnce();
+    await setBrowserFullscreen(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("retries once after the hidden-document exit is refused", async () => {
+    await setBrowserFullscreen(true);
+    exit.mockRejectedValueOnce(new Error("Hidden document"));
+    setHidden(true);
+    await settle();
+    expect(exit).toHaveBeenCalledOnce();
+    expect(fullscreen).toBe(document.documentElement);
+    setHidden(false);
+    document.dispatchEvent(new Event("resume"));
+    window.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(exit).toHaveBeenCalledTimes(2);
+    expect(fullscreen).toBeNull();
+    expect(request).toHaveBeenCalledOnce();
+  });
+  it("handles an entry still settling as the document becomes hidden", async () => {
+    let finish!: () => void;
+    request.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finish = () => { fullscreen = document.documentElement; resolve(); };
+    }));
+    const entering = setBrowserFullscreen(true);
+    setHidden(true);
+    finish();
+    await entering;
+    await settle();
+    expect(exit).toHaveBeenCalledOnce();
+    expect(fullscreen).toBeNull();
+  });
+  it("handles a foreground return while the hidden exit is still settling", async () => {
+    await setBrowserFullscreen(true);
+    let deny!: (error: Error) => void;
+    exit.mockImplementationOnce(() => new Promise<void>((_, reject) => { deny = reject; }));
+    setHidden(true);
+    setHidden(false);
+    deny(new Error("hidden exit failed"));
+    await settle();
+    expect(exit).toHaveBeenCalledTimes(2);
+    expect(fullscreen).toBeNull();
+  });
+  it("does not exit fullscreen for media or a desktop browser", async () => {
+    fullscreen = document.createElement("video");
+    setHidden(true);
+    setHidden(false);
+    await settle();
+    expect(exit).not.toHaveBeenCalled();
+    stop();
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Desktop Chrome" });
+    stop = installAndroidFullscreenLifecycle();
+    fullscreen = document.documentElement;
+    setHidden(true);
+    setHidden(false);
+    expect(exit).not.toHaveBeenCalled();
   });
 });

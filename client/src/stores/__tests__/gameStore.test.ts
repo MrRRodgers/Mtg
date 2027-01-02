@@ -540,6 +540,37 @@ describe("gameStore", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("names a large rewind to a pending target decision and restores only on approval", async () => {
+    const waiting_for = waitingForFactory.triggerTargetSelection({ player: 0, source_id: 42 }).build();
+    const before = buildGameState({ turn_number: 27, phase: "PreCombatMain", waiting_for });
+    const after = buildGameState({ turn_number: 28, phase: "PreCombatMain" });
+    const envelope = { state: before, precast_shortcut_runtime: null };
+    const adapter = buildEngineAdapterMock(before, {
+      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
+    });
+    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
+      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
+    });
+    await act(() => useGameStore.getState().initGame("test-id", adapter));
+    adapter.getState.mockResolvedValue(after);
+    await act(() => dispatchAction({ type: "ChooseTarget", data: { target: { Player: 1 } } }));
+    expect(useGameStore.getState().stateHistory).toHaveLength(1);
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      await act(() => requestUndoLastAction());
+      expect(confirm).toHaveBeenCalledWith("Undo this target choice on turn 27 (Main Phase 1)? This also rewinds any moves and bot actions after that choice.");
+      expect(adapter.undoToCheckpoint).not.toHaveBeenCalled();
+      expect(useGameStore.getState().gameState?.turn_number).toBe(28);
+      expect(useGameStore.getState().stateHistory).toHaveLength(1);
+      confirm.mockReturnValue(true);
+      await act(() => requestUndoLastAction());
+      expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
+      expect(useGameStore.getState().gameState?.waiting_for).toEqual(waiting_for);
+      expect(useGameStore.getState().stateHistory).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("undo restores previous state from stateHistory", async () => {
     const state1 = buildGameState({ turn_number: 1 });
     const state2 = buildGameState({ turn_number: 2 });

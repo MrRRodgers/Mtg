@@ -50,6 +50,12 @@ function RulesPreview({ name, text }: {
   );
 }
 
+// The reviewed Enchanter's Bane trigger is an optional sacrifice, not an
+// optional damage effect. Match its exact engine prompt before describing
+// the outcomes; other generic optional effects retain Yes/No. The legacy
+// frame does not expose the chosen target, so do not guess it from the board.
+const ENCHANTERS_BANE_DESCRIPTION = "At the beginning of your end step, target enchantment deals damage equal to its mana value to its controller unless that player sacrifices it.";
+
 type OptionalEffectWaitingFor = Extract<
   WaitingFor,
   { type: "OptionalEffectChoice" | "OpponentMayChoice" }
@@ -223,6 +229,18 @@ function OptionalEffectPrompt({
   const rawDescription = question
     ? question.type === "Generic" || question.type === "PayResolutionMana" ? question.description : undefined
     : waitingFor.data.description;
+  const enchantersBane = waitingFor.type === "OptionalEffectChoice"
+    && waitingFor.data.source_display_name === "Enchanter's Bane"
+    && waitingFor.data.description === ENCHANTERS_BANE_DESCRIPTION
+    && (!question || (question.type === "Generic" && question.description === ENCHANTERS_BANE_DESCRIPTION));
+  const optionalLabel = (accept: boolean, remembered = false) =>
+    enchantersBane
+      ? t(remembered
+        ? accept ? "optionalEffect.alwaysSacrificeEnchantment" : "optionalEffect.alwaysTakeDamage"
+        : accept ? "optionalEffect.sacrificeEnchantment" : "optionalEffect.takeDamage")
+      : t(remembered
+        ? accept ? "choicePrompt.alwaysAccept" : "choicePrompt.alwaysDecline"
+        : accept ? "optionalEffect.yes" : "optionalEffect.no");
   const seat = (id: number) => getPlayerDisplayName(id, undefined, "seat");
   const cost = question?.type === "PayResolutionMana"
     ? manaCostToShards(question.cost).map(shard => `{${shard}}`).join("") || "{0}" : "";
@@ -301,10 +319,10 @@ function OptionalEffectPrompt({
       case "DeclineKicker":
       case "PayLifeForEntry":
       case "DiscardLandForEntry": return answer.type === "Accept" ? t("optionalEffect.yes") : t("optionalEffect.no");
-      case "Accept": return t("optionalEffect.yes");
-      case "Decline": return t("optionalEffect.no");
-      case "AlwaysAccept": return t("choicePrompt.alwaysAccept");
-      case "AlwaysDecline": return t("choicePrompt.alwaysDecline");
+      case "Accept": return optionalLabel(true);
+      case "Decline": return optionalLabel(false);
+      case "AlwaysAccept": return optionalLabel(true, true);
+      case "AlwaysDecline": return optionalLabel(false, true);
     }
   };
   const descriptionSourceName =
@@ -356,8 +374,8 @@ function OptionalEffectPrompt({
         label: labelText(remember && remembered_label ? remembered_label : label, answer),
         tone,
       })) ?? [
-        { id: "Accept", label: t("optionalEffect.yes") },
-        { id: "Decline", label: t("optionalEffect.no") },
+        { id: "Accept", label: optionalLabel(true) },
+        { id: "Decline", label: optionalLabel(false) },
       ]}
       onChoose={(id) => {
         const accept = id === "Accept";

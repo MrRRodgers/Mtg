@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 260,
+      "date": "2027-01-01",
+      "title": "Commander Table: safer targeting, Undo and fullscreen recovery",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Selecting a target for an independent triggered ability now creates an Undo checkpoint, including on an opponent's turn. Undo can return to the pending target choice instead of rewinding unrelated actions.\n• The hand drawer stays above targeting controls; creature-list controls remain separate from selectable creatures in cramped phone layouts.\n• Fullscreen is accessible while choosing targets on compatible touch browsers. On Android, leaving the browser exits game fullscreen to help prevent black-screen recovery problems, without changing or deleting the saved match.\n• Enchanter's Bane now says Sacrifice enchantment or Take damage instead of Yes or No."
+    },
+    {
       "id": 259,
       "date": "2027-01-01",
       "title": "Commander Table: total available mana and Champion of Stray Souls",

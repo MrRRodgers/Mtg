@@ -21,7 +21,7 @@ function ExitFullscreenIcon({ className }: { className?: string }) {
 }
 
 interface FullscreenButtonProps {
-  variant: "chrome" | "game";
+  variant: "chrome" | "game" | "targeting";
 }
 
 export function FullscreenButton({ variant }: FullscreenButtonProps) {
@@ -122,6 +122,32 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
   const label = isFullscreen ? t("fullscreen.exit") : t("fullscreen.enter");
 
   if (unknownOrMobileTauri) return null;
+
+  if (variant === "targeting") {
+    // The nonmodal targeting banner shares the painted board surface. Give
+    // fullscreen a real 44px button inside the banner, not a tap-through
+    // overlay or a hit test that could select the card beneath the control.
+    if (desktopTauri || typeof document.documentElement.requestFullscreen !== "function"
+      || document.fullscreenEnabled === false) return null;
+    return (
+      <button
+        type="button"
+        data-targeting-fullscreen=""
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          void toggle();
+        }}
+        disabled={pending}
+        className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/20 bg-gray-900 text-gray-200 touch-manipulation hover:bg-gray-800"
+        aria-label={label}
+        title={label}
+      >
+        <Icon className="h-5 w-5" />
+      </button>
+    );
+  }
 
   if (variant === "game") {
     return (

@@ -306,7 +306,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=d78c556aab628247d7592764031ec28943aff586
+          baseline=ac293dc8bf32aa5c6408965b566993fadd166326
           eligible=false
           if git fetch --no-tags --depth=1 origin "$baseline" &&
              git diff --quiet "$baseline" HEAD -- crates &&
@@ -322,7 +322,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: jaws-browser-wasm
-          run-id: 53209101578
+          run-id: 53237683164
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/verified-commander-wasm
       - name: Check restored binding files
@@ -340,11 +340,11 @@ jobs:
              (cd "$src" && sha256sum --check <<'SHA'
           dac526e542d3528cf57d9b06c8b2587b418fcb434fe79b2dff83a97f65869fb4  draft_wasm.d.ts
           0c3867a75757efa598919219ca71a43be19a1cb8e73041106ed41d476f2a00c5  draft_wasm.js
-          5209814736a6c9324c46ba32e9a6d51535ec219dfc45857025edc579e4bb49e8  draft_wasm_bg.wasm
+          5816391158ef13a54490c0d9d234373196fd0f1cba790a58d97f887e7dfea7d2  draft_wasm_bg.wasm
           ec843cd9d5ca30a25228f82659f10ad4ec401e807831e4dcf47ceefa2507494e  draft_wasm_bg.wasm.d.ts
           9046a64b5f362170788c5b3e6cca7e23716c9aa063e33cc5fbe54e55bb0b291f  engine_wasm.d.ts
           cedcdfe4e1709d19ce4072cb9cd4dad51f21a8a77c2388e57f90a0ff5dcace7c  engine_wasm.js
-          862ead8dae4058681a9d4b53f43dec1b6d4de49b37afcdeee6df2ca5d94d09c2  engine_wasm_bg.wasm
+          f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b  engine_wasm_bg.wasm
           d456b3ace3fb14e47ea1fa4bfc6dbfe53f3ff1c8ee485d875222f8aa45266212  engine_wasm_bg.wasm.d.ts
           SHA
              ); then
@@ -453,6 +453,7 @@ jobs:
           pnpm exec vitest run --coverage.enabled=false \
             src/components/setup/__tests__/DeckRulesReadiness.test.tsx \
             src/components/modal/__tests__/AlternativeCostModal.test.tsx \
+            src/components/modal/__tests__/OptionalEffectModal.enchanters-bane.test.tsx \
             src/components/modal/__tests__/DigRestSplitModal.test.tsx \
             src/pages/__tests__/GameSetupPage.test.tsx \
             src/pages/__tests__/MyDecksPage.importLink.test.tsx \
