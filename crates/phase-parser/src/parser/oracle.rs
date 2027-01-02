@@ -12547,6 +12547,67 @@ fn parse_oracle_pipeline(
             }
         }
     }
+    // CR 115.10a + CR 604.3 + CR 608.2c/d/h: this is a non-targeted
+    // mandatory resolution choice from the controller's graveyard. Rank only
+    // its creature cards by current signed power, including CDAs in graveyards.
+    // Ties expose every greatest-power card, never the lower-ranked cards.
+    if oracle_text.trim() == "When this creature enters, return to your hand the creature card in your graveyard with the greatest power. If two or more cards are tied for greatest power, you choose one of them." {
+        use crate::types::ability::{
+            AggregateFunction, CardSelectionMode, CardTypeSetSource, Comparator, ObjectProperty,
+            PropertyAggregate, PtStat, PtValueScope, ZoneChoiceCandidateSource, ZoneChoiceChooser,
+            ZoneOwner,
+        };
+        use crate::types::identifiers::TrackedSetId;
+        use crate::types::oracle_diagnostic::ClauseGap;
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if trigger.mode == TriggerMode::ChangesZone
+                && trigger.valid_card == Some(TargetFilter::SelfRef)
+                && trigger.destination == Some(Zone::Battlefield)
+            {
+                if let Some(root) = trigger.execute.as_mut() {
+                    if matches!(root.effect.as_ref(), Effect::ChangeZone {
+                        origin: Some(Zone::Graveyard), destination: Zone::Hand, ..
+                    }) && root.sub_ability.as_ref().is_some_and(|tail|
+                        matches!(tail.effect.as_ref(), Effect::ChooseFromZone { zone: Zone::Exile, count: 1, .. })
+                        && tail.sub_ability.is_none() && tail.else_ability.is_none())
+                    {
+                        let population = TypedFilter::creature().controller(ControllerRef::You)
+                            .properties(vec![FilterProp::InZone { zone: Zone::Graveyard }]);
+                        let maximum = QuantityExpr::Ref {
+                            qty: QuantityRef::PropertyAggregate(PropertyAggregate::new(
+                                AggregateFunction::Max, ObjectProperty::Power,
+                                CardTypeSetSource::Objects { filter: TargetFilter::Typed(population.clone()) },
+                            ).expect("graveyard creature power maximum is a valid aggregate")),
+                        };
+                        let mut eligible = population;
+                        eligible.properties.push(FilterProp::PtComparison {
+                            stat: PtStat::Power, scope: PtValueScope::Current,
+                            comparator: Comparator::EQ, value: maximum,
+                        });
+                        let mut returning = AbilityDefinition::new(AbilityKind::Spell, root.effect.as_ref().clone());
+                        if let Effect::ChangeZone { target, .. } = returning.effect.as_mut() {
+                            *target = TargetFilter::TrackedSet { id: TrackedSetId(0) };
+                        }
+                        returning.sub_link = SubAbilityLink::SequentialSibling;
+                        **root = AbilityDefinition::new(AbilityKind::Spell, Effect::ChooseFromZone {
+                            count: 1, zone: Zone::Graveyard, additional_zones: Vec::new(),
+                            zone_owner: ZoneOwner::Controller, filter: Some(TargetFilter::Typed(eligible)),
+                            chooser: ZoneChoiceChooser::Controller,
+                            candidate_source: ZoneChoiceCandidateSource::Direct,
+                            reciprocal_role: None, gather_role: None, up_to: false,
+                            selection: CardSelectionMode::Chosen, constraint: None,
+                        }).sub_ability(returning);
+                        // The exact swallowed tie clause is represented by the
+                        // max-power selection above. Never suppress a different gap.
+                        parsed.parse_warnings.retain(|warning| !matches!(warning,
+                            OracleDiagnostic::SwallowedClause { detector, gap: Some(ClauseGap::Condition { guard }), .. }
+                            if detector == "Condition_If" && guard == "two or more cards are tied for greatest power"
+                        ));
+                    }
+                }
+            }
+        }
+    }
     // CR 108.3 + CR 404.1 + CR 608.2c: a targeted card in an opponent's
     // graveyard identifies that graveyard's owner. The reanimated permanent
     // changes controller, so the following mass move must read its owner,

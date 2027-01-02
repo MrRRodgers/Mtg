@@ -1,0 +1,119 @@
+{
+  "abilities": [],
+  "triggers": [
+    {
+      "mode": "ChangesZone",
+      "execute": {
+        "kind": "Spell",
+        "effect": {
+          "type": "ChooseFromZone",
+          "count": 1,
+          "zone": "Graveyard",
+          "zone_owner": "Controller",
+          "filter": {
+            "type": "Typed",
+            "type_filters": [
+              "Creature"
+            ],
+            "controller": "You",
+            "properties": [
+              {
+                "type": "InZone",
+                "zone": "Graveyard"
+              },
+              {
+                "type": "PtComparison",
+                "stat": "Power",
+                "scope": "Current",
+                "comparator": "EQ",
+                "value": {
+                  "type": "Ref",
+                  "qty": {
+                    "type": "PropertyAggregate",
+                    "function": "Max",
+                    "property": "Power",
+                    "source": {
+                      "type": "Objects",
+                      "filter": {
+                        "type": "Typed",
+                        "type_filters": [
+                          "Creature"
+                        ],
+                        "controller": "You",
+                        "properties": [
+                          {
+                            "type": "InZone",
+                            "zone": "Graveyard"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "chooser": "Controller",
+          "up_to": false,
+          "candidate_source": "Direct"
+        },
+        "cost": null,
+        "sub_ability": {
+          "kind": "Spell",
+          "effect": {
+            "type": "ChangeZone",
+            "origin": "Graveyard",
+            "destination": "Hand",
+            "target": {
+              "type": "TrackedSet",
+              "id": 0
+            },
+            "owner_library": false,
+            "enter_transformed": false,
+            "enter_tapped": false,
+            "enters_attacking": false
+          },
+          "cost": null,
+          "sub_ability": null,
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false,
+          "sub_link": "SequentialSibling"
+        },
+        "duration": null,
+        "description": null,
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      },
+      "valid_card": {
+        "type": "SelfRef"
+      },
+      "origin": null,
+      "destination": "Battlefield",
+      "trigger_zones": [
+        "Battlefield"
+      ],
+      "phase": null,
+      "optional": false,
+      "damage_kind": "Any",
+      "secondary": false,
+      "valid_target": null,
+      "valid_source": null,
+      "description": "When ~ enters, return to your hand the creature card in your graveyard with the greatest power. If two or more cards are tied for greatest power, you choose one of them.",
+      "constraint": null,
+      "condition": null,
+      "batched": false
+    }
+  ],
+  "static_abilities": [],
+  "replacements": [],
+  "parse_warnings": [],
+  "casting_options": []
+}
