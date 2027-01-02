@@ -4438,11 +4438,12 @@ html:root [data-density="5"] [data-testid="bar-folded-mana"]::after { content: "
   [data-phone-dock] [data-viewer-wide-creatures] {
     grid-template-columns: minmax(0, .75fr) minmax(0, 2.35fr) minmax(0, .9fr);
   }
-  /* A modest local board should not consume the focused opponent's
-     last readable creature row. A fixed balanced share applies throughout
-     the compact-lane range; neither the fifth creature nor a land moves
-     either seat. The separate truly crowded-row fallback below still wins. */
   [data-phone-dock]:has([data-viewer-wide-creatures]) [data-focused-opponent] {
+    flex-grow: .85;
+  }
+  /* Only the taller compact landscape layout uses the fixed seat share.
+     Ultra-short landscape keeps its exact former tracks and ratios. */
+  [data-phone-dock]:has([data-viewer-stable-combat-lanes]) [data-focused-opponent] {
     flex-grow: 1.45;
   }
   [data-phone-dock] [data-opponent-wide-creatures] {

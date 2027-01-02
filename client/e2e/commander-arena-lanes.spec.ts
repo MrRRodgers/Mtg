@@ -1,5 +1,7 @@
 /// <reference lib="dom"/>
 import { devices, expect, test, type Page } from "@playwright/test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { openSave, sceneState, savedGame } from "./phoneLayoutState";
 test.use({...devices["Pixel 7"],serviceWorkers:"block"});
 type Box={x:number,y:number,w:number,h:number};
@@ -61,41 +63,110 @@ async function collect(page:Page){
       const r=e.getBoundingClientRect();
       return {id:e.getAttribute("data-permanent-card"),...box(r)};
     });
-    return {boxes:result,faceBoxes};
+    return {boxes:result,faceBoxes,stable:!!document.querySelector("[data-viewer-stable-combat-lanes]")};
   });
 }
-for(const viewport of [{width:568,height:320},{width:839,height:387},{width:412,height:839}]){
-  test.describe(viewport.width+"x"+viewport.height,()=>{
+type Geometry = Awaited<ReturnType<typeof collect>>;
+function nearRect(actual:Box, expected:Box, label:string) {
+  for(const k of ["x","y","w","h"] as const)
+    expect(Math.abs(actual[k]-expected[k]),label+" "+k).toBeLessThanOrEqual(2);
+}
+function nearBoxes(actual:Geometry, expected:Geometry, label:string) {
+  for(const key of Object.keys(expected.boxes)){
+    const a=actual.boxes[key]?.box,b=expected.boxes[key]?.box;
+    expect(!!a,label+" "+key+" presence").toBe(!!b);
+    if(a&&b)nearRect(a,b,label+" "+key);
+  }
+}
+const captureBaseline=process.env.ARENA_CAPTURE_BASELINE==="1";
+const baselineDir=process.env.ARENA_BASELINE_DIR;
+for(const viewport of [{width:568,height:320},{width:780,height:349},{width:780,height:350},{width:839,height:387},{width:412,height:839}]){
+  const label=viewport.width+"x"+viewport.height;
+  test.describe(label,()=>{
     test.use({viewport});
     test("centered combat and fixed dock through creature group counts", async({context})=>{
-      let reference:Awaited<ReturnType<typeof collect>>|undefined;
-      for(const count of (viewport.width>viewport.height?[2,5,7]:[2,7])){
+      test.setTimeout(180_000);
+      const landscape=viewport.width>viewport.height;
+      const expectStable=landscape&&viewport.height>=350;
+      const baselineFile=baselineDir?join(baselineDir,label+".json"):undefined;
+      const baseline:Record<number,Geometry>|undefined=!captureBaseline&&baselineFile&&existsSync(baselineFile)?JSON.parse(readFileSync(baselineFile,"utf8")):undefined;
+      const captured:Record<number,Geometry>={};
+      let reference:Geometry|undefined;
+      for(const count of (landscape?[2,5,7]:[2,7])){
         const p=await context.newPage();
         await p.route("**/audio/**",r=>r.abort());
         await openSave(p, JSON.stringify(board(count)), "auto", {collapseLands:"off",collapseSupport:"off",commandZoneDisplay:"compact",battlefieldCardDisplay:"art_crop"});
         await p.waitForTimeout(1000);
         const g=await collect(p);
-        console.log("ARENA_GEOMETRY", JSON.stringify({viewport,count,...g}));
-        await p.screenshot({path:"test-results/arena-"+viewport.width+"-"+count+".png"});
+        console.log("ARENA_GEOMETRY", JSON.stringify({viewport,count,captureBaseline,...g}));
+        if(captureBaseline){
+          if(!baselineDir) throw new Error("A baseline directory is required");
+          mkdirSync(baselineDir,{recursive:true});
+          captured[count]=g;
+          await p.screenshot({path:join(baselineDir,`before-${label}-${count}.png`)});
+          await p.close();
+          continue;
+        }
+        await p.screenshot({path:`test-results/arena-${label}-${count}.png`});
+        expect(g.stable,"new placement must remain out of ultra-short and portrait layouts").toBe(expectStable);
         if(!reference) reference=g;
-        const cards=p.locator('[data-testid="player-area-0"] [data-debug-label="Creatures"] [data-permanent-card]');
-        const summary=p.locator('[data-testid="player-area-0"] [data-creature-pile-launcher]');
-        if(await summary.count()===0) expect(await cards.count()).toBe(count);
-        else {
-          await summary.first().tap();
-          const drawer=p.getByRole("dialog",{name:`Creatures (${count})`});
-          await expect(drawer).toBeVisible();
-          await expect(drawer.locator("[data-permanent-card]")).toHaveCount(count);
-          await drawer.getByRole("button",{name:"Close",exact:true}).tap();
-          await expect(drawer).not.toBeVisible();
+
+        // The prior packaged app is also measured by this proof. At every
+        // unchanged viewport ALL resting geometry must match it, not just
+        // the layout flag. Keep the old modes in production unchanged.
+        if(!expectStable&&baseline){
+          nearBoxes(g,baseline[count],"unchanged prior "+label+" count "+count);
+          expect(g.faceBoxes.map(c=>c.id)).toEqual(baseline[count].faceBoxes.map(c=>c.id));
+          for(const [i,face] of g.faceBoxes.entries())nearRect(face,baseline[count].faceBoxes[i],"unchanged prior face "+face.id);
         }
-        for(const card of await cards.all()){
-          await card.scrollIntoViewIfNeeded();
-          expect(await card.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+        if(expectStable){
+          for(const key of ["own","ownC","ownL","ownS","opp","oppC","hand","ownCommand","oppCommand","pile","rail","footer"]){
+            const a=reference.boxes[key]?.box,b=g.boxes[key]?.box;
+            expect(!!a,key+" presence").toBe(!!b);
+            if(a&&b)nearRect(b,a,key+" count "+count);
+          }
+          if(count===2&&baseline){
+            expect(g.boxes.ownC!.box.w,"sparse centre gets meaningful new space").toBeGreaterThan(baseline[count].boxes.ownC!.box.w*1.12);
+            for(const key of ["hand","ownCommand","pile","rail","footer"]){
+              const a=g.boxes[key]?.box,b=baseline[count].boxes[key]?.box;
+              if(a&&b)nearRect(a,b,"preserve "+key+" against prior app");
+            }
+          }
         }
-        const hand=p.getByRole("button",{name:/^View full hand/}).filter({visible:true}).first();
+        // Strict card reachability in the new behavior, in portrait, and
+        // in the unchanged ultra-short board's sparse case. The existing
+        // crowded/attachment/combat tests still cover the old dense modes.
+        if(expectStable||!landscape||count===2){
+          const cards=p.locator('[data-testid="player-area-0"] [data-debug-label="Creatures"] [data-permanent-card]');
+          if(await cards.count()!==count){
+            const launcher=p.locator('[data-testid="player-area-0"]').getByRole("button",{name:/Open creatures drawer|Click to view all/i});
+            await expect(launcher.first()).toBeVisible();
+            await launcher.first().tap();
+            const drawer=p.getByRole("dialog",{name:`Creatures (${count})`});
+            await expect(drawer).toBeVisible();
+            await expect(drawer.locator("[data-permanent-card]")).toHaveCount(count);
+            await drawer.getByRole("button",{name:"Close",exact:true}).tap();
+            await expect(drawer).not.toBeVisible();
+          }
+          for(const card of await cards.all()){
+            await card.scrollIntoViewIfNeeded();
+            expect(await card.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+          }
+          if(landscape){
+            const enemyCards=p.locator('[data-focused-opponent] [data-creature-row] [data-permanent-card]');
+            await expect(enemyCards).toHaveCount(4);
+            for(const enemy of await enemyCards.all()){
+              const face=(await enemy.boundingBox())!;
+              const lane=(await p.locator('[data-focused-opponent] [data-creature-row]').boundingBox())!;
+              expect(face.y).toBeGreaterThanOrEqual(lane.y-2);
+              expect(face.y+face.height).toBeLessThanOrEqual(lane.y+lane.height+2);
+              expect(await enemy.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+            }
+          }
+        }
         if(count===2){
           const before=await savedGame(p);
+          const hand=p.getByRole("button",{name:/^View full hand/}).filter({visible:true}).first();
           await hand.tap();
           await expect(p.getByRole("button",{name:"Close",exact:true})).toBeVisible();
           await p.getByRole("button",{name:"Close",exact:true}).tap();
@@ -105,24 +176,9 @@ for(const viewport of [{width:568,height:320},{width:839,height:387},{width:412,
         }
         expect(g.boxes.ownCommand).not.toBeNull();
         expect(g.boxes.oppCommand).not.toBeNull();
-        if(viewport.width>viewport.height){
-          const enemyCards=p.locator('[data-focused-opponent] [data-creature-row] [data-permanent-card]');
-          await expect(enemyCards).toHaveCount(4);
-          for(const enemy of await enemyCards.all()){
-            const face=(await enemy.boundingBox())!;
-            const lane=(await p.locator('[data-focused-opponent] [data-creature-row]').boundingBox())!;
-            expect(face.y).toBeGreaterThanOrEqual(lane.y-2);
-            expect(face.y+face.height).toBeLessThanOrEqual(lane.y+lane.height+2);
-            expect(await enemy.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
-          }
-          for(const key of ["own","ownC","ownL","ownS","opp","hand","ownCommand","oppCommand","pile","rail","footer"]){
-            const a=reference.boxes[key]?.box,b=g.boxes[key]?.box;
-            if(!a||!b)continue;
-            for(const k of ["x","y","w","h"] as const)expect(Math.abs(a[k]-b[k]),key+" "+k+" count "+count).toBeLessThanOrEqual(2);
-          }
-        }
         await p.close();
       }
+      if(captureBaseline&&baselineFile)writeFileSync(baselineFile,JSON.stringify(captured,null,2));
     });
   });
 }

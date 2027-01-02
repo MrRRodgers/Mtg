@@ -14,7 +14,7 @@ export default defineConfig({
   timeout: 120000,
   use: { browserName: "chromium", locale: "en-US", baseURL: "http://127.0.0.1:4178/Mtg/" },
   webServer: {
-    command: "pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort",
+    command: `pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort${process.env.ARENA_PREVIEW_DIST ? ` --outDir "${process.env.ARENA_PREVIEW_DIST}"` : ""}`,
     url: "http://127.0.0.1:4178/Mtg/",
     reuseExistingServer: false,
     timeout: 60000,
