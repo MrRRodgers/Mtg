@@ -1,4 +1,4 @@
-name: Commander Shell Game choice visibility proof
+name: Commander Shell Game WebKit visibility proof
 on:
   push:
     branches: [commander-shell-choice-ui-proof]
@@ -53,7 +53,7 @@ jobs:
         working-directory: client
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps webkit
       - name: Verify history handling and type-check
         working-directory: client
         run: |
@@ -68,10 +68,10 @@ jobs:
       - name: Actual candidate mobile regressions
         working-directory: client
         run: |
-          pnpm exec playwright test --config playwright.commander-shell-choice-proof.config.ts
+          SHELL_WEBKIT=1 pnpm exec playwright test --config playwright.commander-shell-choice-webkit-proof.config.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: updated-shell-game-browser
+          name: webkit-shell-game-browser
           path: client/test-results
           if-no-files-found: ignore

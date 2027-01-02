@@ -4,7 +4,8 @@ import { gunzipSync } from "node:zlib";
 import { devices, expect, test, type Locator } from "@playwright/test";
 import { database, openSave, savedGame } from "./phoneLayoutState";
 
-test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
+const webkit = process.env.SHELL_WEBKIT === "1";
+test.use({ ...(webkit ? devices["iPhone 13"] : devices["Pixel 7"]), serviceWorkers: "block" });
 const baseline = process.env.SHELL_BASELINE === "1";
 const cards = { ...database };
 for (const name of ["tinybones, the pickpocket", "sadistic shell game", "isamaru, hound of konda",
@@ -27,7 +28,7 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 839, height: 387 }
   test.describe(`Real Sadistic Shell Game at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     for (const seats of [3,4]) {
-      test(`${seats} seats: prior choices are readable and inspection does not select a card`, async ({ page }) => {
+      test(`${seats} seats: prior choices are readable and inspection does not select a card`, async ({ page, browserName }) => {
         await page.route("**/audio/**", route => route.abort());
         // Exported at the real last chooser's typed WaitingFor after opponents
         // selected the same eligible creature. No UI prompt or legality stubs.
@@ -93,7 +94,7 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 839, height: 387 }
         expect((await savedGame(page)).waiting_for).toEqual(waiting);
         // An actual hold inspects the published card; it does not toggle the
         // selection or commit the waiting choice. Dismiss outside the preview.
-        if (!baseline && viewport.width === 839 && seats === 3) {
+        if (!baseline && browserName === "chromium" && viewport.width === 839 && seats === 3) {
           const rect = (await priorButton.boundingBox())!;
           const cdp = await page.context().newCDPSession(page);
           await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: rect.x + rect.width * .5, y: rect.y + rect.height * .3 }] });
