@@ -17,7 +17,7 @@ async function observe(page:Page){
       const button=(ev.target as Element).closest<HTMLElement>("button[data-corner-press]");
       if(button)state.__skipInput.push({kind,detail:(ev as MouseEvent).detail,pointerType:(ev as PointerEvent).pointerType,
         press:button.dataset.cornerPress,label:button.innerText,time:performance.now(),
-        animationProgress:[button,...button.querySelectorAll<HTMLElement>("[data-corner-label]")].flatMap(el=>el.getAnimations?.().map(a=>a.effect?.getComputedTiming().progress??null)??[])});
+        animationProgress:[button,...Array.from(button.querySelectorAll<HTMLElement>("[data-corner-label]"))].flatMap((el:HTMLElement)=>el.getAnimations?.().map((a:Animation)=>a.effect?.getComputedTiming().progress??null)??[])});
     },true);
   });
 }
