@@ -33,6 +33,7 @@ import {
 } from "../../adapter/types.ts";
 import { GAME_Z_LAYER } from "../../constants/ui.ts";
 import { flattenRichLabel, RichLabel } from "../mana/RichLabel.tsx";
+import { FullscreenButton } from "../chrome/FullscreenButton.tsx";
 import { PriorZoneChoices } from "../modal/PriorZoneChoices.tsx";
 
 /** Ties the disclosure button to the panel it opens (`aria-controls`). */
@@ -390,6 +391,7 @@ export function TargetingOverlay({
   // wrap across both battlefield rows. These choices can only target a player
   // or a board object, so use the normally inactive footer instead of covering
   // the legal creatures. Every action remains a full-size touch target.
+  const touchLandscapeFullscreen = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
   const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 360px)");
   const compactMixedTargets = shortTouchLandscape && legalPlayerTargets.length > 0
     && getWaitingForObjectChoiceIds(waitingFor).some((id) => objects?.[id]?.zone === "Battlefield");
@@ -914,6 +916,9 @@ export function TargetingOverlay({
               </div>
             )}
             </div>
+            {/* If the target prompt itself covers the menu, fullscreen must
+                remain reachable without dismissing or choosing a target. */}
+            {touchLandscapeFullscreen && <FullscreenButton variant="targeting" />}
             {/* StackDisplay supplies a touch-phone inspection toggle here when
                 the stack would otherwise cover legal targets. An empty host
                 has no layout footprint on desktop or stack-only prompts. */}

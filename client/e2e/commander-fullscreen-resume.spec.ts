@@ -124,3 +124,32 @@ test("Android app-switch fullscreen release preserves the pending choice and a n
     entry.kind.type === "Spell" && (entry.kind.data.ability?.targets.length ?? 0) > 0,
   )).toBe(true);
 });
+
+test("cramped landscape target prompt has a real fullscreen control with no target click-through", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await openSave(page, BOLT_SAVE);
+  const before = await savedGame(page);
+  const button = page.locator("[data-targeting-prompt]").getByRole("button", { name: "Enter fullscreen" });
+  await expect(button).toBeVisible();
+  // Prove the centre is really hit-testable, not a visible overlay that taps
+  // the creature underneath it. The target prompt remains live after the tap.
+  await expect.poll(() => button.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return rect.width >= 44 && rect.height >= 44 && !!hit && element.contains(hit);
+  })).toBe(true);
+  const rect = await button.boundingBox();
+  if (!rect) throw new Error("fullscreen control has no painted hit surface");
+  await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(page.locator("[data-targeting-prompt]")).toBeVisible();
+  const after = await savedGame(page);
+  expect(after.waiting_for).toEqual(before.waiting_for);
+  expect(after.players.map(player => player.life)).toEqual(before.players.map(player => player.life));
+  expect(after.battlefield).toEqual(before.battlefield);
+  const enemy = page.locator('[data-permanent-card="4"]');
+  await expect(enemy).toBeVisible();
+  await enemy.tap();
+  await expect.poll(async () => (await savedGame(page)).stack.map(entry =>
+    entry.kind.type === "Spell" ? entry.kind.data.ability?.targets : undefined)).toEqual([[{ Object: 4 }]]);
+});

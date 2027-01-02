@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
-          pnpm exec vitest run --coverage.enabled=false src/services/__tests__/matchFullscreen.test.ts src/utils/__tests__/screenScale.test.ts
+          pnpm exec vitest run --coverage.enabled=false src/services/__tests__/matchFullscreen.test.ts src/utils/__tests__/screenScale.test.ts src/components/chrome/__tests__/FullscreenButton.test.tsx src/components/targeting/__tests__/TargetingOverlay.test.tsx
           pnpm build
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --config playwright.commander-reopen.config.ts
