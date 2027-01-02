@@ -1,0 +1,74 @@
+name: Commander mobile combat confirmation review
+on:
+  push:
+    branches: [commander-mobile-combat-skip-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    name: Actual confirmation touches (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: jaws-browser-wasm
+          run-id: 53254962475
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-d25
+      - name: Verify exact d25 engine and published database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in engine_wasm.js engine_wasm_bg.wasm engine_wasm.d.ts engine_wasm_bg.wasm.d.ts draft_wasm.js draft_wasm_bg.wasm draft_wasm.d.ts draft_wasm_bg.wasm.d.ts; do
+            mapfile -t matches < <(find "$RUNNER_TEMP/reviewed-d25" -name "$f" -type f)
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "client/src/wasm/$f"
+          done
+          printf '%s  %s\n' f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b client/src/wasm/engine_wasm_bg.wasm | sha256sum --check
+          curl --fail --silent --show-error --location --retry 3 https://mrrrodgers.github.io/Mtg/card-data-cb79328a56c90e8e.json -o "$RUNNER_TEMP/card-data-cb79328a56c90e8e.json"
+          printf '%s  %s\n' cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143 "$RUNNER_TEMP/card-data-cb79328a56c90e8e.json" | sha256sum --check
+      - name: Regression tests and exact package
+        working-directory: client
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE_PATH: /Mtg/
+          DATA_BASE_URL: https://data.phase-rs.dev
+          AUDIO_BASE_URL: https://data.phase-rs.dev/audio
+          CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
+          OFFICIAL_MULTIPLAYER_SERVER_URL: wss://lobby.phase-rs.dev/ws
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/useCornerPressGuard.test.tsx src/components/board/__tests__/ActionButton.test.tsx
+          pnpm build
+          cp "$RUNNER_TEMP/card-data-cb79328a56c90e8e.json" dist/card-data-cb79328a56c90e8e.json
+      - name: Actual two-touch declaration and rapid-touch guard
+        working-directory: client
+        env:
+          COMMANDER_SKIP_WEBKIT: "${{ matrix.browser == 'webkit' && '1' || '0' }}"
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --with-deps ${{ matrix.browser }}
+          pnpm exec playwright test --config playwright.commander-mobile-combat-skip.config.ts | tee "$RUNNER_TEMP/combat-skip.log"
+          if [[ "${{ matrix.browser }}" = chromium ]]; then
+            grep -q COMBAT_SKIP_DETAIL2_ACCEPTED "$RUNNER_TEMP/combat-skip.log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commander-combat-skip-proof-${{ matrix.browser }}
+          path: client/test-results
+          if-no-files-found: ignore
