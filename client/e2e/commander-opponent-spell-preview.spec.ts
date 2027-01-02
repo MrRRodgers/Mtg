@@ -144,8 +144,14 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }
     await expect(preview).toBeVisible();
     const backdrop = page.getByTestId("opponent-preview-backdrop");
     await expect(backdrop).toBeVisible();
-    // Outside card, inside backdrop; not a click on the underlying board.
-    await backdrop.tap({ position: { x: 10, y: 10 } });
+    // The backdrop must actually win hit-testing even above a live action.
+    const pass = page.getByRole("button", { name: "Pass Priority", exact: true });
+    const rect = await pass.boundingBox();
+    expect(rect).not.toBeNull();
+    const point = { x: rect!.x + rect!.width / 2, y: rect!.y + rect!.height / 2 };
+    expect(await backdrop.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, point)).toBe(true);
+    // Tapping through to the underlying action would mutate the game.
+    await page.touchscreen.tap(point.x, point.y);
     await expect(preview).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
     expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);

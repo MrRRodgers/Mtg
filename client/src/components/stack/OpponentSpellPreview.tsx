@@ -72,7 +72,11 @@ export function OpponentSpellPreview() {
     const clear = () => { pending = null; current = null; queue = []; hide(); };
     const blocked = () => {
       const game = useGameStore.getState();
-      return inspecting() || (game.waitingFor?.type !== "Priority" && getCanActForWaitingState());
+      const ui = useUiStore.getState();
+      return inspecting() || ui.mobileHandOpen || ui.mobileHandGesture !== null ||
+        ui.gameMenuOpen || ui.boardChoiceLayerActive || ui.pendingAbilityChoice !== null ||
+        ui.cardGestureHoldOwners.size > 0 ||
+        (game.waitingFor?.type !== "Priority" && getCanActForWaitingState());
     };
     const showQueued = () => {
       const game = useGameStore.getState();
@@ -130,7 +134,7 @@ export function OpponentSpellPreview() {
     });
     const unsubscribeUi = useUiStore.subscribe(() => {
       if (holding()) showQueued();
-      else if (inspecting()) clear();
+      else if (blocked()) clear();
     });
     const visibility = () => { if (holding()) showQueued(); else if (document.hidden) clear(); };
     document.addEventListener("visibilitychange", visibility);
@@ -193,7 +197,7 @@ function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boo
   );
   if (!hold) return contents;
   return (
-    <div data-testid="opponent-preview-backdrop" data-context-menu-ignore="" className="fixed inset-0 z-[29] grid place-items-center bg-black/65"
+    <div data-testid="opponent-preview-backdrop" data-context-menu-ignore="" className="fixed inset-0 z-[49] grid place-items-center bg-black/65"
       onPointerDown={event => event.stopPropagation()}
       onPointerUp={event => event.stopPropagation()}
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) onSkip(); }}>

@@ -32,7 +32,7 @@ beforeEach(() => {
   useGameStore.getState().reset();
   useGameStore.setState({ gameMode: "ai", aiSeatIds: [1], gameState: board(false), waitingFor: priority });
   usePreferencesStore.setState({ pauseToReadOpponentCards: false, animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 } });
-  useUiStore.setState({ inspectedObjectId: null, inspectedCardName: null });
+  useUiStore.setState({ inspectedObjectId: null, inspectedCardName: null, mobileHandOpen: false, mobileHandGesture: null, gameMenuOpen: false, boardChoiceLayerActive: false, pendingAbilityChoice: null, cardGestureHoldOwners: new Set() });
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   decision.act = false;
 });
@@ -82,6 +82,10 @@ describe("retained public opponent spell", () => {
     act(() => useUiStore.setState({ inspectedObjectId: 100 }));
     expect(notice()).toBeNull();
     act(() => useUiStore.setState({ inspectedObjectId: null }));
+    expect(notice()).toHaveTextContent("Air Elemental");
+    act(() => useUiStore.setState({ mobileHandOpen: true }));
+    expect(notice()).toBeNull();
+    act(() => useUiStore.setState({ mobileHandOpen: false }));
     expect(notice()).toHaveTextContent("Air Elemental");
     const before = useGameStore.getState();
     fireEvent.click(screen.getByTestId("opponent-preview-backdrop"));
