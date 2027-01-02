@@ -161,8 +161,9 @@ test("real Signets add net available mana without double-counting their payment"
   await opener.tap();
   const summary=page.getByRole("group",{name:"Available mana and mana pool"});
   await expect(summary.locator("[data-hand-mana-total-count]")).toHaveText("8");
+  await expect(summary.locator("[data-mana-excluded]")).toHaveText("Conditional colors not counted");
   await expect(summary.locator("[data-hand-mana-pool]")).toHaveText("Pool 1");
   await summary.locator("summary").click();
-  await expect(summary.locator('[data-hand-mana-source][title*="Rakdos Signet"]')).toBeVisible();
-  await expect(summary.locator('[data-hand-mana-source][title*="Azorius Signet"]')).toBeVisible();
+  await expect(summary.locator('[data-hand-mana-source][title*="Rakdos Signet"]')).toHaveAttribute("data-mana-output","{B}{R}");
+  await expect(summary.locator('[data-hand-mana-source][title*="Azorius Signet"]')).toHaveAttribute("data-mana-output","{U}{W}");
 });

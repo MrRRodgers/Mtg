@@ -889,6 +889,7 @@
     "manaRestrictedCount": "{{count}} restricted",
     "manaDetails": "Sources",
     "manaConditionalExcluded": "Conditional extra not counted",
+    "manaConditionalColorsExcluded": "Conditional colors not counted",
     "manaConditionalHelp": "Costed, restricted or unresolved output not counted in the totals",
     "manaNoSources": "No usable sources",
     "manaAwaitPriority": "Sources shown when you can act",

@@ -957,11 +957,29 @@ pub(crate) fn live_mana_output_for_option(
         .collect()
 }
 
+/// A Signet-style ability spends a fixed generic amount and taps itself.
+/// With a fixed, literal output, neither cost changes the output quantity.
+/// Keep every other paid or choice-dependent form on the conservative path.
+fn is_fixed_generic_tap_mana_preview(ability: &AbilityDefinition) -> bool {
+    let Some(AbilityCost::Composite { costs }) = &ability.cost else {
+        return false;
+    };
+    costs.len() == 2
+        && costs.iter().any(|cost| matches!(cost, AbilityCost::Tap))
+        && costs.iter().any(|cost| matches!(
+            cost,
+            AbilityCost::Mana { cost: ManaCost::Cost { generic, shards } }
+                if *generic > 0 && shards.is_empty()
+        ))
+        && matches!(&*ability.effect, Effect::Mana { produced: ManaProduction::Fixed { .. }, .. })
+}
+
 /// Preview the distinct concrete yields of a legal ordinary mana-ability
 /// activation. Unlike a preselected land tap, this action may leave the color
 /// choice to the player. Keep the alternatives separate; never sum them.
-/// Other costs/choices can change the yield after payment (CR 602.2b, 605.3a),
-/// so publish no numeric preview for those activations.
+/// Fixed generic/tap Signet-style costs with literal yields use the same
+/// legal source authority. Other costs/choices can still change the yield
+/// after payment (CR 602.2b, 605.3a), so publish no numeric preview for them.
 pub(crate) fn preview_mana_ability_outputs(
     state: &GameState,
     source_id: ObjectId,
@@ -976,7 +994,8 @@ pub(crate) fn preview_mana_ability_outputs(
     if object.zone != Zone::Battlefield
         || !mana_abilities::is_mana_ability(ability)
         || !(matches!(ability.cost.as_ref(), None | Some(AbilityCost::Tap))
-            || has_unambiguous_self_sacrifice_component(&ability.cost))
+            || has_unambiguous_self_sacrifice_component(&ability.cost)
+            || is_fixed_generic_tap_mana_preview(ability))
         || !matches!(&*ability.effect, Effect::Mana { produced, .. } if adds_fixed_amount(produced))
     {
         return Vec::new();
@@ -8927,6 +8946,32 @@ mod tests {
 
         runner.state_mut().objects.get_mut(&ring).unwrap().tapped = true;
         assert!(preview_mana_ability_outputs(runner.state(), ring, 0).is_empty());
+    }
+
+    #[test]
+    fn hand_mana_preview_reports_legal_fixed_generic_tap_signets_only() {
+        use crate::game::scenario::{GameScenario, P0};
+
+        let mut scenario = GameScenario::new();
+        let _ring = scenario
+            .add_artifact_from_oracle(P0, "Sol Ring", "{T}: Add {C}{C}.")
+            .id();
+        let signet = scenario
+            .add_artifact_from_oracle(P0, "Rakdos Signet", "{1}, {T}: Add {B}{R}.")
+            .id();
+        let colored = scenario
+            .add_artifact_from_oracle(P0, "Colored Filter", "{B}, {T}: Add {R}{R}.")
+            .id();
+        let mut runner = scenario.build();
+        let outputs = preview_mana_ability_outputs(runner.state(), signet, 0);
+        assert_eq!(outputs.len(), 1);
+        assert_eq!(
+            outputs[0].iter().map(|unit| unit.mana_type).collect::<Vec<_>>(),
+            vec![ManaType::Black, ManaType::Red]
+        );
+        assert!(preview_mana_ability_outputs(runner.state(), colored, 0).is_empty());
+        runner.state_mut().objects.get_mut(&signet).unwrap().tapped = true;
+        assert!(preview_mana_ability_outputs(runner.state(), signet, 0).is_empty());
     }
 
     #[test]

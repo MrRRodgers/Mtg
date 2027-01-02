@@ -107,7 +107,7 @@ export function HandManaSummary({ playerId }: { playerId: number }) {
         )}
           </div>}
         </details>
-        {(counts.excludedSources > 0 || counts.restrictedPool > 0) && <span className="text-amber-200" data-mana-excluded="">{t("hand.manaConditionalExcluded")}</span>}
+        {(counts.excludedSources > 0 || counts.restrictedPool > 0) && <span className="text-amber-200" data-mana-excluded="">{t(counts.totalIncomplete ? "hand.manaConditionalExcluded" : "hand.manaConditionalColorsExcluded")}</span>}
       </div>
     </div>
   );
