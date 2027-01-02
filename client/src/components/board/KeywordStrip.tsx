@@ -19,6 +19,7 @@ interface KeywordStripProps {
   keywords: readonly KeywordView[];
   objectId?: ObjectId;
   memberIds?: readonly ObjectId[];
+  targetCard?: boolean;
   /**
    * Marker edge length derived from the host card's width. The column uses
    * it as its `font-size`, so inner dimensions can use `em`.
@@ -62,7 +63,7 @@ function getSharedOrigins(
 }
 
 export const KeywordStrip = memo(function KeywordStrip({
-  cardName, keywords, objectId, memberIds, badgeSize, availableHeight, counted = false,
+  cardName, keywords, objectId, memberIds, targetCard, badgeSize, availableHeight, counted = false,
 }: KeywordStripProps) {
   const { t } = useTranslation("game");
   const sharedOrigins = useGameStore(useShallow((s) => objectId !== undefined && memberIds && memberIds.length > 1
@@ -111,6 +112,7 @@ export const KeywordStrip = memo(function KeywordStrip({
     <MarkerDetails
       kind="keywords"
       cardName={cardName}
+      targetCard={targetCard}
       className="permanent-keyword-trigger absolute z-30 grid justify-items-center"
       style={triggerStyle}
       details={

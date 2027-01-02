@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCanActForWaitingState } from "../../hooks/usePlayerId.ts";
 import { getCardImageSrcSetProps } from "../card/cardImageSrcSet.ts";
@@ -12,6 +12,7 @@ import type { GameEvent } from "../../adapter/types.ts";
 
 export const OPPONENT_SPELL_PREVIEW_MS = 2800;
 const MAX_PENDING_MS = 8000;
+const MAX_READ_QUEUE = 32;
 
 type CastPreview = {
   event: GameEvent;
@@ -22,7 +23,7 @@ type CastPreview = {
 const isSoloBotGame = (game: GameStore) => game.gameMode === "ai" || game.gameMode === "native-ai";
 const enabled = () => {
   const p = usePreferencesStore.getState();
-  return p.animationSpeedMultiplier > 0 && p.pacingMultipliers.effects > 0;
+  return p.pauseToReadOpponentCards || (p.animationSpeedMultiplier > 0 && p.pacingMultipliers.effects > 0);
 };
 const inspecting = () => {
   const ui = useUiStore.getState();
@@ -48,46 +49,72 @@ export function publicOpponentCast(game: GameStore, event: GameEvent): CastPrevi
   return { event, name: object.name, picture: stackEntryPicture(object, details, object.name) };
 }
 
-/** Presentation-only: the stack keeps its actual lifetime, and auto-pass, legal
- * actions and targeting do not wait for us. Once the stack has vacated, keep
- * its latest publicly cast bot spell readable briefly in a nonmodal notice. */
+/** Presentation-only: never dispatch priority or stop the rules engine. An
+ * opt-in reading queue retains public faces until dismissed and yields to
+ * mandatory decisions and manual inspection, resuming afterward. */
 export function OpponentSpellPreview() {
   const [preview, setPreview] = useState<CastPreview | null>(null);
+  const hold = usePreferencesStore((p) => p.pauseToReadOpponentCards);
+  const dismissRef = useRef<() => void>(() => {});
   useEffect(() => {
     let pending: { card: CastPreview; at: number } | null = null;
+    let current: CastPreview | null = null;
+    let queue: CastPreview[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const seen = new WeakSet<GameEvent>();
-    // Never announce events already present when this subtree mounts (resume,
-    // remount, navigating back, or opening a game already on the stack).
     for (const event of useGameStore.getState().presentedEvents ?? []) seen.add(event);
+    const holding = () => usePreferencesStore.getState().pauseToReadOpponentCards;
     const hide = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
       setPreview(null);
     };
-    const clear = () => { pending = null; hide(); };
+    const clear = () => { pending = null; current = null; queue = []; hide(); };
+    const blocked = () => {
+      const game = useGameStore.getState();
+      const ui = useUiStore.getState();
+      return inspecting() || ui.mobileHandOpen || ui.mobileHandGesture !== null ||
+        ui.gameMenuOpen || ui.boardChoiceLayerActive || ui.pendingAbilityChoice !== null ||
+        ui.cardGestureHoldOwners.size > 0 ||
+        (game.waitingFor?.type !== "Priority" && getCanActForWaitingState());
+    };
+    const showQueued = () => {
+      const game = useGameStore.getState();
+      if (!holding() || blocked() || document.hidden || !game.gameState || !game.waitingFor || game.waitingFor.type === "GameOver") {
+        hide();
+        return;
+      }
+      // The first card appears after its live stack vacates, as before; a
+      // subsequent spell must not replace the reading card already on screen.
+      if (!current && game.gameState.stack.length === 0) current = queue.shift() ?? null;
+      setPreview(current);
+    };
+    dismissRef.current = () => {
+      if (!holding()) { hide(); return; }
+      current = null;
+      showQueued();
+    };
     const unsubscribeGame = useGameStore.subscribe((next, previous) => {
       const fresh = next.presentedEvents !== previous.presentedEvents
         ? Array.from(next.presentedEvents ?? []).filter((event) => !seen.has(event)) : [];
       for (const event of fresh) seen.add(event);
       if (next.gameSessionGeneration !== previous.gameSessionGeneration ||
           next.rewindCount !== previous.rewindCount || next.pendingUndoId !== previous.pendingUndoId ||
-          !isSoloBotGame(next) || document.hidden || !enabled() || inspecting()) {
+          !isSoloBotGame(next) || !enabled() ||
+          !next.gameState || next.waitingFor?.type === "GameOver") {
         clear();
         return;
       }
-      if (!next.gameState || next.waitingFor?.type === "GameOver") {
-        clear();
+      if (document.hidden) { if (holding()) hide(); else clear(); return; }
+      if (holding()) {
+        for (const event of fresh) {
+          const card = publicOpponentCast(next, event);
+          if (card && queue.length < MAX_READ_QUEUE) queue.push(card);
+        }
+        showQueued();
         return;
       }
-      // A local non-priority decision must be unobstructed; do not revive
-      // a dismissed notice when that decision closes. Opponent-only choices
-      // do not cut short an already visible notice.
-      if (next.waitingFor?.type !== "Priority" && getCanActForWaitingState()) {
-        clear();
-        return;
-      }
-      // An incoming live stack always takes precedence over the old notice.
+      if (blocked()) { clear(); return; }
       if (next.gameState.stack.length > 0) hide();
       for (const event of fresh) {
         const captured = publicOpponentCast(next, event);
@@ -102,13 +129,14 @@ export function OpponentSpellPreview() {
         timer = setTimeout(hide, OPPONENT_SPELL_PREVIEW_MS);
       }
     });
-    const unsubscribePreferences = usePreferencesStore.subscribe(() => {
-      if (!enabled()) clear();
+    const unsubscribePreferences = usePreferencesStore.subscribe((next, previous) => {
+      if (!enabled() || next.pauseToReadOpponentCards !== previous.pauseToReadOpponentCards) clear();
     });
     const unsubscribeUi = useUiStore.subscribe(() => {
-      if (inspecting()) clear();
+      if (holding()) showQueued();
+      else if (blocked()) clear();
     });
-    const visibility = () => { if (document.hidden) clear(); };
+    const visibility = () => { if (holding()) showQueued(); else if (document.hidden) clear(); };
     document.addEventListener("visibilitychange", visibility);
     return () => {
       unsubscribeGame();
@@ -120,53 +148,60 @@ export function OpponentSpellPreview() {
   }, []);
 
   if (!preview) return null;
-  return <CastNotice key={preview.name} preview={preview} onSkip={() => setPreview(null)} />;
+  return <CastNotice key={preview.name} preview={preview} hold={hold} onSkip={() => dismissRef.current()} />;
 }
 
-function CastNotice({ preview, onSkip }: { preview: CastPreview; onSkip: () => void }) {
+function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boolean; onSkip: () => void }) {
   const { t } = useTranslation("game");
+  const doneRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (hold) doneRef.current?.focus({ preventScroll: true }); }, [hold]);
   const card = useEngineCardData(preview.picture.faceName ?? preview.name);
   const { cardName, ...picture } = preview.picture;
   const { src, rungs, advanceFailedSource } = useCardImage(cardName, { ...picture, size: "normal" });
-  // Explicitly sized grid columns prevent the ordinary board-card fallback
-  // (which owns the board's scale and intrinsic width) from spilling over
-  // the text. The Skip button remains anchored at the same bottom corner
-  // before and after asynchronous art/rules arrive.
-  return (
-    <aside data-testid="opponent-spell-preview" role="status" aria-label={t("stack.opponentCastPreview", { defaultValue: "Opponent cast a spell" })}
-      className="pointer-events-none fixed z-[29] grid gap-2 overflow-hidden rounded-md border border-amber-400/40 bg-slate-950/95 p-2 text-white shadow-lg"
-      style={{ width: "min(290px,75vw)", height: "clamp(132px,23vh,174px)",
-        gridTemplateColumns: "clamp(72px,13vh,108px) minmax(0,1fr)",
-        top: "max(15vh, env(safe-area-inset-top, 0px))",
-        right: "calc(8px + var(--game-right-rail-offset, 0px) + env(safe-area-inset-right, 0px))" }}>
-      <div data-opponent-preview-art="" className="relative min-w-0 self-start overflow-hidden rounded-md border border-slate-600/80 bg-slate-800"
-        style={{ aspectRatio: "5 / 7" }}>
+  const contents = (
+    <aside data-testid="opponent-spell-preview" data-context-menu-ignore="" role={hold ? "dialog" : "status"} aria-modal={hold || undefined}
+      aria-label={t("stack.opponentCastPreview", { defaultValue: "Opponent cast a spell" })}
+      className={`pointer-events-auto gap-1 rounded-md bg-slate-950/95 p-1 text-white shadow-lg ${hold ? "relative grid justify-items-center" : "fixed z-[29] flex flex-row-reverse items-center"}`}
+      style={{
+        ...(hold ? {} : {
+          top: "max(8vh, env(safe-area-inset-top, 0px))",
+          right: "calc(8px + var(--game-right-rail-offset, 0px) + env(safe-area-inset-right, 0px))",
+        }),
+      }}
+      onClick={event => event.stopPropagation()}
+      onPointerDown={event => event.stopPropagation()}
+      onPointerUp={event => event.stopPropagation()}>
+      <div data-opponent-preview-art="" className="relative min-w-0 overflow-hidden rounded-md border border-slate-600/80 bg-slate-800"
+        style={{ width: hold ? "min(80vw, calc((90dvh - 60px) * 5 / 7), 360px)" : "min(55vw, calc((72dvh - 60px) * 5 / 7), 240px)", aspectRatio: "5 / 7" }}>
         {src ? (
           <img data-card-native-surface="" src={src} {...getCardImageSrcSetProps(src, rungs)} alt={preview.name}
             className="block h-full w-full object-contain" draggable={false}
             onError={() => advanceFailedSource?.(src)} />
         ) : (
-          <div aria-hidden="true" className="absolute inset-1 flex flex-col items-center justify-center gap-1 overflow-hidden rounded border border-slate-600/80 px-1 text-center">
-            <span className="text-lg leading-none text-amber-300">✦</span>
-            <span className="line-clamp-3 break-words text-[10px] font-medium leading-tight text-slate-200">{preview.name}</span>
+          <div data-opponent-preview-fallback="" className="absolute inset-1 flex flex-col gap-2 overflow-auto rounded border border-slate-600/80 p-2 text-left">
+            <span className="text-sm font-bold leading-tight text-amber-300">{preview.name}</span>
+            <span className="whitespace-pre-line text-sm leading-snug text-slate-200">{card?.oracle_text ?? ""}</span>
           </div>
         )}
       </div>
-      <div data-opponent-preview-text="" className="flex min-h-0 min-w-0 flex-col">
-        <div className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-amber-300">{t("stack.opponentCast", { defaultValue: "Opponent cast" })}</div>
-        <div className="line-clamp-2 shrink-0 break-words text-sm font-bold leading-tight">{preview.name}</div>
-        <div className="mt-1 min-h-0 flex-1 overflow-hidden whitespace-pre-line text-xs leading-tight text-slate-200">{card?.oracle_text ?? ""}</div>
-        <button type="button" onClick={(event) => { event.stopPropagation(); onSkip(); }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (["Enter", " ", "Spacebar"].includes(event.key)) event.stopPropagation();
-          }}
-          onKeyUp={(event) => {
-            if (["Enter", " ", "Spacebar"].includes(event.key)) event.stopPropagation();
-          }}
-          className="pointer-events-auto min-h-11 min-w-11 shrink-0 self-end rounded border border-slate-500/80 bg-slate-800 px-3 text-xs font-semibold hover:bg-slate-700"
-          aria-label={t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{t("stack.skipPreview", { defaultValue: "Skip" })}</button>
-      </div>
+      <button ref={doneRef} type="button" onClick={(event) => { event.stopPropagation(); onSkip(); }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (hold && event.key === "Escape") { event.preventDefault(); onSkip(); }
+          if (hold && event.key === "Tab") event.preventDefault();
+        }}
+        onKeyUp={(event) => event.stopPropagation()}
+        className="min-h-11 min-w-11 rounded border border-slate-500/80 bg-slate-800 px-3 text-xs font-semibold hover:bg-slate-700"
+        aria-label={hold ? t("stack.doneReadingOpponentCard", { defaultValue: "Done reading opponent card" }) : t("stack.skipOpponentPreview", { defaultValue: "Skip opponent card preview" })}>{hold ? t("stack.doneOpponentPreview", { defaultValue: "Done" }) : t("stack.skipPreview", { defaultValue: "Skip" })}</button>
     </aside>
+  );
+  if (!hold) return contents;
+  return (
+    <div data-testid="opponent-preview-backdrop" data-context-menu-ignore="" className="fixed inset-0 z-[49] grid place-items-center bg-black/65"
+      onPointerDown={event => event.stopPropagation()}
+      onPointerUp={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) onSkip(); }}>
+      {contents}
+    </div>
   );
 }

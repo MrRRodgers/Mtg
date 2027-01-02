@@ -1621,6 +1621,8 @@ function PacingSection({
   resetPacing: () => void;
 }) {
   const { t } = useTranslation("settings");
+  const pauseToRead = usePreferencesStore((s) => s.pauseToReadOpponentCards);
+  const setPauseToRead = usePreferencesStore((s) => s.setPauseToReadOpponentCards);
   const allAtDefault =
     Math.abs(animationSpeedMultiplier - ANIMATION_SPEED_DEFAULT) < 1e-9 &&
     PACING_CATEGORIES.every(
@@ -1648,6 +1650,10 @@ function PacingSection({
       </header>
 
       <div className="flex flex-col gap-5">
+        <label className="flex min-h-11 items-center gap-3 text-sm text-slate-200">
+          <input type="checkbox" checked={pauseToRead} onChange={event => setPauseToRead(event.target.checked)} />
+          <span>{t("pacing.keepOpponentCardsOpen")}<span className="block text-xs font-normal text-slate-400">{t("pacing.keepOpponentCardsOpenDescription")}</span></span>
+        </label>
         <MultiplierSlider
           label={t("pacing.animationSpeed")}
           description={t("pacing.animationSpeedDescription")}

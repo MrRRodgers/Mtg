@@ -1028,6 +1028,19 @@ html[data-document-hidden] *::after {
   -webkit-touch-callout: none;
 }
 
+/* Informational keyword/status lists live in body portals, outside the
+   game wrapper. Suppress touch selection and callouts on their text only;
+   ordinary desktop selection and every editable field remain untouched. */
+@media (pointer: coarse), (any-pointer: coarse) {
+  [data-marker-list],
+  [data-marker-list] * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
 /* Prevent native image dragging (cards, backgrounds, etc.), including
    previews rendered through portals outside the match wrapper. */
 .game-no-select img,
@@ -2265,6 +2278,11 @@ button.permanent-count-badge:hover {
     flex-direction: column;
     min-height: 9rem;
     container-type: size;
+  }
+  /* A public history badge and object ID live under the candidate artwork.
+     Reserve their full caption height instead of clipping the art or badge. */
+  .card-strip-frame:has([data-prior-choice-card]) {
+    --card-strip-chrome-h: 4.75rem;
   }
 }
 /* Card choices on a phone. Below lg, where the overlay fills the screen and a

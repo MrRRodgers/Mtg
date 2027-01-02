@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Poprzednie wybory",
     "declined": "Nie wybrano obiektu",
-    "object": "Obiekt nr {{id}}"
+    "object": "Obiekt nr {{id}}",
+    "chosenBy": "Wybrany przez {{count}}"
   },
   "playerLatency": {
     "host": "Host",

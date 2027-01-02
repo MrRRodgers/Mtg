@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Escolhas anteriores",
     "declined": "Não escolheu nenhum",
-    "object": "Objeto nº {{id}}"
+    "object": "Objeto nº {{id}}",
+    "chosenBy": "Escolhido por {{count}}"
   },
   "playerLatency": {
     "host": "Anfitrião",

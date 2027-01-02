@@ -502,6 +502,7 @@ export const PermanentCard = memo(function PermanentCard({
   // never blends into ambient interaction state.
   const isDebugHighlighted = debugHighlightedObjectId === objectId;
   const isValidTarget = validTargetObjectIds.has(objectId);
+  const markerTargetCard = isValidTarget || (coveredIds?.some(id => validTargetObjectIds.has(id)) ?? false);
   const isValidAttacker = validAttackerIds.has(objectId);
   const hasActivatableAbility = activatableObjectIds.has(objectId);
   const canTapForMana = manaTappableObjectIds.has(objectId);
@@ -1604,6 +1605,7 @@ export const PermanentCard = memo(function PermanentCard({
           keywords={keywordMarkers}
           objectId={objectId}
           memberIds={keywordMemberIds}
+          targetCard={markerTargetCard}
           badgeSize={keywordStrip.badgeSize}
           availableHeight={keywordStrip.availableHeight}
           counted={countBadge !== undefined}
@@ -1613,6 +1615,7 @@ export const PermanentCard = memo(function PermanentCard({
         <PermanentStatuses
           object={obj}
           memberIds={statusMemberIds}
+          targetCard={markerTargetCard}
           display={battlefieldCardDisplay}
           nameFontSize={useArtCrop ? artCropNameFontSize(isCompactHeight) : undefined}
           ptInset={ptDisplay ? (useArtCrop ? ART_CROP_PT_INSET : FULL_CARD_PT_INSET) : undefined}

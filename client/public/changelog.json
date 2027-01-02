@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "id": 262,
+      "date": "2027-01-02",
+      "title": "Commander Table: clearer card previews and safer mobile combat",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Deliberate second touches on the visible No Attacks and No Blocks confirmation register reliably. Rapid accidental taps remain protected by the original confirmation window.\n• Multiplayer card choices show earlier public selections and the number of players who chose each candidate. Short phone layouts keep the Confirm control and cards accessible.\n• Tapping a valid creature's keyword icon during target selection now selects that creature rather than opening a popup. Keyword information remains available during ordinary inspection. Optional Skip no longer sits over the creature lane, and touch keyword panels suppress native text selection.\n• Opponent casts use a larger full-card preview without redundant truncated text. In Settings → Pacing, optionally keep the card visible until you tap outside; automatic previews remain the default. Necessary game decisions take priority.\n• Mobile card previews show live keywords, counters and statuses beside the card, including granted and temporary abilities, while preserving attached Equipment and Aura inspection."
+    },
+    {
       "id": 261,
       "date": "2027-01-02",
       "title": "Commander Table: clearer commanders and steadier battlefields",
