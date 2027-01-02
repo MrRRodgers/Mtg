@@ -201,11 +201,11 @@ export function BattlefieldZoneOverflow({
   }, [open]);
 
   const launcher = isCreatures ? (
-    <button type="button" data-creature-pile-launcher="" data-grouped-ids={objectIds.join(" ")}
+    <button type="button" data-creature-pile-launcher="" data-board-surface="" data-grouped-ids={objectIds.join(" ")}
       style={KEEP_TAP_SIZE}
-      className="shrink-0 whitespace-nowrap rounded border border-white/30 bg-slate-950 px-1 text-xs text-white [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
+      className="relative z-[90] pointer-events-auto touch-manipulation shrink-0 whitespace-nowrap rounded border border-white/30 bg-slate-950 px-1 text-xs text-white [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
       aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-      onClick={() => setOpen(true)}>
+      onClick={(event) => { event.stopPropagation(); setOpen(true); }}>
       {t("battlefieldOverflow.creatures.label")} · {objectIds.length}
     </button>
   ) : (
@@ -220,7 +220,7 @@ export function BattlefieldZoneOverflow({
     fitted={fitted} compactOpponentLane={compactOpponentLane || compactViewerLane} overflow={launcher} reserveBlock={!renderInlineRow}
     // Your own creatures never go behind a pile: you pick them one by one to attack and block, so they stay and scroll.
     scrollFallback={isCreatures && (!opponentCards || compactOpponentLane)
-      ? <CreatureOverview groups={groups} objectIds={objectIds} onOpen={() => setOpen(true)} />
+      ? <CreatureOverview groups={groups} objectIds={objectIds} opponentCards={opponentCards} onOpen={() => setOpen(true)} />
       : undefined} />;
 
   return (
@@ -274,6 +274,7 @@ const CREATURE_GRID_VARS: CSSProperties = {
 interface CreatureOverviewProps {
   groups: GroupedPermanent[];
   objectIds: ObjectId[];
+  opponentCards: boolean;
   onOpen: () => void;
 }
 
@@ -286,7 +287,7 @@ interface CreatureOverviewProps {
  *  - Scrollability is made obvious with top/bottom fades, a bouncing chevron,
  *    and a header hint whenever there's more below the fold.
  */
-function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) {
+function CreatureOverview({ groups, objectIds, opponentCards, onOpen }: CreatureOverviewProps) {
   const { t } = useTranslation("game");
   const selectedAttackers = useUiStore((s) => s.selectedAttackers);
   const blockerAssignments = useUiStore((s) => s.blockerAssignments);
@@ -361,7 +362,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     // reaching an unrelated card elsewhere in the same seat (Astra round 5
     // R5-F6, 2026-12-14).
     <div ref={overviewRef} className={`flex h-full w-full gap-1 ${sideHeader ? "flex-row" : "flex-col"}`} data-creature-overview="" data-creature-scroll-horizontal={horizontal ? "" : undefined} data-creature-summary-only={summaryOnly ? "" : undefined}>
-      <div className={`shrink-0 ${sideHeader ? "grid w-[208px] grid-cols-[auto_auto_auto] grid-rows-[auto_auto] place-content-center place-items-center gap-x-1 gap-y-0 px-1" : `flex flex-wrap items-center justify-center ${summaryOnly ? "gap-1 px-2" : "gap-2 px-2 pt-0.5"}`}`}>
+      <div className={`shrink-0 ${sideHeader ? "grid w-[208px] grid-cols-[auto_auto_auto] grid-rows-[auto_auto] place-content-center place-items-center gap-x-1 gap-y-0 px-1" : `flex flex-wrap items-center ${summaryOnly ? `gap-1 px-2 ${opponentCards ? "justify-end" : "justify-start"}` : "justify-center gap-2 px-2 pt-0.5"}`}`}>
         <span className={`whitespace-nowrap text-[11px] font-bold uppercase text-slate-200 ${sideHeader ? "tracking-normal" : "tracking-[0.18em]"}`} data-board-surface="">
           {t("battlefieldOverflow.creatures.label")}
         </span>
@@ -375,12 +376,17 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
             {t("battlefieldOverflow.creatures.scrollHint")}
           </span>
         )}
+        {/* The launcher is a control, never an implicit creature target.
+            Place its painted surface over lifted cards/attachments, including
+            during targeting, and give the board fitter its actual footprint. */}
         <button
           type="button"
-          onClick={onOpen}
+          data-creature-view-all=""
+          data-board-surface=""
+          onClick={(event) => { event.stopPropagation(); onOpen(); }}
           style={KEEP_TAP_SIZE}
           aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-          className={`whitespace-nowrap rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : ""}`}
+          className={`relative z-[90] pointer-events-auto touch-manipulation whitespace-nowrap rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : ""}`}
         >
           {t("battlefieldOverflow.creatures.viewAll")}
         </button>

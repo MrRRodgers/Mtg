@@ -46,6 +46,22 @@ for (const viewport of [
         for (const action of await actions.all()) await expectReach44(action);
       }
 
+      // The mixed creature/player buttons and stack prompt must also stay
+      // behind an explicitly opened hand, without committing any target.
+      const before = (await savedGame(page)).waiting_for;
+      await page.getByRole("button", { name: /^View full hand/ }).tap();
+      const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
+      const close = drawer.getByRole("button", { name: "Close", exact: true });
+      await expect(close).toBeVisible();
+      await expect.poll(() => close.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return !!hit && button.contains(hit);
+      })).toBe(true);
+      await close.tap();
+      await expect(drawer).not.toBeVisible();
+      expect((await savedGame(page)).waiting_for).toEqual(before);
+
       await expect(enemy).toBeVisible();
       // Check the real painted center, not only visibility; the former stack
       // and callout intercepted exactly this pointer path.
@@ -102,39 +118,83 @@ for (const viewport of [
   { width: 568, height: 320 },
   { width: 412, height: 839 },
 ]) {
-  test.describe(`Hand inspection during a real triggered target choice on ${viewport.width}x${viewport.height}`, () => {
+  test.describe(`Kaervek's real damage trigger with a crowded board on ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
-    test("can close the drawer without changing the trigger, then choose its target", async ({ page }) => {
+    test("hand and creature drawers are inspection controls, not damage target choices", async ({ page }) => {
       await page.route("**/audio/**", (route) => route.abort());
-      await openSave(page, gunzipSync(readFileSync(new URL("./fixtures/bronzebeakTargetSave.json.gz", import.meta.url))).toString("utf8"));
+      // Actual four-player Commander state exported by the candidate WASM:
+      // Kaervek is triggering from an opponent's Divination. All four players
+      // and all 15 creatures (including the viewer's Kederekt Parasite) are
+      // legal targets. This is not a synthetic waiting_for object.
+      await openSave(page, gunzipSync(readFileSync(new URL("./fixtures/kaervekCrowdedTargetSave.json.gz", import.meta.url))).toString("utf8"));
       const prompt = page.locator("[data-targeting-prompt]");
       await expect(prompt).toBeVisible();
+      await expect(prompt).toContainText("Kaervek the Merciless");
       const before = (await savedGame(page)).waiting_for;
       expect(before?.type).toBe("TriggerTargetSelection");
+      if (before?.type !== "TriggerTargetSelection") throw new Error("Expected triggered choice");
+      expect(before.data.selection.current_legal_targets).toContainEqual({ Object: 402 });
+      expect(before.data.selection.current_legal_targets).toContainEqual({ Object: 422 });
+      expect(before.data.selection.current_legal_targets).toContainEqual({ Player: 1 });
 
       await page.getByRole("button", { name: /^View full hand/ }).tap();
-      const drawer = page.getByRole("dialog", { name: /^Hand \(/ });
-      const close = drawer.getByRole("button", { name: "Close", exact: true });
+      const hand = page.getByRole("dialog", { name: /^Hand \(/ });
+      const close = hand.getByRole("button", { name: "Close", exact: true });
       await expect(close).toBeVisible();
-      // Painted hit-testing, not just layout: the portaled targeting banner
-      // and stack toggle used to sit ABOVE this full-screen modal drawer.
+      // Every point inside the painted Close control must hit it, not the
+      // overlapping prompt/Stack toggle. The 568x320 baseline failed even at
+      // the centre of Close, hitting Stack instead.
       await expect.poll(() => close.evaluate(button => {
         const rect = button.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-        return !!hit && button.contains(hit);
+        return [0.2, 0.5, 0.8].every(x => [0.2, 0.5, 0.8].every(y => {
+          const hit = document.elementFromPoint(rect.x + rect.width * x, rect.y + rect.height * y);
+          return !!hit && button.contains(hit);
+        }));
       })).toBe(true);
       expect((await savedGame(page)).waiting_for).toEqual(before);
       await close.tap();
-      await expect(drawer).not.toBeVisible();
+      await expect(hand).not.toBeVisible();
       await expect(prompt).toBeVisible();
       expect((await savedGame(page)).waiting_for).toEqual(before);
 
-      // The real engine accepts the same selection after closing the drawer.
-      await page.locator('[data-permanent-card="110"]').tap();
-      await expect.poll(async () => {
-        const waiting = (await savedGame(page)).waiting_for;
-        return waiting?.type === "TriggerTargetSelection" ? waiting.data.selection.selected_slots : undefined;
-      }).toContainEqual({ Object: 110 });
+      // The crowded lane exposes a genuine View All Creatures launcher.
+      // A touch to its visible button must not commit any highlighted creature
+      // target underneath it (the reported Kaervek/Kederekt Parasite accident).
+      const launcher = page.getByRole("button", { name: "Open creatures drawer (14 creatures)" });
+      await expect(launcher).toBeVisible();
+      await expect.poll(() => launcher.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        return [0.2, 0.5, 0.8].every(x => [0.2, 0.5, 0.8].every(y => {
+          const hit = document.elementFromPoint(rect.x + rect.width * x, rect.y + rect.height * y);
+          return !!hit && button.contains(hit);
+        }));
+      })).toBe(true);
+      await launcher.tap();
+      const creatures = page.getByRole("dialog", { name: "Creatures (14)" });
+      await expect(creatures).toBeVisible();
+      expect((await savedGame(page)).waiting_for).toEqual(before);
+      await creatures.getByRole("button", { name: "Close", exact: true }).tap();
+      await expect(creatures).not.toBeVisible();
+      expect((await savedGame(page)).waiting_for).toEqual(before);
+
+      // Deliberately choose an opposing creature through the normal board.
+      const opposingCreature = page.locator('[data-permanent-card="422"]');
+      if (!(await opposingCreature.isVisible())) {
+        const opposingLauncher = page.getByRole("button", { name: "Open creatures drawer (1 creature)" });
+        await expect(opposingLauncher).toBeVisible();
+        await opposingLauncher.tap();
+        const opposingDrawer = page.getByRole("dialog", { name: "Creatures (1)" });
+        await expect(opposingDrawer).toBeVisible();
+        await opposingDrawer.locator('[data-permanent-card="422"]').tap();
+        await opposingDrawer.getByRole("button", { name: "Close", exact: true }).tap();
+      } else {
+        await opposingCreature.tap();
+      }
+      await expect.poll(async () => (await savedGame(page)).stack.find(entry =>
+        entry.kind.type === "TriggeredAbility" && entry.source_id === 401
+      )?.kind).toMatchObject({ type: "TriggeredAbility", data: { ability: { targets: [{ Object: 422 }] } } });
+      await expect(prompt).toHaveCount(0);
+      expect((await savedGame(page)).objects[402].zone).toBe("Battlefield");
     });
   });
 }
