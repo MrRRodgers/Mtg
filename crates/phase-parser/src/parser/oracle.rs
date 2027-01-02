@@ -11065,7 +11065,22 @@ fn parse_activated_ability_ir(
     // unpayable rather than merely suboptimal. Reversing this precedence
     // regresses that card.
     let cost_activation_zone = activation_zone_from_self_cost(&cost);
-    let effect_activation_zone = activation_zone_from_self_effect(&lowered_for_activation_zone);
+    let effect_activation_zone = activation_zone_from_self_effect(&lowered_for_activation_zone)
+        .or_else(|| {
+            // CR 113.6m: PutAtLibraryPosition has no origin field. The
+            // explicit self-from-graveyard-to-top wording still confines the
+            // ability to its source's graveyard (Champion of Stray Souls).
+            let normalized = normalize_self_refs_for_static(&effect_text, card_name);
+            let wording = normalized.trim().trim_end_matches('.').to_ascii_lowercase();
+            (matches!(
+                wording.as_str(),
+                "put this card from your graveyard on top of your library"
+                    | "put ~ from your graveyard on top of your library"
+            ) && matches!(
+                &lowered_for_activation_zone.effect,
+                Effect::PutAtLibraryPosition { target: TargetFilter::SelfRef, .. }
+            )).then_some(Zone::Graveyard)
+        });
     ir.shell.activation_zone = lowered_for_activation_zone.activation_zone.or({
         match (cost_activation_zone, effect_activation_zone) {
             // A self-sacrifice is paid from the battlefield, but Battlefield is

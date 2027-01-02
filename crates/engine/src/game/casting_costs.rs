@@ -10984,6 +10984,14 @@ pub(crate) fn handle_sacrifice_for_cost(
             EngineError::InvalidAction("sacrifice payment has no selected non-self cost".into())
         })?;
     let requirement = sacrifice.requirement.clone();
+    if selected_cost.is_some_and(|cost| {
+        activation_has_target_count_sacrifice_x(&pending.ability, cost)
+    }) && pending.ability.chosen_x.is_some_and(|x| chosen.len() != x as usize)
+    {
+        return Err(EngineError::InvalidAction(
+            "Sacrifice count must equal the announced X".to_string(),
+        ));
+    }
     let determined_set = matches!(requirement, SacrificeRequirement::All);
     let arranged_set;
     let chosen = if determined_set {
@@ -13603,8 +13611,11 @@ fn surface_next_interactive_activation_cost_leg(
                 )));
             }
         }
+        let announced_x = activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            .then_some(pending.ability.chosen_x)
+            .flatten();
         let (min_count, max_count) =
-            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), None)
+            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), announced_x)
                 .expect("exact and variable sacrifices have selection bounds");
         if eligible.len() < min_count {
             return Err(EngineError::ActionNotAllowed(
@@ -20472,7 +20483,22 @@ pub(super) fn activation_cost_needs_x_choice(
     ability: &ResolvedAbility,
     cost: &AbilityCost,
 ) -> bool {
-    ability.chosen_x.is_none() && cost_needs_activation_x_announcement(cost)
+    ability.chosen_x.is_none()
+        && (cost_needs_activation_x_announcement(cost)
+            || activation_has_target_count_sacrifice_x(ability, cost))
+}
+
+/// CR 601.2b-c + 602.2b: when the same X determines an exact target count
+/// and the number of other permanents sacrificed, choose it before targets.
+/// Leave the legacy "sacrifice any number" payment-choice paths alone.
+fn activation_has_target_count_sacrifice_x(
+    ability: &ResolvedAbility,
+    cost: &AbilityCost,
+) -> bool {
+    ability.multi_target.as_ref().is_some_and(|spec| {
+        is_bare_x_count(&spec.min) && spec.max.as_ref().is_some_and(is_bare_x_count)
+    }) && super::casting::find_non_self_sacrifice_cost(cost)
+        .is_some_and(|sacrifice| sacrifice.requirement == SacrificeRequirement::Variable)
 }
 
 /// True when an activated ability's cost carries a symbolic X that must be
@@ -20529,6 +20555,18 @@ pub(crate) fn activation_cost_is_payable_after_x_choice(
     ability: &ResolvedAbility,
     unpaid_mana: &ManaCost,
 ) -> bool {
+    if activation_has_target_count_sacrifice_x(ability, cost) {
+        if let (Some(x), Some(sacrifice)) = (
+            ability.chosen_x,
+            super::casting::find_non_self_sacrifice_cost(cost),
+        ) {
+            if super::casting::find_eligible_sacrifice_targets(
+                state, player, source_id, ability.context.granting_object, &sacrifice.target,
+            ).len() < x as usize {
+                return false;
+            }
+        }
+    }
     match cost {
         AbilityCost::Discard {
             count,
