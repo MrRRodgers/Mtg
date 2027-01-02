@@ -398,6 +398,9 @@ export function TargetingOverlay({
   const compactTargetActions = (touchLandscapeFullscreen || touchPortrait)
     && (legalPlayerTargets.length > 0 || (isTargetSelection && isOptionalCurrentSlot))
     && getWaitingForObjectChoiceIds(waitingFor).some((id) => objects?.[id]?.zone === "Battlefield");
+  // A lone Skip (or Skip/Cancel) fits in the inactive right action dock.
+  // Unlike a mixed player-target strip it need not span the resting hand.
+  const compactOptionalObjectOnly = compactTargetActions && legalPlayerTargets.length === 0;
   const sourceId = boardChoice?.sourceId ?? (
     waitingFor?.type === "TriggerTargetSelection"
       ? waitingFor.data.source_id
@@ -959,7 +962,7 @@ export function TargetingOverlay({
         <div
           ref={actionsRef}
           data-board-choice-actions
-          className={`absolute inset-x-0 flex flex-wrap justify-center px-2 ${compactTargetActions
+          className={`absolute inset-x-0 flex flex-wrap ${compactOptionalObjectOnly ? "justify-end" : "justify-center"} px-2 ${compactTargetActions
             ? `gap-1 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:break-words [&>button]:px-1! [&>button]:py-0! [&>button]:text-xs [&>button]:leading-tight [&>button]:[zoom:1] ${touchPortrait
               ? "[&>button]:flex-1 [&>button]:basis-11 [&>button]:max-w-24"
               : "[&>button]:flex-none [&>button]:w-24 max-[519px]:[&>button]:w-20 max-[435px]:[&>button]:w-16"}`

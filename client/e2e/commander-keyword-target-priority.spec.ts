@@ -107,6 +107,16 @@ for (const viewport of [{width:839,height:387},{width:568,height:320},{width:412
       const skip = page.locator("[data-board-choice-actions]").getByRole("button",{name:"Skip",exact:true});
       await centerHit(skip);
       await expectReach44(skip);
+      // A lone optional control belongs in the inactive right action dock,
+      // not the center hand fan or a creature lane. Check painted bounds, not
+      // just pointer reach; the resting hand is deliberately inactive here.
+      await expect.poll(() => skip.evaluate(button => {
+        const r=button.getBoundingClientRect();
+        return Array.from(document.querySelectorAll('[data-flex-zone="playerHandRow"] [data-hand-card]')).every(card=>{
+          const c=card.getBoundingClientRect();
+          return c.width===0 || c.height===0 || r.right<=c.left || r.left>=c.right || r.bottom<=c.top || r.top>=c.bottom;
+        });
+      })).toBe(true);
       // The optional control must stay out of the way of opening the hand,
       // which remains an inspection action and cannot decline the trigger.
       const handButton=page.getByRole("button",{name:/^View full hand/});
