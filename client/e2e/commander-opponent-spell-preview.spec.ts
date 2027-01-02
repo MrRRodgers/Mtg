@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { devices, expect, test, type Page } from "@playwright/test";
 import { savedGame } from "./phoneLayoutState";
-import { expectReach44 } from "./hitTargetReach";
+import { installReach, type ReachWindow } from "./hitTargetReach";
 
 test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
 const cardId = 110;
@@ -46,6 +46,7 @@ async function openBotSave(page: Page, hold = false) {
 
 async function openPreview(page: Page, hold = false) {
   await openBotSave(page, hold);
+  await page.evaluate(installReach);
   const preview = page.getByTestId("opponent-spell-preview");
   // The saved pending cast was never artificially made public. The real AI
   // chooses a target, completes the cast and hands actual priority to seat 0.
@@ -89,7 +90,9 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }
     await page.setViewportSize(viewport);
     const preview = await openPreview(page);
     const skip = preview.getByRole("button", { name: "Skip opponent card preview" });
-    await expectReach44(skip);
+    // Same full-span probe as expectReach44, installed before the timed card
+    // appears so an expired notice cannot obscure the failure diagnostics.
+    expect(await skip.evaluate(el => (window as unknown as ReachWindow).reachOf(el))).toEqual({ centre: true, wide: true, tall: true });
     await expect(skip).toBeInViewport({ ratio: 0.98 });
     expect(await skip.evaluate(el => {
       const r = el.getBoundingClientRect();
@@ -120,7 +123,7 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }
       const art = el.querySelector("[data-opponent-preview-art]")!.getBoundingClientRect();
       const button = el.querySelector("button")!.getBoundingClientRect();
       const notice = el.getBoundingClientRect();
-      return { gap: button.top - art.bottom, within: art.right <= notice.right && button.bottom <= notice.bottom, height: art.height, duplicate: !!el.querySelector("[data-opponent-preview-text]") };
+      return { gap: art.left - button.right, within: art.right <= notice.right && button.left >= notice.left && button.bottom <= notice.bottom, height: art.height, duplicate: !!el.querySelector("[data-opponent-preview-text]") };
     });
     expect(geometry.gap).toBeGreaterThanOrEqual(3);
     expect(geometry.height).toBeGreaterThan(180);

@@ -161,7 +161,7 @@ function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boo
   const contents = (
     <aside data-testid="opponent-spell-preview" data-context-menu-ignore="" role={hold ? "dialog" : "status"} aria-modal={hold || undefined}
       aria-label={t("stack.opponentCastPreview", { defaultValue: "Opponent cast a spell" })}
-      className={`pointer-events-auto grid justify-items-center gap-1 rounded-md bg-slate-950/95 p-1 text-white shadow-lg ${hold ? "relative" : "fixed z-[29]"}`}
+      className={`pointer-events-auto gap-1 rounded-md bg-slate-950/95 p-1 text-white shadow-lg ${hold ? "relative grid justify-items-center" : "fixed z-[29] flex flex-row-reverse items-center"}`}
       style={{
         ...(hold ? {} : {
           top: "max(8vh, env(safe-area-inset-top, 0px))",
@@ -172,7 +172,7 @@ function CastNotice({ preview, hold, onSkip }: { preview: CastPreview; hold: boo
       onPointerDown={event => event.stopPropagation()}
       onPointerUp={event => event.stopPropagation()}>
       <div data-opponent-preview-art="" className="relative min-w-0 overflow-hidden rounded-md border border-slate-600/80 bg-slate-800"
-        style={{ width: hold ? "min(80vw, calc((90dvh - 60px) * 5 / 7), 360px)" : "min(55vw, calc((78dvh - 60px) * 5 / 7), 240px)", aspectRatio: "5 / 7" }}>
+        style={{ width: hold ? "min(80vw, calc((90dvh - 60px) * 5 / 7), 360px)" : "min(55vw, calc((72dvh - 60px) * 5 / 7), 240px)", aspectRatio: "5 / 7" }}>
         {src ? (
           <img data-card-native-surface="" src={src} {...getCardImageSrcSetProps(src, rungs)} alt={preview.name}
             className="block h-full w-full object-contain" draggable={false}
