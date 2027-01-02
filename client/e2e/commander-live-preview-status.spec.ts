@@ -62,7 +62,7 @@ function board() {
       affected_recipient: { object_id:hostId, incarnation:0 },
       modifications: [{type:"AddKeyword", keyword:{Protection:{Color:"Red"}}}],
     }],
-    next_continuous_effect_id: 2, next_object_id: 1000, next_timestamp: 994,
+    ability_onset_record: "Recorded", next_continuous_effect_id: 2, next_object_id: 1000, next_timestamp: 994,
     phase: "End", ring_bearer: {0:hostId},
   });
   // Sparse lanes so a compact landscape hold selects the painted host rather
@@ -132,7 +132,16 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
     test.use({viewport});
     test("actual engine status projection, no overlay of card or actions, attachment inspection and dismissal remain usable",async({page})=>{
       await page.route("**/audio/**",route=>route.abort());
-      await openSave(page,JSON.stringify(board()),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"off",priorityPassingMode:"FullControl"},cardDb);
+      // Use a deterministic non-copyrighted placeholder image of the same
+      // intrinsic ratio so layout checks exercise the actual art branch.
+      const oracle_id="4b7ac066-e5c7-43e6-9e7e-2739b24a905d";
+      const normal=`https://cards.scryfall.io/normal/4/b/${oracle_id}.jpg`;
+      const art={oracle_id,name:"Serra Angel",face_names:["serra angel"],faces:[{normal,art_crop:normal,small:normal}],mana_cost:"{3}{W}{W}",cmc:5,type_line:"Creature — Angel",colors:["W"],color_identity:["W"],keywords:["Flying","Vigilance"]};
+      await page.route(`https://cards.scryfall.io/**/4/b/${oracle_id}.jpg*`,route=>route.fulfill({
+        contentType:"image/svg+xml",
+        body:'<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680"><rect width="488" height="680" fill="#475569"/><rect x="24" y="70" width="440" height="300" rx="12" fill="#fde68a"/><rect x="24" y="400" width="440" height="240" rx="12" fill="#f1f5f9"/><text x="28" y="42" fill="#fff">Serra Angel</text><text x="36" y="440">Flying, vigilance</text><text x="410" y="630">4/4</text></svg>',
+      }));
+      await openSave(page,JSON.stringify(board()),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"off",priorityPassingMode:"FullControl"},cardDb,{"serra angel":art,[oracle_id]:art});
       const before=await savedGame(page);
       expect(before.objects[hostId].attachments).toContain(gearId);
       expect(before.objects[hostId].attachments).toContain(auraId);
@@ -142,6 +151,10 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
       const preview=page.locator("[data-card-preview]");
       await expect(preview).toBeVisible();
       const rail=await checkGeometry(page,preview);
+      const image=preview.locator('img[alt="Serra Angel"]');
+      await expect(image).toBeVisible();
+      await expect.poll(()=>image.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===488)).toBe(true);
+      expect(overlaps((await rail.boundingBox())!,(await image.boundingBox())!)).toBe(false);
       const flying=rail.locator('[data-preview-keyword="Flying"]');
       await expect(flying.locator('[data-keyword-icon="Flying"]')).toBeVisible();
       await expect(flying.locator('[data-marker-shape="circle"]')).toBeVisible();
