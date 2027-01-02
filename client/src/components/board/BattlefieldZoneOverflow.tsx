@@ -386,7 +386,7 @@ function CreatureOverview({ groups, objectIds, opponentCards, onOpen }: Creature
           onClick={(event) => { event.stopPropagation(); onOpen(); }}
           style={KEEP_TAP_SIZE}
           aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-          className={`relative z-[90] pointer-events-auto touch-manipulation whitespace-nowrap rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : ""}`}
+          className={`relative z-[90] pointer-events-auto touch-manipulation whitespace-nowrap rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : summaryOnly && !opponentCards ? "order-first" : ""}`}
         >
           {t("battlefieldOverflow.creatures.viewAll")}
         </button>
