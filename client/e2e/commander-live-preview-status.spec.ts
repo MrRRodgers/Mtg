@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { devices, expect, test, type Page, type Locator } from "@playwright/test";
 import { database, openSave, savedGame, sceneState } from "./phoneLayoutState";
 
-test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
+// Chromium must retain its real CDP touch path. For the WebKit proof use its
+// iPhone profile and the same portable press/hold/release path as the other
+// manual-card-preview Safari regression.
+test.use({ ...devices[process.env.PREVIEW_WEBKIT_PROFILE === "1" ? "iPhone 13" : "Pixel 7"], serviceWorkers: "block" });
 const hostId = 104;
 const gearId = 990;
 const auraId = 991;
@@ -83,7 +86,7 @@ function board() {
   return state;
 }
 
-async function hold(page: Page, tile: Locator) {
+async function hold(page: Page, tile: Locator, browserName: string) {
   await tile.scrollIntoViewIfNeeded();
   const r = await tile.boundingBox();
   if (!r) throw Error("No host painted bounds");
@@ -96,11 +99,18 @@ async function hold(page: Page, tile: Locator) {
     }
     return {x:r.x+r.width/2,y:r.y+r.height/2};
   });
-  const cdp=await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
-  await page.waitForTimeout(850);
-  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-  await cdp.detach();
+  if(browserName==="chromium") {
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    await page.waitForTimeout(850);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    await cdp.detach();
+  } else {
+    const init={bubbles:true,pointerId:17,pointerType:"touch",isPrimary:true,button:0,clientX:point.x,clientY:point.y};
+    await tile.dispatchEvent("pointerdown",init);
+    await expect(page.locator("[data-card-preview]")).toBeVisible({timeout:5000});
+    await tile.dispatchEvent("pointerup",init);
+  }
 }
 
 type Box={x:number;y:number;width:number;height:number};
@@ -130,7 +140,7 @@ async function checkGeometry(page:Page, preview:Locator) {
 for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,height:320}]) {
   test.describe(`live equipped preview ${viewport.width}×${viewport.height}`,()=>{
     test.use({viewport});
-    test("actual engine status projection, no overlay of card or actions, attachment inspection and dismissal remain usable",async({page})=>{
+    test("actual engine status projection, no overlay of card or actions, attachment inspection and dismissal remain usable",async({page,browserName})=>{
       await page.route("**/audio/**",route=>route.abort());
       // Use a deterministic non-copyrighted placeholder image of the same
       // intrinsic ratio so layout checks exercise the actual art branch.
@@ -147,7 +157,7 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
       expect(before.objects[hostId].attachments).toContain(auraId);
       const host=page.locator(`[data-permanent-card="${hostId}"]`);
       await expect(host).toBeVisible();
-      await hold(page,host);
+      await hold(page,host,browserName);
       const preview=page.locator("[data-card-preview]");
       await expect(preview).toBeVisible();
       const rail=await checkGeometry(page,preview);
@@ -178,7 +188,7 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
         const ev=new PointerEvent("contextmenu",{bubbles:true,cancelable:true,pointerType:"touch"});
         el.dispatchEvent(ev); return ev.defaultPrevented;
       })).toBe(true);
-      await page.screenshot({path:`test-results/equipped-preview-${viewport.width}.png`});
+      await page.screenshot({path:`test-results/equipped-preview-${browserName}-${viewport.width}.png`});
       const ring=rail.locator('[data-preview-status="ring_bearer"]');
       await ring.scrollIntoViewIfNeeded();
       const ringBox=(await ring.boundingBox())!, railBox=(await rail.boundingBox())!;
@@ -212,7 +222,7 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
         expect(JSON.stringify(after.objects[hostId].keywords)).not.toContain('"Red"');
         expect(after.objects[hostId].attachments).toContain(gearId);
         expect(after.objects[hostId].counters).toEqual(before.objects[hostId].counters);
-        await hold(page,host);
+        await hold(page,host,browserName);
         await expect(preview.locator('[data-preview-keyword="Protection from red"]')).toHaveCount(0);
         await expect(preview.locator('[data-preview-keyword="Protection from black"]')).toContainText("Benevolent Blessing");
         await expect(preview.locator('[data-preview-keyword="Deathtouch"]')).toContainText("Basilisk Collar");

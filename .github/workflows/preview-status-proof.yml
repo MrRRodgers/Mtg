@@ -67,9 +67,11 @@ jobs:
           VITE_BASE_PATH: /Mtg/
         run: |
           set -euo pipefail
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps chromium webkit
           sed 's/testMatch: \[/testMatch: ["commander-live-preview-status.spec.ts", /' playwright.commander-stable-rail.config.ts > playwright.preview-proof.config.ts
-          pnpm exec playwright test --config playwright.preview-proof.config.ts commander-live-preview-status.spec.ts commander-counter-visibility.spec.ts commander-mobile-attachment-packing.spec.ts commander-card-native-menu.spec.ts
+          pnpm exec playwright test --config playwright.preview-proof.config.ts --output test-results/chromium commander-live-preview-status.spec.ts commander-counter-visibility.spec.ts commander-mobile-attachment-packing.spec.ts commander-card-native-menu.spec.ts
+          sed 's/browserName: "chromium"/browserName: "webkit"/' playwright.preview-proof.config.ts > playwright.preview-proof-webkit.config.ts
+          PREVIEW_WEBKIT_PROFILE=1 pnpm exec playwright test --config playwright.preview-proof-webkit.config.ts --output test-results/webkit commander-live-preview-status.spec.ts commander-card-native-menu.spec.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
