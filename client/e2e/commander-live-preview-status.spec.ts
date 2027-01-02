@@ -86,7 +86,42 @@ function board() {
   return state;
 }
 
+/** Reparenting a seat in WebKit can detach the initially found tile before
+ * Playwright's scroll action settles. The game board is already viewport
+ * contained. Wait for a real painted, reachable point on the current live
+ * element instead of retaining a stale DOM node or forcing a click. */
+async function probePaintedPoint(locator: Locator, cardFace: boolean) {
+  return locator.evaluate((el, face) => {
+    const r=el.getBoundingClientRect();
+    for (const x of [0.5,0.7,0.35,0.2,0.8]) for (const y of [0.45,0.3,0.6,0.2,0.8]) {
+      const px=r.x+r.width*x, py=r.y+r.height*y;
+      const node=document.elementFromPoint(px,py);
+      const own=face ? node?.closest("[data-permanent-card]")===el && !node.closest("button") : !!node && el.contains(node);
+      if(own) return {x:px,y:py};
+    }
+    return null;
+  }, cardFace, {timeout:1000}).catch(() => null);
+}
+
+async function paintedPoint(locator: Locator, cardFace: boolean) {
+  const hit: { point: { x: number; y: number } | null } = { point: null };
+  await expect.poll(async () => {
+    hit.point = await probePaintedPoint(locator,cardFace);
+    return hit.point != null;
+  }, {timeout:10000,message: "actual painted element has a reachable point"}).toBe(true);
+  if(!hit.point) throw Error("The painted UI control disappeared");
+  return hit.point;
+}
+
 async function hold(page: Page, tile: Locator, browserName: string) {
+  if(browserName!=="chromium") {
+    const point=await paintedPoint(tile,true);
+    const init={bubbles:true,pointerId:17,pointerType:"touch",isPrimary:true,button:0,clientX:point.x,clientY:point.y};
+    await tile.dispatchEvent("pointerdown",init,{timeout:5000});
+    await expect(page.locator("[data-card-preview]")).toBeVisible({timeout:5000});
+    await tile.dispatchEvent("pointerup",init,{timeout:5000});
+    return;
+  }
   await tile.scrollIntoViewIfNeeded();
   const r = await tile.boundingBox();
   if (!r) throw Error("No host painted bounds");
@@ -99,18 +134,11 @@ async function hold(page: Page, tile: Locator, browserName: string) {
     }
     return {x:r.x+r.width/2,y:r.y+r.height/2};
   });
-  if(browserName==="chromium") {
-    const cdp=await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
-    await page.waitForTimeout(850);
-    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-    await cdp.detach();
-  } else {
-    const init={bubbles:true,pointerId:17,pointerType:"touch",isPrimary:true,button:0,clientX:point.x,clientY:point.y};
-    await tile.dispatchEvent("pointerdown",init);
-    await expect(page.locator("[data-card-preview]")).toBeVisible({timeout:5000});
-    await tile.dispatchEvent("pointerup",init);
-  }
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await page.waitForTimeout(850);
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await cdp.detach();
 }
 
 type Box={x:number;y:number;width:number;height:number};
@@ -190,23 +218,57 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
       })).toBe(true);
       await page.screenshot({path:`test-results/equipped-preview-${browserName}-${viewport.width}.png`});
       const ring=rail.locator('[data-preview-status="ring_bearer"]');
-      await ring.scrollIntoViewIfNeeded();
+      console.log("preview geometry and icon checks complete",browserName,viewport.width);
+      if(browserName==="chromium") await ring.scrollIntoViewIfNeeded();
+      else await ring.evaluate(el=>el.scrollIntoView({block:"nearest",inline:"nearest"}),undefined,{timeout:5000});
       const ringBox=(await ring.boundingBox())!, railBox=(await rail.boundingBox())!;
       expect(ringBox.y).toBeGreaterThanOrEqual(railBox.y-1);
       expect(ringBox.y+ringBox.height).toBeLessThanOrEqual(railBox.y+railBox.height+1);
       await page.touchscreen.tap(3,3);
       await expect(preview).not.toBeVisible();
+      console.log("preview read-only scroll and dismiss complete",browserName,viewport.width);
       // At this density one attachment remains visible, and the second
       // is represented by the existing collapsed +1 control.
-      const badge=page.getByTestId("player-area-0").getByRole("button",{name:"Show 1 hidden attached card",exact:true});
+      const own=page.getByTestId("player-area-0");
+      const badge=own.getByRole("button",{name:"Show 1 hidden attached card",exact:true});
       await expect(badge).toBeVisible();
-      await badge.tap();
+      let overflowDrawer: Locator | undefined;
+      if(browserName==="chromium") await badge.tap();
+      else {
+        // On a cramped horizontally scrolling lane, the little attachment
+        // lip can be clipped. Do not fake a direct tap through an occluder:
+        // use the board's real View All control if the direct badge has no
+        // painted hit point, then the readable host in the opened drawer.
+        let point=await probePaintedPoint(badge,false);
+        const viewAll=own.locator("[data-creature-overview][data-creature-scroll-horizontal]").getByRole("button",{name:/Open creatures drawer/i});
+        if(!point && await viewAll.isVisible()) {
+          const viewPoint=await paintedPoint(viewAll,false);
+          await page.touchscreen.tap(viewPoint.x,viewPoint.y);
+          overflowDrawer=page.locator("[data-battlefield-drawer]");
+          await expect(overflowDrawer).toBeVisible();
+          await expect(overflowDrawer.locator('[data-permanent-card="104"]')).toBeVisible();
+          const readableBadge=overflowDrawer.getByRole("button",{name:"Show 1 hidden attached card",exact:true});
+          await expect(readableBadge).toBeVisible();
+          point=await paintedPoint(readableBadge,false);
+          console.log("using real compact creatures drawer attachment route",browserName,viewport.width);
+        }
+        const hit=point ?? await paintedPoint(badge,false);
+        await page.touchscreen.tap(hit.x,hit.y);
+      }
+      console.log("attachment badge tapped",browserName,viewport.width);
       const fan=page.locator("[data-attachment-fan]");
       await expect(fan).toBeVisible();
       await expect(fan.locator(`[data-object-id="${gearId}"]`)).toBeVisible();
       await expect(fan.locator(`[data-object-id="${auraId}"]`)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(fan).toHaveCount(0);
+      if(overflowDrawer && await overflowDrawer.isVisible()) {
+        const close=overflowDrawer.getByRole("button",{name:"Close",exact:true});
+        const closePoint=await paintedPoint(close,false);
+        await page.touchscreen.tap(closePoint.x,closePoint.y);
+        await expect(overflowDrawer).toHaveCount(0);
+      }
+      console.log("attachment fan roundtrip complete",browserName,viewport.width);
       // On ordinary landscape, really pass the engine's end step. Mother of
       // Runes' temporary keyword expires; the attached grants and counters
       // stay. No test-only derived-state injection.
