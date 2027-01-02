@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   useGameStore.getState().reset();
   useGameStore.setState({ gameMode: "ai", aiSeatIds: [1], gameState: board(false), waitingFor: priority });
-  usePreferencesStore.setState({ animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 } });
+  usePreferencesStore.setState({ pauseToReadOpponentCards: false, animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 } });
   useUiStore.setState({ inspectedObjectId: null, inspectedCardName: null });
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   decision.act = false;
@@ -60,6 +60,35 @@ describe("retained public opponent spell", () => {
     expect(useGameStore.getState()).toBe(before);
     change({ gameState: board(false) });
     expect(notice()).toBeNull();
+  });
+  it("retains and queues public cards until explicit dismissal, yielding to local decisions", () => {
+    usePreferencesStore.setState({ pauseToReadOpponentCards: true });
+    render(<OpponentSpellPreview />);
+    castNow(); resolveNow();
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(notice()).toBeVisible();
+    const secondCard = { ...card, name: "Water Elemental" };
+    const secondBoard = { ...board(true), objects: { 40: secondCard } };
+    change({ gameState: secondBoard, presentedEvents: new Set([{ ...cast } as GameEvent]) });
+    expect(notice()).toHaveTextContent("Air Elemental");
+    resolveNow();
+    expect(notice()).toHaveTextContent("Air Elemental");
+    decision.act = true;
+    change({ waitingFor: { type: "DeclareAttackers", data: { player: 0, valid_attacker_ids: [], valid_attack_targets: [] } } });
+    expect(notice()).toBeNull();
+    decision.act = false;
+    resolveNow();
+    expect(notice()).toHaveTextContent("Air Elemental");
+    act(() => useUiStore.setState({ inspectedObjectId: 100 }));
+    expect(notice()).toBeNull();
+    act(() => useUiStore.setState({ inspectedObjectId: null }));
+    expect(notice()).toHaveTextContent("Air Elemental");
+    const before = useGameStore.getState();
+    fireEvent.click(screen.getByTestId("opponent-preview-backdrop"));
+    expect(notice()).toHaveTextContent("Water Elemental");
+    fireEvent.click(screen.getByTestId("opponent-preview-backdrop"));
+    expect(notice()).toBeNull();
+    expect(useGameStore.getState()).toBe(before);
   });
   it("blocks hidden identities, copies, own casts, and other game modes", () => {
     const initial = useGameStore.getState();

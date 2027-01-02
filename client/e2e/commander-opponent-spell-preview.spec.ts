@@ -13,16 +13,16 @@ declare global { interface Window { opponentPreviewMutationCount: number } }
 
 // This is a genuine engine-produced Commander pending cast. Starting on the
 // required AI target choice avoids a Medium bot declining an optional cast.
-async function openBotSave(page: Page) {
+async function openBotSave(page: Page, hold = false) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, route => route.fulfill({ json: cards }));
   await page.route("**/scryfall-data.json", route => route.fulfill({ json: {} }));
   await page.route("**/scryfall-sets.json", route => route.fulfill({ json: {} }));
   await page.route("https://api.scryfall.com/**", route => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
-  await page.addInitScript(() => {
+  await page.addInitScript((hold) => {
     localStorage.setItem("phase-preferences", JSON.stringify({
       version: 42,
-      state: { language: "en", nativeEngineEnabled: false, boardBackground: "none",
+      state: { pauseToReadOpponentCards: hold, language: "en", nativeEngineEnabled: false, boardBackground: "none",
         animationSpeedMultiplier: 1, pacingMultipliers: { effects: 1, combat: 1, banners: 1 },
         masterVolume: 0, sfxVolume: 0, musicVolume: 0, priorityPassingMode: "FullControl",
         dismissedFlowHelpNudge: true, dismissedSandboxToolsNudge: true,
@@ -36,7 +36,7 @@ async function openBotSave(page: Page) {
       if (message?.type === "mutateLocal" || message?.type === "submitAction") window.opponentPreviewMutationCount++;
       Reflect.apply(post, this, [message, options]);
     };
-  });
+  }, hold);
   await page.goto("./");
   await page.getByRole("button", { name: "Load Game State", exact: true }).click();
   await page.getByRole("textbox").fill(save);
@@ -44,8 +44,8 @@ async function openBotSave(page: Page) {
   await expect(page.locator("[data-testid=player-area-0]")).toBeVisible({ timeout: 90_000 });
 }
 
-async function openPreview(page: Page) {
-  await openBotSave(page);
+async function openPreview(page: Page, hold = false) {
+  await openBotSave(page, hold);
   const preview = page.getByTestId("opponent-spell-preview");
   // The saved pending cast was never artificially made public. The real AI
   // chooses a target, completes the cast and hands actual priority to seat 0.
@@ -70,7 +70,8 @@ async function openPreview(page: Page) {
       button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }), { timeout: 10_000 }).toBe(true);
   const mutationBeforePass = await page.evaluate(() => window.opponentPreviewMutationCount);
-  await pass.tap();
+  if ((page.viewportSize()?.width ?? 0) >= 1100) await pass.click();
+  else await pass.tap();
   await expect(preview).toBeVisible({ timeout: 20_000 });
   await expect(preview.getByText("Lightning Bolt", { exact: true }).first()).toBeVisible();
   await expect(preview).toContainText(/deals 3 damage to any target/);
@@ -114,11 +115,13 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }
     const before = await skip.boundingBox();
     const geometry = await preview.evaluate(el => {
       const art = el.querySelector("[data-opponent-preview-art]")!.getBoundingClientRect();
-      const text = el.querySelector("[data-opponent-preview-text]")!.getBoundingClientRect();
+      const button = el.querySelector("button")!.getBoundingClientRect();
       const notice = el.getBoundingClientRect();
-      return { gap: text.left - art.right, within: text.right <= notice.right && art.bottom <= notice.bottom };
+      return { gap: button.top - art.bottom, within: art.right <= notice.right && button.bottom <= notice.bottom, height: art.height, duplicate: !!el.querySelector("[data-opponent-preview-text]") };
     });
-    expect(geometry.gap).toBeGreaterThanOrEqual(4);
+    expect(geometry.gap).toBeGreaterThanOrEqual(3);
+    expect(geometry.height).toBeGreaterThan(180);
+    expect(geometry.duplicate).toBe(false);
     expect(geometry.within).toBe(true);
     await page.waitForTimeout(1000);
     await expect(preview).toBeVisible();
@@ -128,3 +131,34 @@ for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }
     await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
   });
 }
+
+for (const viewport of [{ width: 839, height: 387 }, { width: 412, height: 839 }]) {
+  test(`opt-in card persists beyond 2.8 seconds and backdrop tap dismisses only at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const preview = await openPreview(page, true);
+    const before = await page.evaluate(() => window.opponentPreviewMutationCount);
+    await page.waitForTimeout(3400);
+    await expect(preview).toBeVisible();
+    const backdrop = page.getByTestId("opponent-preview-backdrop");
+    await expect(backdrop).toBeVisible();
+    // Outside card, inside backdrop; not a click on the underlying board.
+    await backdrop.tap({ position: { x: 10, y: 10 } });
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pass Priority", exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);
+    await expect.poll(async () => (await savedGame(page)).objects[String(cardId)]?.zone).toBe("Graveyard");
+  });
+}
+
+test.describe("desktop reading", () => {
+  test.use({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
+  test("desktop mouse dismissal does not submit a game action", async ({ page }) => {
+    const preview = await openPreview(page, true);
+    await page.waitForTimeout(3200);
+    await expect(preview).toBeVisible();
+    const before = await page.evaluate(() => window.opponentPreviewMutationCount);
+    await page.getByTestId("opponent-preview-backdrop").click({ position: { x: 10, y: 10 } });
+    await expect(preview).toHaveCount(0);
+    expect(await page.evaluate(() => window.opponentPreviewMutationCount)).toBe(before);
+  });
+});

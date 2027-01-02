@@ -371,6 +371,7 @@ function buildDefaultPreferences(): PreferencesState {
     draftDoubleClickConfirmPick: true,
     cardPreviewHoverDelayMs: 0,
     showCardPreviewFooter: true,
+    pauseToReadOpponentCards: false,
     showOwnerPrintings: true,
     showFoilEffects: true,
     showOpponentsSleeves: true,
@@ -507,6 +508,7 @@ interface PreferencesState {
   /** Whether desktop hover previews show the informational footer beneath the
    *  card art (name, legal activated abilities, and keyboard hints). */
   showCardPreviewFooter: boolean;
+  pauseToReadOpponentCards: boolean;
   /** The viewer's display choice, not an owner's submitted printing. */
   showOwnerPrintings: boolean;
   showFoilEffects: boolean;
@@ -628,6 +630,7 @@ interface PreferencesActions {
   setDraftDoubleClickConfirmPick: (enabled: boolean) => void;
   setCardPreviewHoverDelayMs: (ms: number) => void;
   setShowCardPreviewFooter: (show: boolean) => void;
+  setPauseToReadOpponentCards: (enabled: boolean) => void;
   setShowOwnerPrintings: (show: boolean) => void;
   setShowFoilEffects: (show: boolean) => void;
   setShowOpponentsSleeves: (show: boolean) => void;
@@ -837,6 +840,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
           ),
         }),
       setShowCardPreviewFooter: (show) => set({ showCardPreviewFooter: show }),
+      setPauseToReadOpponentCards: (enabled) => set({ pauseToReadOpponentCards: enabled }),
       setShowOpponentsSleeves: (show) => set({ showOpponentsSleeves: show }),
       setDefaultSleeve: (design) => set({ defaultSleeve: design }),
       setShowOwnerPrintings: (show) => set({ showOwnerPrintings: show }),
@@ -1375,6 +1379,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
           showOpponentsSleeves: typeof saved.showOpponentsSleeves === "boolean"
             ? saved.showOpponentsSleeves
             : current.showOpponentsSleeves,
+          pauseToReadOpponentCards: saved.pauseToReadOpponentCards === true,
           showFoilEffects: typeof saved.showFoilEffects === "boolean" ? saved.showFoilEffects : true,
           logDockSide: saved.logDockSide === "left" || saved.logDockSide === "right"
             ? saved.logDockSide
