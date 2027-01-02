@@ -85,7 +85,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec tsc -b --pretty false
-          pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/KeywordStrip.test.tsx src/components/board/__tests__/PermanentStatuses.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useCardNativeContextMenuGuard.test.ts src/game/__tests__/undoCheckpoints.test.ts
+          pnpm exec vitest run --coverage.enabled=false src/components/board/__tests__/KeywordStrip.test.tsx src/components/board/__tests__/PermanentStatuses.test.tsx src/components/board/__tests__/PermanentCard.test.tsx src/hooks/__tests__/useCardNativeContextMenuGuard.test.ts src/game/__tests__/undoCheckpoints.test.ts src/components/targeting/__tests__/TargetingOverlay.test.tsx src/components/targeting/__tests__/TargetingOverlay.cancelFlight.test.tsx src/components/targeting/__tests__/TargetingOverlay.keyboardBoundary.test.tsx
       - name: Package exact app
         working-directory: client
         run: |

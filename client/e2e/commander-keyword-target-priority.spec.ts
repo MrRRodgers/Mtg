@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 import { database, openSave, savedGame } from "./phoneLayoutState";
+import { expectReach44 } from "./hitTargetReach";
 
 const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
 test.use({ ...pixel, serviceWorkers: "block" });
@@ -103,6 +104,19 @@ for (const viewport of [{width:839,height:387},{width:568,height:320},{width:412
       }
       await expect(enemy).toHaveAttribute("data-target-priority-marker","");
       await expect(enemy).not.toHaveAttribute("data-owns-tap");
+      const skip = page.locator("[data-board-choice-actions]").getByRole("button",{name:"Skip",exact:true});
+      await centerHit(skip);
+      await expectReach44(skip);
+      // The optional control must stay out of the way of opening the hand,
+      // which remains an inspection action and cannot decline the trigger.
+      const handButton=page.getByRole("button",{name:/^View full hand/});
+      await centerHit(handButton);await handButton.tap();
+      const drawer=page.getByRole("dialog",{name:/^Hand \(/});
+      const handClose=drawer.getByRole("button",{name:"Close",exact:true});
+      await centerHit(handClose);await handClose.tap();
+      await expect(drawer).not.toBeVisible();
+      expect((await savedGame(page)).waiting_for).toEqual(before.waiting_for);
+      await centerHit(skip);
       // Non-target keyword tap cannot open an obstructive marker/preview nor
       // choose/activate an overlapping legal target. A separate hold remains.
       const own=marker(page,OWN).getByRole("img",{name:"Flying",exact:true});
@@ -143,6 +157,18 @@ for (const viewport of [{width:839,height:387},{width:568,height:320},{width:412
       expect(after.objects[NIV]?.counters?.M1M1??0).toBe(0);
       expect(after.players[1].life).toBe(before.players[1].life-1);
       console.log("KEYWORD_TARGET_UNDO_AND_ALTERNATE_RESOLVED",viewport);
+      await expect(undo).toBeEnabled({timeout:30_000});
+      await centerHit(undo);await undo.tap();
+      await expect.poll(async()=>(await savedGame(page)).waiting_for,poll).toEqual(before.waiting_for);
+      // Explicitly skipping is still legal, only the placement changed. The
+      // opponent loses one life exactly once; neither creature gets a counter.
+      await centerHit(skip);await expectReach44(skip);await skip.tap();
+      await expect.poll(async()=>(await savedGame(page)).players[1].life,poll).toBe(before.players[1].life-1);
+      after=await savedGame(page);
+      expect(after.waiting_for).not.toEqual(before.waiting_for);
+      expect(after.objects[NIV]?.counters?.M1M1??0).toBe(0);
+      expect(after.objects[STELLA]?.counters?.M1M1??0).toBe(0);
+      console.log("KEYWORD_OPTIONAL_SKIP_RESOLVED_ONCE",viewport);
     });
   });
 }

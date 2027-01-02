@@ -388,12 +388,15 @@ export function TargetingOverlay({
     [isTargetSelection, isChooseObjectsSinglePick, waitingFor],
   );
   // On touch phones, several full-width "Choose: Name" buttons can wrap
-  // across the battlefield in either orientation. Mixed player/permanent
-  // targeting uses the normally inactive bottom footer instead, so every
-  // legal creature remains tappable and player actions retain 44px reach.
+  // across the battlefield in either orientation. Even a single optional
+  // creature-only Skip covered a creature at 568x320: that is an irreversible
+  // choice, not a harmless obstruction. Reuse the compact target footer for
+  // mixed targets and optional battlefield target slots, leaving other board
+  // choice layouts unchanged and retaining 44px touch reach.
   const touchLandscapeFullscreen = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
   const touchPortrait = useMediaQuery("(pointer: coarse) and (orientation: portrait) and (max-width: 699px)");
-  const compactMixedTargets = (touchLandscapeFullscreen || touchPortrait) && legalPlayerTargets.length > 0
+  const compactTargetActions = (touchLandscapeFullscreen || touchPortrait)
+    && (legalPlayerTargets.length > 0 || (isTargetSelection && isOptionalCurrentSlot))
     && getWaitingForObjectChoiceIds(waitingFor).some((id) => objects?.[id]?.zone === "Battlefield");
   const sourceId = boardChoice?.sourceId ?? (
     waitingFor?.type === "TriggerTargetSelection"
@@ -956,12 +959,12 @@ export function TargetingOverlay({
         <div
           ref={actionsRef}
           data-board-choice-actions
-          className={`absolute inset-x-0 flex flex-wrap justify-center px-2 ${compactMixedTargets
+          className={`absolute inset-x-0 flex flex-wrap justify-center px-2 ${compactTargetActions
             ? `gap-1 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:break-words [&>button]:px-1! [&>button]:py-0! [&>button]:text-xs [&>button]:leading-tight [&>button]:[zoom:1] ${touchPortrait
               ? "[&>button]:flex-1 [&>button]:basis-11 [&>button]:max-w-24"
               : "[&>button]:flex-none [&>button]:w-24 max-[519px]:[&>button]:w-20 max-[435px]:[&>button]:w-16"}`
             : "gap-4"}`}
-          style={{ bottom: compactMixedTargets
+          style={{ bottom: compactTargetActions
             ? "calc(env(safe-area-inset-bottom) + 0.5rem)"
             : "max(var(--game-board-choice-bottom), var(--board-choice-plate-clearance, 0px))" }}
         >
