@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CardFoilImage, type CardFoilTilt } from "../animation/cardVfx/CardFoilOverlay.tsx";
 import { useTranslation } from "react-i18next";
 import { useCardImage } from "../../hooks/useCardImage.ts";
@@ -63,6 +64,8 @@ interface CardImageProps {
   tileFace?: TileFace;
   /** A battlefield permanent: a name tile (or its card back) stays under the art until the art has painted. */
   battlefieldTile?: boolean;
+  /** Neutral board identity marker: never used on hand/preview cards. */
+  commanderBadge?: ReactNode;
 }
 
 /** Where an image prints the name, in shares of the card. A battle or Room is printed lying
@@ -100,6 +103,7 @@ export function CardImage({
   oracleText,
   tileFace: board,
   battlefieldTile = false,
+  commanderBadge,
 }: CardImageProps) {
   const { t } = useTranslation("game");
   // A face-down permanent shows the marker token for the ability that turned it
@@ -185,6 +189,7 @@ export function CardImage({
         // lose its unimplemented-mechanics warning.
         <CardArtFallback
           name={fallbackData?.name ?? cardName}
+          nameBadge={commanderBadge}
           oracleText={resolvedOracleText}
           className={baseClasses}
           style={borderStyle ?? { border: "1px solid #4b5563" }}
@@ -204,6 +209,14 @@ export function CardImage({
           className={`${baseClasses} shadow-lg object-cover ${battlefieldTile ? "relative" : ""}`}
           style={tileFace.hidePicture ? { ...tileStyle, opacity: 0 } : tileStyle}
         />
+      )}
+      {/* A loaded face's illustration is clear of its printed name, mana
+          cost and P/T. The fallback above reserves a heading slot instead,
+          so missing art never places a badge over the rules text. */}
+      {commanderBadge && (src || faceDown) && (
+        <div className="pointer-events-none absolute left-1/2 top-[34%] z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-gray-950/90">
+          {commanderBadge}
+        </div>
       )}
       {/* Card backs and markers have no name, and the text tile labels its own heading. */}
       {labelsName && src && !faceDown && (isRotated ? [NAME_PLACES.leftEdge] : isFlip ? [NAME_PLACES.top, NAME_PLACES.bottom] : [NAME_PLACES.top])

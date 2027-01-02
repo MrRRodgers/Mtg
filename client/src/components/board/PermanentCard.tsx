@@ -1296,13 +1296,26 @@ export const PermanentCard = memo(function PermanentCard({
     : undefined;
   const tiltInset = holdsTapRoom && !isAttachment ? tapRestOverhangCss(useArtCropFace ? "--art-crop" : "--card", tapAngle, 1).inline : undefined;
   const highlightRadiusClass = useArtCrop ? "rounded-[6px]" : "rounded-lg";
-  // Commander status follows the actual game object, not its legendary
-  // type, card name, original owner or current controller. Keep the mark
-  // inside the card face, beneath target/combat highlights and badges.
-  const commanderOutline = obj.is_commander === true && obj.zone === "Battlefield" ? (
-    <span aria-hidden="true" data-commander-outline=""
-      className={`pointer-events-none absolute inset-0 z-20 ${highlightRadiusClass} border-[1.5px] border-amber-300 shadow-[inset_0_0_0_1px_rgba(92,46,12,0.65)]`}
-    />
+  // Commander identity is a neutral, static marker rather than a ring:
+  // rings remain reserved for legal actions, targeting and combat.
+  // The cropped card reserves space in its name strip; a full card uses
+  // only its illustration area, or a reserved heading slot if art is absent.
+  const crownSize = useArtCrop
+    ? `calc(${artCropHeaderHeight(isCompactHeight)} - 2px)`
+    : "clamp(8px, calc(var(--card-w) * 0.18), calc(18px * var(--screen-scale)))";
+  const commanderBadge = obj.is_commander === true && obj.zone === "Battlefield" ? (
+    <span
+      role="img"
+      aria-label={t("zone.commander")}
+      data-commander-badge=""
+      className="pointer-events-none inline-flex shrink-0 items-center justify-center"
+      style={{ width: crownSize, height: crownSize }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-full w-full">
+        <path d="M2.5 5.5 8 10l4-7.25L16 10l5.5-4.5-2 13h-15z" fill="#fbbf24" stroke="#3f2507" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M5 21h14" stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    </span>
   ) : null;
 
   // ⧉ badge scales with the active card width var (same idiom as the keyword
@@ -1470,8 +1483,7 @@ export const PermanentCard = memo(function PermanentCard({
       {/* Main card — art crop or full card based on preference */}
       {useArtCrop ? (
         <div className="relative z-10 rounded-lg">
-          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace showCounters={false} />
-          {commanderOutline}
+          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace showCounters={false} commanderBadge={commanderBadge} />
           {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
               matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
           {isPhasedOut && (
@@ -1485,8 +1497,7 @@ export const PermanentCard = memo(function PermanentCard({
       ) : (
         <>
           <div className="relative z-10 rounded-lg overflow-hidden">
-            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} />
-            {commanderOutline}
+            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} commanderBadge={commanderBadge} />
             {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
                 matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
             {isPhasedOut && (
