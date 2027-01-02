@@ -1282,6 +1282,22 @@ pub(crate) fn parse_single_cost_in(text: &str, channel: CostChannel) -> AbilityC
         // cost has nowhere to put a remainder and a lost restriction WIDENS the
         // set of permanents that may pay. `parse_sacrifice_cost_filter` carries
         // that rule and the two measured exemptions that keep it narrow.
+        // CR 201.2b: keep the pairwise-name restriction as a typed cost, not a
+        // broad count-only sacrifice. Only the guided activation path models it.
+        if channel == CostChannel::ActivatedAbility
+            && filter_text == "artifact tokens with different names"
+            && requirement.fixed_count() == Some(3)
+        {
+            let Some(filter) = parse_sacrifice_cost_filter("artifact tokens") else {
+                return AbilityCost::Unimplemented {
+                    description: text.to_string(),
+                };
+            };
+            return AbilityCost::Sacrifice(SacrificeCost::new(
+                filter,
+                SacrificeRequirement::DistinctNames { count: 3 },
+            ));
+        }
         let Some(filter) = parse_sacrifice_cost_filter(&filter_text) else {
             return AbilityCost::Unimplemented {
                 description: text.to_string(),
@@ -2495,7 +2511,36 @@ pub fn try_parse_cost_reduction(text: &str) -> Option<CostReduction> {
         nom_on_lower(after_mode, after_mode, |i| value((), tag(" if ")).parse(i))
     {
         let cond_text = cond_text.trim().trim_end_matches('.').trim();
-        let condition = super::oracle_condition::parse_restriction_condition(cond_text)?;
+        // CR 602.2b + CR 601.2c/f + CR 115.9a: the printed counted-target
+        // discount refers to distinct committed objects, not the number of
+        // creatures available on our battlefield nor merely ANY one of the
+        // chosen targets. Reuse the typed target-referent population and the
+        // target-aware quantity comparator used by activation settlement.
+        // Keep the exact supported activation-cost phrase narrow; unrelated
+        // counted or qualified target conditions must still fail loudly.
+        let condition = if lower.starts_with("this ability costs ")
+            && after_mana.starts_with("less to activate")
+            && cond_text == "it targets two creatures you control"
+        {
+            crate::types::ability::ParsedCondition::QuantityComparison {
+                lhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ObjectCount {
+                        filter: TargetFilter::And {
+                            filters: vec![
+                                TargetFilter::ParentTarget,
+                                TargetFilter::Typed(
+                                    TypedFilter::creature().controller(ControllerRef::You),
+                                ),
+                            ],
+                        },
+                    },
+                },
+                comparator: Comparator::EQ,
+                rhs: QuantityExpr::Fixed { value: 2 },
+            }
+        } else {
+            super::oracle_condition::parse_restriction_condition(cond_text)?
+        };
         return Some(CostReduction {
             mode,
             amount_per,
@@ -3635,6 +3680,15 @@ mod tests {
             "the decline must carry the cost's own text"
         );
 
+        let activation = parse_oracle_cost_in(font_text, CostChannel::ActivatedAbility);
+        assert!(
+            matches!(&activation, AbilityCost::Sacrifice(SacrificeCost {
+            requirement: SacrificeRequirement::DistinctNames { count: 3 },
+            target: TargetFilter::Typed(tf),
+        }) if tf.type_filters == vec![TypeFilter::Artifact]
+            && tf.properties == vec![FilterProp::Token]),
+            "{activation:?}"
+        );
         // Discriminator for the case above: the rider-FREE twin still parses, so
         // the assertion is about the rider and not about the branch being broken.
         let plain = parse_oracle_cost("Sacrifice three artifact tokens");

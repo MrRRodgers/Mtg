@@ -1,0 +1,14 @@
+Exported by the 2027-01-01 Commander production candidate WASM (commit
+ac293dc8bf32aa5c6408965b566993fadd166326, exact artifact 18441598862, card
+database cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143).
+Seed 42. Four Commander seats, 40 life. Seat 0 Kaervek the Merciless, seat 1
+Talrand, seat 2 Baral, seat 3 Jace. Debug-created fourteen distinct
+battlefield creatures (Kaervek, Kederekt Parasite and 12 other creatures),
+seven viewer lands, Grizzly Bears under seat 1, and Divination in seat 1's
+hand. Advance through seat 0 turn; decline Kederekt Parasite's optional
+trigger on seat 1 draw. At seat 1's first main phase add UUU through the debug
+action and cast Divination using seat 1's actual legal CastSpell action.
+Export immediately at the resulting seat 0 TriggerTargetSelection. No
+synthetic prompt, target list or stack objects were injected. Kaervek source
+401, own Kederekt Parasite 402, opposing Grizzly Bears 422; all four players
+and all fifteen creatures are valid targets. Seven cards are in viewer hand.

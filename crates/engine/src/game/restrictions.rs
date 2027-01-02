@@ -519,6 +519,18 @@ pub(crate) fn live_spell_cast_record_for(
 /// the COMBINED projection once the marker is set — the OR-gate lives HERE (the
 /// single record authority) so every `_for` boundary is marker-safe and
 /// byte-identical for the pre-fix callers.
+/// CR 601.2h: use the actual mana-source LKI, including a sacrificed Treasure.
+/// Merely having a Treasure or mana floating in the pool does not qualify.
+pub(crate) fn spell_was_paid_with_treasure_mana(obj: &GameObject) -> bool {
+    obj.mana_spent_source_snapshots.iter().any(|snapshot| {
+        snapshot
+            .lki
+            .subtypes
+            .iter()
+            .any(|subtype| subtype.eq_ignore_ascii_case("Treasure"))
+    })
+}
+
 pub(crate) fn spell_cast_record_for(
     obj: &GameObject,
     from_zone: Zone,
@@ -551,6 +563,7 @@ pub(crate) fn spell_cast_record_for(
         cast_variant,
         // CR 702.33d: Kicker-paid state captured at cast time.
         was_kicked: !obj.kickers_paid.is_empty(),
+        paid_with_treasure_mana: spell_was_paid_with_treasure_mana(obj),
         // CR 400.7: stable storage id of the cast object — the canonical
         // history record carries provenance so own-cast exclusion (CR 601.2i)
         // can identify a permanent's own pending cast positionally.
@@ -5077,6 +5090,7 @@ mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -5117,6 +5131,7 @@ mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -5135,6 +5150,7 @@ mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -5153,6 +5169,7 @@ mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,

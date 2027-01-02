@@ -351,6 +351,11 @@ for (const { width, height } of PHONES) {
       expect((await mulligan.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       // Of these sizes only the 320px-tall one is too short for main's cards and 44px buttons; on the others they keep
       // (to a pixel) the size main gave them.
+      const gaps = await page.locator("[data-draw-review-hand] .mulligan-card").evaluateAll((faces) =>
+        faces.slice(1).map((face, i) => face.getBoundingClientRect().left - faces[i].getBoundingClientRect().right),
+      );
+      expect(gaps.length).toBeGreaterThan(0);
+      expect(Math.min(...gaps), "opening card faces must not cover neighboring mana costs").toBeGreaterThanOrEqual(0);
       const cards = await mulliganCardAgainstMain(page);
       const [mainHeight, cardHeight] = [parseFloat(cards.main[1]), parseFloat(cards.card[1])];
       if (height === 320) expect(cardHeight).toBeLessThan(mainHeight);
@@ -364,7 +369,7 @@ for (const { width, height } of PHONES) {
       await expectOnScreen(page, confirm, "Confirm Selection");
       // At 812x375 main's cards already leave room, and keep their size.
       if (width === 812) expect((await mulliganCardAgainstMain(page)).same).toBe(true);
-      // By touch: the card tapped is the one picked (the small cards overlap), then confirm.
+      // By touch: the card tapped is the one picked, with adjacent card faces separated, then confirm.
       const picked = page.locator("button:has(.mulligan-card-bottom)").nth(2);
       await picked.tap();
       await expect(picked).toHaveClass(/ring-cyan-300/);

@@ -11,7 +11,7 @@ use crate::types::ability::{
     DoorLockOp, Duration, Effect, EffectScope, FaceDownProfile, ForceBlockAttackerRef,
     GuardReading, LibraryInstructionActor, LibraryPosition, ManaProduction, ManaSpendRestriction,
     ManaTargetRole, ModalSelectionConstraint, OutsideGameSourcePool, PlayerFilter, PtStat, PtValue,
-    QuantityExpr, SearchDestinationSplit, SearchSelectionConstraint,
+    QuantityExpr, SearchDestinationSplit, SearchSelectionConstraint, SearchZoneSelection,
     SpellStackToGraveyardReplacement, StaticCondition, StaticDefinition, SubAbilityLink,
     TargetFilter, ThisWayCause, TokenAttackDestination, UnloweredGuard,
 };
@@ -263,7 +263,10 @@ pub(crate) enum SearchZoneList {
     /// Two or more searchable zones, deduplicated in canonical order
     /// (Graveyard, Hand, Library) — "search your graveyard, hand, and/or
     /// library for …".
-    Zones(Vec<Zone>),
+    Zones {
+        zones: Vec<Zone>,
+        selection: SearchZoneSelection,
+    },
     /// A zone list the engine can't represent: a list leg outside the zone
     /// vocabulary ("library, graveyard, and/or outside the game"), or a zone
     /// that can't be searched. Searching only the readable zones would drop the
@@ -1889,6 +1892,7 @@ pub(crate) enum SearchCreationImperativeAst {
         /// CR 701.23a: Zones searched. `[Library]` for ordinary tutors;
         /// `[Graveyard, Hand, Library]` for God-Pharaoh's-Gift-class cards.
         source_zones: Vec<Zone>,
+        zone_selection: SearchZoneSelection,
     },
     SearchOutsideGame {
         filter: TargetFilter,
@@ -2090,7 +2094,11 @@ pub(crate) enum HandRevealImperativeAst {
     /// controller chooses one matching card, and only that card is revealed.
     /// `filter` is `None` when the text names no type. Lowers to `ChooseFromZone`
     /// over the hand with a chained `Reveal`.
-    RevealChosen { filter: Option<TargetFilter> },
+    RevealChosen {
+        filter: Option<TargetFilter>,
+        count: u32,
+        up_to: bool,
+    },
     /// CR 107.1c + CR 701.20a: "reveal any number of [type] cards" whose card
     /// type phrase the parser cannot read (Sacellum Godspeaker's "creature cards
     /// with power 5 or greater", Rosheen's "cards with {X} in their mana cost").
@@ -3824,6 +3832,7 @@ pub(crate) fn duration_governs(effect: &Effect) -> bool {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread

@@ -10656,20 +10656,35 @@ fn parse_spell_count_this_turn(input: &str) -> OracleResult<'_, StaticCondition>
 /// spells this turn" timing-phrase anaphor (Because I Have Willed It: "At the
 /// beginning of your opponents' end step, if they cast four or more spells
 /// this turn" — "they" is the "your opponents" group, counted collectively
-/// across opponents like the sibling subject). The only printed card with the
+/// across opponents; the singular subject is existential). The only printed card with the
 /// "they cast" shape (pool-verified); deliberately NOT the `PlayerScope::Target`
 /// anaphor convention ("choose target opponent. If they lost life…" reads a
 /// chosen target) — this card names no target, and the timing phrase is the
 /// only available antecedent.
 fn parse_opponent_cast_spell_this_turn(input: &str) -> OracleResult<'_, StaticCondition> {
-    let (rest, _) = alt((
-        tag("an opponent has cast "),
-        tag("an opponent cast "),
-        tag("they cast "),
+    let (rest, singular) = alt((
+        value(true, tag("an opponent has cast ")),
+        value(true, tag("an opponent cast ")),
+        value(false, tag("they cast ")),
     ))
     .parse(input)?;
     if let Ok((rest, n)) = parse_ge_threshold(rest) {
         let (rest, _) = tag("spells this turn").parse(rest)?;
+        // CR 601.2b + CR 102.2: a singular opponent must personally meet
+        // the threshold (Mindbreak Trap); a plural subject still sums.
+        // Official Marvel's Spider-Man release notes 2025-09-19 explicitly
+        // distinguish three opposing players casting one spell apiece.
+        if singular {
+            return Ok((
+                rest,
+                existential_player_predicate(
+                    PlayerRelation::Opponent,
+                    spells_cast_in_window(CountScope::ScopedPlayer, None, TurnWindow::ThisTurn),
+                    Comparator::GE,
+                    QuantityExpr::Fixed { value: n as i32 },
+                ),
+            ));
+        }
         return Ok((
             rest,
             make_quantity_ge(
@@ -12258,6 +12273,45 @@ fn parse_attack_player_more_life_than_another_opponent(
 }
 
 fn parse_defending_player_comparison_conditions(input: &str) -> OracleResult<'_, StaticCondition> {
+    // CR 508.5 + CR 509.1b: Hooded Horror compares the live defending
+    // player's creature count to the maximum across ALL players, including
+    // the attacking controller. Equality admits every player tied for most.
+    // The full printed tie qualifier is consumed, never reduced to an
+    // opponent-only or strictly-greater comparison.
+    if let Ok((rest, _)) = tag::<_, _, OracleError<'_>>(
+        "defending player controls the most creatures or is tied for the most",
+    )
+    .parse(input)
+    {
+        let creatures = TypedFilter::new(TypeFilter::Creature);
+        return Ok((
+            rest,
+            StaticCondition::QuantityComparison {
+                lhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ObjectCount {
+                        filter: TargetFilter::Typed(
+                            creatures
+                                .clone()
+                                .controller(ControllerRef::DefendingPlayer {
+                                    reading: AttackRelationReading::Current,
+                                })
+                                .properties(vec![FilterProp::InZone {
+                                    zone: Zone::Battlefield,
+                                }]),
+                        ),
+                    },
+                },
+                comparator: Comparator::GE,
+                rhs: QuantityExpr::Ref {
+                    qty: QuantityRef::ControlledByEachPlayer {
+                        filter: TargetFilter::Typed(creatures),
+                        aggregate: AggregateFunction::Max,
+                        relation: PlayerRelation::All,
+                    },
+                },
+            },
+        ));
+    }
     let (rest, _) = tag("defending player controls more ").parse(input)?;
     let (rest, type_text) = take_until::<_, _, OracleError<'_>>(" than you").parse(rest)?;
     let (rest, _) = tag(" than you").parse(rest)?;
@@ -12407,12 +12461,11 @@ fn parse_opponent_comparison_conditions(input: &str) -> OracleResult<'_, StaticC
         return Ok((rest2, condition));
     }
 
-    // CR 109.3 + CR 603.4: "an opponent controls N or more [type]" /
-    // "an opponent controls at least N [type]" → ObjectCount(filter w/
-    // ControllerRef::Opponent) >= N. Shares `parse_ge_threshold` with the
-    // `you control` arms so both idioms work uniformly. Defense of the Heart
-    // ("if an opponent controls three or more creatures") is the canonical
-    // card for this pattern.
+    // CR 109.3 + CR 102.2 + CR 603.4: "an opponent controls N or more [type]"
+    // / "an opponent controls at least N [type]" is existential. The objects
+    // of multiple opponents cannot be added together (e.g. three opponents
+    // with two lands apiece do not satisfy Tectonic Edge). Use the same
+    // player-count authority as the comparison-to-you path immediately below.
     if let Ok((rest2, _)) = tag::<_, _, OracleError<'_>>("controls ").parse(rest) {
         if let Ok((rest3, n)) = parse_ge_threshold(rest2) {
             if tag::<_, _, OracleError<'_>>("more ")
@@ -12423,22 +12476,23 @@ fn parse_opponent_comparison_conditions(input: &str) -> OracleResult<'_, StaticC
             }
             let type_text = rest3.trim_end_matches('.');
             let (filter, remainder) = parse_type_phrase_folding(type_text);
-            if !matches!(filter, TargetFilter::Any) {
-                let filter = match filter {
-                    TargetFilter::Typed(tf) => {
-                        TargetFilter::Typed(tf.controller(ControllerRef::Opponent))
-                    }
-                    other => other,
-                };
+            if !matches!(filter, TargetFilter::Any | TargetFilter::None) {
                 let consumed = remainder.as_ptr() as usize - input.as_ptr() as usize;
                 return Ok((
                     &input[consumed..],
                     StaticCondition::QuantityComparison {
                         lhs: QuantityExpr::Ref {
-                            qty: QuantityRef::ObjectCount { filter },
+                            qty: QuantityRef::PlayerCount {
+                                filter: PlayerFilter::ControlsCount {
+                                    relation: PlayerRelation::Opponent,
+                                    filter,
+                                    comparator: Comparator::GE,
+                                    count: Box::new(QuantityExpr::Fixed { value: n as i32 }),
+                                },
+                            },
                         },
                         comparator: Comparator::GE,
-                        rhs: QuantityExpr::Fixed { value: n as i32 },
+                        rhs: QuantityExpr::Fixed { value: 1 },
                     },
                 ));
             }
@@ -15138,6 +15192,48 @@ mod tests {
             tf.properties
         );
         (tf, quality, aggregate, value)
+    }
+
+    /// Hooded Horror must compare the actual defense seat against the
+    /// creature-count maximum across all players, including the attacker.
+    #[test]
+    fn parse_defending_player_controls_tied_for_most_creatures() {
+        let (rest, parsed) = parse_condition(
+            "as long as defending player controls the most creatures or is tied for the most",
+        )
+        .expect("full printed comparative condition");
+        assert!(rest.is_empty(), "dropped text: {rest}");
+        let StaticCondition::QuantityComparison {
+            lhs:
+                QuantityExpr::Ref {
+                    qty:
+                        QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(lhs),
+                        },
+                },
+            comparator: Comparator::GE,
+            rhs:
+                QuantityExpr::Ref {
+                    qty:
+                        QuantityRef::ControlledByEachPlayer {
+                            filter: TargetFilter::Typed(rhs),
+                            aggregate: AggregateFunction::Max,
+                            relation: PlayerRelation::All,
+                        },
+                },
+        } = parsed
+        else {
+            panic!("wrong comparative condition: {parsed:?}")
+        };
+        assert_eq!(
+            lhs.controller,
+            Some(ControllerRef::DefendingPlayer {
+                reading: AttackRelationReading::Current
+            })
+        );
+        assert_eq!(lhs.type_filters, vec![TypeFilter::Creature]);
+        assert_eq!(rhs.type_filters, vec![TypeFilter::Creature]);
+        assert!(rhs.controller.is_none());
     }
 
     /// CR 508.5 + CR 509.1b: "defending player controls N or more [type]" — the
@@ -23943,24 +24039,23 @@ mod tests {
     }
 
     #[test]
-    fn opponent_cast_two_or_more_spells_this_turn_counts_opponents() {
-        let (rest, c) =
-            parse_inner_condition("an opponent cast two or more spells this turn").unwrap();
-        assert_eq!(rest, "");
-        assert_eq!(
-            c,
-            StaticCondition::QuantityComparison {
-                lhs: QuantityExpr::Ref {
-                    qty: QuantityRef::SpellsCast {
-                        scope: CountScope::Opponents,
-                        filter: None,
-                        window: TurnWindow::ThisTurn,
-                    },
-                },
-                comparator: Comparator::GE,
-                rhs: QuantityExpr::Fixed { value: 2 },
-            }
-        );
+    fn opponent_cast_two_or_more_spells_this_turn_requires_one_opponent() {
+        for text in [
+            "an opponent cast two or more spells this turn",
+            "an opponent has cast two or more spells this turn",
+        ] {
+            let (rest, c) = parse_inner_condition(text).unwrap();
+            assert_eq!(rest, "");
+            assert_eq!(
+                c,
+                existential_player_predicate(
+                    PlayerRelation::Opponent,
+                    spells_cast_in_window(CountScope::ScopedPlayer, None, TurnWindow::ThisTurn),
+                    Comparator::GE,
+                    QuantityExpr::Fixed { value: 2 },
+                )
+            );
+        }
     }
 
     /// CR 607.2d + CR 608.2c: the self-or-others class (The Fate of the
@@ -23989,8 +24084,8 @@ mod tests {
 
     /// CR 603.4: Because I Have Willed It — "they cast four or more spells this
     /// turn". "They" is the timing-phrase group antecedent ("your opponents'
-    /// end step"), so the count sums across opponents, like the "an opponent
-    /// cast" sibling. The only printed card with this shape (pool-verified).
+    /// end step"), so the count sums across opponents, unlike the singular
+    /// "an opponent cast" form. The only printed card with this shape (pool-verified).
     #[test]
     fn they_cast_n_or_more_spells_this_turn_counts_opponents() {
         let (rest, c) = parse_inner_condition("they cast four or more spells this turn").unwrap();
@@ -27570,49 +27665,48 @@ mod tests {
         }
     }
 
-    /// CR 109.3 + CR 603.4: Defense of the Heart's "if an opponent controls
-    /// three or more creatures" parses as `ObjectCount(controller=Opponent,
-    /// Creature) >= 3`.
+    /// CR 109.3 + CR 102.2 + CR 603.4: both threshold phrasings require
+    /// one qualifying opponent, not the sum of all opponents' permanents.
     #[test]
-    fn test_parse_condition_an_opponent_controls_n_or_more_type() {
-        use crate::types::ability::TypedFilter;
-        let (_rest, c) =
-            parse_inner_condition("an opponent controls three or more creatures").unwrap();
-        match c {
-            StaticCondition::QuantityComparison {
-                lhs:
-                    QuantityExpr::Ref {
-                        qty: QuantityRef::ObjectCount { filter },
+    fn test_parse_condition_an_opponent_controls_n_type() {
+        for (text, kind, threshold) in [
+            (
+                "an opponent controls three or more creatures",
+                TypeFilter::Creature,
+                3,
+            ),
+            (
+                "an opponent controls at least two artifacts",
+                TypeFilter::Artifact,
+                2,
+            ),
+            (
+                "an opponent controls four or more lands",
+                TypeFilter::Land,
+                4,
+            ),
+        ] {
+            let (rest, condition) = parse_inner_condition(text).unwrap();
+            assert!(rest.is_empty(), "{text}: leftover {rest:?}");
+            assert_eq!(
+                condition,
+                StaticCondition::QuantityComparison {
+                    lhs: QuantityExpr::Ref {
+                        qty: QuantityRef::PlayerCount {
+                            filter: PlayerFilter::ControlsCount {
+                                relation: PlayerRelation::Opponent,
+                                filter: TargetFilter::Typed(TypedFilter::new(kind)),
+                                comparator: Comparator::GE,
+                                count: Box::new(QuantityExpr::Fixed { value: threshold }),
+                            },
+                        },
                     },
-                comparator: Comparator::GE,
-                rhs: QuantityExpr::Fixed { value: 3 },
-            } => match filter {
-                TargetFilter::Typed(TypedFilter {
-                    controller: Some(ControllerRef::Opponent),
-                    ..
-                }) => {}
-                other => panic!("expected Typed filter Opponent, got {other:?}"),
-            },
-            other => panic!("expected ObjectCount GE 3, got {other:?}"),
-        }
-    }
-
-    /// CR 109.3: "an opponent controls at least N <filter>" must share the
-    /// threshold idiom with "N or more".
-    #[test]
-    fn test_parse_condition_an_opponent_controls_at_least_n_type() {
-        let (_rest, c) =
-            parse_inner_condition("an opponent controls at least two artifacts").unwrap();
-        assert!(matches!(
-            c,
-            StaticCondition::QuantityComparison {
-                lhs: QuantityExpr::Ref {
-                    qty: QuantityRef::ObjectCount { .. }
+                    comparator: Comparator::GE,
+                    rhs: QuantityExpr::Fixed { value: 1 },
                 },
-                comparator: Comparator::GE,
-                rhs: QuantityExpr::Fixed { value: 2 },
-            }
-        ));
+                "{text}"
+            );
+        }
     }
 
     /// CR 119.3 + CR 603.4: Y'shtola's "a player lost 4 or more life this

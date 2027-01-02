@@ -819,7 +819,8 @@ pub fn sacrifice_cost_bounds(
     match requirement {
         SacrificeRequirement::ObjectCount {
             bounds: CostObjectCount::Exactly { count },
-        } => Some((*count as usize, *count as usize)),
+        }
+        | SacrificeRequirement::DistinctNames { count } => Some((*count as usize, *count as usize)),
         SacrificeRequirement::ObjectCount {
             bounds: bounds @ CostObjectCount::AtLeast { .. },
         } => Some((bounds.min_count(), eligible_len)),
@@ -839,6 +840,76 @@ pub(super) fn exile_cost_bounds(count: u32, eligible_len: usize) -> (usize, usiz
     } else {
         (count as usize, count as usize)
     }
+}
+
+/// CR 201.2b: every selected permanent must have a name, and no name
+/// may occur on two objects. Use the same effective-name authority as other
+/// shared-quality selection constraints.
+pub(crate) fn sacrifice_names_are_distinct(state: &GameState, chosen: &[ObjectId]) -> bool {
+    let mut names = std::collections::HashSet::new();
+    chosen.iter().all(|id| {
+        state.objects.get(id).is_some_and(|object| {
+            let values = super::filter::object_shared_quality_values_public(
+                object,
+                &crate::types::ability::SharedQuality::Name,
+                &state.all_creature_types,
+            );
+            !values.is_empty() && values.into_iter().all(|name| names.insert(name))
+        })
+    })
+}
+
+/// Find an exact, legal witness in the full candidate pool; split-card name
+/// sets must be pairwise disjoint. Discard only interchangeable identical sets.
+pub(crate) fn distinct_sacrifice_names_witness(
+    state: &GameState,
+    candidates: &[ObjectId],
+    count: usize,
+) -> Option<Vec<ObjectId>> {
+    let mut unique = std::collections::HashSet::new();
+    let pool: Vec<_> = candidates
+        .iter()
+        .filter_map(|id| {
+            let object = state.objects.get(id)?;
+            let mut names: Vec<_> = super::filter::object_shared_quality_values_public(
+                object,
+                &crate::types::ability::SharedQuality::Name,
+                &state.all_creature_types,
+            )
+            .into_iter()
+            .collect();
+            names.sort_unstable();
+            if names.is_empty() || !unique.insert(names) {
+                return None;
+            }
+            Some(*id)
+        })
+        .collect();
+    fn walk(
+        state: &GameState,
+        pool: &[ObjectId],
+        count: usize,
+        selected: &mut Vec<ObjectId>,
+    ) -> bool {
+        if selected.len() == count {
+            return true;
+        }
+        if pool.len() < count - selected.len() {
+            return false;
+        }
+        for (i, &id) in pool.iter().enumerate() {
+            selected.push(id);
+            if sacrifice_names_are_distinct(state, selected)
+                && walk(state, &pool[i + 1..], count, selected)
+            {
+                return true;
+            }
+            selected.pop();
+        }
+        false
+    }
+    let mut selected = Vec::new();
+    walk(state, &pool, count, &mut selected).then_some(selected)
 }
 
 /// Emit `BecomesTarget` events for each target at target declaration.
@@ -1411,6 +1482,7 @@ fn captured_cast_name_property(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -1422,6 +1494,7 @@ fn captured_cast_name_property(prop: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::SameName
@@ -8007,6 +8080,7 @@ fn holder_bound_condition_is_modeled(condition: &StaticCondition) -> bool {
         | StaticCondition::HasBoon { .. }
         // CR 109.5 + CR 122.1f: a player-state predicate; like the monarch
         // arm it is not holder-bound by this permission path.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -17610,6 +17684,7 @@ impl<'a> SpellCostView<'a> {
                 | FilterProp::ZoneChangedThisTurn { .. }
                 | FilterProp::AttackedThisTurn { .. }
                 | FilterProp::BlockedThisTurn
+                | FilterProp::MilledThisTurn
                 | FilterProp::FoughtThisTurn
                 | FilterProp::AttackedOrBlockedThisTurn
                 | FilterProp::CountersPutOnThisTurn { .. }
@@ -17621,6 +17696,7 @@ impl<'a> SpellCostView<'a> {
                 | FilterProp::HasXInManaCost
                 | FilterProp::HasXInActivationCost
                 | FilterProp::WasKicked
+                | FilterProp::PaidWithTreasureMana
                 | FilterProp::HasManaAbility
                 | FilterProp::HasNoAbilities
                 | FilterProp::Named { .. }
@@ -33724,8 +33800,22 @@ fn apply_mana_spell_grants(
                 continue;
             }
             let timestamp = state.next_timestamp() as u32;
-            let resolved =
+            let mut resolved =
                 super::ability_utils::build_resolved_from_def(ability, unit.source_id, caster);
+            // Bind the exact commander whose cast spent this mana, without
+            // sampling its count before the cast is committed. This is a
+            // durable card ID, not a hypothetical cast event or object target.
+            resolved.effect.for_each_quantity_expr_mut(&mut |expr| {
+                expr.each_ref_mut(&mut |reference| {
+                    if let QuantityRef::PaidCommanderCastFromCommandZoneCount { commander } =
+                        reference
+                    {
+                        if commander.is_none() {
+                            *commander = Some(spell_id);
+                        }
+                    }
+                });
+            });
             super::triggers::defer_pending_trigger(
                 state,
                 super::triggers::PendingTrigger {
@@ -34912,6 +35002,7 @@ fn substitute_defined_activation_x(
         | AbilityCost::ManaDynamic { printed: None, .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -44226,6 +44317,7 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
         | QuantityRef::PreventionDamageAmount { basis: _ }
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
         | QuantityRef::Devotion { .. }
@@ -44264,7 +44356,8 @@ fn quantity_ref_reads_target_object(qty: &QuantityRef, read: TargetRead) -> bool
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -44645,6 +44738,7 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool 
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -44654,6 +44748,7 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool 
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -44663,6 +44758,59 @@ fn filter_prop_reads_chosen_target(prop: &FilterProp, read: TargetRead) -> bool 
         | FilterProp::SharesCreatureTypeWithCommander
         | FilterProp::Other { .. } => false,
     }
+}
+
+/// CR 601.2c/f + CR 602.2b + CR 115.9a: a counted population of
+/// committed targets is a set of distinct announced objects satisfying the
+/// typed predicate. Announcement pins are POSITIONAL, unlike delayed-effect
+/// keyed creation-time pins. The generic quantity population matcher rightly
+/// requires the latter for resolution-time ParentTarget filters, so do not
+/// relax that matcher. Read exactly the declaration entries here instead.
+/// This narrow structural shape is shared by feasibility and final pricing.
+fn committed_activation_target_population_count(
+    state: &GameState,
+    player: PlayerId,
+    source_id: ObjectId,
+    ability: &ResolvedAbility,
+    expr: &QuantityExpr,
+) -> Option<i32> {
+    let QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::And { filters },
+        },
+    } = expr
+    else {
+        return None;
+    };
+    let predicate = match filters.as_slice() {
+        [TargetFilter::ParentTarget, typed @ TargetFilter::Typed(_)]
+        | [typed @ TargetFilter::Typed(_), TargetFilter::ParentTarget] => typed,
+        _ => return None,
+    };
+    if target_filter_reads_chosen_target(predicate, TargetRead::Any) {
+        return None;
+    }
+    let matching: HashSet<ObjectId> =
+        crate::game::ability_utils::declared_target_entries_in_chain(ability)
+            .into_iter()
+            .filter_map(|entry| {
+                let TargetRef::Object(id) = entry.target else {
+                    return None;
+                };
+                let pin = entry.pin?;
+                (pin.object_id == id
+                    && pin.is_current(state)
+                    && target_ref_matches_cost_filter(
+                        state,
+                        source_id,
+                        player,
+                        &TargetRef::Object(id),
+                        predicate,
+                    ))
+                .then_some(id)
+            })
+            .collect();
+    Some(i32::try_from(matching.len()).unwrap_or(i32::MAX))
 }
 
 fn parsed_condition_satisfied_with_committed_targets(
@@ -44709,10 +44857,15 @@ fn parsed_condition_satisfied_with_committed_targets(
             rhs,
         } if parsed_condition_reads_targets(condition, TargetRead::Any) => {
             let chain = ability_with_chain_targets(ability);
-            comparator.evaluate(
-                super::quantity::resolve_quantity_with_targets(state, lhs, &chain),
-                super::quantity::resolve_quantity_with_targets(state, rhs, &chain),
-            )
+            let resolve = |expr: &QuantityExpr| {
+                committed_activation_target_population_count(
+                    state, player, source_id, ability, expr,
+                )
+                .unwrap_or_else(|| {
+                    super::quantity::resolve_quantity_with_targets(state, expr, &chain)
+                })
+            };
+            comparator.evaluate(resolve(lhs), resolve(rhs))
         }
         // The per-opponent comparison binds each opponent as the scoped player
         // for its right-hand side, exactly as the target-free evaluator does,
@@ -45813,6 +45966,7 @@ fn ability_cost_has_positive_mana_leg(cost: &AbilityCost) -> bool {
         AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }

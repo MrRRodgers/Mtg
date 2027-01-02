@@ -1,6 +1,300 @@
 {
   "entries": [
     {
+      "id": 263,
+      "date": "2027-01-02",
+      "title": "Commander Table: Hungry Lynx, Mandate of Abaddon and Nurgle’s Conscription",
+      "tags": [
+        "card-fixes"
+      ],
+      "body": "• Hungry Lynx now correctly gives protection from Rats to all Cats you control, including noncreature Cats. Protection also recognizes changeling spells with the right creature type.\n• Mandate of Abaddon now destroys creatures with strictly less current power than the creature you chose, including changes made in response. If the target becomes illegal, the spell does nothing. Negative and zero power are compared correctly.\n• Nurgle’s Conscription now brings the selected enemy creature onto your battlefield tapped, then exiles the rest of its original owner's graveyard. Other graveyards remain untouched; an illegal target causes the spell to fizzle.\n• Verified all three cards in four-player rules scenarios. Preconstructed deck coverage now measures 95.46% across the 206-deck catalog (+6 supported entries)."
+    },
+    {
+      "id": 262,
+      "date": "2027-01-02",
+      "title": "Commander Table: clearer card previews and safer mobile combat",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Deliberate second touches on the visible No Attacks and No Blocks confirmation register reliably. Rapid accidental taps remain protected by the original confirmation window.\n• Multiplayer card choices show earlier public selections and the number of players who chose each candidate. Short phone layouts keep the Confirm control and cards accessible.\n• Tapping a valid creature's keyword icon during target selection now selects that creature rather than opening a popup. Keyword information remains available during ordinary inspection. Optional Skip no longer sits over the creature lane, and touch keyword panels suppress native text selection.\n• Opponent casts use a larger full-card preview without redundant truncated text. In Settings → Pacing, optionally keep the card visible until you tap outside; automatic previews remain the default. Necessary game decisions take priority.\n• Mobile card previews show live keywords, counters and statuses beside the card, including granted and temporary abilities, while preserving attached Equipment and Aura inspection."
+    },
+    {
+      "id": 261,
+      "date": "2027-01-02",
+      "title": "Commander Table: clearer commanders and steadier battlefields",
+      "tags": [
+        "interface"
+      ],
+      "body": "• Commanders now have a small, static gold crown instead of a glowing outline. Normal playable and targeting highlights are unchanged.\n• On landscape screens at least 350 pixels tall, the creature lanes stay centered and their surrounding zones stay in place as the board fills. Shorter landscape and portrait layouts retain their existing placement.\n• The hand, commander docks and opponent-board navigation remain unchanged."
+    },
+    {
+      "id": 260,
+      "date": "2027-01-01",
+      "title": "Commander Table: safer targeting, Undo and fullscreen recovery",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Selecting a target for an independent triggered ability now creates an Undo checkpoint, including on an opponent's turn. Undo can return to the pending target choice instead of rewinding unrelated actions.\n• The hand drawer stays above targeting controls; creature-list controls remain separate from selectable creatures in cramped phone layouts.\n• Fullscreen is accessible while choosing targets on compatible touch browsers. On Android, leaving the browser exits game fullscreen to help prevent black-screen recovery problems, without changing or deleting the saved match.\n• Enchanter's Bane now says Sacrifice enchantment or Take damage instead of Yes or No."
+    },
+    {
+      "id": 259,
+      "date": "2027-01-01",
+      "title": "Commander Table: total available mana and Champion of Stray Souls",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Opening your hand now shows a Total for currently available mana, including unrestricted floating mana, lands, mana rocks and creatures. Flexible sources count once; ordinary Signets count their net yield after activation cost. A ≥ indicates additional conditional or restricted mana.\n• Champion of Stray Souls now chooses X and exactly X distinct creature cards in your graveyard before paying its sacrifice cost. It sacrifices exactly X other creatures, and the second ability works only from the graveyard, putting Champion on top of your library.\n• Added regression coverage for automatic mana payment across all ten two-color pairs, three- and five-color spells, hybrid mana, lands and mana artifacts."
+    },
+    {
+      "id": 258,
+      "date": "2027-01-01",
+      "title": "Commander Table: Crimson Honor Guard",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Crimson Honor Guard now checks whether the active player controls any commander when its end-step trigger resolves. It deals 4 damage only when they control none, and controlling another player's commander satisfies the condition. Tested across all four seats, including gaining or losing a commander in response."
+    },
+    {
+      "id": 257,
+      "date": "2027-01-01",
+      "title": "Commander Table: mana payment, battlefield stability and commander outlines",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Automatic mana payment now properly reserves mana for a Signet's activation cost without spending mana already needed for the spell. Valgavoth, Harrower of Souls and Mayhem Devil were tested with Rakdos Signet, Mind Stone and lands.\n• Commanders on the battlefield have a thin gold outline, even when controlled by another player.\n• Opponent creature rows keep tapped-card clearance when collapsed, and the creature drawer uses independent animations so its cards do not flicker between views."
+    },
+    {
+      "id": 256,
+      "date": "2027-01-01",
+      "title": "Commander Table: undo combat responses",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "• Undo now saves a deliberate response even if another spell or triggered ability is already on the stack. Rewinding a mistaken activation restores the creature and preserves the earlier attacker declaration and stack entries. The existing large-rewind confirmation still applies to distant checkpoints."
+    },
+    {
+      "id": 255,
+      "date": "2027-01-01",
+      "title": "Commander Table: optional auto fullscreen and Djinn of Infinite Deceits",
+      "tags": [
+        "interface",
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Settings → Visual now offers Auto fullscreen when entering a match. It is off by default, requests fullscreen when you tap Start Match or Resume in a supported browser, and respects manual exit. Unsupported browsers continue normally.\n• Djinn of Infinite Deceits now prevents activation during every combat step and requires two distinct nonlegendary creature targets. Legal exchanges, failed exchanges, and saved targeting choices were tested in four-player matches."
+    },
+    {
+      "id": 254,
+      "date": "2027-01-01",
+      "title": "Commander Table: Lavalanche damage resolution",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Lavalanche now resolves the chosen player or planeswalker and that player’s creatures as a single simultaneous damage instruction. Creatures are not targets; protection still prevents damage, and an illegal sole target prevents the entire spell from resolving.\n• The correction was verified with actual four-player matches, including X=0 and a saved casting decision."
+    },
+    {
+      "id": 253,
+      "date": "2027-01-01",
+      "title": "Commander Table: Lavinia, Florian and Enchanter’s Bane",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "• Lavinia, Azorius Renegade now checks each opponent’s own land count when restricting noncreature spells, and still counters spells cast without spending mana.\n• Florian, Voldaren Scion counts opponents’ life lost this turn, lets you privately choose one of the revealed cards to play that turn, and puts the rest on the bottom in random order.\n• Enchanter’s Bane now gives the targeted enchantment’s controller the choice to sacrifice it or take damage equal to its mana value."
+    },
+    {
+      "id": 252,
+      "date": "2027-01-01",
+      "title": "Commander Table: protect unfinished match resume",
+      "tags": [
+        "gameplay",
+        "interface"
+      ],
+      "body": "💾 Match recovery\n• A second open Home tab can no longer erase a new game's resume pointer while its first save is still being written. Resume appears only when a playable checkpoint is available.\n• Returning to the menu continues to offer unfinished games, while completed games stay cleared."
+    },
+    {
+      "id": 251,
+      "date": "2027-01-01",
+      "title": "Commander Table: readable landscape game log",
+      "tags": [
+        "interface"
+      ],
+      "body": "📱 Landscape game log\n• The game log opens as a much taller reading panel on phones held sideways, with less padding around the controls and more room for the actual entries.\n• The battlefield stays in place underneath. Timeline, Details, Diagnostics, filters, Copy and Export remain available; portrait and desktop layouts are unchanged."
+    },
+    {
+      "id": 250,
+      "date": "2027-01-01",
+      "title": "Commander Table: Moldgraf Monstrosity random return",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Moldgraf Monstrosity’s death trigger now randomly returns two different creature cards from your graveyard, or every eligible card if fewer than two are available. No manual selection is needed.\n• Its return still resolves if another spell exiles it first. Verified empty, one-, two- and three-creature graveyards and saved death triggers."
+    },
+    {
+      "id": 249,
+      "date": "2027-01-01",
+      "title": "Commander Table: Tariel graveyard targeting",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Tariel now announces a target opponent before randomly choosing a creature card from that opponent’s graveyard as the ability resolves. It returns that creature under your control.\n• Verified legal opponent selection, an empty graveyard, random outcomes, ownership, tap cost, and saved target prompts."
+    },
+    {
+      "id": 248,
+      "date": "2027-01-01",
+      "title": "Commander Table: Theoretical Duplication",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Verified this spell copies each non-token creature entering under an opponent’s control during the current turn. It never copies token creatures or creatures you control, and the effect ends when the turn does.\n• Verified multiple copies, copied characteristics, saving and resuming, and the next-turn expiration. Its outdated coverage warning is cleared."
+    },
+    {
+      "id": 247,
+      "date": "2027-01-01",
+      "title": "Commander Table: Hraesvelgr combat and spell triggers",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Verified Hraesvelgr’s entry and own noncreature spell triggers grant the selected creature +1/+0 and prevent blocking until end of turn. The outdated coverage warning is cleared.\n• Tested legal blocking of a different attacker, rejected illegal blocks, expiration, and that creature spells and opponents’ spells do not trigger this ability."
+    },
+    {
+      "id": 246,
+      "date": "2027-01-01",
+      "title": "Commander Table: Belisarius Cawl private selections",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Belisarius Cawl now keeps the cards it looks at private, revealing only the artifact chosen to put into your hand. The other cards go to the bottom in random order.\n• Verified X payments, zero-card and declined choices, illegal selections, saving and resuming, and its Astartes Warrior token ability."
+    },
+    {
+      "id": 245,
+      "date": "2027-01-01",
+      "title": "Commander Table: Jar of Eyeballs",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Jar of Eyeballs gains two counters when your creature dies. Its activation removes all counters, lets you keep one of the looked-at cards, and puts the remaining cards on the bottom in your chosen order.\n• Verified zero, two and four counters, including saving and resuming the private ordering choice. Its outdated coverage warning is now cleared."
+    },
+    {
+      "id": 244,
+      "date": "2027-01-01",
+      "title": "Commander Table: Library ordering and follow-up abilities",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Experimental Augury lets you choose and order the remaining cards before proliferating, including the option to proliferate nothing.\n• Raven Familiar lets you choose and order the remaining cards on entry, then pay its echo cost or sacrifice it at your next upkeep.\n• Both card-ordering prompts were verified through saving and resuming."
+    },
+    {
+      "id": 243,
+      "date": "2027-01-01",
+      "title": "Commander Table: Prophetic Bolt choices",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🃏 Card fixes\n• Prophetic Bolt now deals 4 damage, lets its controller privately choose a card from the top four of their library, and lets them put the rest on the bottom in their chosen order.\n• The ordering choice also survives saving and resuming a match."
+    },
+    {
+      "id": 242,
+      "date": "2026-12-31",
+      "title": "Commander Table: Card image recovery",
+      "tags": [
+        "interface",
+        "gameplay"
+      ],
+      "body": "🖥️ Interface\n• If a temporary connection problem prevents a card image from loading, the game now makes one automatic retry for that card while online and in the foreground. Scattered retries avoid overloading the image server; existing manual image reload remains available.\n• Verified recovery from a deliberately failed image request in Chrome and Safari without changing the game state."
+    },
+    {
+      "id": 241,
+      "date": "2026-12-31",
+      "title": "Commander Table: Step-by-step Undo",
+      "tags": [
+        "interface",
+        "gameplay",
+        "card-fixes"
+      ],
+      "body": "🖥️ Interface\n• Undo now remembers deliberate moves such as playing lands, casting spells, tapping mana sources, and activating abilities separately, rather than jumping back to an older phase checkpoint. Automatic bot actions, intermediate casting choices, and resolving triggers remain grouped with their preceding decision. Larger rewinds show the destination turn and phase for confirmation.\n• Finished matches no longer appear as resumable on the main menu; unfinished games retain their saves and match records.\n• Added Bello, a new original woodland raccoon bard portrait, alongside all existing profile avatar choices.\n🛠️ Card coverage\n• Shield Broker was already working: verified correct opponent noncommander targets, control lasting while shield counters remain even after Broker leaves, and return on final counter removal. Its stale warning is cleared in Bedecked Brokers and Family Matters."
+    },
+    {
+      "id": 240,
+      "date": "2026-12-31",
+      "title": "Commander Table: Rankle modal rules",
+      "tags": [
+        "card-fixes",
+        "gameplay"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Rankle, Master of Pranks now allows choosing zero, one or multiple different modes. When multiple modes are chosen, the discard choices are collected from all players before cards are discarded together; the next mode waits for the discard to finish. Creature sacrifice choices remain simultaneous.\n• Verified with actual four-player games. The Fae Dominion and Most Wanted precons have one fewer unsupported card each."
+    },
+    {
+      "id": 239,
+      "date": "2026-12-31",
+      "title": "Commander Table: Stacked Treasure previews",
+      "tags": [
+        "interface",
+        "gameplay"
+      ],
+      "body": "🖥️ Interface\n• Hold the count badge or artwork on a grouped Treasure pile to inspect a token. Short taps still expand groups, and intentional mana activation and target selection remain available.\n• The same preview gesture works on grouped lands and on your opponents' Treasure piles. Inspecting does not spend a token or change the game."
+    },
+    {
+      "id": 238,
+      "date": "2026-12-30",
+      "title": "Commander Table: Mobile controls refined",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Wildfire Devils now has verified support in the rules engine. The precon audit covers 206 decklists, with 95.23% of card names counted across those decklists supported. Warnings remain for mechanics that still need work.\n\n⚔️ Combat & Gameplay\n• The attack-target distribution screen is easier to use on phones, including crowded battles against multiple opponents. Attack All, cancel and legal target choices remain available.\n• A notification shown during saved-game restoration no longer blocks battlefield taps; its Dismiss button still works.\n\n🖥️ Interface\n• Hold a single card in your hand for a full preview without opening the hand. The preview stays open after lifting your finger and through ordinary phase changes; tap outside to close it. The hold threshold is now 250 ms.\n• Phone copy/paste and image menus are suppressed on game cards. Sparse artifact and enchantment rows use more of the available space and compact as the board fills.\n• Opponents' card previews stay up longer and can be dismissed early. Closing a popup by tapping empty space no longer opens the hand accidentally.\n• Android built-in soundtrack playback stops when the game is hidden or muted, and no longer uses a persistent media player. Sound effects still work; custom and iPhone music retain their existing playback path.\n• The shorter /commander link opens the same game and browser saves."
+    },
+    {
+      "id": 237,
+      "date": "2026-12-29",
+      "title": "Commander Table: Profiles and clearer previews",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• More Commander precon mechanics and card interactions were verified and repaired. The deck coverage warnings distinguish supported gameplay from mechanics still requiring work.\n\n⚔️ Combat & Gameplay\n• Shield counters are easier to spot on creatures and in full-card previews. Free-cast choices can be inspected before picking a card.\n\n🖥️ Interface\n• Create a local player profile with a name, fantasy avatar, level, and career statistics. Export or import a portable backup with decks, records, settings and profile progress; active matches are saved separately.\n• Settings categories scroll in landscape. Battlefield space and permanent visibility have been refined, with compact land groups and clearer support-card access."
+    },
+    {
+      "id": 236,
+      "date": "2026-12-28",
+      "title": "Commander Table: Battlefield and selection improvements",
+      "tags": [
+        "card-fixes",
+        "gameplay",
+        "interface"
+      ],
+      "body": "🛠️ Cards That Now Work Right\n• Added and tested mechanics across popular Commander precons, including Goad, Mothman and Dogmeat. More unsupported cards remain on the repair list.\n\n⚔️ Combat & Gameplay\n• Target selection and on-board prompts were revised so cards can be reached while resolving abilities. Discover and other free-card choices are easier to inspect.\n\n🖥️ Interface\n• Revised the phone battlefield layout to keep controls from shifting cards, organize lands, artifacts and enchantments separately, and make the hand and enemy creatures easier to see.\n• Improved saved-match recovery and browser reopen handling. Saves remain local to each browser; browser storage can still be cleared by the device."
+    },
+    {
+      "id": 235,
+      "date": "2026-12-27",
+      "title": "Commander Table: Play against three bots",
+      "tags": [
+        "gameplay",
+        "interface",
+        "localization"
+      ],
+      "body": "⚔️ Combat & Gameplay\n• Import your own Commander decks from Moxfield and practice single-player games against three AI opponents. Start with a 40-life multiplayer Commander match; the game handles its supported rules automatically.\n• Deck records track wins, losses and draws. Each browser keeps its own decks and saved progress. You can delete unwanted decks, and your personal Jaws deck is no longer a shared practice deck.\n\n🖥️ Interface\n• Added phone-friendly portrait and landscape play, more compact pass/wait controls, and improved card and board previews. Removed unnecessary Discord links from the game menu.\n\n🌍 Localization\n• English now uses the Canadian flag."
+    },
+    {
       "id": 234,
       "date": "2026-12-23",
       "title": "The game log explains what happened",

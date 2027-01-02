@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Previous choices",
     "declined": "Declined",
-    "object": "Object #{{id}}"
+    "object": "Object #{{id}}",
+    "chosenBy": "Chosen by {{count}}"
   },
   "playerLatency": {
     "host": "Host",
@@ -222,6 +223,9 @@
       "title": "Chosen",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Player {{id}}",
+      "secretOpponent": "Secret opponent (only you): {{player}}",
+      "revealedOpponent": "Revealed opponent: {{player}}",
+      "repeatedSecretHouseRule": "House rule for repeated secret choices (not official): reveal all your choices once; exile one creature attacking you if any chosen opponent controls it.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unknown",
       "kind": {
@@ -301,7 +305,9 @@
     "debugLog": "Debug log",
     "waitingForGame": "Waiting for game...",
     "clickOpponent": "Click an opponent to view their board",
-    "undo": "Undo"
+    "undo": "Undo",
+    "undoLargeConfirm": "Undo to turn {{turn}} ({{phase}})? This will also rewind any moves or bot actions since that point.",
+    "undoTargetChoiceConfirm": "Undo this target choice on turn {{turn}} ({{phase}})? This also rewinds any moves and bot actions after that choice."
   },
   "battlefieldOverflow": {
     "close": "Close",
@@ -840,6 +846,7 @@
     "lifeAmount": "2 life",
     "lifeCostSummary": "({{count}} life)",
     "paymentPending": "Payment is still pending. Tap permanents or cancel this action.",
+    "paymentNotReady": "Tap an available mana source or choose another payment option.",
     "poolLabel": "Pool:",
     "poolEmpty": "Empty",
     "pinUnit": "Pin this mana to pay first",
@@ -865,6 +872,29 @@
     "viewFullHand_other": "View full hand ({{count}} cards)",
     "handLabel": "Hand {{count}}",
     "handTitle": "Hand ({{count}})",
+    "manaSummary": "Available mana and mana pool",
+    "manaAvailable": "Mana",
+    "manaPool": "Pool",
+    "manaLands": "Lands",
+    "manaArtifacts": "Artifacts",
+    "manaOther": "Other",
+    "manaChoice": "Choice",
+    "manaCheckAbility": "Check ability",
+    "manaConditions": "Additional costs or spending restrictions may apply",
+    "manaHelp": "Each number is an independent per-color maximum, including unrestricted mana already in the pool. Choose colors from flexible sources; do not add the numbers together. A marks the included contribution from unused artifacts. Additional costs, restricted or unresolved output are not counted in the per-color numbers. Total includes payable fixed-generic abilities after their activation cost; ≥ indicates other conditional output may increase it. The engine decides legal payment. Source details show possible gross output; / separates alternatives, * marks special costs or restrictions.",
+    "manaColorMaxima": "Up to each · choose colors",
+    "manaTotal": "Total",
+    "manaTotalHelp": "Total usable mana includes the unrestricted pool, one best free output per source, and payable fixed-generic mana abilities such as Signets after subtracting their activation cost. ≥ means conditional or restricted sources may produce more.",
+    "manaColorBreakdown": "Up to {{count}}, includes {{artifact}} from artifacts and {{pool}} already in pool",
+    "manaArtifactCount": "{{count}} from artifacts, included",
+    "manaArtifactLegend": "A = artifact mana included",
+    "manaRestrictedCount": "{{count}} restricted",
+    "manaDetails": "Sources",
+    "manaConditionalExcluded": "Conditional extra not counted",
+    "manaConditionalColorsExcluded": "Conditional colors not counted",
+    "manaConditionalHelp": "Costed, restricted or unresolved output not counted in the totals",
+    "manaNoSources": "No usable sources",
+    "manaAwaitPriority": "Sources shown when you can act",
     "cardBack": "Card back",
     "organizeLabel": "Organize hand",
     "reorderPausedHint": "Drag-to-reorder is paused while the hand is sorted or filtered."
@@ -998,7 +1028,9 @@
     "paidKicked": "kicked",
     "paidKickedTimes": "kicked ×{{count}}",
     "paidAdditionalCost": "extra cost",
-    "paidConvoked": "convoked ×{{count}}"
+    "paidConvoked": "convoked ×{{count}}",
+    "doneReadingOpponentCard": "Done reading opponent card",
+    "doneOpponentPreview": "Done"
   },
   "priorityYield": {
     "listHeader": "Priority yields",
@@ -1553,6 +1585,9 @@
     "startMatch": "Start Match",
     "startMatchWithOpponents": "Start Match ({{count}} opp.)",
     "deckNotLegal": "Deck is not legal in {{format}}.",
+    "startBlockedLoading": "Loading the card database. Please wait a moment.",
+    "startBlockedPile": "Choose a legal deck or pile for this format.",
+    "startBlockedAiCatalog": "Opponent decks could not load. Refresh the page and try again.",
     "aiUnsupportedFormat": "{{format}} is available for multiplayer hosting, but AI matches are not supported for it yet.",
     "cedhWarning": "Your deck is bracket {{bracket}} vs. a cEDH AI — expect to lose fast.",
     "cedhWarningUntagged": "untagged",
@@ -2710,6 +2745,7 @@
       "cardName": "Name a Card",
       "landType": "Choose a Land Type",
       "opponent": "Choose an Opponent",
+      "secretOpponent": "Secretly Choose an Opponent",
       "player": "Choose a Player",
       "twoColors": "Choose Two Colors",
       "numberRange": "Choose a Number",
@@ -2760,6 +2796,7 @@
     "replacementChoices": "Replacement choices ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "View full card",
     "holdForFullCard": "Hold to see the full card"
   },
   "entryPayment": {
@@ -2884,6 +2921,10 @@
     "title": "{{name}} - Optional Effect",
     "yes": "Yes",
     "no": "No",
+    "sacrificeEnchantment": "Sacrifice enchantment",
+    "takeDamage": "Take damage",
+    "alwaysSacrificeEnchantment": "Always sacrifice enchantment",
+    "alwaysTakeDamage": "Always take damage",
     "dontAskAgain": "Don't ask again this game",
     "dontAskAgainForSameCard": "Use this choice for every copy of this card this game"
   },

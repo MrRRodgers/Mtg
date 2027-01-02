@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RichLabel } from "../mana/RichLabel.tsx";
@@ -37,6 +37,8 @@ export interface CardArtFallbackProps {
   onReload?: () => void;
   /** The art covers this tile, so it marks no name for arrows to keep clear of. */
   underArt?: boolean;
+  /** Optional neutral identity badge in its own heading slot. */
+  nameBadge?: ReactNode;
 }
 
 /** Classes per scale. `body` lays out the name and rules text; `rules` is null
@@ -86,7 +88,7 @@ const tileClassesByVariant = {
  * because art resolution produced no src (issue #6156: tokens with no official
  * paper printing, e.g. Kibo, Uktabi Prince's Banana) or because the resolved
  * image failed to load. A failed load is remembered, so the mobile preview's
- * tile offers a one-tap reload (#11008); it never retries on its own.
+ * tile offers a one-tap reload (#11008); a transient remote image failure also gets one bounded automatic retry.
  * Battlefield tiles also show it while their art loads, and keep it under the
  * image until that paints.
  *
@@ -111,6 +113,7 @@ export function CardArtFallback({
   nameFontPx,
   onReload,
   underArt = false,
+  nameBadge,
 }: CardArtFallbackProps) {
   const { t } = useTranslation("game");
   const classes = tileClassesByVariant[variant];
@@ -126,14 +129,24 @@ export function CardArtFallback({
       className={`${className} bg-gray-800 shadow-md overflow-hidden flex flex-col ${classes.tile}`}
       style={style}
       data-testid="card-art-fallback"
+      data-card-native-surface=""
     >
       <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${bodyClass}`}>
         {/* The image role sits on the name alone: an `img` hides whatever it
             contains from assistive tech, so the rules text and the reload
             button stay outside it, readable as text and reachable. */}
-        <div data-card-label={variant === "fullCard" && !underArt ? "name" : undefined} role="img" aria-label={name} className={classes.name} style={nameFontPx ? { fontSize: nameFontPx } : undefined}>
-          {name}
-        </div>
+        {nameBadge ? (
+          <div className="flex min-w-0 shrink-0 items-start gap-0.5">
+            <div data-card-label={variant === "fullCard" && !underArt ? "name" : undefined} role="img" aria-label={name} className={`${classes.name} min-w-0 flex-1`} style={nameFontPx ? { fontSize: nameFontPx } : undefined}>
+              {name}
+            </div>
+            {nameBadge}
+          </div>
+        ) : (
+          <div data-card-label={variant === "fullCard" && !underArt ? "name" : undefined} role="img" aria-label={name} className={classes.name} style={nameFontPx ? { fontSize: nameFontPx } : undefined}>
+            {name}
+          </div>
+        )}
         {classes.rules && oracleText && (
           <div className={rulesClass ?? undefined}>
             <RichLabel text={oracleText} size={classes.rulesSymbolSize} />

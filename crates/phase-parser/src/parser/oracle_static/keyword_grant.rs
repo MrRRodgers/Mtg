@@ -592,17 +592,30 @@ pub(crate) fn nth_qualified_spell_grant(
     if !nom_primitives::scan_contains(subject_lower, "you cast ") {
         return None;
     }
-    let NthQualifiedSpell::Supported {
-        filter,
-        timing,
-        ordinal,
-    } = parse_nth_qualified_spell_filter(subject_lower)
-    else {
-        return None;
+    let treasure_paid = subject_lower
+        == "the first spell you cast each turn that mana from a treasure was spent to cast";
+    let (filter, timing, ordinal) = if treasure_paid {
+        (
+            TargetFilter::Typed(
+                TypedFilter::card().properties(vec![FilterProp::PaidWithTreasureMana]),
+            ),
+            super::oracle_trigger::NthEventTimingKind::Unrestricted,
+            1,
+        )
+    } else {
+        let NthQualifiedSpell::Supported {
+            filter,
+            timing,
+            ordinal,
+        } = parse_nth_qualified_spell_filter(subject_lower)
+        else {
+            return None;
+        };
+        (filter, timing, ordinal)
     };
     // CR 601.2f: trailing-residue guard (Rain of Riches' "that mana from a
     // Treasure was spent to cast"; TARDIS Bay's post-timing MV qualifier).
-    if !nth_qualified_spell_subject_fully_consumed(subject_lower) {
+    if !treasure_paid && !nth_qualified_spell_subject_fully_consumed(subject_lower) {
         return None;
     }
     // CR 601.2a: scope `ControllerRef::You` to every leaf (And/Not recursion) so

@@ -1241,9 +1241,27 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
   const dispatch = useGameDispatch();
   const objects = useGameStore((s) => s.gameState?.objects);
   const hoverProps = useInspectHoverProps();
+  const compactHistoryHeader = useIsCompactHeight() && !!data.prior_choices?.length;
   const [selectedSet, setSelectedSet] = useState<Set<ObjectId>>(new Set());
+  // Count only published choices by exact object ID. Identical names can
+  // designate different objects, and public_name may intentionally be absent.
+  const priorPickPlayers = useMemo(() => {
+    const players = new Map<ObjectId, Set<number>>();
+    for (const { player, chosen } of data.prior_choices ?? []) {
+      if (!chosen) continue;
+      const cardPlayers = players.get(chosen.id) ?? new Set<number>();
+      cardPlayers.add(player);
+      players.set(chosen.id, cardPlayers);
+    }
+    return players;
+  }, [data.prior_choices]);
   const selectedIds = useMemo(() => Array.from(selectedSet), [selectedSet]);
   const selectionRule = data.constraint;
+  const distinctNames =
+    selectionRule?.type === "SharesQualities" &&
+    selectionRule.relation === "DoesNotShare" &&
+    selectionRule.qualities.length === 1 &&
+    selectionRule.qualities[0] === "Name";
   const selectionValid =
     !!objects &&
     (() => {
@@ -1255,8 +1273,22 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
             selectedIds,
             selectionRule.categories,
           );
+        case "SharesQualities": {
+          if (!distinctNames) return true;
+          // CR 201.2b: the known same name is never legal twice. Nameless
+          // objects share no name; the engine remains authoritative for
+          // split-card multiple names and any hidden identities.
+          const names = new Set<string>();
+          for (const id of selectedIds) {
+            const object = objects[id];
+            if (!object || object.face_down || !object.name) continue;
+            const name = object.name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+            if (names.has(name)) return false;
+            names.add(name);
+          }
+          return true;
+        }
         case "TotalManaValue":
-        case "SharesQualities":
         case "MatchEachFilter":
           // The engine validates the selected set on submission.
           return true;
@@ -1302,25 +1334,27 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
       ? t("cardChoice.chooseFromZone.subtitleDistinctCardTypes", {
           count: data.count,
         })
+      : distinctNames
+        ? t(data.up_to
+            ? "cardChoice.outsideGame.subtitleUpToDifferentNames"
+            : "cardChoice.outsideGame.subtitleDifferentNames", { count: data.count })
       : data.up_to
         ? t("cardChoice.chooseFromZone.subtitleUpTo", { count: data.count })
         : t("cardChoice.chooseFromZone.subtitleExact", { count: data.count });
 
-  return (
-    <ChoiceOverlay
-      title={t("cardChoice.chooseFromZone.title")}
-      subtitle={subtitle}
-      footer={<ConfirmButton onClick={handleConfirm} disabled={!canConfirm} />}
-    >
-      <PriorZoneChoices choices={data.prior_choices} />
+  const choicesBody = (
+    <>
+      <PriorZoneChoices choices={data.prior_choices} compact />
       <ScrollableCardStrip>
         {data.cards.map((id, index) => {
           const obj = objects[id];
           if (!obj) return null;
           const isSelected = selectedSet.has(id);
+          const priorCount = priorPickPlayers.get(id)?.size ?? 0;
           return (
             <motion.button
               key={id}
+              data-prior-choice-card={data.prior_choices?.length ? id : undefined}
               className={`relative shrink-0 rounded-lg transition ${
                 isSelected
                   ? "z-10 ring-2 ring-emerald-400/80"
@@ -1339,8 +1373,13 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
                 className={CHOICE_CARD_IMAGE_CLASS}
               />
               {!!data.prior_choices?.length && (
-                <span className="relative z-10 block rounded bg-black/80 px-2 py-1 text-xs text-white">
-                  {t("priorZoneChoices.object", { id })}
+                <span className="relative z-10 flex flex-col items-center rounded bg-slate-950 px-1 py-0.5 text-[11px] leading-tight text-white">
+                  {priorCount > 0 && (
+                    <span data-prior-picked-count={priorCount} className="rounded bg-amber-400 px-1 py-0.5 font-bold text-amber-950">
+                      {t("priorZoneChoices.chosenBy", { count: priorCount })}
+                    </span>
+                  )}
+                  <span>{t("priorZoneChoices.object", { id })}</span>
                 </span>
               )}
               {isSelected && (
@@ -1354,6 +1393,28 @@ function ChooseFromZoneModal({ data }: { data: ChooseFromZoneChoice["data"] }) {
           );
         })}
       </ScrollableCardStrip>
+    </>
+  );
+  // The full-width footer consumes most of a short landscape phone. Keep
+  // the existing confirmation control reachable in the single-line header
+  // only when history also needs room; the ordinary chooser stays unchanged.
+  if (compactHistoryHeader) {
+    return (
+      <ChoiceOverlay
+        title={subtitle}
+        headerActions={<ChoiceHeaderConfirm onClick={handleConfirm} disabled={!canConfirm} />}
+      >
+        {choicesBody}
+      </ChoiceOverlay>
+    );
+  }
+  return (
+    <ChoiceOverlay
+      title={t("cardChoice.chooseFromZone.title")}
+      subtitle={subtitle}
+      footer={<ConfirmButton onClick={handleConfirm} disabled={!canConfirm} />}
+    >
+      {choicesBody}
     </ChoiceOverlay>
   );
 }

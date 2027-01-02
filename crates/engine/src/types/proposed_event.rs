@@ -546,6 +546,9 @@ pub struct CopyTokenSpec {
     /// `None` where no donor is in scope; consumers fall back to the token id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub donor: Option<ObjectIncarnationRef>,
+    /// CR 303.4i: the named host of this token, exact across choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_host: Option<ObjectIncarnationRef>,
     /// CR 707.8a: both faces when the copy source is a double-faced permanent or
     /// card; `None` for a single-faced source and for every producer that is not
     /// an effect creating a token copy (each states why at its literal).
@@ -733,6 +736,21 @@ impl From<Option<PlayerId>> for EntryOwnershipActor {
     /// A current writer's input: a named player or, explicitly, nobody.
     fn from(actor: Option<PlayerId>) -> Self {
         actor.map_or(Self::NoPlayer, Self::Player)
+    }
+}
+
+/// CR 728.1: provenance of life loss; only the inherent rad-counter
+/// instruction stamps Radiation, never damage or other loss events.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifeLossOrigin {
+    #[default]
+    Ordinary,
+    Radiation,
+}
+
+impl LifeLossOrigin {
+    pub fn is_ordinary(&self) -> bool {
+        matches!(self, Self::Ordinary)
     }
 }
 
@@ -1053,6 +1071,8 @@ pub enum ProposedEvent {
     },
     LifeLoss {
         player_id: PlayerId,
+        #[serde(default, skip_serializing_if = "LifeLossOrigin::is_ordinary")]
+        origin: LifeLossOrigin,
         amount: u32,
         #[serde(serialize_with = "crate::types::deterministic_serde::hash_set")]
         applied: HashSet<AppliedReplacementKey>,
@@ -3135,6 +3155,7 @@ mod tests {
             sacrifice_at: None,
             source_id: ObjectId(1),
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         }

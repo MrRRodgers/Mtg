@@ -520,6 +520,7 @@ fn copy_effect(
         tapped: true,
         count: QuantityExpr::Fixed { value: 1 },
         extra_keywords: Vec::new(),
+        attachment_hosts: None,
         additional_modifications,
     }
 }

@@ -811,6 +811,7 @@ fn compare(a: &GameState, b: &GameState, first: bool) -> Vec<RepetitionField> {
         attacked_players_directly_this_turn,
         attacked_defenders_last_turn,
         creature_attacked_defenders_this_turn,
+        last_combat_direct_attacks,
         creature_blocked_attackers_this_turn,
         steps_started_this_turn,
         creatures_attacked_this_turn,
@@ -1174,7 +1175,7 @@ fn compare(a: &GameState, b: &GameState, first: bool) -> Vec<RepetitionField> {
         players_attacked_this_step, players_attacked_this_turn, attacking_creatures_this_turn,
         attacked_defenders_this_turn, attacked_players_directly_this_turn,
         attacked_defenders_last_turn, creature_attacked_defenders_this_turn,
-        creature_blocked_attackers_this_turn, creatures_attacked_this_turn,
+        last_combat_direct_attacks, creature_blocked_attackers_this_turn, creatures_attacked_this_turn,
         creatures_blocked_this_turn, players_who_created_token_this_turn,
         players_who_flipped_coins_this_turn, players_who_discarded_card_this_turn,
         cards_discarded_this_turn_by_player, players_who_sacrificed_artifact_this_turn,
@@ -2962,7 +2963,8 @@ impl AdvanceOperands for ResolvedObjectProvenanceCommand {
                 }
             }
             ObjectProvenanceEdit::PlayedFrom { old: _, new: _ }
-            | ObjectProvenanceEdit::Discarded { old: _, new: _ } => {}
+            | ObjectProvenanceEdit::Discarded { old: _, new: _ }
+            | ObjectProvenanceEdit::Milled { old: _, new: _ } => {}
         }
         cause.operands(f);
     }
@@ -3193,6 +3195,7 @@ impl AdvanceOperands for SpellCastRecord {
             from_outside_game: _,
             cast_variant: _,
             was_kicked: _,
+            paid_with_treasure_mana: _,
             spell_object_id,
             prepared_copy_source,
         } = self;
@@ -4439,6 +4442,8 @@ impl AdvanceOperands for PendingForwardedZoneResult {
 impl AdvanceOperands for SpellContext {
     fn operands(&mut self, f: &mut impl FnMut(Operand<'_>)) {
         let Self {
+            revealed_linked_opponent: _,
+            additional_revealed_linked_opponents: _,
             granted_activation_mana_spending,
             branch_instruction_card_type: _,
             revealed_cards_by_player,
@@ -6656,6 +6661,10 @@ impl AdvanceOperands for GameEvent {
                 new_state: _,
                 previous: _,
             }
+            | Self::ChosenOpponentRevealed {
+                player: _,
+                opponent: _,
+            }
             | Self::ChosenNumbersRevealed { numbers: _ }
             | Self::PlayerEliminated { player_id: _ }
             | Self::CrimeCommitted { player_id: _ }
@@ -7016,6 +7025,10 @@ impl AdvanceOperands for GameEvent {
             | Self::VoteResolved {
                 source_id,
                 tallies: _,
+            }
+            | Self::SecretChoicesRevealed {
+                source_id,
+                choices: _,
             } => {
                 source_id.operands(f);
             }

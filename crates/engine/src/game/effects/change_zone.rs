@@ -72,6 +72,8 @@ enum EntryHostSource {
     /// the source is attached to as this effect resolves, or the last one it
     /// was attached to.
     SourceAttachment,
+    /// A real announced host retained by the whole resolving chain (Cass).
+    DeclaredTargetSlot(usize),
 }
 
 /// The single classification of the [`EntryHostSource`] shapes, read from the
@@ -102,6 +104,9 @@ fn entry_host_source(ability: &ResolvedAbility) -> Option<EntryHostSource> {
     };
     if sub.optional || sub.condition.is_some() {
         return None;
+    }
+    if let TargetFilter::ParentTargetSlot { index } = target {
+        return Some(EntryHostSource::DeclaredTargetSlot(*index));
     }
     if target.contains_source_attachment_host() {
         return Some(EntryHostSource::SourceAttachment);
@@ -189,6 +194,7 @@ pub(crate) fn untargeted_pick_attach_host(
     ability: &ResolvedAbility,
 ) -> Option<AttachTarget> {
     let described_host = state.resolving_continuation_attach_host.is_none()
+        && entry_host_source(ability).is_none()
         && ability.forward_result
         && ability.sub_ability.as_ref().is_some_and(|sub| {
             matches!(
@@ -277,6 +283,21 @@ fn resolve_forward_result_search_attach_host(
         Some(EntryHostSource::SourceAttachment) => {
             TokenHostRequest::from_binding(true, source_attachment_entry_host(state, ability))
         }
+        Some(EntryHostSource::DeclaredTargetSlot(index)) => TokenHostRequest::from_binding(
+            true,
+            crate::game::targeting::resolve_live_parent_slot_from_root(state, ability, index)
+                .and_then(|target| match target {
+                    TargetRef::Object(id)
+                        if state.objects.get(&id).is_some_and(|object| {
+                            object.zone == Zone::Battlefield && object.is_phased_in()
+                        }) =>
+                    {
+                        Some(AttachTarget::Object(id))
+                    }
+                    TargetRef::Player(id) => Some(AttachTarget::Player(id)),
+                    _ => None,
+                }),
+        ),
         None => {
             TokenHostRequest::from_binding(false, legacy_forward_result_attach_host(state, ability))
         }
@@ -850,10 +871,12 @@ fn resolution_zone_candidates(
                 && !(terminal_shuffle_move && state.is_absorbed_merge_component(**id))
                 // CR 108.2 + CR 400.3 + CR 400.7j + CR 608.2d: a return
                 // referring to this instruction's arrivals chooses a real card
-                // still in the controller's graveyard at its recorded identity.
+                // still in its owner's graveyard at its recorded identity.
+                // The reader's noun filter below supplies any "your graveyard"
+                // restriction; a bare "a graveyard" does not restrict owner.
                 && recorded_arrivals.is_none_or(|records| {
                     object.is_represented_by_a_card()
-                        && state.object_in_players_zone(object, Zone::Graveyard, ability.controller)
+                        && state.object_in_players_zone(object, Zone::Graveyard, object.owner)
                         && records.iter().any(|record| {
                             record.object_id == **id
                                 && (record.from_zone == Some(Zone::Battlefield)
@@ -862,7 +885,7 @@ fn resolution_zone_candidates(
                                     || (record.from_zone.is_none()
                                         && object.split_from_merge_survivor.is_some()))
                                 && record.to_zone == Zone::Graveyard
-                                && record.arrival.owner == ability.controller
+                                && record.arrival.owner == object.owner
                                 && record.recorded_zone_change_successor()
                                     == Some(ObjectIncarnationRef::from_object(object))
                         })
@@ -1509,6 +1532,10 @@ fn battlefield_pick_gate<'a>(
             face_down_profile.as_ref(),
             crate::game::effects::with_entry_effect(state, ability),
         )
+        .with_strict_named_host(matches!(
+            entry_host_source(ability),
+            Some(EntryHostSource::DeclaredTargetSlot(_))
+        ))
     })
 }
 
@@ -1918,6 +1945,41 @@ pub(super) fn resolve_with_arrivals(
             ));
         }
     }
+    // CR 610.3a and CR 608.2b: the second declared target must be
+    // legal at resolution and still the same battlefield incarnation.
+    // Pin it on this delivery's duration, not the ability source.
+    let mut bound_ability;
+    let ability = if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
+        slot,
+        anchor: None,
+    }) = &ability.duration
+    {
+        let anchor = crate::game::targeting::declared_slot_referent(state, ability, *slot)
+            .filter(|referent| {
+                state.objects.get(&referent.id).is_some_and(|obj| {
+                    obj.zone == Zone::Battlefield && obj.incarnation == referent.pin.incarnation
+                })
+            })
+            .map(|referent| referent.pin);
+        let Some(anchor) = anchor else {
+            state.last_effect_count = Some(0);
+            events.push(GameEvent::EffectResolved {
+                kind: EffectKind::from(&ability.effect),
+                source_id: ability.source_id,
+                subject: None,
+            });
+            return Ok(super::this_way_cause_for_zone(Zone::Exile)
+                .map(|cause| EffectResolutionResult { cause, count: 0 }));
+        };
+        bound_ability = ability.clone();
+        bound_ability.duration = Some(crate::types::ability::Duration::UntilTargetLeavesPlay {
+            slot: *slot,
+            anchor: Some(anchor),
+        });
+        &bound_ability
+    } else {
+        ability
+    };
     let events_before = events.len();
     let (
         origin,
@@ -2118,6 +2180,34 @@ pub(super) fn resolve_with_arrivals(
     let filter_controller =
         crate::game::effects::controller_for_relative_filter(state, ability, target_filter);
     let performer = instruction_performer(state, ability, filter_controller);
+    // CR 608.2d: a resolution-time object choice explicitly assigned to a
+    // previously chosen player is that player's choice, independently of both
+    // the controller that scans the filter and the actor credited for the move.
+    // Existing definitions (including historical replay snapshots) have no
+    // such explicit chooser, and preserve their established filter-controller
+    // routing. In particular an empty chosen-player binding cannot silently
+    // become the ability controller.
+    let choice_player = if ability.target_choice_timing == TargetChoiceTiming::Resolution {
+        if let Some(index) = ability.target_chooser.as_ref().and_then(TargetFilter::chosen_player_index) {
+            let Some(player) = ability.chosen_players.get(index as usize).copied()
+                .filter(|player| crate::game::players::is_alive(state, *player))
+            else {
+                state.last_parent_target_missing_reason = Some(ParentTargetMissingReason::ChooseFromZone);
+                state.last_effect_count = Some(0);
+                events.push(GameEvent::EffectResolved {
+                    kind: EffectKind::ChangeZone,
+                    source_id: ability.source_id,
+                    subject: None,
+                });
+                return Ok(completed_result(0));
+            };
+            player
+        } else {
+            filter_controller
+        }
+    } else {
+        filter_controller
+    };
     let track_exiled_by_source =
         crate::game::exile_links::should_track_exiled_by_source(state, ability.source_id, ability);
 
@@ -2488,7 +2578,7 @@ pub(super) fn resolve_with_arrivals(
             });
             state.set_waiting_for(WaitingFor::EffectZoneChoice {
                 prior_choices: Default::default(),
-                player: filter_controller,
+                player: choice_player,
                 cards: eligible,
                 count: choice_count,
                 min_count,
@@ -3497,6 +3587,19 @@ fn process_one_zone_move_with_attack_seat(
     events: &mut Vec<GameEvent>,
 ) -> crate::game::zone_pipeline::ZoneMoveTerminalResult {
     let obj_id = member.object_id;
+    if let Some(crate::types::ability::Duration::UntilTargetLeavesPlay { anchor, .. }) =
+        &ctx.duration
+    {
+        if !anchor.is_some_and(|anchor| {
+            state.objects.get(&anchor.object_id).is_some_and(|obj| {
+                obj.zone == Zone::Battlefield && obj.incarnation == anchor.incarnation
+            })
+        }) {
+            return crate::game::zone_pipeline::ZoneMoveTerminalResult::Completed(
+                crate::types::game_state::ZoneMoveCompletion::Remained,
+            );
+        }
+    }
     // CR 400.7 + CR 111.7 + CR 114.5 + CR 603.7c: a member that left the game,
     // is an emblem, or is no longer in the expected origin zone stays where it
     // is (see `zone_move_member_cannot_move`).
@@ -16823,6 +16926,68 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn explicit_chosen_player_resolution_zone_choice_follows_actor_without_rewriting_legacy() {
+        let reference = TargetFilter::Typed(TypedFilter {
+            type_filters: vec![],
+            controller: Some(ControllerRef::ChosenPlayer { index: 0 }),
+            properties: vec![],
+        });
+        for explicit in [false, true] {
+            let mut state = GameState::new(crate::types::format::FormatConfig::standard(), 4, 42);
+            let a = creature_in_graveyard(&mut state, 1, PlayerId(2));
+            let b = creature_in_graveyard(&mut state, 2, PlayerId(2));
+            let near = creature_in_graveyard(&mut state, 3, PlayerId(0));
+            let target = card_leg(Some(ControllerRef::ChosenPlayer { index: 0 }), vec![
+                FilterProp::Owned { controller: ControllerRef::ChosenPlayer { index: 0 } },
+                FilterProp::InZone { zone: Zone::Graveyard },
+            ]);
+            let mut ability = performer_test_pick_exile(
+                Some(Zone::Graveyard), target, PlayerId(0),
+                LibraryInstructionActor::Player { player: reference.clone() },
+            );
+            ability.chosen_players = vec![PlayerId(2)];
+            ability.target_choice_timing = TargetChoiceTiming::Resolution;
+            if explicit {
+                ability.target_chooser = Some(reference.clone());
+            }
+            let mut events = Vec::new();
+            crate::game::effects::resolve_ability_chain(&mut state, &ability, &mut events, 0).unwrap();
+            let (chooser, performed_by, offered) = match &state.waiting_for {
+                WaitingFor::EffectZoneChoice { player, performed_by, cards, .. } => (*player, *performed_by, cards.clone()),
+                other => panic!("expected exact graveyard choice, got {other:?}"),
+            };
+            assert_eq!(chooser, if explicit { PlayerId(2) } else { PlayerId(0) });
+            assert_eq!(performed_by, Some(PlayerId(2)));
+            assert_eq!(offered.len(), 2);
+            assert!(offered.contains(&a) && offered.contains(&b) && !offered.contains(&near));
+            crate::game::engine::apply_as_current(&mut state, crate::types::actions::GameAction::SelectCards { cards: vec![a] }).unwrap();
+            assert_eq!(state.objects[&a].zone, Zone::Exile);
+            assert_eq!(state.objects[&a].exiled_by, Some(PlayerId(2)));
+            assert_eq!(state.objects[&b].zone, Zone::Graveyard);
+            assert_eq!(state.objects[&near].zone, Zone::Graveyard);
+        }
+        // Neither an empty binding nor a chosen player with an empty
+        // graveyard can exile the controller's own cards instead.
+        for chosen in [vec![], vec![PlayerId(2)]] {
+            let mut state = GameState::new(crate::types::format::FormatConfig::standard(), 4, 42);
+            let near = creature_in_graveyard(&mut state, 3, PlayerId(0));
+            let target = card_leg(Some(ControllerRef::ChosenPlayer { index: 0 }), vec![
+                FilterProp::Owned { controller: ControllerRef::ChosenPlayer { index: 0 } },
+            ]);
+            let mut ability = performer_test_pick_exile(Some(Zone::Graveyard), target, PlayerId(0),
+                LibraryInstructionActor::Player { player: reference.clone() });
+            ability.target_choice_timing = TargetChoiceTiming::Resolution;
+            ability.target_chooser = Some(reference.clone());
+            ability.chosen_players = chosen;
+            let mut events = Vec::new();
+            resolve(&mut state, &ability, &mut events).unwrap();
+            assert_eq!(state.objects[&near].zone, Zone::Graveyard);
+            assert!(!matches!(state.waiting_for, WaitingFor::EffectZoneChoice { .. }));
+        }
+    }
+
     /// CR 608.2c + CR 609.3: only an at-random pick that finds no card records the
     /// missing referent. A chosen pick from the same empty hand leaves it unset, and so
     /// does a random pick that exiles a card.
@@ -19744,3 +19909,4 @@ mod paused_pick_attach_host_tests {
         assert_eq!(active_host(&state), None);
     }
 }
+

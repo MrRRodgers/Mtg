@@ -1388,6 +1388,17 @@ fn effect_has_internal_optionality(effect: &Effect) -> bool {
         // by the effect's own `up_to` parameter without a def-level `optional`
         // flag (the same internal-optionality shape as `Dig { up_to: true }`).
         Effect::ChooseFromZone { up_to: true, .. } => true,
+        // CR 701.38a + CR 608.2d: an ordered aggregate vote can carry a
+        // resolution-time optional selection in a per-choice definition.
+        // Recurse only into the tested aggregate form, and require actual
+        // typed optionality (e.g. ChooseFromZone { up_to: true }); the
+        // presence of a vote alone is never evidence of a decline path.
+        Effect::Vote {
+            per_choice_effect,
+            tally_mode: VoteTally::OrderedAggregates,
+            ..
+        } => per_choice_effect.iter().any(|branch| def_tree_has_optional(branch)),
+
         // CR 608.2g + CR 601.2: `FreeCastFromZones` casts spells during
         // resolution through the interactive selection loop, which stops early
         // when the controller declines — every cast is optional, so the "you
@@ -3492,6 +3503,36 @@ fn per_opponent_choices_cover_all_for_each_markers(
     raised > 0 && root_aware_count(scoped, def_tree_per_opponent_choice_count) >= raised
 }
 
+/// CR 608.2c: a per-player creature choice in each player's graveyard is
+/// the cardinality of a tracked selection, not a QuantityExpr. Admit only
+/// the explicit single marker and its paired mass move into the controller's
+/// battlefield. This does not exempt other (e.g. mixed-type) entry choices.
+fn per_player_graveyard_creature_choice_covers_marker(
+    cleaned: &str,
+    markers: &[&'static str],
+    scoped: &ParsedAbilities,
+) -> bool {
+    use crate::types::ability::{ControllerRef, TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser};
+    if markers != ["for each "]
+        || cleaned.matches("for each ").count() != 1
+        || !cleaned.contains("for each player, choose a creature card in that player's graveyard. put those cards onto the battlefield under your control")
+    {
+        return false;
+    }
+    unit_roots(scoped).filter(|root| {
+        matches!(root.effect.as_ref(), Effect::ChooseFromZone {
+            count: 1, zone: Zone::Graveyard, zone_owner: ZoneOwner::Each(PerPlayerScope::AllPlayers),
+            filter: Some(filter), chooser: ZoneChoiceChooser::Controller,
+            candidate_source: ZoneChoiceCandidateSource::Direct, up_to: false, ..
+        } if *filter == TargetFilter::Typed(TypedFilter::creature()))
+            && root.sub_ability.as_deref().is_some_and(|change| matches!(change.effect.as_ref(),
+                Effect::ChangeZoneAll {
+                    origin: Some(Zone::Graveyard), destination: Zone::Battlefield,
+                    target: TargetFilter::TrackedSet { id }, enters_under: Some(ControllerRef::You), ..
+                } if id.0 == 0) && change.forward_result)
+    }).count() == 1
+}
+
 /// CR 205.2 + CR 608.2c/d: true when every `"for each "` occurrence the line
 /// raises is a card-type iteration represented by a `DistinctCardTypes`
 /// `ChooseFromZone` constraint.
@@ -3523,6 +3564,62 @@ fn for_each_card_type_constraints_cover_all_for_each_markers(
     let raised = cleaned.matches("for each ").count();
     let represented = distinct_card_type_constraint_count(scoped);
     raised > 0 && represented >= raised
+}
+
+/// CR 608.2c + CR 303.4i: copying one Aura onto each other attacking creature
+/// uses a typed, untargeted host population, not a QuantityExpr. Only the
+/// exact represented host-iteration clause consumes a single dynamic marker.
+fn per_attacking_aura_host_copies_cover_marker(
+    cleaned: &str,
+    markers: &[&'static str],
+    scoped: &ParsedAbilities,
+) -> bool {
+    use crate::types::ability::{ControllerRef, TypedFilter};
+
+    if markers != ["for each "] || cleaned.matches("for each ").count() != 1 {
+        return false;
+    }
+    let Some((_, tail)) = cleaned.split_once("for each ") else {
+        return false;
+    };
+    if tail.trim().trim_end_matches('.')
+        != "other attacking creature you control, create a token that's a copy of that aura attached to that creature"
+    {
+        return false;
+    }
+
+    fn per_host_copy_count(def: &AbilityDefinition) -> usize {
+        let hosts = TargetFilter::Typed(
+            TypedFilter::creature()
+                .controller(ControllerRef::You)
+                .properties(vec![
+                    FilterProp::Attacking {
+                        defender: None,
+                        scope: Default::default(),
+                    },
+                    FilterProp::Another,
+                ]),
+        );
+        let mut count = 0;
+        let _ = visit_ability_def(def, &mut |effect| {
+            if matches!(
+                effect,
+                Effect::CopyTokenOf {
+                    target: TargetFilter::TriggeringSource,
+                    owner: TargetFilter::Controller,
+                    source_filter: None,
+                    attachment_hosts: Some(filter),
+                    count: QuantityExpr::Fixed { value: 1 },
+                    ..
+                } if *filter == hosts
+            ) {
+                count += 1;
+            }
+            ControlFlow::Continue(())
+        });
+        count
+    }
+    root_aware_count(scoped, per_host_copy_count) == 1
 }
 
 /// A unit's text with the card's own name collapsed to its self-reference
@@ -3570,6 +3667,17 @@ fn detect_dynamic_qty(
     // because it is a claim about REPORTING (the defect is already on the card),
     // not about representation.
     if dynamic_markers_are_all_recorded_unrecognized(cleaned, &markers, evidence) {
+        return;
+    }
+    // A received-player tally has both dynamic counts intrinsic to its
+    // typed resolver. Require the exact two received-vote markers and sole
+    // player-vote root, rather than treating arbitrary Vote as evidence.
+    if markers.iter().all(|m| *m == "for each ")
+        && marker_text.match_indices("for each ").count() == 2
+        && marker_text.contains("for each vote an opponent received,")
+        && marker_text.contains("for each vote you received,")
+        && unit_has_received_player_vote_payoff(scoped)
+    {
         return;
     }
     // ── Typed dynamic-quantity carriers ─────────────────────────────────
@@ -3910,6 +4018,58 @@ fn detect_dynamic_qty(
     // population; one choice discharges one raised "for each " occurrence.
     if per_opponent_choices_cover_all_for_each_markers(cleaned, &markers, scoped) {
         return;
+    }
+    if per_player_graveyard_creature_choice_covers_marker(cleaned, &markers, scoped) {
+        return;
+    }
+    // CR 303.4i: a single Aura copy per other attacking host carries its
+    // cardinality in CopyTokenOf.attachment_hosts; demand the exact clause
+    // and population so unrelated quantities are not silenced.
+    if per_attacking_aura_host_copies_cover_marker(cleaned, &markers, scoped) {
+        return;
+    }
+    // CR 608.2d + CR 707.2: the selected-object set itself carries the
+    // quantity here. CopyTokenOf's tracked-set resolver creates one copy per
+    // chosen object (including none), not one copy of a single source. Require
+    // the complete printed pair, the distinct-name selection and the exact
+    // typed copy; a second unrepresented quantity must still warn.
+    if markers == ["for each "]
+        && cleaned.matches("for each ").count() == 1
+        && cleaned.trim().trim_end_matches('.').ends_with(
+            "choose any number of artifact tokens and/or creature tokens you control with different names. for each of them, create a token that's a copy of it",
+        )
+    {
+        use crate::types::ability::{
+            ChooseFromZoneConstraint, ControllerRef, SharedQuality, SharedQualityRelation,
+            ThisWayCause, TypedFilter, ZoneChoiceCandidateSource, ZoneChoiceChooser, ZoneOwner,
+        };
+        let controlled_token = |ty| TargetFilter::Typed(
+            TypedFilter::new(ty).controller(ControllerRef::You)
+                .properties(vec![FilterProp::Token, FilterProp::InZone { zone: Zone::Battlefield }])
+        );
+        let expected = TargetFilter::Or { filters: vec![
+            controlled_token(TypeFilter::Artifact), controlled_token(TypeFilter::Creature),
+        ] };
+        let complete_pairs = unit_roots(scoped).filter(|root| {
+            matches!(root.effect.as_ref(), Effect::ChooseFromZone {
+                count: u32::MAX, zone: Zone::Battlefield, additional_zones,
+                zone_owner: ZoneOwner::Controller, chooser: ZoneChoiceChooser::Controller,
+                candidate_source: ZoneChoiceCandidateSource::Direct, up_to: true,
+                filter: Some(filter),
+                constraint: Some(ChooseFromZoneConstraint::SharesQualities { qualities, relation: SharedQualityRelation::DoesNotShare }),
+                ..
+            } if additional_zones.is_empty() && *filter == expected && qualities == &[SharedQuality::Name])
+                && root.sub_ability.as_deref().is_some_and(|copy| matches!(
+                    copy.effect.as_ref(), Effect::CopyTokenOf {
+                        target: TargetFilter::TrackedSetFiltered { id, filter, caused_by: Some(ThisWayCause::Chosen) },
+                        owner: TargetFilter::Controller,
+                        count: QuantityExpr::Fixed { value: 1 }, source_filter: None, ..
+                    } if id.0 == 0 && **filter == expected
+                ) && copy.sub_ability.is_none())
+        }).count();
+        if complete_pairs == 1 {
+            return;
+        }
     }
     // CR 705.2: "For each flip you won, …" (Crazed Firecat, Mirror March, Goblin
     // Traprunner) is deliberately NOT exempted. `FlipCoins` runs its count-one
@@ -5248,6 +5408,46 @@ fn distributed_x_cost_if_is_only_if_marker(stripped: &str, evidence: &UnitEviden
     !has_other_if
 }
 
+/// CR 508.3d + CR 603.4: "if they attacked you and/or a planeswalker you
+/// control" is a historical declaration-time fact. The trigger lowers that
+/// exact guard into its batched, opponent-only, controller-defender event
+/// predicate. Require both the printed clause and all typed axes; never let
+/// this event carrier vouch for a second condition in the same audit unit.
+fn historical_attack_defender_if_is_only_if_marker(
+    cleaned: &str,
+    parsed: &ParsedAbilities,
+) -> bool {
+    use crate::types::ability::ControllerRef;
+    use crate::types::triggers::AttackTargetFilter;
+
+    let Some(body) = cleaned.trim().strip_prefix(
+        "whenever an opponent attacks, if they attacked you and/or a planeswalker you control, ",
+    ) else {
+        return false;
+    };
+    if body.is_empty()
+        || scan_contains(body, "if ")
+        || split_sentence_units(body).len() != 1
+    {
+        return false;
+    }
+    let [trigger] = parsed.triggers.as_slice() else {
+        return false;
+    };
+    trigger.mode == TriggerMode::AttackersDeclared
+        && trigger.batched
+        && trigger.valid_target == Some(TargetFilter::Controller)
+        && trigger.attack_target_filter == Some(AttackTargetFilter::PlayerOrPlaneswalker)
+        && matches!(
+            &trigger.valid_source,
+            Some(TargetFilter::Typed(filter))
+                if filter.type_filters.is_empty()
+                    && filter.controller == Some(ControllerRef::Opponent)
+                    && filter.properties.is_empty()
+        )
+        && trigger.execute.is_some()
+}
+
 // ── Detector G: Condition_If ────────────────────────────────────────────
 
 /// CR 707.9b: the copy modification removes Legendary. The printed guard
@@ -5368,6 +5568,24 @@ fn detect_condition_if(
     parsed: &ParsedAbilities,
     diagnostics: &mut Vec<OracleDiagnostic>,
 ) {
+    if historical_attack_defender_if_is_only_if_marker(cleaned, parsed) {
+        return;
+    }
+    // CR 608.2b/c: the exact paired sacrifice/return node itself enforces
+    // the printed all-targets-legal gate. Do not waive a different condition,
+    // a partially parsed instruction, or any untyped target-only chain.
+    let body = original.split_once(':').map_or(original, |(_, body)| body);
+    if super::oracle_effect::is_sacrifice_and_return_body(body) {
+        let mut roots = unit_roots(parsed);
+        if let Some(def) = roots.next() {
+            if roots.next().is_none()
+                && matches!(&*def.effect, Effect::SacrificeAndReturn { .. })
+                && def.target_constraints.contains(&crate::types::game_state_kinds::TargetSelectionConstraint::ControllerOwnsZone { zone: Zone::Graveyard })
+            {
+                return;
+            }
+        }
+    }
     // CR 614.1a / CR 701.5: cast-then-exile and counter-then-exile riders
     // are encoded as a sub_ability `ChangeZone { destination: Exile,
     // target: ParentTarget }` chained off the primary effect. Snapcaster,
@@ -6811,6 +7029,7 @@ fn detect_duration_this_turn(
         matches!(
             x,
             AbilityCondition::SourceEnteredThisTurn
+                | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
                 | AbilityCondition::SpellCastWithVariantThisTurn { .. }
                 | AbilityCondition::AbilityUseCountThisTurn { .. }
                 | AbilityCondition::TriggerEventTargetDamagedBySourceThisTurn
@@ -6852,6 +7071,7 @@ fn detect_duration_this_turn(
                 | FilterProp::ZoneChangedThisTurn { .. }
                 | FilterProp::AttackedThisTurn { .. }
                 | FilterProp::BlockedThisTurn
+                | FilterProp::MilledThisTurn
                 | FilterProp::FoughtThisTurn
                 | FilterProp::AttackedOrBlockedThisTurn
                 | FilterProp::CountersPutOnThisTurn { .. }
@@ -7025,6 +7245,7 @@ fn detect_duration_next_turn(
         matches!(
             e,
             crate::types::ability::WheneverEventExpiry::UntilControllersNextTurn { .. }
+                | crate::types::ability::WheneverEventExpiry::UntilEndOfDefendingPlayersNextTurn { .. }
         )
     }) {
         return;
@@ -7334,6 +7555,61 @@ fn line_has_qualifying_damage_anchor(line: &str) -> bool {
     false
 }
 
+/// A sole, fully recognized recipient-player vote instruction. Its parser
+/// consumes the entire three-clause block; the typed payoff owns both the
+/// received-vote dynamic quantities and the player+creature damage audiences.
+fn unit_has_received_player_vote_payoff(parsed: &ParsedAbilities) -> bool {
+    let mut roots = unit_roots(parsed);
+    let Some(root) = roots.next() else {
+        return false;
+    };
+    roots.next().is_none()
+        && root.sub_ability.is_none()
+        && root.else_ability.is_none()
+        && matches!(
+            root.effect.as_ref(),
+            Effect::Vote {
+                subject: VoteSubject::OtherPlayers,
+                tally_mode: VoteTally::ReceivedDamageAndDraw {
+                    damage_per_vote: 2,
+                    cards_per_vote: 1
+                },
+                ..
+            }
+        )
+}
+
+/// A shared-amount targeted player/planeswalker and untargeted creature sweep
+/// is a linked, simultaneous instruction in the resolver. Only accept the exact
+/// parsed audience and amount shape that the targeted fan-out runtime supports.
+fn unit_has_targeted_controller_damage_sweep(cleaned: &str, parsed: &ParsedAbilities) -> bool {
+    use crate::types::ability::{ControllerRef, SubAbilityLink, TypedFilter};
+    let tail = "target player or planeswalker and each creature that player or that planeswalker's controller controls";
+    if !cleaned.trim().trim_end_matches('.').ends_with(tail) {
+        return false;
+    }
+    let mut roots = unit_roots(parsed);
+    let Some(root) = roots.next() else { return false; };
+    if roots.next().is_some() || root.else_ability.is_some() || root.condition.is_some() {
+        return false;
+    }
+    let Effect::DealDamage { target: TargetFilter::Or { filters }, amount, damage_source, excess: None } = root.effect.as_ref() else {
+        return false;
+    };
+    if filters.as_slice() != [TargetFilter::Player, TargetFilter::Typed(TypedFilter::new(TypeFilter::Planeswalker))] {
+        return false;
+    }
+    let Some(sweep) = root.sub_ability.as_deref() else { return false; };
+    sweep.sub_link == SubAbilityLink::ContinuationStep
+        && sweep.sub_ability.is_none()
+        && sweep.else_ability.is_none()
+        && sweep.condition.is_none()
+        && matches!(sweep.effect.as_ref(), Effect::DamageAll {
+            target: TargetFilter::Typed(filter), amount: other, player_filter: None, damage_source: other_source,
+        } if other == amount && other_source == damage_source
+            && *filter == TypedFilter::creature().controller(ControllerRef::ParentTargetController))
+}
+
 /// True when some `DamageAll` in this unit's subtree carries BOTH audiences —
 /// an object `target` and a non-null `player_filter`.
 ///
@@ -7343,6 +7619,13 @@ fn line_has_qualifying_damage_anchor(line: &str) -> bool {
 /// object audience it never had, and suppress the swallowed-clause diagnostic
 /// for precisely the single-audience parse this detector exists to report.
 fn unit_represents_both_damage_audiences(parsed: &ParsedAbilities) -> bool {
+    // The recipient-player vote payoff builds actual DamageAll batches at
+    // tally time (one opponent and their controlled creatures per ballot).
+    // Its typed root is evidence for both audiences even before candidates
+    // and the per-recipient damage batches exist.
+    if unit_has_received_player_vote_payoff(parsed) {
+        return true;
+    }
     let mut found = false;
     let mut check = |effect: &Effect| {
         if matches!(
@@ -7403,7 +7686,9 @@ fn detect_damage_subject_conjunction(
     if !cleaned.lines().any(line_has_qualifying_damage_anchor) {
         return;
     }
-    if unit_represents_both_damage_audiences(parsed) {
+    if unit_represents_both_damage_audiences(parsed)
+        || unit_has_targeted_controller_damage_sweep(cleaned, parsed)
+    {
         return;
     }
     diagnostics.push(OracleDiagnostic::swallowed_clause(
@@ -7911,6 +8196,52 @@ mod tests {
             parsed.parse_warnings
         );
         found[0]
+    }
+
+    #[test]
+    fn historical_attack_defender_if_requires_exact_typed_carrier_and_only_guard() {
+        use super::{detect_condition_if, historical_attack_defender_if_is_only_if_marker};
+        use crate::types::triggers::AttackTargetFilter;
+        const TEXT: &str = "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw a card.";
+        let mut parsed = parse_named(TEXT, "Ever-Watching Threshold", &["Enchantment"]);
+        let lower = TEXT.to_ascii_lowercase();
+        assert!(
+            historical_attack_defender_if_is_only_if_marker(&lower, &parsed),
+            "the exact declaration-time defender guard must be present in the AST"
+        );
+        assert!(!has_swallowed_detector(&parsed, "Condition_If"), "{:?}", parsed.parse_warnings);
+        let original_trigger = parsed.triggers[0].clone();
+
+        // A player-only filter silently loses the planeswalker guard.
+        parsed.triggers[0].attack_target_filter = Some(AttackTargetFilter::Player);
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        let mut findings = Vec::new();
+        detect_condition_if(&lower, TEXT, &UnitEvidence::of(&parsed), &parsed, &mut findings);
+        assert!(findings.iter().any(|warning| matches!(
+            warning, OracleDiagnostic::SwallowedClause { detector, .. } if detector == "Condition_If"
+        )), "{findings:?}");
+
+        parsed.triggers[0] = original_trigger.clone();
+        parsed.triggers[0].batched = false;
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        parsed.triggers[0] = original_trigger.clone();
+        parsed.triggers[0].valid_source = None;
+        assert!(!historical_attack_defender_if_is_only_if_marker(&lower, &parsed));
+        parsed.triggers[0] = original_trigger;
+        assert!(!historical_attack_defender_if_is_only_if_marker(
+            &format!("{lower} if the moon is bright, draw a card."),
+            &parsed
+        ));
+        assert!(!historical_attack_defender_if_is_only_if_marker(
+            &lower.replace("they attacked you", "they did not attack you"),
+            &parsed
+        ));
+        let compound = parse_named(
+            &format!("{TEXT}\nTap target creature if the moon is bright."),
+            "Threshold Compound Fixture",
+            &["Enchantment"],
+        );
+        assert!(has_swallowed_detector(&compound, "Condition_If"), "{:?}", compound.parse_warnings);
     }
 
     /// `Condition_If` reports the first `if`-guard its ladder rejects, in both
@@ -14481,6 +14812,71 @@ this spell's mana cost.\nDestroy target attacking creature without flying.",
         )
     }
 
+    #[test]
+    fn dynamic_qty_aura_host_population_is_exact_and_occurrence_scoped() {
+        let oracle = "Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.";
+        let parsed = parse_named(oracle, "Three Dog, Galaxy News DJ", &["Creature"]);
+        assert!(
+            !has_swallowed_detector(&parsed, "DynamicQty"),
+            "{:?}",
+            parsed.parse_warnings
+        );
+        assert!(unit_has_effect(&parsed, &|e| matches!(
+            e,
+            Effect::CopyTokenOf {
+                attachment_hosts: Some(_),
+                ..
+            }
+        )));
+        let exact = oracle.to_ascii_lowercase();
+        let probe = |text: &str, parsed: &super::ParsedAbilities| {
+            let evidence = UnitEvidence::of(parsed);
+            let mut diagnostics = Vec::new();
+            super::detect_dynamic_qty(
+                text,
+                super::NameNormalized(text),
+                text,
+                parsed,
+                &evidence,
+                &mut diagnostics,
+            );
+            dynamic_qty_descriptions(&diagnostics).len()
+        };
+        assert_eq!(probe(&exact, &parsed), 0);
+        // The old host carrier cannot account for a second quantity, a different
+        // marker kind, or a clause describing a different host population.
+        for text in [
+            format!("draw a card for each artifact. {exact}"),
+            format!("draw cards equal to your life total. {exact}"),
+            exact.replace("other attacking creature", "attacking creature"),
+            format!("{exact} draw a card for each artifact."),
+        ] {
+            assert_eq!(probe(&text, &parsed), 1, "{text}");
+        }
+
+        for wrong_host in [None, Some(TargetFilter::Controller)] {
+            let mut broken = parsed.clone();
+            let copy = broken.triggers[0]
+                .execute
+                .as_deref_mut()
+                .unwrap()
+                .sub_ability
+                .as_deref_mut()
+                .unwrap()
+                .sub_ability
+                .as_deref_mut()
+                .unwrap();
+            let Effect::CopyTokenOf {
+                attachment_hosts, ..
+            } = &mut *copy.effect
+            else {
+                panic!("expected the typed host-copy effect");
+            };
+            *attachment_hosts = wrong_host;
+            assert_eq!(probe(&exact, &broken), 1, "wrong/missing host scope");
+        }
+    }
+
     /// CR 205.2 + CR 608.2c/d: a single `DistinctCardTypes` `ChooseFromZone`
     /// constraint consumes exactly ONE raised "for each " occurrence. The
     /// direct-probe counterpart of the Atraxa parse test: the evidence tree is
@@ -17460,6 +17856,31 @@ this spell's mana cost.\nDestroy target attacking creature without flying.",
             &["Sorcery"],
         );
         assert_eq!(swallows_for(&parsed, "DynamicQty").len(), 1);
+    }
+
+    #[test]
+    fn ghouls_night_out_chooses_each_graveyard_and_grants_permanent_decayed() {
+        use super::per_player_graveyard_creature_choice_covers_marker;
+        use crate::types::ability::{Duration, PerPlayerScope};
+
+        let text = "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed.";
+        let parsed = parse_named(text, "Ghouls' Night Out", &["Sorcery"]);
+        assert!(!any_ability_has_unimplemented(&parsed));
+        assert!(per_player_graveyard_creature_choice_covers_marker(&text.to_ascii_lowercase(), &["for each "], &parsed));
+        assert!(!has_swallowed_detector(&parsed, "DynamicQty"), "{:?}", parsed.parse_warnings);
+        let decayed = parsed.abilities[0].sub_ability.as_deref().unwrap().sub_ability.as_deref().unwrap().sub_ability.as_deref().unwrap();
+        assert_eq!(decayed.duration, Some(Duration::Permanent));
+        assert!(matches!(decayed.effect.as_ref(), Effect::GenericEffect { duration: Some(Duration::Permanent), static_abilities, .. }
+            if static_abilities.iter().any(|def| def.modifications.iter().any(|m| matches!(m, ContinuousModification::AddKeyword { keyword: crate::types::keywords::Keyword::Decayed })))));
+        assert!(!per_player_graveyard_creature_choice_covers_marker(&format!("{} For each creature, draw a card.", text.to_ascii_lowercase()).to_ascii_lowercase(), &["for each "], &parsed));
+        let mut wrong = parsed.clone();
+        if let Effect::ChooseFromZone { zone_owner, .. } = wrong.abilities[0].effect.as_mut() {
+            *zone_owner = ZoneOwner::Each(PerPlayerScope::Opponents);
+        } else { panic!("expected per-player choice"); }
+        assert!(!per_player_graveyard_creature_choice_covers_marker(&text.to_ascii_lowercase(), &["for each "], &wrong));
+        let stated = parse_named("Put target creature card from a graveyard onto the battlefield under your control. It gains decayed until end of turn.", "Probe", &["Sorcery"]);
+        let grant = stated.abilities[0].sub_ability.as_deref().unwrap();
+        assert_eq!(grant.duration, Some(Duration::UntilEndOfTurn));
     }
 
     /// CR 102.2 + CR 608.2c: Ultimate Magic: Meteor's "for each opponent,

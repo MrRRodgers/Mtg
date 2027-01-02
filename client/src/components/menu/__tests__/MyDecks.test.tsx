@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 
 import { MyDecks } from "../MyDecks";
+import { bindSoloDeckMatch, recordSoloDeckOutcome } from "../../../services/deckMatchRecords";
 import {
   ACTIVE_DECK_KEY,
   DECK_FOLDERS_KEY,
@@ -181,6 +182,20 @@ describe("MyDecks", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows independent local W/L and win rate on saved deck tiles", async () => {
+    saveDeck("Jaws Record", { main: [{ name: "Mountain", count: 99 }], sideboard: [] });
+    saveDeck("Pirates Record", { main: [{ name: "Island", count: 99 }], sideboard: [] });
+    await bindSoloDeckMatch("win", "Jaws Record");
+    recordSoloDeckOutcome("win", "win");
+    await bindSoloDeckMatch("loss", "Jaws Record");
+    recordSoloDeckOutcome("loss", "loss");
+    render(<MyDecks mode="manage" activeDeckName={null} />);
+    const marker = await screen.findByLabelText("Solo Commander record: 1 wins, 1 losses, 0 draws");
+    expect(marker).toHaveTextContent("1 W");
+    expect(marker).toHaveTextContent("1 L");
+    expect(marker).toHaveTextContent("50% win");
+    expect(await screen.findByLabelText("Solo Commander record: 0 wins, 0 losses, 0 draws")).toHaveTextContent("— win");
+  });
   it("shows a saved manual bracket only for Commander-family decks", async () => {
     localStorage.setItem(STORAGE_KEY_PREFIX + "Standard Bracket", JSON.stringify({
       main: [{ name: "Island", count: 60 }],
@@ -924,7 +939,29 @@ describe("MyDecks", () => {
     uninstallWebLocks();
   });
 
-  it("deleting a precon tile that is not saved writes nothing and shows no toast", async () => {
+  it("shows touch-friendly delete controls only for saved decks and removes only the confirmed duplicate", async () => {
+    const earlier = { main: [{ name: "Mountain", count: 99 }], commander: ["Test Commander"], sideboard: [] };
+    const keeper = { main: [{ name: "Mountain", count: 98 }, { name: "Sol Ring", count: 1 }], commander: ["Test Commander"], sideboard: [] };
+    saveDeck("Jaws", earlier);
+    saveDeck("JAWS (real)", keeper);
+    localStorage.setItem(ACTIVE_DECK_KEY, "JAWS (real)");
+    vi.mocked(evaluateDeckCompatibilityBatch).mockResolvedValue({});
+    render(<MyDecks mode="manage" activeDeckName="JAWS (real)" onCreateDeck={vi.fn()} onEditDeck={vi.fn()} />);
+
+    const trash = await screen.findByRole("button", { name: "Delete deck: Jaws" });
+    expect(trash).toHaveClass("h-11", "w-11");
+    expect(trash).not.toHaveClass("opacity-0");
+    await userEvent.click(trash);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(STORAGE_KEY_PREFIX + "Jaws")).toBe(JSON.stringify(earlier));
+    await userEvent.click(screen.getByRole("button", { name: "Delete deck: Jaws" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(localStorage.getItem(STORAGE_KEY_PREFIX + "Jaws")).toBeNull());
+    expect(localStorage.getItem(STORAGE_KEY_PREFIX + "JAWS (real)")).toBe(JSON.stringify(keeper));
+    expect(localStorage.getItem(ACTIVE_DECK_KEY)).toBe("JAWS (real)");
+  });
+
+  it("catalog-only precon tiles do not show a deceptive delete action", async () => {
     vi.mocked(loadPreconDeckMap).mockResolvedValue(commanderPrecon());
     vi.mocked(evaluateDeckCompatibilityBatch).mockResolvedValue({});
     useAppNotificationStore.setState({ notification: null, expiresAt: 0 });
@@ -932,12 +969,9 @@ describe("MyDecks", () => {
     render(
       <MyDecks mode="manage" selectedFormat="Commander" activeDeckName={null} onCreateDeck={vi.fn()} onEditDeck={vi.fn()} />,
     );
-    // Positive: the precon tile renders, so the click below reaches handleDeleteDeck. Scoped to
-    // this tile — the bundled cEDH demo decks render "Delete deck" controls of their own.
     const tileText = await screen.findByText("Secrets of Strixhaven (SOS)");
     const tile = tileText.closest("[role=\"button\"]") as HTMLElement;
-    await userEvent.click(within(tile).getByTitle("Delete deck"));
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(within(tile).queryByTitle("Delete deck")).not.toBeInTheDocument();
 
     expect(useAppNotificationStore.getState().notification).toBeNull();
     expect(localStorage.getItem(`${STORAGE_KEY_PREFIX}[Pre-built] Secrets of Strixhaven (SOS)`)).toBeNull();
@@ -1571,8 +1605,8 @@ describe("MyDecks", () => {
       // the full legal catalog, so the warning to the real bracket-5 base is
       // retained.
       await userEvent.type(screen.getByPlaceholderText(/Search decks/), "Bracket Five");
-      expect(screen.getByRole("button", { name: "Bracket Five 99 cards" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Bracket Two 99 cards" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Bracket Five 99 cards/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Bracket Two 99 cards/ })).not.toBeInTheDocument();
       expect(screen.getByRole("checkbox", { name: "Bracket Five" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Your random pool 1 of 2.*0 playable/ })).toBeInTheDocument();
       expect(screen.getAllByText(/None of the 1 selected/)).toHaveLength(2);

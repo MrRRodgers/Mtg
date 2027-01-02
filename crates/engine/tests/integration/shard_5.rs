@@ -461,6 +461,7 @@ mod tracked_set_nested_consumers;
 mod tracked_set_zone_scan_merged;
 mod trailing_target_stat_condition;
 mod trample_lethal_assigned_this_step;
+mod transmutation_font_distinct_names;
 mod traveling_chocobo_entrant_scope_doubling;
 mod treasure_map_landmark_transform;
 mod treasured_find_regression;
@@ -663,3 +664,5 @@ mod zurgo_thunders_decree;
 
 mod x_cost_life_payment;
 mod x_tap_restore;
+
+mod love_song_read_ahead;

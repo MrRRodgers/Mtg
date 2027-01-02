@@ -45,7 +45,21 @@ describe("UndoButton", () => {
 
     render(<UndoButton />);
 
-    expect(screen.getByRole("button", { name: /undo/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /undo/i })).toBeEnabled();
+  });
+
+  it("disables the visible button while an undo is still in flight", () => {
+    const state = buildGameState();
+    const context = mockLocalPosition(state);
+    useGameStore.setState({
+      adapter: buildEngineAdapterMock(state),
+      stateHistory: [{ state, scope: context.scope!, logSeq: 0 }],
+      localPosition: context,
+      gameMode: "ai",
+      pendingUndoId: 1,
+    });
+    render(<UndoButton />);
+    expect(screen.getByRole("button", { name: /undo/i })).toBeDisabled();
   });
 
   it("hides a checkpoint from a different game in the same installation", () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { PLANESWALKER_THEME } from "../planeswalkerTheme";
 import {
@@ -58,6 +58,33 @@ describe("themeRegistry", () => {
       for (const track of PLANESWALKER_THEME.music.battlefield) {
         expect(track.url).not.toMatch(/^\//);
         expect(track.url).toMatch(/\.m4a$/);
+      }
+    });
+
+    it("resolves bundled media under a non-root Vite base, without rewriting custom URLs", async () => {
+      vi.stubEnv("BASE_URL", "/Mtg/");
+      vi.resetModules();
+      try {
+        const { PLANESWALKER_THEME: mounted } = await import("../planeswalkerTheme");
+        const { resolveTheme: resolveMounted } = await import("../themeRegistry");
+        for (const sound of mounted.sfx) {
+          expect(sound.url).toMatch(/^\/Mtg\/audio\/sfx\//);
+        }
+        expect(resolveMounted(mounted).sfxMap.LandPlayed).toBe("/Mtg/audio/sfx/sfx_land_play_001.m4a");
+        const custom: AudioThemeManifest = {
+          id: "custom", name: "Custom", version: 1,
+          baseUrl: "https://example.test/custom/",
+          sfx: [{ eventType: "DamageDealt", url: "https://another.example.test/sfx.m4a" },
+            { eventType: "LandPlayed", url: "/explicit-root/sfx.m4a" }],
+          music: { battlefield: [{ id: "bf", url: "battle.m4a" }] },
+        };
+        const resolvedCustom = resolveMounted(custom);
+        expect(resolvedCustom.sfxMap.DamageDealt).toBe("https://another.example.test/sfx.m4a");
+        expect(resolvedCustom.sfxMap.LandPlayed).toBe("/explicit-root/sfx.m4a");
+        expect(resolvedCustom.musicByContext.battlefield[0].url).toBe("https://example.test/custom/battle.m4a");
+      } finally {
+        vi.unstubAllEnvs();
+        vi.resetModules();
       }
     });
 

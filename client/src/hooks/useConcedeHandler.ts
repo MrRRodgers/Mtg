@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 
+import { recordSoloDeckOutcome } from "../services/deckMatchRecords";
 import { dispatchAction } from "../game/dispatch";
 import { clearPromptOverlayState } from "../game/sessionCleanup";
 import { clearGameStrict, needsDiscard, markConceded } from "../services/gamePersistence";
@@ -177,6 +178,7 @@ export function useConcedeHandler({
         console.error("[useConcedeHandler] concede dispatch failed:", err);
       })
       .then(async () => {
+        if (mode === "ai" || mode === "native-ai") recordSoloDeckOutcome(gameId, "loss");
         if (current && !current.signal.aborted) {
           // Clearing waitingFor also unmounts the result screen. Keep its
           // retry exits until discard succeeds and the provider unmounts.

@@ -1,0 +1,4 @@
+Generated from the verified ac293dc8bf32aa5c6408965b566993fadd166326 production candidate using scripts/commander-enchanters-bane-regression.mjs, self-accept case, at CHOICE before choosing a response (export_game_state_json).
+Engine artifact 18441598862 ZIP SHA256 5f27a263c1e25debee5a1811de779d48ab14f4be3bc46ec6cf733036d40047bd.
+Card data SHA256 cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143.
+Seat 0 is being asked about its own Enchanter's Bane with four living commanders; object 401 is the only enchantment and the chosen target.

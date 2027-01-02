@@ -13,6 +13,7 @@ import "mana-font/css/mana.css";
 import "./index.css";
 import "./i18n"; // initialize i18next before any component renders
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installHiddenDocumentMotion } from "./animation/hiddenDocumentMotion";
 import { registerServiceWorker } from "./pwa/registerServiceWorker";
 import { deleteRetiredCaches } from "./pwa/retiredCaches";
@@ -21,7 +22,10 @@ import { installChunkReloadHandler } from "./pwa/chunkReloadHandler";
 import { installTauriExternalLinkHandler } from "./services/externalLinks";
 import { importLegacyStorage, markRemoteLoadOk } from "./services/legacyMigration";
 import { installTelemetry } from "./services/telemetryEvents";
+import { installAndroidFullscreenLifecycle } from "./services/matchFullscreen";
 import { initializeHostPlatform } from "./services/platform";
+import { observeCommittedLocalMatch } from "./services/localMatchLifecycle";
+import { useGameStore } from "./stores/gameStore";
 import { initializeConnectivity } from "./stores/connectivityStore";
 
 export async function bootstrap(): Promise<void> {
@@ -30,6 +34,7 @@ export async function bootstrap(): Promise<void> {
   installHiddenDocumentMotion();
 
   await initializeHostPlatform();
+  installAndroidFullscreenLifecycle();
 
   // Cloud-sync restores its Supabase session from an App effect, so migration
   // must finish before React mounts and that effect can observe localStorage.
@@ -42,7 +47,13 @@ export async function bootstrap(): Promise<void> {
   // StrictMode is scoped inside App.tsx instead of wrapping the root. P2P game
   // sessions own PeerJS resources whose cleanup is intentionally destructive, so
   // those routes opt out of dev-only StrictMode double-mounting.
-  createRoot(document.getElementById("root")!).render(<App />);
+  // Watch committed engine boards, not transient animations or the active
+  // deck selector. The persisted binding supplies the real game/deck identity.
+  useGameStore.subscribe((s) => s.gameState, (state) => {
+    const { gameId, gameMode } = useGameStore.getState();
+    if (state && gameId) observeCommittedLocalMatch(gameId, gameMode, state);
+  });
+  createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);
 
   registerServiceWorker();
   void deleteRetiredCaches();

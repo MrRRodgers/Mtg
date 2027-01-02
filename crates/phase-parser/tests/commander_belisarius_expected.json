@@ -1,0 +1,313 @@
+{
+  "key": "belisarius cawl",
+  "identity": {
+    "name": "Belisarius Cawl",
+    "scryfall_oracle_id": "6b336228-92c0-4f14-a479-1f97aaeae018",
+    "oracle_text": "Ultima Founding — {T}, Tap two untapped artifacts you control: Create a 2/2 white Astartes Warrior creature token with vigilance.\nMaster of Machines — {T}, Tap X untapped creatures you control: Look at the top X cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "White",
+        "Blue"
+      ],
+      "generic": 2
+    },
+    "card_type": {
+      "supertypes": [
+        "Legendary"
+      ],
+      "core_types": [
+        "Artifact",
+        "Creature"
+      ],
+      "subtypes": [
+        "Human"
+      ]
+    },
+    "power": {
+      "type": "Fixed",
+      "value": 2
+    },
+    "toughness": {
+      "type": "Fixed",
+      "value": 4
+    },
+    "loyalty": null,
+    "defense": null,
+    "keywords": []
+  },
+  "before": {
+    "abilities": [
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "Token",
+          "name": "Astartes Warrior",
+          "power": {
+            "type": "Fixed",
+            "value": 2
+          },
+          "toughness": {
+            "type": "Fixed",
+            "value": 2
+          },
+          "types": [
+            "Creature",
+            "Astartes",
+            "Warrior"
+          ],
+          "colors": [
+            "White"
+          ],
+          "keywords": [
+            "Vigilance"
+          ],
+          "tapped": false,
+          "count": {
+            "type": "Fixed",
+            "value": 1
+          },
+          "owner": {
+            "type": "Controller"
+          },
+          "enters_attacking": false
+        },
+        "cost": {
+          "type": "Composite",
+          "costs": [
+            {
+              "type": "Tap"
+            },
+            {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "count",
+                "count": 2
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            }
+          ]
+        },
+        "sub_ability": null,
+        "duration": null,
+        "description": "Ultima Founding — {T}, Tap two untapped artifacts you control: Create a 2/2 white Astartes Warrior creature token with vigilance.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      },
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "Dig",
+          "player": {
+            "type": "Controller"
+          },
+          "count": {
+            "type": "Ref",
+            "qty": {
+              "type": "Variable",
+              "name": "X"
+            }
+          },
+          "destination": "Hand",
+          "keep_count": 1,
+          "up_to": true,
+          "filter": {
+            "type": "Typed",
+            "type_filters": [
+              "Artifact"
+            ],
+            "controller": null,
+            "properties": []
+          },
+          "rest_destination": "Library",
+          "rest_order": "random",
+          "reveal": true,
+          "enter_tapped": false,
+          "enters_attacking": false
+        },
+        "cost": {
+          "type": "Composite",
+          "costs": [
+            {
+              "type": "Tap"
+            },
+            {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "announced_x"
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            }
+          ]
+        },
+        "sub_ability": null,
+        "duration": null,
+        "description": "Master of Machines — {T}, Tap X untapped creatures you control: Look at the top X cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "after": {
+    "abilities": [
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "Token",
+          "name": "Astartes Warrior",
+          "power": {
+            "type": "Fixed",
+            "value": 2
+          },
+          "toughness": {
+            "type": "Fixed",
+            "value": 2
+          },
+          "types": [
+            "Creature",
+            "Astartes",
+            "Warrior"
+          ],
+          "colors": [
+            "White"
+          ],
+          "keywords": [
+            "Vigilance"
+          ],
+          "tapped": false,
+          "count": {
+            "type": "Fixed",
+            "value": 1
+          },
+          "owner": {
+            "type": "Controller"
+          },
+          "enters_attacking": false
+        },
+        "cost": {
+          "type": "Composite",
+          "costs": [
+            {
+              "type": "Tap"
+            },
+            {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "count",
+                "count": 2
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Artifact"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            }
+          ]
+        },
+        "sub_ability": null,
+        "duration": null,
+        "description": "Ultima Founding — {T}, Tap two untapped artifacts you control: Create a 2/2 white Astartes Warrior creature token with vigilance.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      },
+      {
+        "kind": "Activated",
+        "effect": {
+          "type": "Dig",
+          "player": {
+            "type": "Controller"
+          },
+          "count": {
+            "type": "Ref",
+            "qty": {
+              "type": "Variable",
+              "name": "X"
+            }
+          },
+          "destination": "Hand",
+          "keep_count": 1,
+          "up_to": true,
+          "filter": {
+            "type": "Typed",
+            "type_filters": [
+              "Artifact"
+            ],
+            "controller": null,
+            "properties": []
+          },
+          "rest_destination": "Library",
+          "rest_order": "random",
+          "reveal": false,
+          "enter_tapped": false,
+          "enters_attacking": false,
+          "source": "library_reveal_chosen"
+        },
+        "cost": {
+          "type": "Composite",
+          "costs": [
+            {
+              "type": "Tap"
+            },
+            {
+              "type": "TapCreatures",
+              "requirement": {
+                "requirement": "announced_x"
+              },
+              "filter": {
+                "type": "Typed",
+                "type_filters": [
+                  "Creature"
+                ],
+                "controller": "You",
+                "properties": []
+              }
+            }
+          ]
+        },
+        "sub_ability": null,
+        "duration": null,
+        "description": "Master of Machines — {T}, Tap X untapped creatures you control: Look at the top X cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "forward_result": false
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "clear_confirmed_misparse": "wrong_count"
+}

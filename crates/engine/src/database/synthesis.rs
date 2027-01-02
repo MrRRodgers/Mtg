@@ -2602,6 +2602,7 @@ pub fn cycling_ability_for_keyword(keyword: &Keyword) -> Option<AbilityDefinitio
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(composite_cost);
@@ -2690,6 +2691,7 @@ pub fn synthesize_transmute(face: &mut CardFace) {
                         selection_constraint: SearchSelectionConstraint::None,
                         split: None,
                         source_zones: vec![crate::types::zones::Zone::Library],
+                        zone_selection: Default::default(),
                     },
                 )
                 .cost(composite_cost)
@@ -2787,6 +2789,7 @@ pub fn synthesize_transfigure(face: &mut CardFace) {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(composite_cost)
@@ -4045,6 +4048,7 @@ fn offspring_etb_copy_trigger_for_ordinal(origin_ordinal: u32) -> TriggerDefinit
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![
                 ContinuousModification::SetPower { value: 1 },
                 ContinuousModification::SetToughness { value: 1 },
@@ -4244,6 +4248,7 @@ fn install_etb_copy_on_additional_cost(face: &mut CardFace, spec: EtbCopyOnAddit
             tapped: false,
             count: spec.count,
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: spec.additional_modifications,
         },
     );
@@ -5788,6 +5793,7 @@ fn build_double_team_trigger() -> TriggerDefinition {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         },
     )
@@ -10163,7 +10169,23 @@ pub fn synthesize_read_ahead(face: &mut CardFace) {
         return;
     };
 
-    let read_ahead_execute = AbilityDefinition::new(
+    let read_ahead_execute = read_ahead_execute(final_chapter);
+
+    for replacement in face.replacements.iter_mut() {
+        if is_default_saga_lore_etb(replacement) {
+            replacement.execute = Some(Box::new(read_ahead_execute.clone()));
+            replacement.description = Some(
+                "CR 702.155b: Read ahead — enter with a chosen number of lore counters".to_string(),
+            );
+        }
+    }
+}
+
+/// CR 702.155b: the exact synthesized choose-and-enter-with-lore payload.
+/// Coverage uses this same authority to recognize the proven bounded
+/// producer/consumer, without classifying arbitrary ChosenNumber reads.
+pub(crate) fn read_ahead_execute(final_chapter: u32) -> AbilityDefinition {
+    AbilityDefinition::new(
         AbilityKind::Spell,
         // CR 702.155b: "choose a number between one and this Saga's final
         // chapter number"; the chosen value is persisted on the entering Saga
@@ -10190,16 +10212,7 @@ pub fn synthesize_read_ahead(face: &mut CardFace) {
             },
             target: TargetFilter::SelfRef,
         },
-    ));
-
-    for replacement in face.replacements.iter_mut() {
-        if is_default_saga_lore_etb(replacement) {
-            replacement.execute = Some(Box::new(read_ahead_execute.clone()));
-            replacement.description = Some(
-                "CR 702.155b: Read ahead — enter with a chosen number of lore counters".to_string(),
-            );
-        }
-    }
+    ))
 }
 
 /// True for the default Saga "enters with one lore counter" replacement
@@ -10811,6 +10824,7 @@ pub fn synthesize_partner_with(face: &mut CardFace) {
             count: QuantityExpr::Fixed { value: 1 },
             reveal: true,
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             // CR 702.124j: the target player searches their own library.
             target_player: Some(TargetFilter::Player),
             selection_constraint: SearchSelectionConstraint::None,
@@ -26556,6 +26570,7 @@ mod living_weapon_synthesis_tests {
                         count: QuantityExpr::Fixed { value: 1 },
                         reveal: true,
                         source_zones: vec![Zone::Library],
+                        zone_selection: Default::default(),
                         target_player: Some(TargetFilter::Player),
                         selection_constraint: SearchSelectionConstraint::None,
                         split: None,

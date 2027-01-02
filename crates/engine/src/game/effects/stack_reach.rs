@@ -1100,6 +1100,7 @@ fn proposed_events(
                 player_id,
                 amount: 1,
                 applied: Default::default(),
+                origin: Default::default(),
                 damage_source: Default::default(),
             })
             .collect(),

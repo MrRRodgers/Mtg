@@ -17,6 +17,7 @@ import { loopDetectionModeToQuery } from "../game/loopDetectionMode";
 import { ScreenChrome } from "../components/chrome/ScreenChrome";
 import { AiOpponentConfig } from "../components/menu/AiOpponentConfig";
 import { HordeDeckSelector } from "../components/setup/HordeDeckSelector";
+import { DeckRulesReadiness } from "../components/setup/DeckRulesReadiness";
 import { hordeMinimumPlayers } from "../data/challengeDeckRegistry";
 import type { ChallengeDeck } from "../adapter/types";
 import {
@@ -54,6 +55,7 @@ import { FORMAT_DEFAULTS } from "../stores/multiplayerStore";
 import { usePreferencesStore } from "../stores/preferencesStore";
 import { useCardDataStore } from "../stores/cardDataStore";
 import { launchAiGame } from "../services/aiGameLaunch";
+import { requestMatchFullscreen } from "../services/matchFullscreen";
 import type { DeckCompatibilityResult } from "../services/deckCompatibility";
 import { DEFAULT_PILE_CHOICE, pileSourceParam, type PileChoice } from "../services/pileSource";
 
@@ -166,7 +168,7 @@ export function GameSetupPage() {
     // Allow direct format entry via ?format= search param
     const fmtParam = searchParams.get("format") as GameFormat | null;
     if (fmtParam && setupDefaults(fmtParam)) {
-      applyFormat(fmtParam);
+      applyFormat(fmtParam, fmtParam === "Commander" && searchParams.get("players") === "4" ? 4 : undefined);
       return;
     }
 
@@ -197,7 +199,7 @@ export function GameSetupPage() {
     }
   }, [formatConfig, playerCount]);
 
-  function applyFormat(format: GameFormat) {
+  function applyFormat(format: GameFormat, requestedCount?: number) {
     const defaults = setupDefaults(format);
     if (!defaults) return;
     setSelectedFormat(format);
@@ -209,7 +211,7 @@ export function GameSetupPage() {
       format === "Horde"
         ? hordeMinimumPlayers(usePreferencesStore.getState().hordeChallengeDeck)
         : defaults.min_players;
-    const count = Math.max(defaults.min_players, deckFloor);
+    const count = Math.max(defaults.min_players, deckFloor, Math.min(defaults.max_players, requestedCount ?? 0));
     setPlayerCount(count);
     setLastFormat(format);
     setLastPlayerCount(count);
@@ -314,6 +316,7 @@ export function GameSetupPage() {
     // `FORMAT_DEFAULTS` and silently discards the edit. Router state — the
     // same channel `useBroker` uses — rather than a URL param, because the
     // native-engine route above deliberately writes no resume pointer.
+    requestMatchFullscreen();
     launchAiGame(navigate, {
       formatConfig: submitConfig,
       resume: !canAttemptNativeEngine(prefs.nativeEngineEnabled) || first
@@ -347,6 +350,23 @@ export function GameSetupPage() {
   const cardDataLoading = cardStatus === "loading";
   const cannotStartAi =
     !formatSupportsAi || noDeckSelected || deckBlockedForSelectedFormat || noLegalAiDecks || cardDataLoading || !pile.legal;
+  // On mobile the preview and opponent settings are far below the button.
+  // Surface the *actual* disabling reason beside it, not parser coverage.
+  const startBlockedReason = !formatSupportsAi
+    ? t("gameSetup.aiUnsupportedFormat", { format: selectedFormat })
+    : noDeckSelected
+      ? t("gameSetup.selectDeckPrompt")
+      : deckBlockedForSelectedFormat
+        ? selectedCompat?.selected_format_reasons[0] ?? t("gameSetup.deckNotLegal", { format: selectedFormat })
+        : cardDataLoading
+          ? t("gameSetup.startBlockedLoading", { defaultValue: "Loading the card database. Please wait a moment." })
+          : noLegalAiDecks
+            ? aiCatalog.error
+              ? t("gameSetup.startBlockedAiCatalog", { defaultValue: "Opponent decks could not load. Refresh the page and try again." })
+              : t("gameSetup.noLegalAiDecks.withFormat", { format: selectedFormat })
+            : !pile.legal
+              ? t("gameSetup.startBlockedPile", { defaultValue: "Choose a legal deck or pile for this format." })
+              : null;
 
   // cEDH warning: shown when the human deck is not bracket 5 but the table is
   // in cEDH mode (all AI play cEDH).
@@ -444,6 +464,7 @@ export function GameSetupPage() {
           {/* Deck grid */}
           <MyDecks
             mode="select"
+            initialImportTab={searchParams.get("import") === "moxfield" ? "url" : undefined}
             selectedFormat={selectedFormat ?? undefined}
             selectedMatchType={effectiveMatchType}
             onSelectDeck={handleSelectDeck}
@@ -477,6 +498,11 @@ export function GameSetupPage() {
                   ? t("gameSetup.startMatchWithOpponents", { count: playerCount - 1 })
                   : t("gameSetup.startMatch")}
               </button>
+              {(startBlockedReason || setupError) && (
+                <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm leading-snug text-amber-100">
+                  {startBlockedReason ?? setupError}
+                </p>
+              )}
 
               {/* Separator */}
               <div className="border-t border-white/8" />
@@ -560,13 +586,10 @@ export function GameSetupPage() {
                       )}
                     </div>
                   )}
-                  {deckBlockedForSelectedFormat && (
-                    <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                      {selectedCompat.selected_format_reasons[0]
-                        ?? t("gameSetup.deckNotLegal", { format: selectedFormat })}
-                    </div>
-                  )}
-
+                  <DeckRulesReadiness
+                    compatibility={selectedCompat}
+                    estimated={activeDeckName.startsWith("[Pre-built] ")}
+                  />
                   {showCedhWarning && (
                     <div
                       role="alert"
@@ -823,26 +846,6 @@ export function GameSetupPage() {
                 onCandidateCountChange={setLegalAiDeckCount}
                 catalog={aiCatalog}
               />
-
-              {setupError && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {setupError}
-                </div>
-              )}
-
-              {noLegalAiDecks && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {formatConfig?.format
-                    ? t("gameSetup.noLegalAiDecks.withFormat", { format: formatConfig.format })
-                    : t("gameSetup.noLegalAiDecks.generic")}
-                </div>
-              )}
-
-              {!formatSupportsAi && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  {t("gameSetup.aiUnsupportedFormat", { format: selectedFormat })}
-                </div>
-              )}
 
             </MenuPanel>
           </div>

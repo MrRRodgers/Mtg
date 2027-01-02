@@ -1,0 +1,172 @@
+{
+  "key": "call the coppercoats",
+  "identity": {
+    "name": "Call the Coppercoats",
+    "scryfall_oracle_id": "73d8c33d-916a-4220-96ae-9622aad36210",
+    "oracle_text": "Strive \u2014 This spell costs {1}{W} more to cast for each target beyond the first.\nChoose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+    "mana_cost": {
+      "type": "Cost",
+      "shards": [
+        "White"
+      ],
+      "generic": 2
+    },
+    "card_type": {
+      "supertypes": [],
+      "core_types": [
+        "Instant"
+      ],
+      "subtypes": []
+    },
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "defense": null,
+    "keywords": []
+  },
+  "before": {
+    "abilities": [
+      {
+        "kind": "Spell",
+        "effect": {
+          "type": "TargetOnly",
+          "target": {
+            "type": "Typed",
+            "type_filters": [],
+            "controller": "Opponent",
+            "properties": []
+          }
+        },
+        "declares_chosen_group": 0,
+        "cost": null,
+        "sub_ability": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Unimplemented",
+            "name": "unparsed_quantity",
+            "description": "Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control"
+          },
+          "cost": null,
+          "sub_ability": null,
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false,
+          "sub_link": "SequentialSibling"
+        },
+        "duration": null,
+        "description": "Choose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "multi_target": {
+          "min": 0,
+          "max": null
+        },
+        "forward_result": false
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  },
+  "after": {
+    "abilities": [
+      {
+        "kind": "Spell",
+        "effect": {
+          "type": "TargetOnly",
+          "target": {
+            "type": "Typed",
+            "type_filters": [],
+            "controller": "Opponent",
+            "properties": []
+          }
+        },
+        "declares_chosen_group": 0,
+        "cost": null,
+        "sub_ability": {
+          "kind": "Spell",
+          "effect": {
+            "type": "Token",
+            "name": "Human Soldier",
+            "power": {
+              "type": "Fixed",
+              "value": 1
+            },
+            "toughness": {
+              "type": "Fixed",
+              "value": 1
+            },
+            "types": [
+              "Creature",
+              "Human",
+              "Soldier"
+            ],
+            "colors": [
+              "White"
+            ],
+            "keywords": [],
+            "tapped": false,
+            "count": {
+              "type": "Ref",
+              "qty": {
+                "type": "ObjectCount",
+                "filter": {
+                  "type": "Typed",
+                  "type_filters": [
+                    "Creature"
+                  ],
+                  "controller": null,
+                  "properties": [
+                    {
+                      "type": "ControllerMatches",
+                      "player": {
+                        "type": "DeclaredPlayers",
+                        "group": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "owner": {
+              "type": "Controller"
+            },
+            "enters_attacking": false
+          },
+          "cost": null,
+          "sub_ability": null,
+          "duration": null,
+          "description": null,
+          "target_prompt": null,
+          "condition": null,
+          "optional_targeting": false,
+          "optional": false,
+          "forward_result": false,
+          "sub_link": "SequentialSibling"
+        },
+        "duration": null,
+        "description": "Choose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        "target_prompt": null,
+        "condition": null,
+        "optional_targeting": false,
+        "optional": false,
+        "multi_target": {
+          "min": 0,
+          "max": null
+        },
+        "forward_result": false
+      }
+    ],
+    "triggers": [],
+    "static_abilities": [],
+    "replacements": [],
+    "parse_warnings": []
+  }
+}

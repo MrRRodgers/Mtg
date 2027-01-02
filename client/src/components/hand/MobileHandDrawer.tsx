@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 
 import { CardBackFallback } from "../card/CardBackFallback.tsx";
 import { ManaCostPips } from "../mana/ManaCostPips.tsx";
+import { HandManaSummary } from "../mana/HandManaSummary.tsx";
 import { spellCostDisplay } from "../../viewmodel/costLabel.ts";
 import { useBackFaceSpellCost } from "../../hooks/useBackFaceSpellCost.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
@@ -374,16 +375,19 @@ export function MobileHandDrawer({ interactionDisabled = false }: MobileHandDraw
                     </button>
                   </div>
                   {gameMode !== "spectate" && (
-                    <CardOrganizerToolbar
-                      className="flex flex-wrap items-center gap-2 text-xs text-slate-300 pointer-coarse:[&_select]:min-h-11 pointer-coarse:[&_select]:min-w-11"
-                      sort={organizer.sort}
-                      onSortChange={organizer.setSort}
-                      filter={organizer.filter}
-                      onFilterChange={organizer.setFilter}
-                      showSort
-                      showFilter
-                      disabled={pendingObjectId != null}
-                    />
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                      <CardOrganizerToolbar
+                        className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-slate-300 pointer-coarse:[&_select]:min-h-11 pointer-coarse:[&_select]:min-w-11"
+                        sort={organizer.sort}
+                        onSortChange={organizer.setSort}
+                        filter={organizer.filter}
+                        onFilterChange={organizer.setFilter}
+                        showSort
+                        showFilter
+                        disabled={pendingObjectId != null}
+                      />
+                      <HandManaSummary playerId={playerId} />
+                    </div>
                   )}
                 </div>
 

@@ -400,7 +400,15 @@ impl ObjectSelectionCardinality {
 /// be selected for a counter-removal instruction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObjectSelectionEligibility {
-    RemovableCounter { counter_type: Option<CounterType> },
+    RemovableCounter {
+        counter_type: Option<CounterType>,
+    },
+    /// CR 707.10d: a resolving choice for copies of one observed spell.
+    /// Every originally announced target must legally be moved to the member;
+    /// the selected count cannot exceed the payer's per-member mana ceiling.
+    TriggeringSpellAllTargets {
+        mana_per_member: ManaCost,
+    },
 }
 
 #[cfg(test)]
@@ -1301,6 +1309,29 @@ impl OutsideGameSourcePool {
     }
 }
 
+/// CR 608.2d + CR 701.23a: The conjunction in a search instruction
+/// determines whether the player elects which zones to search before viewing
+/// hidden information.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SearchZoneSelection {
+    /// "and": search every possible named zone.
+    #[default]
+    All,
+    /// "or": elect exactly one possible named zone.
+    One,
+    /// "and/or": elect a nonempty subset of possible named zones.
+    AnySubset,
+    /// Internal branch of a parked zone election. The branch submits a
+    /// frozen zone set to its exact resolved search continuation, rather than
+    /// resolving a reconstructed ability. Never emitted by an Oracle parser.
+    Elected,
+}
+impl SearchZoneSelection {
+    pub fn is_all(&self) -> bool {
+        *self == Self::All
+    }
+}
+
 /// CR 400.11 + CR 608.2d: After revealing outside-the-game cards without
 /// bringing them into the game, another player (or the controller) chooses
 /// `count` of the revealed cards to enter the game; unchosen cards stay
@@ -1409,6 +1440,8 @@ pub enum PlayerChoiceDistinctness {
     /// exclude every player this ability already chose earlier in this
     /// resolution (`SpellContext::prior_player_choices`).
     DistinctFromPriorChoices,
+    /// CR 508.6: exclude opponents directly attacked by this source incarnation during the chooser’s last combat.
+    NotAttackedBySourceDuringLastCombat,
 }
 
 /// What kind of named choice the player must make at resolution time.
@@ -1520,6 +1553,10 @@ pub enum ChoiceType {
         restriction: Option<Box<PlayerFilter>>,
         distinctness: PlayerChoiceDistinctness,
     },
+    /// CR 607.2d: privately choose an opponent for a later linked activation.
+    /// The engine retains the answer on the exact source incarnation without
+    /// emitting an ordinary public named-choice result.
+    SecretLinkedOpponent,
     /// "Choose a player" — selects any player in the game. `distinctness`
     /// (CR 608.2c) governs whether this pick must exclude players already
     /// chosen by an earlier `Opponent`/`Player` choice in the same
@@ -1999,6 +2036,9 @@ impl Serialize for ChoiceType {
             // variant "Player" so existing card-data JSON stays byte-stable;
             // only emit the struct form when `distinctness` is non-default
             // (Gluntch, the Bestower's ordinal-cued picks).
+            Self::SecretLinkedOpponent => {
+                serializer.serialize_unit_variant("ChoiceType", 23, "SecretLinkedOpponent")
+            }
             Self::Player { distinctness } => {
                 if *distinctness == PlayerChoiceDistinctness::Independent {
                     serializer.serialize_unit_variant("ChoiceType", 10, "Player")
@@ -2133,6 +2173,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
                 "CardName" => Ok(Self::card_name()),
                 "LandType" => Ok(Self::LandType),
                 "Opponent" => Ok(Self::opponent()),
+                "SecretLinkedOpponent" => Ok(Self::SecretLinkedOpponent),
                 "Player" => Ok(Self::player()),
                 "TwoColors" => Ok(Self::TwoColors),
                 "Word" => Ok(Self::Word),
@@ -2148,6 +2189,7 @@ impl<'de> Deserialize<'de> for ChoiceType {
                         "CardName",
                         "LandType",
                         "Opponent",
+                        "SecretLinkedOpponent",
                         "Player",
                         "TwoColors",
                         "Word",
@@ -3509,6 +3551,9 @@ impl ChoiceValue {
                     .then_some(Self::CardPredicate(predicate))
             }
             ChoiceType::LandType => Some(Self::LandType(value.to_string())),
+            // A secret linked opponent is deliberately NOT a public
+            // ChoiceValue::Player; its dedicated handler validates and stores it.
+            ChoiceType::SecretLinkedOpponent => None,
             ChoiceType::Opponent { .. } | ChoiceType::Player { .. } => value
                 .parse::<u8>()
                 .ok()
@@ -4945,6 +4990,15 @@ pub enum Duration {
     /// CR 610.3: The exiled object returns to its previous zone immediately
     /// after an opponent of the source's controller becomes the monarch.
     UntilOpponentBecomesMonarch,
+    /// CR 610.3 + CR 608.2b + CR 400.7: an exile is bounded by another
+    /// explicitly declared target leaving the battlefield, not the ability's
+    /// printed source. The resolver pins the legal target's incarnation before
+    /// delivering the zone change; a missing or illegal target never exiles.
+    UntilTargetLeavesPlay {
+        slot: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<ObjectIncarnationRef>,
+    },
     /// CR 611.2a + CR 601.2i: the effect lasts until the stated event occurs
     /// ("until a player casts a creature spell"); for a spell-cast event, that
     /// is the moment the spell becomes cast. The payload describes the event
@@ -4979,6 +5033,7 @@ impl Duration {
             | Self::UntilNextStepOf { .. }
             | Self::ForAsLongAs { .. }
             | Self::UntilSourceExilesAnotherCard
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => None,
         }
@@ -5015,6 +5070,7 @@ impl Duration {
             | Self::ForAsLongAs { .. }
             | Self::UntilSourceExilesAnotherCard
             | Self::UntilOpponentBecomesMonarch
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => false,
         }
@@ -5041,6 +5097,7 @@ impl Duration {
             | Self::UntilNextStepOf { .. }
             | Self::UntilSourceExilesAnotherCard
             | Self::UntilOpponentBecomesMonarch
+            | Self::UntilTargetLeavesPlay { .. }
             | Self::UntilEvent { .. }
             | Self::Permanent => false,
         }
@@ -6888,6 +6945,14 @@ pub enum WheneverEventExpiry {
         after: TurnGate,
         #[serde(default, skip_serializing_if = "NextTurnExpiryBoundary::is_start")]
         ends: NextTurnExpiryBoundary,
+    },
+    /// CR 603.7b/d + CR 508.5 + CR 514.2: the defending player's next turn
+    /// expires at its cleanup, not the creating ability controller's. The
+    /// defender is bound once, as the attack-triggered ability resolves.
+    UntilEndOfDefendingPlayersNextTurn {
+        after: TurnGate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<PlayerId>,
     },
 }
 
@@ -8768,6 +8833,9 @@ pub enum FilterProp {
     /// happen doesn't count). Checks the incarnation-keyed
     /// `creatures_fought_this_turn` set on GameState.
     FoughtThisTurn,
+    /// CR 701.17a + CR 400.7: this graveyard incarnation arrived by an
+    /// actual mill action in the current turn.
+    MilledThisTurn,
     /// CR 508.1a + CR 509.1a: Creature attacked or blocked this turn.
     /// Compound check used by "that attacked or blocked this turn" Oracle text.
     AttackedOrBlockedThisTurn,
@@ -8827,6 +8895,8 @@ pub enum FilterProp {
     /// (Vine Gecko). Live evaluation reads `pending_cast` / `GameObject.kickers_paid`;
     /// turn-history evaluation reads `SpellCastRecord.was_kicked`.
     WasKicked,
+    /// CR 106.3 + CR 601.2h: At least one mana actually spent casting this spell came from a Treasure.
+    PaidWithTreasureMana,
     /// CR 605.1: Matches objects that have at least one ability classified as a
     /// mana ability by the engine's authoritative mana-ability classifier.
     /// Used for library filters such as "artifact card with a mana ability".
@@ -9047,6 +9117,7 @@ impl FilterProp {
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -9056,6 +9127,7 @@ impl FilterProp {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -10334,6 +10406,7 @@ fn filter_prop_binds_prior_target(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -10345,6 +10418,7 @@ fn filter_prop_binds_prior_target(prop: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -10598,6 +10672,7 @@ pub fn filter_prop_contains(prop: &FilterProp, leaf: &dyn Fn(&TargetFilter) -> b
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -10607,6 +10682,7 @@ pub fn filter_prop_contains(prop: &FilterProp, leaf: &dyn Fn(&TargetFilter) -> b
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -10903,6 +10979,7 @@ pub fn filter_prop_grammar_any(
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -10912,6 +10989,7 @@ pub fn filter_prop_grammar_any(
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -11071,6 +11149,7 @@ pub fn quantity_ref_grammar_any(
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power {
@@ -11135,7 +11214,9 @@ pub fn quantity_ref_grammar_any(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -11587,6 +11668,7 @@ pub fn rewrite_filter_prop<C>(
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -11596,6 +11678,7 @@ pub fn rewrite_filter_prop<C>(
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -11956,6 +12039,7 @@ fn rewrite_quantity_ref_filter_props<C>(
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power {
@@ -12020,7 +12104,9 @@ fn rewrite_quantity_ref_filter_props<C>(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => {}
@@ -13000,6 +13086,7 @@ pub fn instruction_object_reach(effect: &Effect) -> InstructionObjectReach<'_> {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -14309,6 +14396,7 @@ fn filter_prop_has_unsupported_selected_ref(prop: &FilterProp, nested: bool) -> 
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -14318,6 +14406,7 @@ fn filter_prop_has_unsupported_selected_ref(prop: &FilterProp, nested: bool) -> 
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -14625,6 +14714,7 @@ fn quantity_ref_has_unsupported_selected_ref(qty: &QuantityRef) -> bool {
         | QuantityRef::TriggeringScryLookCount
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::NameStickerLetterCount { .. }
         | QuantityRef::SelfManaValue
         | QuantityRef::CardsExiledBySource { .. }
@@ -14649,7 +14739,9 @@ fn quantity_ref_has_unsupported_selected_ref(qty: &QuantityRef) -> bool {
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::Devotion { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
@@ -15618,6 +15710,8 @@ pub enum QuantityRef {
         counter_type: Option<CounterType>,
         filter: TargetFilter,
     },
+    /// CR 122.1: Sum all counters on living players and phased-in battlefield permanents.
+    AllPlayerAndPermanentCounters,
     /// CR 122.1: Count of a named player-counter kind on a player (or summed across
     /// scoped players). Distinct from `CountersOnSelf` / `CountersOnTarget` /
     /// `CountersOnObjects`, which count counters on *objects* — player counters
@@ -16478,6 +16572,14 @@ pub enum QuantityRef {
     /// as "copy it for each time you've cast your commander from the command
     /// zone this game."
     CommanderCastFromCommandZoneCount,
+    /// CR 106.6 + CR 903.8: command-zone cast count of the exact commander
+    /// whose spell was paid for with mana carrying a spend trigger. The
+    /// unbound parser form is filled at payment; the durable commander-card
+    /// identity persists across zone changes. It is evaluated at resolution.
+    PaidCommanderCastFromCommandZoneCount {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commander: Option<ObjectId>,
+    },
     /// CR 202.3 + CR 903.3d (zone-qualified) / CR 903.3e (possessive
     /// all-zone): mana value of a commander the owner owns. Ownership, not
     /// control, decides the population (control is irrelevant). `zones` is the
@@ -16550,6 +16652,9 @@ pub enum QuantityRef {
     /// the tally). Used by vote-tally effects ("for each X vote, do Y") whose
     /// per-choice count is bound to this ref during vote-block parsing.
     VoteCount { choice_index: u32 },
+    /// CR 706.2 + CR 706.6: A kept, post-modifier die result, indexed in roll order.
+    /// Two-result assignment choices freeze these quantities before prompting.
+    DieResultAtIndex { index: u8 },
     /// CR 706.4 + CR 706.6 + CR 608.2c: A count over the individual results of
     /// the most recent completed die roll instruction in this resolution that
     /// match `filter` (`None`: every result), tallied per `tally` ("for each
@@ -16653,6 +16758,7 @@ impl QuantityRef {
             | QuantityRef::CountersOn { .. }
             | QuantityRef::CountersOnObjects { .. }
             | QuantityRef::PlayerCounter { .. }
+            | QuantityRef::AllPlayerAndPermanentCounters
             | QuantityRef::TargetControllerCounter { .. }
             | QuantityRef::Variable { .. }
             | QuantityRef::Power { .. }
@@ -16724,9 +16830,11 @@ impl QuantityRef {
             | QuantityRef::ManaSpentToCast { .. }
             | QuantityRef::ColorsInCommandersColorIdentity
             | QuantityRef::CommanderCastFromCommandZoneCount
+            | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
             | QuantityRef::CommanderManaValue { .. }
             | QuantityRef::DistinctColorsAmong { .. }
             | QuantityRef::DistinctCounterKindsAmong { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => None,
@@ -16838,6 +16946,7 @@ impl QuantityRef {
             | QuantityRef::PlayerCount { .. }
             | QuantityRef::EventContextPlayerCount { .. }
             | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
             | QuantityRef::TargetControllerCounter { .. }
             | QuantityRef::Variable { .. }
             | QuantityRef::SelfManaValue
@@ -16893,8 +17002,9 @@ impl QuantityRef {
             | QuantityRef::CrewHistoryCount { .. }
             | QuantityRef::TimesCostPaidThisResolution
             | QuantityRef::ColorsInCommandersColorIdentity
-            | QuantityRef::CommanderCastFromCommandZoneCount
+            | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
             | QuantityRef::CommanderManaValue { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => false,
@@ -16946,6 +17056,7 @@ impl QuantityRef {
             | QuantityRef::CountersOn { .. }
             | QuantityRef::CountersOnObjects { .. }
             | QuantityRef::PlayerCounter { .. }
+            | QuantityRef::AllPlayerAndPermanentCounters
             | QuantityRef::TargetControllerCounter { .. }
             | QuantityRef::Variable { .. }
             | QuantityRef::Power { .. }
@@ -17017,9 +17128,11 @@ impl QuantityRef {
             | QuantityRef::ManaSpentToCast { .. }
             | QuantityRef::ColorsInCommandersColorIdentity
             | QuantityRef::CommanderCastFromCommandZoneCount
+            | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
             | QuantityRef::CommanderManaValue { .. }
             | QuantityRef::DistinctColorsAmong { .. }
             | QuantityRef::DistinctCounterKindsAmong { .. }
+            | QuantityRef::DieResultAtIndex { .. }
             | QuantityRef::DieResultCount { .. }
             | QuantityRef::CoinFlipCount { .. }
             | QuantityRef::VoteCount { .. } => None,
@@ -17991,7 +18104,8 @@ pub fn quantity_ref_object_scope_read(qty: &QuantityRef) -> ObjectScopeRead {
         // Numbers, counters on players, and resolution/turn records.
         | QuantityRef::LifeAboveStarting | QuantityRef::TriggeringDiscoverValue
         | QuantityRef::TriggeringScryLookCount | QuantityRef::TriggeringScryBottomCount
-        | QuantityRef::PlayerCounter { .. } | QuantityRef::TargetControllerCounter { .. }
+        | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. } | QuantityRef::TrackedSetSize
         | QuantityRef::ExiledFromHandThisResolution | QuantityRef::PreviousEffectAmount { .. }
         | QuantityRef::InstructionResultAmount { .. }
@@ -18007,7 +18121,8 @@ pub fn quantity_ref_object_scope_read(qty: &QuantityRef) -> ObjectScopeRead {
         | QuantityRef::AdditionalCostPaymentCount | QuantityRef::AdditionalCostPaymentCountFor { .. }
         | QuantityRef::ConvokedCreatureCount | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::CrewHistoryCount { .. }
-        | QuantityRef::ColorsInCommandersColorIdentity | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::ColorsInCommandersColorIdentity | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => ObjectScopeRead::Unscoped,
@@ -18296,6 +18411,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -18609,6 +18725,7 @@ pub fn indicated_action_commit(effect: &Effect) -> IndicatedActionCommit {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -19516,6 +19633,8 @@ pub enum StaticCondition {
     DefendingPlayerControls {
         filter: TargetFilter,
     },
+    /// CR 508.5 + CR 728.1: the defending player has one or more rad counters.
+    DefendingPlayerHasRadCounter,
     /// CR 506.5: True when the source creature is the only attacking creature.
     SourceAttackingAlone,
     /// CR 508.1k + CR 506.4: True when the source creature is currently an attacking creature.
@@ -20006,6 +20125,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20164,6 +20284,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::Unrecognized { .. }
             | StaticCondition::DuringYourTurn
@@ -20259,6 +20380,8 @@ impl StaticCondition {
             // refuse it too, or the card ships reported as supported while
             // its gate is inert.
             || self.has_unanswerable_attack_endpoint()
+            || (self.any_leaf(|leaf| matches!(leaf, StaticCondition::DefendingPlayerHasRadCounter))
+                && !matches!(mode, StaticMode::CantBeBlocked))
     }
 
     /// True when this condition (or a Boolean sub-condition of it, at ANY
@@ -20319,6 +20442,7 @@ impl StaticCondition {
             matches!(
                 leaf,
                 StaticCondition::DefendingPlayerControls { .. }
+                    | StaticCondition::DefendingPlayerHasRadCounter
                     | StaticCondition::AnyPlayerAttackedYouLastTurn {
                         scope: AttackedYouScope::AttackedPlayer
                     }
@@ -20412,6 +20536,7 @@ impl StaticCondition {
             | StaticCondition::WasStartingPlayer { .. }
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20541,6 +20666,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::UnlessPay { .. }
             | StaticCondition::Unrecognized { .. }
@@ -20652,6 +20778,7 @@ impl StaticCondition {
             | StaticCondition::SpellCastWithVariantThisTurn { .. }
             | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
             | StaticCondition::OpponentPoisonAtLeast { .. }
+            | StaticCondition::DefendingPlayerHasRadCounter
             | StaticCondition::PlayerIsPoisoned { .. }
             | StaticCondition::Unrecognized { .. }
             | StaticCondition::DuringYourTurn
@@ -21448,6 +21575,10 @@ pub enum SacrificeAggregateStat {
     from = "SacrificeRequirementWire"
 )]
 pub enum SacrificeRequirement {
+    /// CR 201.2b + 701.21a: an exact number of permanents with pairwise distinct names.
+    DistinctNames {
+        count: u32,
+    },
     ObjectCount {
         bounds: CostObjectCount,
     },
@@ -21465,6 +21596,9 @@ pub enum SacrificeRequirement {
 #[derive(Deserialize)]
 #[serde(tag = "requirement", rename_all = "snake_case")]
 enum SacrificeRequirementWire {
+    DistinctNames {
+        count: u32,
+    },
     Count {
         #[serde(default = "default_one")]
         count: u32,
@@ -21484,6 +21618,7 @@ enum SacrificeRequirementWire {
 impl From<SacrificeRequirementWire> for SacrificeRequirement {
     fn from(wire: SacrificeRequirementWire) -> Self {
         match wire {
+            SacrificeRequirementWire::DistinctNames { count } => Self::DistinctNames { count },
             SacrificeRequirementWire::Count { count } => Self::from_legacy_count(count),
             SacrificeRequirementWire::ObjectCount { bounds } => Self::ObjectCount { bounds },
             SacrificeRequirementWire::Variable => Self::Variable,
@@ -21530,6 +21665,7 @@ impl SacrificeRequirement {
                 bounds: CostObjectCount::AtLeast { .. },
             }
             | Self::Variable
+            | Self::DistinctNames { .. }
             | Self::Aggregate { .. }
             | Self::All => None,
         }
@@ -21751,6 +21887,7 @@ impl serde::Serialize for SacrificeCost {
                 bounds: CostObjectCount::Exactly { count },
             } if *count != u32::MAX => st.serialize_field("count", count)?,
             SacrificeRequirement::ObjectCount { .. }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Aggregate { .. }
             | SacrificeRequirement::All => {
                 st.serialize_field("requirement", &self.requirement)?;
@@ -22024,6 +22161,8 @@ pub enum AbilityCost {
         #[serde(default = "default_say_repetitions")]
         repetitions: u32,
     },
+    /// CR 607.2d: reveal this incarnation’s unrevealed linked opponent as an activation cost.
+    RevealChosenOpponent,
     Sacrifice(SacrificeCost),
     /// CR 119.4: Pay life as an activation or additional cost. `amount` is a
     /// `QuantityExpr` so dynamic references (e.g.
@@ -22316,6 +22455,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool 
 
     match cost {
         // Un-card: "you may say \"...\". If you do" is a direct optional payment.
+        AbilityCost::RevealChosenOpponent => false,
         AbilityCost::SayPhrase { .. } => true,
         AbilityCost::Mana { cost } => !cost.has_x(),
         AbilityCost::Discard {
@@ -22385,6 +22525,7 @@ pub fn is_direct_resolution_optional_payment_branch(cost: &AbilityCost) -> bool 
 pub fn supported_at_resolution(cost: &AbilityCost) -> bool {
     use crate::types::ability::{BeholdCostAction, CardSelectionMode, DiscardSelfScope};
     match cost {
+        AbilityCost::RevealChosenOpponent => false,
         AbilityCost::Mana { .. }
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::PayLife { .. }
@@ -22552,6 +22693,7 @@ macro_rules! define_ability_cost_quantity_walk {
             AbilityCost::Mana { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -22603,6 +22745,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -22798,6 +22941,7 @@ impl AbilityCost {
             // CR 701.26a/b: tap/untap are status changes, not zone changes.
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::TapCreatures { .. }
             | AbilityCost::Exert
@@ -22867,6 +23011,7 @@ impl AbilityCost {
             // cannot settle it — it must still simulate.
             | AbilityCost::ExileWithAggregate { .. }
             | AbilityCost::TapCreatures { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::RemoveCounter { .. }
             | AbilityCost::PayEnergy { .. }
@@ -22989,6 +23134,7 @@ impl AbilityCost {
             // `CostNotPayableNow` tells the player.
             AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Mana { .. }
             | AbilityCost::ManaDynamic { .. }
@@ -23040,6 +23186,7 @@ impl AbilityCost {
             // the per-counter expansion only raises the repetition count and the
             // ordinary unless-payment prompt pays it for an opted-in player.
             | AbilityCost::SayPhrase { .. } => true,
+            AbilityCost::RevealChosenOpponent => false,
             // CR 702.24a: Thought Lash-style "exile the top card of your
             // library" is payable as a deterministic top-library cost. Other
             // exile costs still need interactive object selection and stay
@@ -23257,7 +23404,7 @@ impl AbilityCost {
             AbilityCost::Tap => vec![CostCategory::TapsSelf],
             AbilityCost::Untap => vec![CostCategory::UntapsSelf],
             // Un-card: saying a phrase pays no resource, so it has no cost category.
-            AbilityCost::SayPhrase { .. } => Vec::new(),
+            AbilityCost::SayPhrase { .. } | AbilityCost::RevealChosenOpponent => Vec::new(),
             AbilityCost::Loyalty { .. } => vec![CostCategory::PaysLoyalty],
             AbilityCost::Sacrifice(_) => {
                 vec![CostCategory::SacrificesPermanent]
@@ -23358,6 +23505,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::Sacrifice(_)
@@ -23411,23 +23559,23 @@ impl AbilityCost {
     }
 
     /// CR 118.3 + CR 702.29a: Returns `true` when paying this cost consumes the
-    /// ability's *source* card — i.e. the source card is discarded to pay the
-    /// cost itself. Used by the UI to decide that a lone legal action must be
+    /// ability's *source* card — i.e. the source card is discarded or the
+    /// source permanent is sacrificed to pay the cost itself. Used by the UI
+    /// to decide that a lone legal action must be
     /// confirmed rather than auto-dispatched on a single tap: firing such an
     /// ability silently destroys a card the player may have intended to play
     /// (cycling discards the card — CR 702.29a; Channel likewise).
     ///
     /// `Composite` / `OneOf` recurse and OR over sub-costs, mirroring
     /// `categories()`. Costs that consume *other* permanents/cards
-    /// (`Discard { self_scope: FromHand }`, `Sacrifice`, `Exile`, `Mill`, etc.)
-    /// return `false` — they do not destroy the source. (A self-only
-    /// `Sacrifice` would also qualify, but no `TargetFilter` self-only
-    /// predicate exists today; cycling — issue #506 — is `Discard`-based and
-    /// fully covered.)
+    /// (`Discard { self_scope: FromHand }`, non-self `Sacrifice`, `Exile`,
+    /// `Mill`, etc.) return `false`. An explicit `TargetFilter::SelfRef`
+    /// sacrifice always consumes the source, including fetch lands.
     pub fn consumes_source(&self) -> bool {
         match self {
             // Cycling, Channel: "Discard this card" as a cost.
             AbilityCost::Discard { self_scope, .. } => self_scope.is_source_card(),
+            AbilityCost::Sacrifice(sacrifice) => matches!(sacrifice.target, TargetFilter::SelfRef),
             AbilityCost::Composite { costs } | AbilityCost::OneOf { costs } => {
                 costs.iter().any(AbilityCost::consumes_source)
             }
@@ -23440,10 +23588,9 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
-            | AbilityCost::Sacrifice(_)
-
             | AbilityCost::PayLife { .. }
             | AbilityCost::Exile { .. }
             // CR 702.167a: Craft's materials exile OTHER objects; the source's
@@ -23498,6 +23645,7 @@ impl AbilityCost {
             | AbilityCost::ManaDynamic { .. }
             | AbilityCost::Tap
             | AbilityCost::Untap
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Loyalty { .. }
             | AbilityCost::PayLife { .. }
@@ -25363,6 +25511,10 @@ pub enum DigSource {
     #[default]
     Library,
     PriorLook,
+    /// CR 701.20e + CR 701.20a: a fresh PRIVATE library look, followed by
+    /// publicly revealing only the selected card before moving it. Distinct
+    /// from a whole-pile public Reveal and a plain private look.
+    LibraryRevealChosen,
 }
 
 impl DigSource {
@@ -25670,6 +25822,9 @@ pub enum ChooseOneOfKind {
     /// CR 701.55a: the printed villainous-choice instruction ("… faces a
     /// villainous choice — A, or B").
     Villainous,
+    /// CR 706.2 + CR 608.2d: assign two kept die results to two instructions.
+    /// Snapshot the results before the response so later effects cannot overwrite them.
+    AssignTwoDiceResults,
 }
 
 impl ChooseOneOfKind {
@@ -27114,6 +27269,10 @@ pub enum Effect {
         /// are chosen by the effect at resolution, not by target declaration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_filter: Option<TargetFilter>,
+        /// CR 303.4i + CR 608.2c: one token copy entering attached to each
+        /// member of a described host population (not targets or donor set).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attachment_hosts: Option<TargetFilter>,
         /// CR 508.4: Token enters the battlefield attacking (not declared as attacker).
         #[serde(default)]
         enters_attacking: bool,
@@ -27763,6 +27922,8 @@ pub enum Effect {
             skip_serializing_if = "is_default_search_zones"
         )]
         source_zones: Vec<Zone>,
+        #[serde(default, skip_serializing_if = "SearchZoneSelection::is_all")]
+        zone_selection: SearchZoneSelection,
         /// What cards can be found.
         filter: TargetFilter,
         /// How many cards to find (usually 1). `QuantityExpr` so the count can be
@@ -29531,10 +29692,22 @@ pub enum Effect {
     /// Reversal) reuse the same filter on both slots. Resolution reads exactly two
     /// `TargetRef::Object` entries from `ability.targets`. CR 701.12b: same controller →
     /// no effect. All-or-nothing semantics.
+    /// The additional player-pair shape (Controller + DeclaredPlayer) is the
+    /// reciprocal creature-control instruction: both current-controller
+    /// populations exchange controllers until end of turn and gain haste,
+    /// and either population may be empty. Its prior TargetOnly node owns
+    /// the sole announced target. It does not claim object target slots.
     ExchangeControl {
         #[serde(default = "default_target_filter_any")]
         target_a: TargetFilter,
         #[serde(default = "default_target_filter_any")]
+        target_b: TargetFilter,
+    },
+    /// CR 608.2c + CR 701.21a: two linked targets; sacrifice the battlefield
+    /// permanent and return the graveyard card simultaneously if both are legal.
+    /// The battlefield controller must own the graveyard card.
+    SacrificeAndReturn {
+        target_a: TargetFilter,
         target_b: TargetFilter,
     },
     /// CR 115.7: Change the target(s) of a spell or ability on the stack.
@@ -30248,11 +30421,12 @@ pub fn effect_bound_filter_matches(effect: &Effect, pred: fn(&TargetFilter) -> b
         }
     }
     if let Effect::CopyTokenOf {
-        source_filter: Some(filter),
+        source_filter,
+        attachment_hosts,
         ..
     } = effect
     {
-        if pred(filter) {
+        if source_filter.as_ref().is_some_and(pred) || attachment_hosts.as_ref().is_some_and(pred) {
             return true;
         }
     }
@@ -32170,7 +32344,8 @@ pub fn relative_controller_kind(
 /// generic companion verdict is the correct one, unchanged.
 pub fn paired_subject_filters(effect: &Effect) -> Option<[&TargetFilter; 2]> {
     match effect {
-        Effect::ExchangeControl { target_a, target_b } => Some([target_a, target_b]),
+        Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b } => Some([target_a, target_b]),
         Effect::ExchangeLifeTotals { player_a, player_b } => Some([player_a, player_b]),
         _ => None,
     }
@@ -32438,6 +32613,7 @@ fn quantity_ref_recipient_read_with(
         | QuantityRef::TriggeringScryLookCount
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
@@ -32475,8 +32651,9 @@ fn quantity_ref_recipient_read_with(
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => RecipientRead::Unread,
@@ -32753,6 +32930,7 @@ fn filter_prop_recipient_read(prop: &FilterProp) -> RecipientRead {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -32762,6 +32940,7 @@ fn filter_prop_recipient_read(prop: &FilterProp) -> RecipientRead {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -33005,6 +33184,7 @@ fn filter_prop_protection_read(prop: &FilterProp) -> ProtectionSourceRead {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -33016,6 +33196,7 @@ fn filter_prop_protection_read(prop: &FilterProp) -> ProtectionSourceRead {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -33924,9 +34105,20 @@ pub enum VoteTally {
     /// tally for that choice. The historical default.
     #[default]
     PerVote,
+    /// CR 608.2c: Resolve each tally as one aggregate instruction, in order.
+    /// Fixed-size zone selections scale their size by the tally. A dynamic
+    /// count-bearing instruction still runs with a zero tally.
+    OrderedAggregates,
     /// Card-defined top-tally selection (the vote procedure is CR 701.38a; the
     /// winner-selection is card text). `tie` parameterizes winner cardinality.
     TopVotes { tie: TieResolution },
+    /// Votes for players; each received opponent ballot produces the printed
+    /// damage batch to that opponent and their creatures, then the controller
+    /// draws once per ballot they received (Mob Verdict).
+    ReceivedDamageAndDraw {
+        damage_per_vote: u32,
+        cards_per_vote: u32,
+    },
 }
 
 /// CR 701.38b: What an `Effect::Vote`'s listed choices are. Orthogonal to
@@ -33938,6 +34130,9 @@ pub enum VoteSubject {
     /// CR 701.38b: vote among the static `choices` words (existing behavior).
     #[default]
     Named,
+    /// Vote for any other living player. The eligible set changes by voter;
+    /// the stable candidate slots preserve the identity of previous ballots.
+    OtherPlayers,
     /// CR 701.38b: vote among objects matching `candidate_filter`, enumerated
     /// at resolution. `outcome_template` resolves once per winning object with
     /// that object injected as its single target (see
@@ -36043,6 +36238,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -36300,6 +36496,7 @@ impl Effect {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -36888,6 +37085,7 @@ impl Effect {
             | Effect::MadnessCast { .. }
             | Effect::GiftDelivery { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             // CR 115.1d + CR 115.1: the source set and the recipient are surfaced
             // as dual target slots by `ability_utils::collect_target_slots` (the
             // "up to two" sources slot is driven by the ability's `multi_target`
@@ -37420,6 +37618,7 @@ impl Effect {
             | Effect::MadnessCast { .. }
             | Effect::GiftDelivery { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::EachDealsDamageEqualToPower { .. }
             | Effect::EachSourceDealsDamage {
                 recipient:
@@ -38111,6 +38310,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::Exploit { .. }
@@ -38363,6 +38563,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::EpicCopy { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExileFaceDownPile { .. }
@@ -39208,6 +39409,7 @@ macro_rules! define_effect_quantity_walk {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::ManifestDread
             | Effect::TurnFaceUp { .. }
@@ -39563,6 +39765,7 @@ macro_rules! define_nested_definition_walk {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -39845,6 +40048,7 @@ impl Effect {
             | Effect::DraftFromSpellbook { .. }
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExileFromTopUntil { .. }
@@ -40123,6 +40327,7 @@ impl Effect {
             | Effect::DraftFromSpellbook { .. }
             | Effect::Endure { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ExchangeLifeWithStat { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::ExileFromTopUntil { .. }
@@ -40401,6 +40606,7 @@ pub fn effect_variant_name(effect: &Effect) -> &str {
         Effect::Detain { .. } => "Detain",
         Effect::SetRoomDoorLock { .. } => "SetRoomDoorLock",
         Effect::ExchangeControl { .. } => "ExchangeControl",
+        Effect::SacrificeAndReturn { .. } => "SacrificeAndReturn",
         Effect::ChangeTargets { .. } => "ChangeTargets",
         Effect::Incubate { .. } => "Incubate",
         Effect::Amass { .. } => "Amass",
@@ -40668,6 +40874,7 @@ pub enum EffectKind {
     Detain,
     SetRoomDoorLock,
     ExchangeControl,
+    SacrificeAndReturn,
     ChangeTargets,
     Incubate,
     Amass,
@@ -40968,6 +41175,7 @@ impl From<&Effect> for EffectKind {
             Effect::Detain { .. } => EffectKind::Detain,
             Effect::SetRoomDoorLock { .. } => EffectKind::SetRoomDoorLock,
             Effect::ExchangeControl { .. } => EffectKind::ExchangeControl,
+            Effect::SacrificeAndReturn { .. } => EffectKind::SacrificeAndReturn,
             Effect::ChangeTargets { .. } => EffectKind::ChangeTargets,
             Effect::Incubate { .. } => EffectKind::Incubate,
             Effect::Amass { .. } => EffectKind::Amass,
@@ -43345,8 +43553,8 @@ impl AbilityDefinition {
     }
 
     /// Derived (not stored): `true` when this ability's cost consumes the
-    /// source card — its cost discards the card itself (cycling, Channel; see
-    /// `AbilityCost::consumes_source`). Computed on demand from `cost`, the
+    /// source card — its cost discards the card itself (cycling, Channel) or
+    /// sacrifices the source permanent (see `AbilityCost::consumes_source`). Computed on demand from `cost`, the
     /// single source of truth — never cached, never a struct field.
     ///
     /// Used only by the UI (via the `consumes_source` serialization key emitted
@@ -44139,6 +44347,8 @@ pub enum AbilityCondition {
     SpellCastWithVariantThisTurn {
         variant: crate::types::game_state_kinds::CastingVariant,
     },
+    /// CR 601.2a, 602.2 and 608.2h: controller cast a spell from a graveyard or activated a card's ability in a graveyard this turn, evaluated at resolution.
+    ControllerCastOrActivatedFromGraveyardThisTurn,
     /// CR 500.8 + CR 506.1 + CR 608.2c: "if it's the first combat phase of the turn".
     /// Gates a follow-up effect on whether this is the first combat phase started this turn.
     FirstCombatPhaseOfTurn,
@@ -44366,6 +44576,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -44466,6 +44677,7 @@ impl AbilityCondition {
             | AbilityCondition::HasObjectTarget
             | AbilityCondition::IsYourTurn
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::FirstCombatPhaseOfTurn
             | AbilityCondition::FirstEndStepOfTurn
@@ -44614,6 +44826,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -44698,6 +44911,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
             | AbilityCondition::ConditionInstead { .. }
@@ -44859,6 +45073,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -44934,6 +45149,7 @@ impl AbilityCondition {
             | AbilityCondition::ControllerControlsMatching { .. }
             | AbilityCondition::ControllerControlledMatchingAsCast { .. }
             | AbilityCondition::WasStartingPlayer { .. }
+            | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
             | AbilityCondition::SpellCastWithVariantThisTurn { .. }
             | AbilityCondition::ZoneChangedThisWay { .. }
             | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -46422,6 +46638,8 @@ pub enum ReplacementCondition {
     /// (`ProposedEvent::AddCounter` via its `CounterPlacement`, or the add
     /// stage of `ProposedEvent::MoveCounter`).
     EffectCausedPlacement,
+    /// CR 728.1: only the radiation instruction's life loss.
+    LifeLossFromRadiation,
     /// CR 614.1a + CR 702.43a: Replacement applies only to an object counter placement proposed by a resolving ability whose keyword origin is `tag` (Zabaz, the Glimmerwasp: "If a modular triggered ability would put one or more +1/+1 counters on ..."). RUNTIME-evaluated by `evaluate_replacement_condition` against `CounterPlacement::Object::ability_tag`, which is snapshotted at proposal and survives modification by other replacements (CR 616.1f + CR 616.2). Player, energy, and `MoveCounter` placements carry no origin and never match.
     PlacementByTaggedAbility { tag: AbilityTag },
     /// CR 500.7 + CR 614.10: Replacement applies only when the triggering
@@ -46591,6 +46809,7 @@ impl ReplacementCondition {
             | Self::DealtDamageThisTurnBySource { .. }
             | Self::EventSourceControlledBy { .. }
             | Self::EffectCausedDiscard
+            | Self::LifeLossFromRadiation
             | Self::EffectCausedPlacement
             | Self::PlacementByTaggedAbility { .. }
             | Self::OnlyExtraTurn
@@ -47010,6 +47229,8 @@ pub enum DamageReceivedGrouping {
     /// player") fires once for each damaged player.
     #[serde(alias = "PerPlayerRecipient")]
     PerRecipient,
+    /// One simultaneous occurrence per controller of the matching damage sources.
+    PerSourceController,
 }
 
 impl DamageReceivedGrouping {
@@ -50198,6 +50419,7 @@ pub fn expiry_from_duration(duration: Option<&Duration>) -> ReplacementDurationE
         Some(Duration::ForAsLongAs { .. })
         | Some(Duration::UntilSourceExilesAnotherCard)
         | Some(Duration::UntilOpponentBecomesMonarch)
+        | Some(Duration::UntilTargetLeavesPlay { .. })
         | Some(Duration::Permanent) => ReplacementDurationExpiry::Unsupported,
         // CR 611.2a: the event deadline is ended by the spell-cast expiry in
         // `casting_costs`, which ends transient continuous effects only; no
@@ -51363,6 +51585,7 @@ mod tests {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         }
     }
@@ -54573,6 +54796,28 @@ mod tests {
         assert_eq!(cycling_json["consumes_source"], serde_json::json!(true));
         let benign_json = serde_json::to_value(&tap_only).unwrap();
         assert!(benign_json.get("consumes_source").is_none());
+
+        // Self-sacrifice is a typed cost, not a mandatory enter trigger.
+        // Exercise the same wire representation as existing imported cards.
+        let fetch_cost: AbilityCost = serde_json::from_value(serde_json::json!({
+            "type": "Composite", "costs": [
+                {"type": "Tap"},
+                {"type": "Sacrifice", "target": {"type": "SelfRef"}, "count": 1}
+            ]
+        })).unwrap();
+        assert!(fetch_cost.consumes_source());
+        let fetch = AbilityDefinition {
+            cost: Some(fetch_cost),
+            ..tap_only.clone()
+        };
+        let fetch_json = serde_json::to_value(&fetch).unwrap();
+        assert_eq!(fetch_json["consumes_source"], serde_json::json!(true));
+        let restored: AbilityDefinition = serde_json::from_value(fetch_json).unwrap();
+        assert!(restored.consumes_source());
+        let other_sacrifice: AbilityCost = serde_json::from_value(serde_json::json!({
+            "type": "Sacrifice", "target": {"type": "Any"}, "count": 1
+        })).unwrap();
+        assert!(!other_sacrifice.consumes_source());
     }
 
     #[test]

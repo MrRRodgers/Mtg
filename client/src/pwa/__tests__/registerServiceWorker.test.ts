@@ -185,6 +185,65 @@ describe("registerServiceWorker connectivity lifecycle", () => {
     expect(swRegistration.update).toHaveBeenCalledTimes(1);
   });
 
+  it("does not probe or reload a local game after fullscreen/background return; checks once after the match", async () => {
+    const entry = await readyRegistration();
+    const { useGameStore } = await import("../../stores/gameStore");
+    useGameStore.setState({ gameMode: "ai", gameId: "local-test", adapter: null, gameState: null });
+    const { checkForServiceWorkerUpdate, updateToLatestBuild, reloadIfNoLiveGame } = await import("../registerServiceWorker");
+    try {
+      for (let i = 0; i < 3; i++) document.dispatchEvent(new Event("visibilitychange"));
+      expect(checkForServiceWorkerUpdate()).toBe(true);
+      await expect(updateToLatestBuild({ deadlineMs: 100 })).resolves.toBe("manual");
+      expect(reloadIfNoLiveGame()).toBe(false);
+      expect(entry.update).toHaveBeenCalledTimes(1);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+      useGameStore.setState({ gameMode: null, gameId: null, gameState: null, adapter: null });
+      await vi.waitFor(() => expect(entry.update).toHaveBeenCalledTimes(2));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      useGameStore.setState({ gameMode: null, gameId: null, gameState: null, adapter: null });
+    }
+  });
+
+  it("guards an external controller replacement while a local game is live", async () => {
+    const store = (await import("../../stores/gameStore")).useGameStore;
+    const container = Object.assign(new EventTarget(), { controller: { scriptURL: "/sw.js" } });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
+    const options = await register();
+    options.onRegisteredSW("/sw.js", registration());
+    store.setState({ gameMode: "ai", gameId: "live", adapter: null, gameState: null });
+    try {
+      container.controller = { scriptURL: "/sw.js" };
+      container.dispatchEvent(new Event("controllerchange"));
+      expect(reload).not.toHaveBeenCalled();
+      store.setState({ gameMode: null, gameId: null });
+      expect(reload).toHaveBeenCalledOnce();
+      options.onNeedReload();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      store.setState({ gameMode: null, gameId: null });
+    }
+  });
+
+  it("defers an already-activated worker's reload until a solo game ends", async () => {
+    const { useGameStore } = await import("../../stores/gameStore");
+    await readyRegistration();
+    const options = mocks.registerSW.mock.calls[0][0] as ServiceWorkerOptions;
+    useGameStore.setState({ gameMode: "local", gameId: "local-test", adapter: null, gameState: null });
+    try {
+      options.onNeedReload();
+      expect(reload).not.toHaveBeenCalled();
+      expect(mocks.status.value).toBe("deferred");
+      expect(mocks.markPendingAutoUpdate).not.toHaveBeenCalled();
+      useGameStore.setState({ gameMode: null, gameId: null });
+      expect(reload).toHaveBeenCalledOnce();
+      expect(mocks.markPendingAutoUpdate).toHaveBeenCalledOnce();
+    } finally {
+      useGameStore.setState({ gameMode: null, gameId: null, gameState: null, adapter: null });
+    }
+  });
+
   it("retries one failed registration after reconnect while the first attempt was unresolved", async () => {
     const first = await register();
     transitionOffline(true);
@@ -744,6 +803,18 @@ describe("registerServiceWorker connectivity lifecycle", () => {
 
         vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ build: "other" }));
         await expect(checkDeployedBuild()).resolves.toBe("stale");
+      });
+
+      it("fetches build identity within the deployed base path", async () => {
+        vi.stubEnv("BASE_URL", "/Mtg/");
+        try {
+          const { checkDeployedBuild } = await updater();
+          vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ build: "testhash" }));
+          await expect(checkDeployedBuild()).resolves.toBe("current");
+          expect(fetch).toHaveBeenCalledWith("/Mtg/build.json", expect.objectContaining({ cache: "no-store" }));
+        } finally {
+          vi.unstubAllEnvs();
+        }
       });
 
       it.each([

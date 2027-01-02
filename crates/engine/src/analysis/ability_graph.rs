@@ -1525,6 +1525,7 @@ fn effect_projection(effect: &Effect, scope: &NodeScope) -> Projection {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -2432,7 +2433,7 @@ fn fold_cost(acc: &mut NodeAcc, cost: &AbilityCost, scope: &NodeScope) {
         | AbilityCost::ManaDynamic { printed: Some(cost), .. }
         | AbilityCost::Waterbend { cost } => sink_mana_cost(acc, cost),
         // Un-card: saying a phrase consumes and produces nothing on any axis.
-        AbilityCost::SayPhrase { .. } => {}
+        AbilityCost::SayPhrase { .. } | AbilityCost::RevealChosenOpponent => {}
         AbilityCost::ManaDynamic { printed: None, .. } => acc.net.mana[COLORLESS_INDEX] -= 1,
         AbilityCost::NinjutsuFamily { mana_cost, .. } => sink_mana_cost(acc, mana_cost),
         // CR 701.26a/b: tap costs consume / untap costs produce untapped state.
@@ -4651,6 +4652,7 @@ mod tests {
                 tapped: false,
                 count: fixed(3),
                 extra_keywords: Vec::new(),
+                attachment_hosts: None,
                 additional_modifications: Vec::new(),
             },
             Effect::CreateTokenCopyFromPool {

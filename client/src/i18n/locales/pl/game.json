@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Poprzednie wybory",
     "declined": "Nie wybrano obiektu",
-    "object": "Obiekt nr {{id}}"
+    "object": "Obiekt nr {{id}}",
+    "chosenBy": "Wybrany przez {{count}}"
   },
   "playerLatency": {
     "host": "Host",
@@ -222,6 +223,9 @@
       "title": "Wybrane",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Gracz {{id}}",
+      "secretOpponent": "Tajny przeciwnik (tylko ty): {{player}}",
+      "revealedOpponent": "Ujawniony przeciwnik: {{player}}",
+      "repeatedSecretHouseRule": "Reguła domowa dla powtórzonych tajnych wyborów (nieoficjalna): ujawnij wszystkie swoje wybory raz; wygnaj jedną atakującą cię istotę, jeśli kontroluje ją któryś wybrany przeciwnik.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Nieznane",
       "kind": {
@@ -2669,6 +2673,7 @@
       "cardName": "Nazwij kartę",
       "landType": "Wybierz typ ziemi",
       "opponent": "Wybierz przeciwnika",
+      "secretOpponent": "Wybierz potajemnie przeciwnika",
       "player": "Wybierz gracza",
       "twoColors": "Wybierz dwa kolory",
       "numberRange": "Wybierz liczbę",
@@ -2719,6 +2724,7 @@
     "replacementChoices": "Wybory zastępowania ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "Zobacz całą kartę",
     "holdForFullCard": "Przytrzymaj, aby zobaczyć całą kartę"
   },
   "entryPayment": {

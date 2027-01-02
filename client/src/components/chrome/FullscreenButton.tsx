@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isDesktopTauri, isTauri } from "../../services/platform";
+import { setBrowserFullscreen } from "../../services/matchFullscreen";
 
 function EnterFullscreenIcon({ className }: { className?: string }) {
   return (
@@ -20,12 +21,14 @@ function ExitFullscreenIcon({ className }: { className?: string }) {
 }
 
 interface FullscreenButtonProps {
-  variant: "chrome" | "game";
+  variant: "chrome" | "game" | "targeting";
 }
 
 export function FullscreenButton({ variant }: FullscreenButtonProps) {
   const { t } = useTranslation();
   const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement);
+  const [pending, setPending] = useState(false);
+  const transition = useRef(false);
   const desktopTauri = isDesktopTauri();
   const unknownOrMobileTauri = isTauri() && !desktopTauri;
 
@@ -72,11 +75,27 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
     function onChange() {
       setIsFullscreen(!!document.fullscreenElement);
     }
+    // Android may leave fullscreen through the system Back button, or
+    // resume a page after Chrome hid its window. Re-read browser truth rather
+    // than retaining an icon/state from the previous viewport.
+    const onVisible = () => { if (!document.hidden) onChange(); };
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onChange);
+    };
   }, [desktopTauri, unknownOrMobileTauri]);
 
   const toggle = useCallback(async () => {
+    // Don't overlap requestFullscreen/exitFullscreen while Android is still
+    // changing the native window surface. A second tap must not issue a
+    // contradictory transition before Chrome settles the first.
+    if (transition.current) return;
+    transition.current = true;
+    setPending(true);
     try {
       if (desktopTauri) {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -89,13 +108,13 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
 
       if (unknownOrMobileTauri) return;
 
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else {
-        await document.documentElement.requestFullscreen();
-      }
+      await setBrowserFullscreen(!document.fullscreenElement);
     } catch (error) {
       console.warn("[phase.rs] Could not toggle fullscreen.", error);
+    } finally {
+      if (!desktopTauri && !unknownOrMobileTauri) setIsFullscreen(!!document.fullscreenElement);
+      transition.current = false;
+      setPending(false);
     }
   }, [desktopTauri, unknownOrMobileTauri]);
 
@@ -104,10 +123,37 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
 
   if (unknownOrMobileTauri) return null;
 
+  if (variant === "targeting") {
+    // The nonmodal targeting banner shares the painted board surface. Give
+    // fullscreen a real 44px button inside the banner, not a tap-through
+    // overlay or a hit test that could select the card beneath the control.
+    if (desktopTauri || typeof document.documentElement.requestFullscreen !== "function"
+      || document.fullscreenEnabled === false) return null;
+    return (
+      <button
+        type="button"
+        data-targeting-fullscreen=""
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          void toggle();
+        }}
+        disabled={pending}
+        className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/20 bg-gray-900 text-gray-200 touch-manipulation hover:bg-gray-800"
+        aria-label={label}
+        title={label}
+      >
+        <Icon className="h-5 w-5" />
+      </button>
+    );
+  }
+
   if (variant === "game") {
     return (
       <button
         onClick={() => void toggle()}
+        disabled={pending}
         className="flex h-7 w-7 items-center justify-center rounded-md bg-white/6 text-gray-400 transition-colors hover:bg-white/10 hover:text-gray-200"
         aria-label={label}
         title={label}
@@ -120,6 +166,7 @@ export function FullscreenButton({ variant }: FullscreenButtonProps) {
   return (
     <button
       onClick={() => void toggle()}
+      disabled={pending}
       className="flex min-h-9 min-w-9 items-center justify-center rounded-[12px] border border-white/12 bg-black/18 text-white/46 backdrop-blur-sm transition-colors hover:text-white/72"
       aria-label={label}
       title={label}

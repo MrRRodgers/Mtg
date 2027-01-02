@@ -12,7 +12,6 @@ import { ChromeControls } from "./ChromeControls";
 import { OfflineModeBadge } from "./OfflineModeBadge";
 import { Rail } from "./Rail";
 import { DraftShellChromeProvider, ShellProvider, ShellSettingsProvider, type DraftShellChromeConfig } from "./ShellContext";
-import { SocialBar } from "./SocialBar";
 import { StatusBanner } from "./StatusBanner";
 import { TabBar } from "./TabBar";
 import { HomeIcon } from "./navIcons";
@@ -180,8 +179,6 @@ export function AppShell() {
                     flow={draftChromeConfig.progressVariant}
                   />
                 </div>
-              ) : !responsiveDraftChrome ? (
-                <div className="pointer-events-auto"><SocialBar /></div>
               ) : null}
             </div>
             <OfflineModeBadge />

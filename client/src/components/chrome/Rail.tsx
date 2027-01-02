@@ -8,9 +8,8 @@ import { usePreferencesStore } from "../../stores/preferencesStore";
 
 /**
  * Desktop navigation rail (≥820px). Logo → the five primary destinations, and a
- * footer with Settings and the build/version chip. Social badges live in the
- * shell's top-left SocialBar (not the rail). Hidden below 820px, where TabBar +
- * SocialBar take over.
+ * footer with Settings and the build/version chip. Hidden below 820px, where
+ * TabBar provides navigation.
  */
 interface RailProps {
   onSettings: (launcher: HTMLButtonElement) => void;
@@ -42,8 +41,8 @@ export function Rail({ onSettings, onWhatsNew, hasUnread }: RailProps) {
         aria-label={t("nav.home")}
       >
         <img
-          src="/logo_only.webp"
-          alt="phase.rs"
+          src={`${import.meta.env.BASE_URL}commander-table.svg`}
+          alt="Commander Table"
           className="w-10 [@media(max-height:540px)]:w-8"
         />
       </button>
@@ -97,7 +96,7 @@ export function Rail({ onSettings, onWhatsNew, hasUnread }: RailProps) {
           onClick={(event) => onSettings(event.currentTarget)}
           className="flex w-full flex-col items-center gap-1 rounded-[9px] border border-transparent px-1 py-2 text-fg-meta transition-colors hover:border-white/[0.08] hover:bg-white/[0.035] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35 [@media(max-height:540px)]:py-1"
         >
-          <img src="/icons/sections/settings.png" alt="" aria-hidden="true" draggable={false} className="h-6 w-6 opacity-50" />
+          <img src={`${import.meta.env.BASE_URL}icons/sections/settings.png`} alt="" aria-hidden="true" draggable={false} className="h-6 w-6 opacity-50" />
           <span className="text-[10.5px] font-semibold tracking-[0.02em]">{t("nav.settings")}</span>
         </button>
 

@@ -1530,6 +1530,7 @@ fn count_matching_trigger_event_subjects(
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -1585,6 +1586,7 @@ fn count_matching_trigger_event_subjects(
         | GameEvent::VoteCast { .. }
         | GameEvent::CardNamed { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::CardPredicateGuessMade { .. }
@@ -3022,7 +3024,15 @@ pub(super) fn attack_firings(
         .as_ref()
         .filter(|filter| filter.is_player_scope());
     let names_opponent_set = player_led_attack_names_opponent_set(trigger);
-    if let Some(filter) = player_scope.filter(|_| !trigger.batched || names_opponent_set) {
+    // CR 508.3d/e: a player-led one-or-more attack at the source's
+    // controller carries all creatures attacking that player, once per actor.
+    // Do not narrow the event context to a single one of those attackers.
+    let names_controller = trigger.batched
+        && trigger.valid_target == Some(TargetFilter::Controller)
+        && trigger.attack_target_filter == Some(crate::types::triggers::AttackTargetFilter::Player);
+    if let Some(filter) =
+        player_scope.filter(|_| !trigger.batched || names_opponent_set || names_controller)
+    {
         use crate::types::triggers::AttackTargetFilter;
 
         // CR 508.3d + CR 508.3e + CR 805.10b: a combined declaration can contain

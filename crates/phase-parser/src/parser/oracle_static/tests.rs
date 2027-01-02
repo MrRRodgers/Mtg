@@ -3565,6 +3565,15 @@ fn cant_be_sacrificed_static_splits_from_grant() {
         cant.affected.is_some(),
         "CantBeSacrificed companion must have an affected set"
     );
+    let attack = defs
+        .iter()
+        .find(|d| d.mode == StaticMode::CantAttack)
+        .expect("comma-separated scoped attack restriction must survive the sacrifice tail");
+    assert_eq!(attack.affected, continuous.affected);
+    assert_eq!(
+        attack.attack_defended,
+        Some(crate::types::triggers::AttackTargetFilter::PlayerOrPlaneswalker)
+    );
 }
 
 /// CR 701.21: A simple pump compounded with the sacrifice prohibition also
@@ -7381,7 +7390,7 @@ fn static_this_spell_cost_less_for_each_energy_paid_or_lost_this_turn() {
 #[test]
 fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
     for line in [
-        "This spell costs {1} less to cast for each counter among players and permanents.",
+        "This spell costs {1} less to cast for each counter among players and permanents you control.",
         "This spell costs {1} less to cast for each opponent you're attacking.",
     ] {
         let def = parse_static_line(line);
@@ -7408,6 +7417,24 @@ fn static_cost_reduction_with_unreadable_for_each_count_fails_closed() {
         ),
         "readable count must still parse, got {readable:?}"
     );
+}
+
+#[test]
+fn static_lumbering_megasloth_counts_players_and_permanents() {
+    let def = parse_static_line(
+        "This spell costs {1} less to cast for each counter among players and permanents.",
+    )
+    .expect("counter census cost reduction");
+    assert!(matches!(
+        def.mode,
+        StaticMode::ModifyCost {
+            mode: CostModifyMode::Reduce,
+            amount: ManaCost::Cost { generic: 1, .. },
+            dynamic_count: Some(QuantityRef::AllPlayerAndPermanentCounters),
+            ..
+        }
+    ));
+    assert!(matches!(def.affected, Some(TargetFilter::SelfRef)));
 }
 
 /// CR 601.2f: the type-phrase fallback must consume the WHOLE count clause. A
@@ -31109,11 +31136,7 @@ fn static_tardis_bay_post_timing_mv_qualifier_declined_to_existing() {
 }
 
 #[test]
-fn static_rain_of_riches_treasure_qualifier_declined_to_existing() {
-    // CR 601.2f: Rain of Riches — "that mana from a Treasure was spent to cast" is
-    // unrepresentable and sits in the post-timing discarded region. The trailing-
-    // residue guard declines the gated form (no Treasure-blind gate); the existing
-    // gateless static is preserved (unchanged-broken, not regressed).
+fn static_rain_of_riches_treasure_qualifier_is_preserved() {
     let def = parse_static_line(
         "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade.",
     )
@@ -31121,12 +31144,32 @@ fn static_rain_of_riches_treasure_qualifier_declined_to_existing() {
     assert_eq!(
         def.mode,
         StaticMode::CastWithKeyword {
-            keyword: Keyword::Cascade,
+            keyword: Keyword::Cascade
         }
     );
-    assert_eq!(
-        def.condition, None,
-        "unrepresentable Treasure qualifier must fall through to the gateless static"
+    let Some(TargetFilter::Typed(affected)) = def.affected else {
+        panic!("expected a Treasure-mana spell filter");
+    };
+    assert!(affected
+        .properties
+        .contains(&FilterProp::PaidWithTreasureMana));
+    let Some(StaticCondition::QuantityComparison {
+        lhs:
+            QuantityExpr::Ref {
+                qty:
+                    QuantityRef::SpellsCast {
+                        filter: Some(filter),
+                        ..
+                    },
+            },
+        comparator: Comparator::EQ,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }) = def.condition
+    else {
+        panic!("expected first qualifying cast history gate");
+    };
+    assert!(
+        matches!(filter, TargetFilter::Typed(tf) if tf.properties.contains(&FilterProp::PaidWithTreasureMana))
     );
 }
 
@@ -49019,4 +49062,60 @@ fn spell_cost_and_cant_be_countered_line_fails_closed_on_untyped_half() {
             "must fail closed: {line}"
         );
     }
+}
+
+
+#[test]
+fn drach_nyen_attachment_power_reads_all_linked_exile_cards() {
+    use crate::types::ability::{AggregateFunction, CardTypeSetSource, ObjectProperty};
+    let def = parse_static_line(
+        "Equipped creature has menace and gets +X/+0, where X is the exiled card's power.",
+    )
+    .expect("equipment static must parse");
+    assert!(def.affected.as_ref().is_some_and(TargetFilter::contains_source_attachment_host));
+    let power = def.modifications.iter().find_map(|modification| match modification {
+        ContinuousModification::AddDynamicPower { value } => Some(value),
+        _ => None,
+    }).expect("linked dynamic power modifier");
+    let QuantityExpr::ClampMin { inner, minimum: 0 } = power else {
+        panic!("expected signed adjustment clamp, got {power:?}");
+    };
+    let QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(aggregate) } = inner.as_ref() else {
+        panic!("expected linked exile property aggregate, got {inner:?}");
+    };
+    assert_eq!(aggregate.function(), AggregateFunction::Sum);
+    assert_eq!(aggregate.property(), ObjectProperty::Power);
+    assert_eq!(aggregate.source(), &CardTypeSetSource::ExiledBySource);
+    assert!(def.modifications.iter().any(|m| matches!(m,
+        ContinuousModification::AddKeyword { keyword: Keyword::Menace }
+    )));
+    // A transient spell cost is not the linked static. Preserve that parse.
+    assert!(matches!(parse_event_context_quantity("the exiled card's power"),
+        Some(QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject, target_slot: crate::types::ability::PowerTargetSlot::Derived } })
+    ));
+}
+
+/// CR 109.2 + CR 205.3m: Zombie Master's two statics distinguish
+/// Zombie creatures from other Zombie permanents (including kindred).
+#[test]
+fn zombie_master_swampwalk_creature_and_regenerate_any_zombie_permanent() {
+    let walk = parse_static_line("Other Zombie creatures have swampwalk.").unwrap();
+    let regen = parse_static_line("Other Zombies have \"{B}: Regenerate ~.\"").unwrap();
+    let Some(TargetFilter::Typed(walk_filter)) = walk.affected else {
+        panic!("expected typed swampwalk anthem");
+    };
+    let Some(TargetFilter::Typed(regen_filter)) = regen.affected else {
+        panic!("expected typed regeneration anthem");
+    };
+    assert_eq!(walk_filter.type_filters, vec![TypeFilter::Creature, TypeFilter::Subtype("Zombie".to_string())]);
+    assert_eq!(regen_filter.type_filters, vec![TypeFilter::Subtype("Zombie".to_string())]);
+    assert_eq!(walk_filter.controller, None);
+    assert_eq!(regen_filter.controller, None);
+    assert_eq!(walk_filter.properties, vec![FilterProp::Another]);
+    assert_eq!(regen_filter.properties, vec![FilterProp::Another]);
+    assert!(walk.modifications.contains(&ContinuousModification::AddKeyword { keyword: Keyword::Landwalk("Swamp".to_string()) }));
+    assert!(regen.modifications.iter().any(|m| matches!(m,
+        ContinuousModification::GrantAbility { definition }
+            if matches!(definition.effect.as_ref(), Effect::Regenerate { target: TargetFilter::SelfRef, .. })
+    )));
 }

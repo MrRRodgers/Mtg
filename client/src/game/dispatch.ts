@@ -955,26 +955,33 @@ async function runAction(
   currentSnapshot = snapshot;
   const prompt = useGameStore.getState().waitingFor;
 
-  // 2. Save undo history if applicable. Five conditions must hold:
-  //    a) Action is unrevealed-information (UNDOABLE_ACTIONS).
-  //    b) Single-player — rewinding one client desyncs multiplayer.
-  //    c) Stack is currently empty. Checkpoints exist only at stack-empty
-  //       boundaries so undo always lands before the activation/trigger
-  //       sequence that put things on the stack, never mid-resolution.
-  //    d) Actor is not an AI seat — machine passes would fill the ring with
-  //       states the AI loop instantly re-applies, so undo would land nowhere.
-  //    e) Not loop-automated (auto-pass) — same re-application one beat later.
-  const { aiSeatIds } = useGameStore.getState();
+  // 2. Save undo history for deliberate human moves in local games. Ordinary
+  // casts and activations keep one checkpoint before their announcement,
+  // including the first target and payment (undoing an accidental tap must
+  // still cancel the whole activation). But a triggered ability or other
+  // independent target choice may interrupt an opponent's turn without ANY
+  // earlier human move. Its exact pending offer is a playable engine state,
+  // even during resolution; omitting this checkpoint rewinds unrelated turns.
+  // For multi-slot spell/activation announcements, each later selection is a
+  // separate decision. A resumed pending announcement has no earlier undo
+  // ring either, so capture its first explicit choice too.
+  const { aiSeatIds, stateHistory } = useGameStore.getState();
+  const explicitTarget = action.type === "ChooseTarget" || action.type === "SelectTargets";
+  const independentTarget = explicitTarget && prompt !== null &&
+    (prompt.type === "TargetSelection"
+      ? prompt.data.selection.current_slot > 0 || stateHistory.length === 0
+      : prompt.type !== "Priority" && prompt.type !== "GameOver");
   const shouldSaveHistory =
-    UNDOABLE_ACTIONS.has(action.type) &&
+    (independentTarget || (UNDOABLE_ACTIONS.has(action.type) &&
+      !gameState.has_pending_cast && !gameState.resolving_stack_entry)) &&
     !isAuthorityRemote(gameMode) &&
     !aiSeatIds.includes(actor) &&
-    !automated;
+    !automated && !proposal;
 
   const binding = getLocalGameBinding();
   if (!binding && adapter.mutateLocal && !isAuthorityRemote(gameMode)) return lost();
   if (binding && useGameStore.getState().pendingUndoId !== null) return decide({ status: "superseded", cause: "undo" });
-  const checkpointPromise = !binding && shouldSaveHistory && gameState.stack.length === 0
+  const checkpointPromise = !binding && shouldSaveHistory
     ? capturePlayableCheckpoint(adapter).catch(() => undefined)
     : null;
   let receipt: Extract<LocalMutationResult, { kind: "completed" }> | undefined;
@@ -2393,6 +2400,39 @@ let latestUndoId = 0;
  * such a press leaves the work in flight alone. Nothing is rethrown: the Undo
  * controls fire and forget.
  */
+export async function requestUndoLastAction(): Promise<void> {
+  const store = useGameStore.getState();
+  if (!canUndo(store) || !store.gameState) return;
+  const previous = store.stateHistory.at(-1)!;
+  const target = persistedGameStateView(previous.state);
+  const current = store.gameState;
+  const phases = ["Untap", "Upkeep", "Draw", "PreCombatMain", "BeginCombat",
+    "DeclareAttackers", "DeclareBlockers", "CombatDamage", "EndCombat",
+    "PostCombatMain", "End", "Cleanup"];
+  const distance = Math.abs(phases.indexOf(current.phase) - phases.indexOf(target.phase));
+  // A single manual pass into the next phase is a normal undo. Warn before
+  // crossing a turn, jumping multiple phases, or rolling back many log lines.
+  // Log sequence IDs intentionally never rewind. Count only surviving entries,
+  // or successive small undos would eventually look like a huge rewind.
+  const movesToRemove = store.logHistory.filter(entry => entry.seq >= previous.logSeq).length;
+  const large = target.turn_number !== current.turn_number || distance > 1 || movesToRemove > 8;
+  // The trusted checkpoint contains the original pending target offer. Name
+  // that exact decision (not the start of its phase), while retaining the
+  // same confirmation threshold and the explicit turn/phase destination.
+  const targetChoice = target.waiting_for.type === "TargetSelection" ||
+    target.waiting_for.type === "TriggerTargetSelection";
+  if (large && (typeof window.confirm !== "function" || !window.confirm(i18n.t(
+    targetChoice ? "game:board.undoTargetChoiceConfirm" : "game:board.undoLargeConfirm", {
+      turn: target.turn_number, phase: i18n.t(`game:phaseName.${target.phase}`),
+    },
+  )))) return;
+  // Never restore a different checkpoint than the one described.
+  const live = useGameStore.getState();
+  if (live.gameSessionGeneration !== store.gameSessionGeneration
+    || live.adapter !== store.adapter || live.stateHistory.at(-1) !== previous) return;
+  await undoLastAction();
+}
+
 export async function undoLastAction(): Promise<void> {
   const store = useGameStore.getState();
   if (!canUndo(store)) return;

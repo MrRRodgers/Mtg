@@ -1,5 +1,6 @@
 import { audioManager, initAudioOnInteraction, type SfxPreloadResult } from "../audio/AudioManager";
 import { audioDeviceSafe } from "../services/audioHealth";
+import { isTauri } from "../services/platform";
 import { useAudioHealthStore } from "../stores/audioHealthStore";
 
 export interface PreloadProgress {
@@ -140,13 +141,22 @@ export function ensurePreload(): Promise<void> {
           "Continuing with the ones that did.",
       );
     } else {
-      // Nothing decoded, or the preload failed outright: this host cannot play
-      // sound. Latch audio off so no later pipeline — theme loads, music
-      // tracks, a gesture handler's ensurePlayback() — hangs or fails the same
-      // way.
-      audioManager.disable();
-      useAudioHealthStore.getState().setUnavailable("media-unavailable");
-      console.error(sfxFailureDiagnostic(outcome));
+      // Nothing decoded, or the preload failed outright. The native shell
+      // must stay away from a broken media stack; the web can retry an asset
+      // transport/decode failure without blocking boot.
+      if (isTauri()) {
+        // The native Linux media device can wedge. Retain the existing
+        // definitive failure latch and its actionable GStreamer guidance.
+        audioManager.disable();
+        useAudioHealthStore.getState().setUnavailable("media-unavailable");
+        console.error(sfxFailureDiagnostic(outcome));
+      } else {
+        // In a browser an empty preload may simply be offline, slow, or
+        // waiting on autoplay/decoding. The app must boot, but a later
+        // gesture or successful decode can recover without reload.
+        useAudioHealthStore.getState().setUnavailable("web-media-unavailable");
+        console.warn("[audio] Initial browser sound preload failed. Audio can be retried.");
+      }
     }
     emit({ phase: "complete", percent: 100 });
   })();

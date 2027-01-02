@@ -191,6 +191,25 @@ describe("GameSetupPage — cEDH bracket warning chip", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("opens the Commander home shortcut with three AI opponents", async () => {
+    renderGameSetupPage("/game-setup?format=Commander&players=4");
+    expect(await screen.findByRole("button", { name: /Start Match.*3 opp/i })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /players/i })).toHaveValue("4");
+  });
+
+  it("explains a disabled Start button beside the button rather than below the deck artwork", async () => {
+    renderGameSetupPage("/game-setup?format=Commander&players=4");
+    const start = await screen.findByRole("button", { name: /Start Match.*3 opp/i });
+    expect(start).toBeDisabled();
+    const reason = within(start.parentElement!).getByRole("status");
+    expect(reason).toHaveTextContent("Select a deck");
+  });
+
+  it("keeps the usual Commander setup behavior without the home shortcut", async () => {
+    renderGameSetupPage("/game-setup?format=Commander");
+    expect(await screen.findByRole("slider", { name: /players/i })).toHaveValue("2");
+  });
+
   it("accepts a Two-Headed Giant URL format on the setup page", async () => {
     renderGameSetupPage("/game-setup?format=TwoHeadedGiant");
 
@@ -285,6 +304,23 @@ describe("GameSetupPage — cEDH bracket warning chip", () => {
       await user.click(await screen.findByRole("button", { name: /^Start Match/ }));
       return (await screen.findByTestId("game-route")).textContent ?? "";
     }
+
+    it("requests opt-in fullscreen synchronously on valid Start Match and still navigates if denied", async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(document.documentElement, "requestFullscreen");
+      const enter = vi.fn().mockRejectedValue(new Error("fullscreen denied"));
+      Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: enter });
+      try {
+        usePreferencesStore.setState({ lastFormat: "Momir", lastPlayerCount: 2, autoMatchFullscreen: true });
+        renderGameSetupPage();
+        const search = await startMatchAndReadSearch();
+        expect(enter).toHaveBeenCalledOnce();
+        expect(search).toContain("format=Momir");
+      } finally {
+        usePreferencesStore.getState().setAutoMatchFullscreen(false);
+        if (descriptor) Object.defineProperty(document.documentElement, "requestFullscreen", descriptor);
+        else Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+      }
+    });
 
     it("G1: Dandan disables Bo3, navigates match=bo1, and keeps the remembered Bo3", async () => {
       act(() => {

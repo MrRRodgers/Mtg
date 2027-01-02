@@ -118,6 +118,8 @@
     "cardDataTitle": "卡牌数据：{{date}}"
   },
   "volume": {
+    "retryAudio": "重试音频",
+    "webMediaUnavailable": "无法启动声音。点击重试。",
     "deviceBlocked": "音频不可用 — 系统音频服务器无响应。重启应用后重试。",
     "mediaUnavailable": "音频不可用 — 本系统缺少播放声音所需的媒体组件。请安装你所使用发行版的 GStreamer 插件包，然后重启应用。",
     "mute": "静音",

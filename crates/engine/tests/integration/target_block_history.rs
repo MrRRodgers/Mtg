@@ -3696,17 +3696,10 @@ fn a_non_root_target_lends_no_referent() {
 
 // ── V37: a dropped recipient stays unbound ─────────────────────────────
 
-/// KNOWN-GAP PIN (CR 608.2c). Both cards parse with their printed "to target
-/// creature" recipient dropped, so the damage instruction names the parent's own
-/// target; Crush Underfoot's parse also reads "Choose a Giant creature you control"
-/// as a target, which is why the Giant is announced here (CR 115.10a: "choose" does not
-/// target). That dropped-recipient parse is a pre-existing gap tracked separately.
-/// Rules-correct, the chosen Giant deals 4 to target creature T, and kicked Orim's
-/// Thunder deals 4 to target creature X; the base parse cannot produce either. What
-/// this row pins is only the `damages_parent_target` decline: the announced object
-/// does not become the instruction's referent, so the damage instruction still
-/// resolves (the positive guard) but deals nothing to it, where a referent would
-/// size the damage from the announced object and send it back to that object.
+/// CR 608.2c: the Crush Underfoot known-gap pin continues to fail closed;
+/// kicked Orim's Thunder now declares an independent recipient, so its live
+/// indestructible artifact target supplies the mana value while the spell deals
+/// four damage to the other creature.
 #[test]
 fn a_dropped_damage_recipient_takes_no_referent() {
     let damage_instruction_resolved = |events: &[GameEvent], spell: ObjectId| {
@@ -3781,8 +3774,11 @@ fn a_dropped_damage_recipient_takes_no_referent() {
         outcome.events()
     );
     assert!(
-        !damage_dealt(outcome.events()),
-        "the declined instruction deals no damage"
+        outcome.events().iter().any(|event| matches!(event,
+            GameEvent::DamageDealt { source_id, target: TargetRef::Object(id), amount: 4, .. }
+                if *source_id == orim && *id == x
+        )),
+        "the kicked spell damages only the separately declared creature"
     );
     drain(&mut runner);
     assert_eq!(
@@ -3794,6 +3790,7 @@ fn a_dropped_damage_recipient_takes_no_referent() {
         runner.state().objects[&artifact].damage_marked(Reader::Outside),
         0
     );
+    assert_eq!(runner.state().objects[&x].damage_marked(Reader::Outside), 4);
 }
 
 // ── V38, V39: triggered roots ──────────────────────────────────────────

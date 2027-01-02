@@ -487,6 +487,7 @@ pub(crate) fn effect_polarity(effect: &Effect) -> EffectPolarity {
         | Effect::Suspect { .. }
         | Effect::GivePlayerCounter { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ExchangeLifeTotals { .. } => EffectPolarity::Contextual,
         // Remaining variants have no fixed polarity for target-selection purposes
         // (their benefit/harm depends on usage context). Enumerated exhaustively

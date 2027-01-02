@@ -1627,6 +1627,7 @@ fn n_d2_commander_intervening_if_is_fed_by_a_sibling_membership_write() {
         tapped: false,
         count: qfix(1),
         extra_keywords: vec![],
+        attachment_hosts: None,
         additional_modifications: vec![],
     };
     let ev = shared_etb_event();
@@ -1878,6 +1879,7 @@ fn sacrifice_self() -> Effect {
 fn search_own_creatures() -> Effect {
     Effect::SearchLibrary {
         source_zones: vec![Zone::Library],
+        zone_selection: Default::default(),
         filter: creature(),
         count: QuantityExpr::UpTo {
             max: Box::new(qfix(2)),

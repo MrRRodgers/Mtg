@@ -313,9 +313,22 @@ expression: parsed
           "sub_ability": {
             "kind": "Spell",
             "effect": {
-              "type": "Unimplemented",
-              "name": "where_x_binding",
-              "description": "where X is the total power of creatures goaded this way"
+              "type": "PutCounter",
+              "counter_type": "P1P1",
+              "count": {
+                "type": "Ref",
+                "qty": {
+                  "type": "PropertyAggregate",
+                  "function": "Sum",
+                  "property": "Power",
+                  "source": {
+                    "type": "TrackedSet"
+                  }
+                }
+              },
+              "target": {
+                "type": "SelfRef"
+              }
             },
             "cost": null,
             "sub_ability": null,

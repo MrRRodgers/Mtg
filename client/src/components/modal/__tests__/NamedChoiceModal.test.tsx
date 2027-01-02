@@ -67,6 +67,15 @@ afterEach(() => {
 });
 
 describe("NamedChoiceModal", () => {
+  it("labels the opponent as a secret choice and submits exactly its seat", () => {
+    const data: NamedChoiceData = { player: 0, choice_type: "SecretLinkedOpponent", options: ["1", "2", "3"] };
+    render(<NamedChoiceModal data={data} />);
+    expect(screen.getByText("Secretly Choose an Opponent")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: getPlayerDisplayName(2) }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(dispatchMock).toHaveBeenCalledExactlyOnceWith({type:"ChooseOption",data:{choice:"2"}});
+  });
+
   it("explains that the selected teammate answers next", ({ onTestFinished }) => {
     const { playerNames } = useMultiplayerStore.getState();
     onTestFinished(() => {

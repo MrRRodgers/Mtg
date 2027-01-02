@@ -1663,6 +1663,33 @@ pub(crate) fn parse_cant_cast_type_spells(
 
     let trimmed = after_cant_cast.trim_end_matches('.');
 
+    // Lavinia, Azorius Renegade — CR 601.3a + CR 202.3e. The threshold
+    // belongs to the individual caster, not to the controller of this
+    // static or to the total land count of all opponents.
+    if matches!(&who, ProhibitionScope::Opponents)
+        && trimmed == "noncreature spells with mana value greater than the number of lands that player controls"
+    {
+        let count = QuantityExpr::Ref {
+            qty: QuantityRef::ObjectCount {
+                filter: TargetFilter::Typed(
+                    TypedFilter::new(TypeFilter::Land).controller(ControllerRef::ScopedPlayer),
+                ),
+            },
+        };
+        return attach_parsed_static_gate(
+            StaticDefinition::new(StaticMode::CantBeCast { who })
+                .affected(TargetFilter::Typed(
+                    TypedFilter::new(TypeFilter::Non(Box::new(TypeFilter::Creature)))
+                        .properties(vec![FilterProp::Cmc {
+                            comparator: Comparator::GT,
+                            value: count,
+                        }]),
+                ))
+                .description(text.to_string()),
+            gate_condition_text,
+        );
+    }
+
     // --- "spells with mana value N or less/greater" ---
     if let Some(rest) = nom_tag_lower(trimmed, trimmed, "spells with mana value ") {
         return attach_parsed_static_gate(
@@ -2794,7 +2821,17 @@ pub(crate) fn try_parse_graveyard_cast_permission(
         Cow::Borrowed(filter_text)
     };
 
-    let (filter, self_ref_permission) = parse_graveyard_permission_filter(&cleaned);
+    // A bare spell chosen from a mill-qualified graveyard pool is any
+    // castable spell card, not a spell object on the stack. The cast path
+    // excludes lands independently (CR 305.9).
+    let (filter, self_ref_permission) = if play_mode == CardPlayMode::Cast
+        && filter_text == "spell"
+        && pool_props.contains(&FilterProp::MilledThisTurn)
+    {
+        (TargetFilter::Any, false)
+    } else {
+        parse_graveyard_permission_filter(&cleaned)
+    };
 
     // CR 607.1 + CR 122.1 + CR 614.1c + CR 614.1d: peel the linked "if you cast
     // a spell this way, that <permanent> enters with a [counter] counter on it"
@@ -2959,10 +2996,9 @@ pub(crate) fn try_parse_graveyard_cast_permission(
 /// PRESENT but not representable must DECLINE the whole permission, and an
 /// `Option` conflates that with "no qualifier printed". Collapsing them is not
 /// hypothetical — it offers the entire graveyard where the card prints a
-/// this-turn pool (measured on Raul, Trouble Shooter's "that were milled this
-/// turn", which this parser must still refuse: CR 701.17a scopes milling to the
-/// TOP of the library, so it is not the same predicate as a library→graveyard
-/// zone change and must not be approximated by one).
+/// this-turn pool (CR 701.17a scopes milling to the
+/// TOP of the library: Raul's typed MilledThisTurn must not be approximated by
+/// a generic library→graveyard zone change).
 enum GraveyardPoolQualifier {
     /// No qualifier printed (Karador, Lurrus, Kess — and the bare pool anchor).
     Absent,
@@ -4406,9 +4442,11 @@ pub(crate) fn try_parse_counter_linked_exile_play_permission(
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         // Counter-adjacent near-misses: neither keys the pool. `Modified`
         // (CR 700.9) is a three-leg disjunction (counters OR equipped OR
         // enchanted) — its counters leg alone is insufficient to scope a

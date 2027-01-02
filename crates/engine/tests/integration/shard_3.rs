@@ -13,11 +13,13 @@
 // (.cargo/config.toml).
 #![allow(clippy::large_unopt_stack_frames)]
 
+mod commander_mariposa;
 mod copied_card_data_replay;
 mod empty_declaration_settlement;
 mod fizzle_resolution_outcome;
 pub mod support;
 
+mod commander_opponent_spell_threshold;
 mod dark_confidant_upkeep;
 mod dark_depths_thespian_stage;
 mod dark_matter_manipulator;
@@ -360,10 +362,12 @@ mod gifts_ungiven_duplicate_candidates_8135;
 mod ginger_queen_of_sweets;
 mod gix_yawgmoth_praetor_play_cast_6963;
 mod glen_elendras_answer_counter_all_conjunction;
+mod glissa_unspent_mana;
 mod gluntch_choose_player_chain;
 mod goad_badge_defender_gated_anchor;
 mod goblin_charbelcher;
 mod goblin_furrier_snow_damage;
+mod goblin_welder_target_relation;
 mod god_pharaohs_gift_second_instance_2350;
 mod golbez_artifact_count_scope_8751;
 mod gollum_obsessed_stalker_damage_history;

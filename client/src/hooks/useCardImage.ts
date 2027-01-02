@@ -16,6 +16,7 @@ import { nextImageSourceIndex } from "./imageSourceLadder.ts";
 import {
   BoundedCache,
   holdFailedCardArt,
+  holdRetryableCardArt,
   useCardArtReload,
   useCardImage as useLegacyCardImage,
 } from "./useLegacyCardImage.ts";
@@ -26,7 +27,7 @@ export type { SourcePrinting, UseCardBackImageResult } from "./useLegacyCardImag
 type LegacyOptions = NonNullable<Parameters<typeof useLegacyCardImage>[1]>;
 type ImageResult = ReturnType<typeof useLegacyCardImage>;
 /** What `useCardImage` returns: the registry's oracle id stays internal. */
-type CardImageResult = Omit<ImageResult, "failedArtOracleId"> & {
+type CardImageResult = Omit<ImageResult, "failedArtOracleId" | "retryableArtFailure"> & {
   ownerFace?: OwnerImageFace;
 };
 
@@ -172,6 +173,7 @@ function presentationResult(
     advanceFailedSource,
     reload,
     failedArtOracleId,
+    retryableArtFailure: Boolean(failedArtOracleId && [...presentation.failed].some(failed => /^https?:\/\//i.test(failed))),
   };
 }
 
@@ -482,8 +484,10 @@ export function useCardImage(cardName: string, options?: UseCardImageOptions): C
   // A surface counts toward `cardArtFailed` by what it shows: owner art that
   // arrives over a failed default printing releases that failure. The oracle id
   // only coordinates that count, so it stays out of the returned result.
-  const { failedArtOracleId, ...shown } = result;
+  const { failedArtOracleId, retryableArtFailure, ...shown } = result;
   useEffect(() => (failedArtOracleId ? holdFailedCardArt(failedArtOracleId) : undefined), [failedArtOracleId]);
+  useEffect(() => (failedArtOracleId && retryableArtFailure && !offline
+    ? holdRetryableCardArt(failedArtOracleId) : undefined), [failedArtOracleId, retryableArtFailure, offline]);
   return overlay?.face && result !== normal && owner
     ? { ...shown, ownerFace: { ...overlay.face, printing: owner } }
     : shown;

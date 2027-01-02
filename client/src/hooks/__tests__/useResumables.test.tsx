@@ -4,11 +4,14 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useResumables } from "../useResumables";
+import { usePreferencesStore } from "../../stores/preferencesStore";
+import * as gamePersistence from "../../services/gamePersistence";
 import {
   clearOnlineSession,
   loadActiveGame,
   saveActiveGame,
   saveGame,
+  saveCheckpoints,
   type ActiveGameMeta,
 } from "../../services/gamePersistence";
 import { gameStateFactory } from "../../test/factories/gameStateFactory";
@@ -116,6 +119,82 @@ describe("useResumables — retained results", () => {
 });
 
 describe("useResumables — resume route", () => {
+  it("offers the newest durable turn checkpoint when only the primary is missing", async () => {
+    const id = "ring-recovery";
+    const oldest = gameStateFactory.build({ turn_number: 3 });
+    const latest = gameStateFactory.build({ turn_number: 7 });
+    await saveCheckpoints(id, [oldest, latest]);
+    const pointer = { id, mode: "ai", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
+    const { result } = renderResumables();
+    await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(7));
+    expect(loadActiveGame()).toEqual(pointer);
+    expect(result.current.resumables.match).toEqual(pointer);
+  });
+
+  it("does not erase a new local pointer while another tab is still saving its first checkpoint", async () => {
+    const id = "delayed-other-tab-start";
+    const pointer: ActiveGameMeta = { id, mode: "ai", difficulty: "Medium", aiSeats: [{ difficulty: "Medium" }] };
+    const read = vi.spyOn(gamePersistence, "loadResumableLocalGame");
+    try {
+      const { result } = renderResumables();
+      act(() => saveActiveGame(pointer));
+      await waitFor(() => expect(read).toHaveBeenCalledWith(id));
+      // Await the exact real IndexedDB lookup that observed the missing save.
+      const index = read.mock.calls.findIndex(([key]) => key === id);
+      await act(async () => { expect(await read.mock.results[index].value).toBeNull(); });
+      expect(result.current.resumables.match).toBeNull();
+      expect(loadActiveGame()?.id).toBe(id);
+      await saveGame(id, gameStateFactory.build({ turn_number: 7 }));
+      act(() => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(7));
+      expect(result.current.resumables.match?.id).toBe(id);
+    } finally { read.mockRestore(); }
+  });
+
+  it("keeps Resume actionable when IndexedDB refuses both primary reads", async () => {
+    const id = "retry-primary";
+    await saveGame(id, gameStateFactory.build({ turn_number: 8 }));
+    const pointer = { id, mode: "ai", difficulty: "Medium" } as const;
+    saveActiveGame(pointer);
+    const get = IDBObjectStore.prototype.get;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (this: IDBObjectStore, key) {
+      if (key === `phase-game:${id}`) throw new DOMException("Unavailable", "InvalidStateError");
+      return get.call(this, key);
+    });
+    try {
+      const { result } = renderResumables();
+      await waitFor(() => expect(result.current.resumables.match?.id).toBe(id));
+      expect(result.current.resumables.matchSummary).toBeNull();
+      expect(loadActiveGame()).toEqual(pointer);
+      spy.mockRestore();
+      act(() => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(result.current.resumables.matchSummary?.turn).toBe(8));
+    } finally { spy.mockRestore(); }
+  });
+
+  it("requests optional fullscreen only from the explicit resume click", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(document.documentElement, "requestFullscreen");
+    const enter = vi.fn().mockRejectedValue(new Error("fullscreen denied"));
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: enter });
+    try {
+      usePreferencesStore.getState().setAutoMatchFullscreen(true);
+      await saveGame("fullscreen-resume", gameStateFactory.build());
+      saveActiveGame({ id: "fullscreen-resume", mode: "ai", difficulty: "Medium" });
+      const { result } = renderResumables();
+      await waitFor(() => expect(result.current.resumables.match?.id).toBe("fullscreen-resume"));
+      expect(enter).not.toHaveBeenCalled();
+      act(() => result.current.resumables.resumeMatch());
+      expect(enter).toHaveBeenCalledOnce();
+      expect(result.current.location.pathname).toBe("/game/fullscreen-resume");
+      expect(loadActiveGame()?.id).toBe("fullscreen-resume");
+    } finally {
+      usePreferencesStore.getState().setAutoMatchFullscreen(false);
+      if (descriptor) Object.defineProperty(document.documentElement, "requestFullscreen", descriptor);
+      else Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+    }
+  });
+
   it("writes the stored pile and first-player choice back onto the game URL", async () => {
     await saveGame("setup-game", gameStateFactory.build());
     saveActiveGame({ id: "setup-game", mode: "ai", difficulty: "Medium", pile: "Pile A", first: "draw" });

@@ -901,6 +901,7 @@ impl EventObjectSnapshot {
             // CR 701.14a: the fight ledger is keyed by the subject's own
             // incarnation, which the snapshot carries (look-back arm in filter.rs).
             FilterProp::FoughtThisTurn => Supported,
+            FilterProp::MilledThisTurn => Unsupported,
 
             // ---- embedded per-turn history ----
             FilterProp::WasDealtDamageThisTurn
@@ -1003,6 +1004,7 @@ impl EventObjectSnapshot {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             // CR 903.3: needs the live deck-pool commander registry (owner-scoped),
             // not the subject snapshot. Parsed only inside mana-spend SPELL filters
@@ -2554,6 +2556,11 @@ pub enum GameEvent {
         /// Each revealing player and the number they had chosen, in APNAP order.
         numbers: Vec<(PlayerId, u32)>,
     },
+    /// CR 607.2d: the original chooser paid the revealed linked-opponent cost.
+    ChosenOpponentRevealed {
+        player: PlayerId,
+        opponent: PlayerId,
+    },
     CombatDamageDealtToPlayer {
         player_id: PlayerId,
         /// CR 120.1 + CR 510.2: Per-source combat damage amounts for this
@@ -2992,6 +2999,12 @@ pub enum GameEvent {
         source_id: ObjectId,
         tallies: Vec<(String, u32)>,
     },
+    /// CR 608.2d: Secret choices are revealed together. Unlike
+    /// VoteResolved this is presentation only and never triggers voting abilities.
+    SecretChoicesRevealed {
+        source_id: ObjectId,
+        choices: Vec<(PlayerId, String)>,
+    },
     /// Effective characteristic readings, not a replacement for rules observations.
     PowerToughnessChanged {
         object_id: ObjectId,
@@ -3146,6 +3159,7 @@ impl GameEvent {
             | Self::TurnedFaceUp { .. }
             | Self::TurnedFaceDown { .. }
             | Self::CardsRevealed { .. }
+            | Self::ChosenOpponentRevealed { .. }
             | Self::ChosenNumbersRevealed { .. }
             | Self::CombatDamageDealtToPlayer { .. }
             | Self::PlayerEliminated { .. }
@@ -3205,6 +3219,7 @@ impl GameEvent {
             | Self::Clash { .. }
             | Self::VoteCast { .. }
             | Self::VoteResolved { .. }
+            | Self::SecretChoicesRevealed { .. }
             | Self::PowerToughnessChanged { .. }
             | Self::CascadeMissed { .. }
             | Self::DebugActionUsed { .. }

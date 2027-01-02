@@ -246,6 +246,22 @@ describe("groupByName", () => {
     expect(groups[1]).toMatchObject({ name: "Mountain", ids: [3], count: 1 });
   });
 
+  it("groups equivalent Blood tokens without conflating tapped or modified tokens", () => {
+    const blood = { name: "Blood", is_token: true, card_id: 0,
+      card_types: { supertypes: [], core_types: ["Artifact"], subtypes: ["Blood"] } as GameObject["card_types"],
+      token_rules_text: "Sacrifice this token: Draw a card." };
+    const objects = [
+      makeGameObject({ ...blood, id: 1 }),
+      makeGameObject({ ...blood, id: 2 }),
+      makeGameObject({ ...blood, id: 3 }),
+      makeGameObject({ ...blood, id: 4 }),
+      makeGameObject({ ...blood, id: 5, tapped: true }),
+      makeGameObject({ ...blood, id: 6, token_rules_text: "Sacrifice this token: Gain 1 life." }),
+    ];
+    const groups = groupByName(objects, undefined, undefined, undefined, false);
+    expect(groups.map(g => g.ids)).toEqual([[1,2,3,4],[5],[6]]);
+  });
+
   it("separates tapped and untapped copies into different groups", () => {
     const objects = [
       makeGameObject({ id: 1, name: "Forest", tapped: false }),

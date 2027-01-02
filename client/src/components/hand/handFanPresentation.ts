@@ -85,7 +85,6 @@ export const OPPONENT_HAND_COUNT_BADGE_CLASS =
   "ml-2 rounded bg-gray-700 px-1.5 py-0.5 text-xs font-medium text-gray-300";
 
 export const OPPONENT_HAND_VERTICAL_SCALE = OPPONENT_CARD_SCALE / HAND_CARD_HEIGHT_SCALE;
-export const MULLIGAN_REVIEW_OVERLAP = "clamp(-26px, -3vw, -16px)";
 /** Shared by the drawer's button and its inert draw destination. */
 export const DRAWER_CARD_BOX_CLASS = "aspect-[5/7] w-full";
 export const DRAWER_REORDER_STRIP_CLASS = "mt-1 flex flex-wrap items-center justify-center gap-1";

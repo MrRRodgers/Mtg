@@ -17,6 +17,8 @@ import { holdAutomaticPass, isAutomaticPassHeld } from "../../automaticPassHold"
 import { dispatchPassTurn } from "../../passTurnRequest";
 import { createGameLoopController } from "../gameLoopController";
 
+const device = vi.hoisted(() => ({ constrained: vi.fn(() => false) }));
+vi.mock("../../../utils/device", () => ({ isMemoryConstrainedDevice: device.constrained }));
 const dispatchAction = vi.fn();
 const dispatchPassTurnInteraction = vi.fn();
 vi.mock("../../dispatch", () => ({
@@ -97,6 +99,7 @@ function passesSent() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  device.constrained.mockReturnValue(false);
   dispatchAction.mockReset();
   dispatchAction.mockResolvedValue(undefined);
   dispatchPassTurnInteraction.mockReset();
@@ -109,6 +112,26 @@ afterEach(() => {
   usePreferencesStore.setState({ priorityPassingMode: initialMode });
   engineModes = {};
   useGameStore.setState({ viewerInteraction: null, autoPassRecommended: false });
+});
+
+it("pauses automatic local passes on hidden mobile tabs and wakes the same offer on return", async () => {
+  device.constrained.mockReturnValue(true);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  holdMode("AutoPass");
+  publishWindow(true, 1, {});
+  const controller = createGameLoopController({ mode: "local" });
+  try {
+    controller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(passesSent()).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(passesSent()).toBeGreaterThan(0);
+  } finally {
+    controller.dispose();
+    hidden.mockRestore();
+  }
 });
 
 describe("the client beat follows the published recommendation (generic consumption, not the loop break)", () => {

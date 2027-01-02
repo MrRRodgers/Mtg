@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
 import { keepActivationKeysLocal, useKeyboardShortcuts } from "../useKeyboardShortcuts";
-import { dispatchAction, dispatchActionRun, undoLastAction } from "../../game/dispatch";
+import { dispatchAction, dispatchActionRun, requestUndoLastAction } from "../../game/dispatch";
 import { useGameStore } from "../../stores/gameStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useMultiplayerStore } from "../../stores/multiplayerStore";
@@ -25,7 +25,7 @@ vi.mock("../../game/dispatch", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    undoLastAction: vi.fn(),
+    requestUndoLastAction: vi.fn(),
     // Real behaviour, observable: the shortcuts act through this seam.
     dispatchAction: vi.fn(actual.dispatchAction as never),
     dispatchActionRun: vi.fn(),
@@ -392,7 +392,7 @@ describe("useKeyboardShortcuts while an ability chooser is pending", () => {
 
     afterEach(() => {
       act(() => useUiStore.setState({ abilityChoicePeeked: false }));
-      vi.mocked(undoLastAction).mockClear();
+      vi.mocked(requestUndoLastAction).mockClear();
     });
 
     function mountDismiss() {
@@ -443,14 +443,14 @@ describe("useKeyboardShortcuts while an ability chooser is pending", () => {
       mountDismiss();
       peekChooser(true);
       keydownOn(dialogWithButton(false), "z");
-      expect(undoLastAction).not.toHaveBeenCalled();
+      expect(requestUndoLastAction).not.toHaveBeenCalled();
     });
 
     it("still undoes on Z typed in the visible chooser", () => {
       mountDismiss();
       peekChooser(false);
       keydownOn(dialogWithButton(true), "z");
-      expect(undoLastAction).toHaveBeenCalledTimes(1);
+      expect(requestUndoLastAction).toHaveBeenCalledTimes(1);
     });
   });
 });

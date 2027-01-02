@@ -773,6 +773,7 @@ mod razorkin_needlehead_opponent_draw_damage_2869;
 mod reapers_scythe;
 mod rebased_attack_declaration_ordinal;
 mod recipient_scoped_discard_filter;
+mod reckless_endeavor_dice_assignment;
 mod recurring_insight_6856;
 mod recursive_recruitment;
 mod reflector_mage;

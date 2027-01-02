@@ -229,6 +229,7 @@ pub(crate) fn lower_target_scoped_duration(
         | Duration::ForAsLongAs { .. }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::UntilEvent { .. }
         | Duration::Permanent => duration,
     }

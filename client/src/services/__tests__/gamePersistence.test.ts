@@ -37,6 +37,9 @@ import {
   loadGame,
   loadFullTerminalCleanupStrict,
   loadGameStrict,
+  loadResumableLocalGame,
+  GameDiscarded,
+  retireCompletedLocalGame,
   loadCheckpoints,
   loadP2PHostSession,
   migratePersistedGameState,
@@ -51,6 +54,8 @@ import {
 } from "../gamePersistence";
 import { saveWsSession, type WsSessionData } from "../multiplayerSession";
 import type { FullTerminalCleanupObligation } from "../gamePersistence";
+import { observeCommittedLocalMatch } from "../localMatchLifecycle";
+import { MATCH_KEY_PREFIX, DECK_RECORD_CHANGED, readRecord } from "../deckMatchRecords";
 
 function fixtureState(): GameState {
   return buildGameState({
@@ -344,6 +349,73 @@ describe("game persistence", () => {
       expect(idbSet).toHaveBeenCalledExactlyOnceWith(key, envelope, expect.anything());
       expect(worker.postMessage).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("records the completed solo result once before retiring resumable storage and preserves a newer pointer", async () => {
+    const id = "completed-win";
+    saveActiveGame({ id, mode: "ai", difficulty: "Medium" });
+    localStorage.setItem(MATCH_KEY_PREFIX + id, JSON.stringify({deckId: null, outcome: null}));
+    let finish!: () => void;
+    vi.mocked(idbDelMany).mockImplementationOnce(() => {
+      expect(readRecord(MATCH_KEY_PREFIX + id)?.outcome).toBe("win");
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    const event = vi.fn();
+    window.addEventListener(DECK_RECORD_CHANGED, event);
+    try {
+      const terminal = buildGameState({ match_phase: "Completed", waiting_for: {type: "GameOver", data: {winner: 0} } });
+      // Real observer used by the page's accepted-board subscription.
+      observeCommittedLocalMatch(id, "ai", terminal);
+      observeCommittedLocalMatch(id, "ai", terminal);
+      expect(event).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(idbDelMany).toHaveBeenCalledTimes(1));
+      expect(localStorage.getItem("phase-conceded:" + id)).toBe("1");
+      saveActiveGame({ id: "replacement", mode: "ai", difficulty: "Medium" });
+      finish();
+      await vi.waitFor(() => expect(localStorage.getItem("phase-conceded:" + id)).toBeNull());
+      expect(localStorage.getItem(ACTIVE_GAME_KEY)).toContain("replacement");
+      expect(readRecord(MATCH_KEY_PREFIX + id)?.outcome).toBe("win");
+      expect(event).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(DECK_RECORD_CHANGED, event);
+    }
+  });
+
+  it("never offers a legacy stored terminal board as a resumable solo match", async () => {
+    const id = "legacy-terminal";
+    const terminal = buildGameState({ match_phase: "Completed", waiting_for: {type: "GameOver", data: {winner: 0} } });
+    saveActiveGame({ id, mode: "ai", difficulty: "Medium" });
+    vi.mocked(idbGet).mockImplementation(async (key) => key === GAME_KEY_PREFIX + id ? {state: terminal} : undefined);
+    await expect(loadResumableLocalGame(id)).rejects.toBeInstanceOf(GameDiscarded);
+    expect(localStorage.getItem(ACTIVE_GAME_KEY)).toBeNull();
+    expect(idbDelMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["InGame", "BetweenGames"] as const)("keeps a %s match resumable", async (match_phase) => {
+    const id = "continuing";
+    const state = buildGameState({ match_phase });
+    saveActiveGame({ id, mode: "ai", difficulty: "Medium" });
+    observeCommittedLocalMatch(id, "ai", state);
+    vi.mocked(idbGet).mockImplementation(async (key) => key === GAME_KEY_PREFIX + id ? {state} : undefined);
+    await expect(loadResumableLocalGame(id)).resolves.toMatchObject({state: {match_phase}});
+    expect(localStorage.getItem(ACTIVE_GAME_KEY)).toContain(id);
+    expect(idbDelMany).not.toHaveBeenCalled();
+  });
+
+  it("blocks old autosaves as soon as terminal retirement begins", async () => {
+    const id = "late-terminal-save";
+    saveActiveGame({ id, mode: "ai", difficulty: "Medium" });
+    let finish!: () => void;
+    vi.mocked(idbDelMany).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = retireCompletedLocalGame(id);
+    await vi.waitFor(() => expect(idbDelMany).toHaveBeenCalledTimes(1));
+    // Model the durable fence after in-memory cleanup too.
+    vi.mocked(idbGet).mockImplementation(async (key) => key === "phase-conceded:" + id ? true : undefined);
+    const old = saveOwnedLocalGame(id, fixtureState(), () => true);
+    finish();
+    await pending;
+    await expect(old).resolves.toBe(false);
+    expect(idbSet).toHaveBeenCalledTimes(1); // the discard fence only
   });
 
   it("waits for the three game records to commit together before clearing active metadata", async () => {

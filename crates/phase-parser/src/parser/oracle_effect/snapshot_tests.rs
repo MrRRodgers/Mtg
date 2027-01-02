@@ -1914,6 +1914,14 @@ fn conditional_search_pair_preserves_reveal_and_direct_destination() {
             true,
             true,
         ),
+        (
+            "Scholar of New Horizons",
+            "This creature enters with a +1/+1 counter on it.\n{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle.",
+            vec!["Creature"],
+            false,
+            true,
+            true,
+        ),
     ] {
         let parsed = parse_card(oracle, name, &[], &types);
         let search = if trigger {

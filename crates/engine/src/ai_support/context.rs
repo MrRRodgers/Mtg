@@ -29,6 +29,103 @@ pub fn ai_decision_state(state: &GameState) -> Cow<'_, GameState> {
     }
 }
 
+/// CR 607.2d: a linked opponent chosen secretly is known only to its chooser.
+/// Simulate a deterministic independent plausible answer for every other
+/// chooser. The hypothesis does not read the real answer, survives every
+/// rollout made from this decision, and never mutates authoritative state.
+/// Preserve the decided seat's own answer (its player really knows it).
+pub fn ai_decision_state_for_seat(state: &GameState, seat: PlayerId) -> Cow<'_, GameState> {
+    let mut decision = ai_decision_state(state);
+    if contains_foreign_linked_opponent(&decision, seat) {
+        hypothesize_foreign_linked_opponents(decision.to_mut(), seat);
+    }
+    decision
+}
+
+fn contains_foreign_linked_opponent(state: &GameState, seat: PlayerId) -> bool {
+    state.objects.iter().any(|(_, object)| {
+        object
+            .secret_linked_opponent
+            .is_some_and(|secret| secret.chooser != seat)
+            || object
+                .additional_secret_linked_opponents
+                .iter()
+                .any(|secret| secret.chooser != seat)
+    }) || state
+        .payment_transaction
+        .as_ref()
+        .and_then(|transaction| transaction.recovered.as_ref())
+        .is_some_and(|checkpoint| contains_foreign_linked_opponent(&checkpoint.state, seat))
+}
+
+fn hypothesize_foreign_linked_opponents(state: &mut GameState, seat: PlayerId) {
+    let hypotheses: Vec<_> = state
+        .objects
+        .iter()
+        .filter_map(|(id, object)| {
+            if !object
+                .secret_linked_opponent
+                .is_some_and(|secret| secret.chooser != seat)
+                && !object
+                    .additional_secret_linked_opponents
+                    .iter()
+                    .any(|secret| secret.chooser != seat)
+            {
+                return None;
+            }
+            let guess = |secret: crate::game::game_object::SecretLinkedOpponentChoice,
+                         offset: u64| {
+                if secret.chooser == seat {
+                    return Some(secret);
+                }
+                let opponents = crate::game::players::choosable_opponents(state, secret.chooser);
+                if opponents.is_empty() {
+                    return None;
+                }
+                let index =
+                    id.0.wrapping_add(secret.incarnation)
+                        .wrapping_add(offset)
+                        .wrapping_add(seat.0 as u64)
+                        .wrapping_add(secret.chooser.0 as u64)
+                        % opponents.len() as u64;
+                Some(crate::game::game_object::SecretLinkedOpponentChoice {
+                    chooser: secret.chooser,
+                    opponent: opponents[index as usize],
+                    incarnation: secret.incarnation,
+                    characteristic_set: secret.characteristic_set,
+                })
+            };
+            let chosen = object
+                .secret_linked_opponent
+                .and_then(|secret| guess(secret, 0));
+            let additional = object
+                .additional_secret_linked_opponents
+                .iter()
+                .copied()
+                .enumerate()
+                .filter_map(|(i, secret)| guess(secret, i as u64 + 1))
+                .collect::<Vec<_>>();
+            Some((*id, chosen, additional))
+        })
+        .collect();
+    for (id, guess, additional) in hypotheses {
+        if let Some(object) = state.objects.get_mut(&id) {
+            object.secret_linked_opponent = guess;
+            object.additional_secret_linked_opponents = additional;
+        }
+    }
+    // A recovery checkpoint can replay its saved board into this simulation.
+    // Hypothesize there too; otherwise settlement would re-introduce the real
+    // private answer halfway through the rollout.
+    if let Some(checkpoint) = state
+        .payment_transaction
+        .as_mut()
+        .and_then(|transaction| transaction.recovered.as_mut())
+    {
+        hypothesize_foreign_linked_opponents(&mut checkpoint.state, seat);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AiDecisionContext {
     pub waiting_for: WaitingFor,

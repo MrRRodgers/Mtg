@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { LayoutGroup } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
 import type { GameObject, ManaColor, ObjectId } from "../../adapter/types.ts";
@@ -10,6 +11,7 @@ import { keepActivationKeysLocal } from "../../hooks/useKeyboardShortcuts.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
 import { useIsPhoneScreen } from "../../hooks/useIsPhoneScreen.ts";
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import type { ZoneCollapseMode } from "../../stores/preferencesStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
@@ -45,6 +47,9 @@ interface BattlefieldZoneOverflowProps {
   /** Mark inline opponent cards so the action rail's hint keeps clear of them. */
   opponentCards?: boolean;
   multiplayerOpponent?: boolean;
+  /** In a short, wide phone lane, keep distinct opponent creatures on the table. */
+  compactOpponentLane?: boolean;
+  compactViewerLane?: boolean;
 }
 
 const ZONE_COLLAPSE_MODES: ZoneCollapseMode[] = ["auto", "on", "off"];
@@ -108,9 +113,12 @@ export function BattlefieldZoneOverflow({
   renderInlineRow,
   opponentCards = false,
   multiplayerOpponent = false,
+  compactOpponentLane = false,
+  compactViewerLane = false,
 }: BattlefieldZoneOverflowProps) {
   const { t } = useTranslation("game");
   const [open, setOpen] = useState(false);
+  const [openGroupId, setOpenGroupId] = useState<ObjectId | undefined>();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
   const isCompactHeight = useIsCompactHeight();
@@ -137,7 +145,10 @@ export function BattlefieldZoneOverflow({
   // Creatures never vanish behind a button alone: a multiplayer opponent seat,
   // or a crowded row, fits its cards and falls back to the pile.
   const crowded = collapseMetric > threshold;
-  const fitted = isCreatures && (multiplayerOpponent || crowded);
+  // A focused 1v1 opponent's compact landscape lane also needs measured
+  // fitting. Otherwise the ordinary wrapped row can leave its fifth creature
+  // below the short lane even though a single fitted line would fit.
+  const fitted = isCreatures && (multiplayerOpponent || crowded || compactViewerLane || compactOpponentLane);
   // The auto-collapse decision remembers its current state (hysteresis): group
   // counts jitter as cards tap/untap, take damage, or gain/lose counters, and
   // a pure threshold compare would flip a crowded row between inline cards and
@@ -190,25 +201,26 @@ export function BattlefieldZoneOverflow({
   }, [open]);
 
   const launcher = isCreatures ? (
-    <button type="button" data-creature-pile-launcher="" data-grouped-ids={objectIds.join(" ")}
+    <button type="button" data-creature-pile-launcher="" data-board-surface="" data-grouped-ids={objectIds.join(" ")}
       style={KEEP_TAP_SIZE}
-      className="shrink-0 whitespace-nowrap rounded border border-white/30 bg-slate-950 px-1 text-xs text-white [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
+      className="relative z-[90] pointer-events-auto touch-manipulation shrink-0 whitespace-nowrap rounded border border-white/30 bg-slate-950 px-1 text-xs text-white [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
       aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-      onClick={() => setOpen(true)}>
+      onClick={(event) => { event.stopPropagation(); setOpen(true); }}>
       {t("battlefieldOverflow.creatures.label")} · {objectIds.length}
     </button>
   ) : (
     <ZoneSummaryTile groups={groups} objectIds={objectIds} zone={zone}
       showCollapseControl={showCollapseControl} splitOverview={splitOverview}
-      onOpen={() => setOpen(true)} />
+      onOpen={() => { setOpenGroupId(undefined); setOpen(true); }} />
   );
   const row = <BattlefieldRow groups={groups} rowType={zone}
     dividerBeforeIndex={dividerBeforeIndex} className={className}
     splitOverview={splitOverview} opponentCards={opponentCards}
-    fitted={fitted} overflow={launcher} reserveBlock={!renderInlineRow}
+    onOpenCompactSupportGroup={zone === "support" ? (id) => { setOpenGroupId(id); setOpen(true); } : undefined}
+    fitted={fitted} compactOpponentLane={compactOpponentLane || compactViewerLane} overflow={launcher} reserveBlock={!renderInlineRow}
     // Your own creatures never go behind a pile: you pick them one by one to attack and block, so they stay and scroll.
-    scrollFallback={isCreatures && !opponentCards
-      ? <CreatureOverview groups={groups} objectIds={objectIds} onOpen={() => setOpen(true)} />
+    scrollFallback={isCreatures && (!opponentCards || compactOpponentLane)
+      ? <CreatureOverview groups={groups} objectIds={objectIds} opponentCards={opponentCards} onOpen={() => setOpen(true)} />
       : undefined} />;
 
   return (
@@ -224,7 +236,8 @@ export function BattlefieldZoneOverflow({
           side={side}
           className={className}
           dividerBeforeIndex={dividerBeforeIndex}
-          onClose={() => setOpen(false)}
+          openGroupId={openGroupId}
+          onClose={() => { setOpen(false); setOpenGroupId(undefined); }}
         />,
         document.body,
       )}
@@ -261,6 +274,7 @@ const CREATURE_GRID_VARS: CSSProperties = {
 interface CreatureOverviewProps {
   groups: GroupedPermanent[];
   objectIds: ObjectId[];
+  opponentCards: boolean;
   onOpen: () => void;
 }
 
@@ -273,7 +287,7 @@ interface CreatureOverviewProps {
  *  - Scrollability is made obvious with top/bottom fades, a bouncing chevron,
  *    and a header hint whenever there's more below the fold.
  */
-function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) {
+function CreatureOverview({ groups, objectIds, opponentCards, onOpen }: CreatureOverviewProps) {
   const { t } = useTranslation("game");
   const selectedAttackers = useUiStore((s) => s.selectedAttackers);
   const blockerAssignments = useUiStore((s) => s.blockerAssignments);
@@ -281,6 +295,28 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ top: false, bottom: false });
   const isPhone = useIsPhoneScreen();
+  // A short phone cannot show a tall vertical grid without cutting every
+  // creature in half. Scroll a whole row sideways instead.
+  const landscapeTouch = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
+  const horizontal = isPhone && landscapeTouch;
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const [landscapeHeight, setLandscapeHeight] = useState(0);
+  // Measure the externally allocated lane, not the intrinsic card strip.
+  // A short landscape lane has room for either a header above a clipped row,
+  // or a header beside a complete row. Below one minimum tapped card, only
+  // the count/drawer is useful. Never render unreachable partial cards.
+  useLayoutEffect(() => {
+    if (!horizontal) return;
+    const el = overviewRef.current;
+    if (!el) return;
+    const measure = () => setLandscapeHeight(Math.round(el.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [horizontal]);
+  const summaryOnly = horizontal && landscapeHeight < 44;
+  const sideHeader = horizontal && landscapeHeight < 70 && !summaryOnly;
 
   // Float every combat participant to the front for priority visibility: chosen
   // and committed attackers, assigned blockers, and creatures with incoming
@@ -305,10 +341,10 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     const el = scrollRef.current;
     if (!el) return;
     setEdges({
-      top: el.scrollTop > 4,
-      bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 4,
+      top: horizontal ? el.scrollLeft > 4 : el.scrollTop > 4,
+      bottom: horizontal ? el.scrollLeft + el.clientWidth < el.scrollWidth - 4 : el.scrollTop + el.clientHeight < el.scrollHeight - 4,
     });
-  }, []);
+  }, [horizontal]);
 
   useEffect(() => {
     updateEdges();
@@ -317,7 +353,7 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     const observer = new ResizeObserver(updateEdges);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [updateEdges, sortedGroups]);
+  }, [updateEdges, sortedGroups, summaryOnly, sideHeader]);
 
   return (
     // data-creature-overview scopes the collapsed row's own "Open creatures
@@ -325,41 +361,46 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
     // layout test can tell that intentional overlap apart from the launcher
     // reaching an unrelated card elsewhere in the same seat (Astra round 5
     // R5-F6, 2026-12-14).
-    <div className="flex h-full w-full flex-col gap-1" data-creature-overview="">
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-0.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-200" data-board-surface="">
+    <div ref={overviewRef} className={`flex h-full w-full gap-1 ${sideHeader ? "flex-row" : "flex-col"}`} data-creature-overview="" data-creature-scroll-horizontal={horizontal ? "" : undefined} data-creature-summary-only={summaryOnly ? "" : undefined}>
+      <div className={`shrink-0 ${sideHeader ? "grid w-[208px] grid-cols-[auto_auto_auto] grid-rows-[auto_auto] place-content-center place-items-center gap-x-1 gap-y-0 px-1" : `flex flex-wrap items-center ${summaryOnly ? `gap-1 px-2 ${opponentCards ? "justify-end" : "justify-start"}` : "justify-center gap-2 px-2 pt-0.5"}`}`}>
+        <span className={`whitespace-nowrap text-[11px] font-bold uppercase text-slate-200 ${sideHeader ? "tracking-normal" : "tracking-[0.18em]"}`} data-board-surface="">
           {t("battlefieldOverflow.creatures.label")}
         </span>
         <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-black tabular-nums text-white" data-board-surface="">
           {objectIds.length}
         </span>
         <CreatureSummary groups={groups} inHeader />
-        {edges.bottom && (
+        {edges.bottom && !summaryOnly && !sideHeader && (
           <span data-board-surface="" className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 ring-1 ring-cyan-300/40">
-            <span aria-hidden className="animate-bounce">↓</span>
+            <span aria-hidden className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "↔" : "↓"}</span>
             {t("battlefieldOverflow.creatures.scrollHint")}
           </span>
         )}
+        {/* The launcher is a control, never an implicit creature target.
+            Place its painted surface over lifted cards/attachments, including
+            during targeting, and give the board fitter its actual footprint. */}
         <button
           type="button"
-          onClick={onOpen}
+          data-creature-view-all=""
+          data-board-surface=""
+          onClick={(event) => { event.stopPropagation(); onOpen(); }}
           style={KEEP_TAP_SIZE}
           aria-label={t("battlefieldOverflow.creatures.open", { count: objectIds.length })}
-          className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white"
+          className={`relative z-[90] pointer-events-auto touch-manipulation whitespace-nowrap rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200 transition hover:bg-white/20 hover:text-white ${sideHeader ? "col-span-3" : summaryOnly && !opponentCards ? "order-first" : ""}`}
         >
           {t("battlefieldOverflow.creatures.viewAll")}
         </button>
       </div>
       {/* Floor the scroll region at one full card row (+ the pb-1 padding) so a
           cramped half-row never clips the first row of creatures; flex-1 still
-          lets it grow to fill the available space. A phone's band can be shorter
-          than header + card, where the floor would push into the lands below:
-          there a cut first row is reached by scrolling. */}
+          lets it grow to fill the available space. Portrait phones retain the
+          vertical scroll, while landscape uses a complete horizontal row or
+          the drawer-only fallback above. */}
       {/* While something is tapped the row inside pads its top for the tilt; the region takes the header's gap back for it. */}
-      <div className={`relative flex-1 ${isPhone ? "min-h-0" : "min-h-[calc(var(--card-h)_+_0.25rem)] has-[[data-tap-angle]]:-mt-1"}`} style={CREATURE_GRID_VARS}>
+      {!summaryOnly && <div className={`relative min-w-0 flex-1 ${isPhone ? "min-h-0" : "min-h-[calc(var(--card-h)_+_0.25rem)] has-[[data-tap-angle]]:-mt-1"}`} style={CREATURE_GRID_VARS}>
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-slate-950 to-transparent transition-opacity ${edges.top ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute z-10 from-slate-950 to-transparent transition-opacity ${horizontal ? "inset-y-0 left-0 w-3 bg-gradient-to-r" : "inset-x-0 top-0 h-5 bg-gradient-to-b"} ${edges.top ? "opacity-100" : "opacity-0"}`}
         />
         {/* Marked as a card-swing clip: a swinging card is lifted out of this
             scroll box so the swing is not cut off at its edge. */}
@@ -367,17 +408,18 @@ function CreatureOverview({ groups, objectIds, onOpen }: CreatureOverviewProps) 
           ref={scrollRef}
           onScroll={updateEdges}
           data-card-swing-clip=""
-          className="thin-scrollbar h-full overflow-y-auto overscroll-contain px-1 pb-1"
+          data-creature-scroll-x={horizontal ? "" : undefined}
+          className={`thin-scrollbar h-full overscroll-contain px-1 ${horizontal ? "overflow-x-auto overflow-y-hidden" : "overflow-y-auto pb-1"}`}
         >
           <BattlefieldRow groups={sortedGroups} rowType="creatures" fixedSize />
         </div>
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-8 items-end justify-center bg-gradient-to-t from-slate-950 to-transparent text-base text-cyan-200 transition-opacity ${edges.bottom ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute z-10 flex justify-center from-slate-950 to-transparent text-base text-cyan-200 transition-opacity ${horizontal ? "inset-y-0 right-0 w-5 items-center bg-gradient-to-l" : "inset-x-0 bottom-0 h-8 items-end bg-gradient-to-t"} ${edges.bottom ? "opacity-100" : "opacity-0"}`}
         >
-          <span className="animate-bounce">⌄</span>
+          <span className={horizontal ? undefined : "animate-bounce"}>{horizontal ? "›" : "⌄"}</span>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -879,6 +921,7 @@ function CreatureSummary({ groups, inHeader = false }: { groups: GroupedPermanen
 }
 
 interface BattlefieldZoneDrawerProps {
+  openGroupId?: ObjectId;
   groups: GroupedPermanent[];
   zone: OverflowZone;
   side: DrawerSide;
@@ -896,9 +939,11 @@ function BattlefieldZoneDrawer({
   dividerBeforeIndex,
   onClose,
   panelRef,
+  openGroupId,
 }: BattlefieldZoneDrawerProps) {
   const { t } = useTranslation("game");
   const objectCount = groups.reduce((total, group) => total + group.count, 0);
+  const drawerLayoutId = useId();
 
   return (
     <div className="fixed inset-0 z-[58] overscroll-contain">
@@ -948,14 +993,20 @@ function BattlefieldZoneDrawer({
             "--card-h": "7rem",
           } as CSSProperties}
         >
+          {/* A drawer shows a second view of the same objects. Its motion
+              IDs must not match the live battlefield, or a card entering
+              the fitted row can animate away from its drawer copy. */}
+          <LayoutGroup id={drawerLayoutId}>
           <BattlefieldRow
             groups={groups}
             rowType={zone}
             fixedSize={zone === "creatures"}
             showExpandedPileCount={zone === "creatures"}
+            initialExpandedGroupId={openGroupId}
             dividerBeforeIndex={dividerBeforeIndex}
             className={`${zone === "lands" ? "justify-start" : zone === "creatures" ? "[justify-content:safe_center]" : "[justify-content:safe_flex-end]"} ${className ?? ""}`}
           />
+          </LayoutGroup>
         </div>
       </div>
     </div>

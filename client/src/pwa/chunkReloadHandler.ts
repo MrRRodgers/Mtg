@@ -1,4 +1,4 @@
-import { deferUntilMultiplayerSessionEnds, isMultiplayerGameLive } from "./multiplayerGuard";
+import { deferUntilBrowserGameEnds, isBrowserGameLive } from "./multiplayerGuard";
 import {
   claimUpdateStatus,
   pushUpdateDebug,
@@ -22,7 +22,7 @@ import { flushNow, trackEvent } from "../services/telemetry";
  * Multiplayer safety: a chunk-load failure mid-lobby or mid-game would
  * still reload and drop the P2P/WebSocket connection. We mirror the
  * service-worker updater's deferral by parking the reload until
- * `deferUntilMultiplayerSessionEnds()` releases it, so the running game isn't killed for
+ * `deferUntilBrowserGameEnds()` releases it, so the running game isn't killed for
  * everyone else in it. The user lives with a degraded UI for the rest of
  * the game (one missing lazy route), but the game itself stays alive and
  * the reconnect-on-end story remains intact.
@@ -167,7 +167,7 @@ export function installChunkReloadHandler(): void {
       return;
     }
 
-    const deferred = isMultiplayerGameLive();
+    const deferred = isBrowserGameLive();
     trackEvent("chunk_reload", { reason: "preload-error", deferred, chunk });
 
     const doReload = () => {
@@ -180,7 +180,7 @@ export function installChunkReloadHandler(): void {
 
     if (deferred) {
       pushUpdateDebug(
-        "Chunk preload failed during multiplayer game; deferring reload until game ends.",
+        "Chunk preload failed during a game; deferring reload until game ends.",
         "warn",
       );
       if (claimUpdateStatus("chunk")) {
@@ -190,7 +190,7 @@ export function installChunkReloadHandler(): void {
       // we already have a reload queued — replacing it changes nothing.
       if (deferredReload) return;
       deferredReload = doReload;
-      const scheduledReload = deferUntilMultiplayerSessionEnds(() => {
+      const scheduledReload = deferUntilBrowserGameEnds(() => {
         const fn = deferredReload;
         deferredReload = null;
         deferredReloadCancel = null;

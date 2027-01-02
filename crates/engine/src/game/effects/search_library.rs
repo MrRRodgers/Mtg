@@ -7,9 +7,10 @@ use crate::game::object_reads::Reader;
 use crate::game::quantity::resolve_quantity_with_targets;
 use crate::game::static_abilities::prohibition_scope_matches_player;
 use crate::types::ability::{
-    Effect, EffectError, EffectKind, LibraryPosition, ParentTargetMissingReason, QuantityExpr,
-    ResolvedAbility, SearchOrderingHint, SearchSelectionConstraint, SharedQuality,
-    SharedQualityRelation, SubAbilityLink, TargetFilter, TargetRef,
+    AbilityDefinition, AbilityKind, Effect, EffectError, EffectKind, LibraryPosition,
+    ParentTargetMissingReason, QuantityExpr, ResolvedAbility, SearchOrderingHint,
+    SearchSelectionConstraint, SearchZoneSelection, SharedQuality, SharedQualityRelation,
+    SubAbilityLink, TargetFilter, TargetRef,
 };
 use crate::types::card_type::is_land_subtype;
 use crate::types::events::{GameEvent, PlayerActionKind};
@@ -705,6 +706,89 @@ pub(super) fn optional_search_is_infeasible(state: &GameState, ability: &Resolve
     )
 }
 
+/// CR 608.2d: elect the permitted zone set before a search exposes any
+/// hidden cards, emits SearchedLibrary, or installs a search controller.
+/// Reuse the resolution-time branch prompt and keep the exact resolved search
+/// (including X, targets, causal context and its whole delivery/shuffle tail).
+/// Empty zones remain legal to search. A prohibited library is not offered.
+pub(super) fn prompt_zone_election(state: &mut GameState, ability: &ResolvedAbility) -> bool {
+    let Effect::SearchLibrary {
+        source_zones,
+        zone_selection,
+        target_player,
+        ..
+    } = &ability.effect
+    else {
+        return false;
+    };
+    if !matches!(
+        zone_selection,
+        SearchZoneSelection::One | SearchZoneSelection::AnySubset
+    ) {
+        return false;
+    }
+    let Some((searcher, _, library_prohibited)) =
+        search_participants(state, ability, target_player.as_ref(), source_zones)
+    else {
+        return false;
+    };
+    let available: Vec<_> = [Zone::Graveyard, Zone::Hand, Zone::Library]
+        .into_iter()
+        .filter(|zone| {
+            source_zones.contains(zone) && (!library_prohibited || *zone != Zone::Library)
+        })
+        .collect();
+    if available.len() <= 1 {
+        // The ordinary search pipeline already strips prohibited libraries.
+        return false;
+    }
+    let mut branches = Vec::new();
+    // All zones first, then descending subsets: deterministic, and the AI
+    // can choose the full legal pool without acquiring knowledge in advance.
+    for mask in (1usize..(1usize << available.len())).rev() {
+        if *zone_selection == SearchZoneSelection::One && mask.count_ones() != 1 {
+            continue;
+        }
+        let selected: Vec<_> = available
+            .iter()
+            .enumerate()
+            .filter_map(|(i, z)| ((mask & (1 << i)) != 0).then_some(*z))
+            .collect();
+        let mut effect = ability.effect.clone();
+        if let Effect::SearchLibrary {
+            source_zones,
+            zone_selection,
+            ..
+        } = &mut effect
+        {
+            *source_zones = selected.clone();
+            *zone_selection = SearchZoneSelection::Elected;
+        }
+        let mut branch = AbilityDefinition::new(AbilityKind::Spell, effect);
+        let names: Vec<_> = selected.iter().map(|z| format!("{z:?}")).collect();
+        branch.description = Some(format!("Search {}", names.join(" and ")));
+        branches.push(branch);
+    }
+    let mut context = ability.context.clone();
+    context.branch_instruction_card_type = ability.instruction_card_type;
+    let trigger_context = crate::types::game_state::ResolvingTriggerContext::capture(state);
+    super::choose_one_of::prompt_next(
+        state,
+        super::choose_one_of::PromptRequest {
+            controller: ability.controller,
+            source_id: ability.source_id,
+            branches,
+            parent_occurrences: crate::types::game_state::ParentTargetOccurrences::of(ability),
+            context,
+            continuation: Some(Box::new(ability.clone())),
+            replacement_applied: ability.replacement_applied.clone(),
+            players: vec![searcher],
+            trigger_context,
+        },
+    );
+    true
+}
+
 /// CR 701.23a + CR 701.23i: compute one effective search from immutable game
 /// state. Scoped/APNAP preparation calls this for every participant against the
 /// same snapshot and commits the complete group only after all preparations
@@ -723,6 +807,7 @@ pub(crate) fn prepare_effective_search(
                 selection_constraint,
                 split,
                 source_zones,
+                ..
             } => {
                 let (inner, up_to) = count.peel_up_to();
                 (
@@ -753,6 +838,25 @@ pub(crate) fn prepare_effective_search(
         .collect();
     if effective_zones.is_empty() {
         return Ok(None);
+    }
+    if matches!(
+        &ability.effect,
+        Effect::SearchLibrary {
+            zone_selection: SearchZoneSelection::Elected,
+            ..
+        }
+    ) || (effective_zones.len() > 1
+        && matches!(
+            &ability.effect,
+            Effect::SearchLibrary {
+                zone_selection: SearchZoneSelection::One | SearchZoneSelection::AnySubset,
+                ..
+            }
+        ))
+    {
+        return Err(EffectError::InvalidParam(
+            "search zones must be elected before viewing".into(),
+        ));
     }
     let searched_library = effective_zones.contains(&Zone::Library);
     let owner = state
@@ -1095,6 +1199,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -1113,6 +1218,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -1620,6 +1726,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: zones,
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2041,6 +2148,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2147,6 +2255,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2226,6 +2335,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2294,6 +2404,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2478,6 +2589,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Player(PlayerId(1))],
             ObjectId(105),
@@ -2764,6 +2876,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2804,6 +2917,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -2907,6 +3021,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -3428,6 +3543,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -3474,6 +3590,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -3516,6 +3633,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(100),
@@ -3590,6 +3708,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9999),
@@ -3835,6 +3954,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9998),
@@ -3879,6 +3999,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9996),
@@ -3966,6 +4087,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Object(destroyed)],
             ObjectId(9997),
@@ -4028,6 +4150,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Object(destroyed)],
             ObjectId(9997),
@@ -4076,6 +4199,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Player(PlayerId(1))],
             ObjectId(9996),
@@ -4120,6 +4244,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9995),
@@ -4171,6 +4296,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Graveyard],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Player(PlayerId(1))],
             ObjectId(9988),
@@ -4213,6 +4339,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Hand, Zone::Graveyard],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Player(PlayerId(1))],
             ObjectId(9989),
@@ -4297,6 +4424,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9990),
@@ -4372,6 +4500,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9991),
@@ -4417,6 +4546,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Player(PlayerId(2))],
             ObjectId(9992),
@@ -4496,6 +4626,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Graveyard, Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9993),
@@ -4551,6 +4682,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9994),
@@ -4616,6 +4748,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(9995),

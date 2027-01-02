@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "先前的选择",
     "declined": "未选择",
-    "object": "物件 #{{id}}"
+    "object": "物件 #{{id}}",
+    "chosenBy": "{{count}} 人已选择"
   },
   "abilityBlock": {
     "badge": "已阻止",
@@ -2282,6 +2283,7 @@
       "numberRange": "选择一个数字",
       "oddOrEven": "选择奇数或偶数",
       "opponent": "选择对手",
+      "secretOpponent": "秘密选择一名对手",
       "player": "选择牌手",
       "twoColors": "选择两种颜色"
     }
@@ -2422,6 +2424,7 @@
     }
   },
   "choiceModal": {
+    "viewFullCard": "查看完整牌面",
     "holdForFullCard": "长按查看整张牌"
   },
   "entryPayment": {
@@ -2789,6 +2792,9 @@
         "twoColors": "两种颜色"
       },
       "playerValue": "牌手{{id}}",
+      "secretOpponent": "秘密选择的对手（仅你可见）：{{player}}",
+      "revealedOpponent": "已公开的对手：{{player}}",
+      "repeatedSecretHouseRule": "重复秘密选择的自订规则（非官方）：一次公开你的所有选择；若某个已选对手操控正在攻击你的生物，则放逐其中一个。",
       "title": "已选择",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "未知"

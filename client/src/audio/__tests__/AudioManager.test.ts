@@ -24,7 +24,10 @@ const mockGainNode = () => ({
 const mockBufferSource = () => ({
   buffer: null as AudioBuffer | null,
   connect: vi.fn(),
+  disconnect: vi.fn(),
   start: vi.fn(),
+  stop: vi.fn(),
+  onended: null as (() => void) | null,
 });
 
 const mockOscillator = () => ({
@@ -40,6 +43,7 @@ const mockOscillator = () => ({
 const mockCreateOscillator = vi.fn().mockImplementation(mockOscillator);
 let contextState: AudioContextState = "running";
 const mockResume = vi.fn().mockResolvedValue(undefined);
+const mockSuspend = vi.fn().mockResolvedValue(undefined);
 
 const mockMediaElementSource = () => ({
   connect: vi.fn(),
@@ -63,6 +67,7 @@ vi.stubGlobal(
       createBufferSource: mockCreateBufferSource,
       createOscillator: mockCreateOscillator,
       resume: mockResume,
+      suspend: mockSuspend,
       get state() {
         return contextState;
       },
@@ -121,6 +126,7 @@ describe("AudioManager", () => {
     vi.clearAllMocks();
     contextState = "running";
     mockResume.mockReset().mockResolvedValue(undefined);
+    mockSuspend.mockReset().mockResolvedValue(undefined);
 
     // This suite exercises post-boot behavior; in production ensurePreload()
     // arms device-open right after the boot-health verdict.
@@ -641,6 +647,123 @@ describe("AudioManager", () => {
     expect(sfxGain.gain.value).toBe(0);
     expect(musicGain.gain.value).toBe(0);
   });
+
+  it("requests unlock synchronously on the trusted gesture before async theme work", () => {
+    contextState = "suspended";
+    mockResume.mockClear();
+    audioManager.resumeOnGesture();
+    expect(mockResume).toHaveBeenCalledOnce();
+    contextState = "running";
+  });
+
+  const visibility = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  it("pauses active music, detached fade-outs and all scheduled SFX in the background, then resumes only foreground intent", async () => {
+    vi.useFakeTimers();
+    try {
+      mockSuspend.mockImplementation(async () => { contextState = "suspended"; });
+      mockResume.mockImplementation(async () => { contextState = "running"; });
+      audioManager.warmUp();
+      await audioManager.preloadSfx();
+      audioManager.setContext("menu", true);
+      audioManager.playSfx("LandPlayed");
+      audioManager.playCue("priority");
+      audioManager.setContext("battlefield", true); // old music in detached fade-out
+      const buffers = mockCreateBufferSource.mock.results.map(r => r.value);
+      const notes = mockCreateOscillator.mock.results.map(r => r.value);
+      expect(buffers.length).toBeGreaterThan(0);
+      expect(notes).toHaveLength(2);
+      const playCount = mockAudioPlay.mock.calls.length;
+      visibility(true);
+      expect(mockSuspend).toHaveBeenCalledOnce();
+      expect(mockAudioPause).toHaveBeenCalled();
+      for (const buffer of buffers) expect(buffer.stop).toHaveBeenCalled();
+      for (const note of notes) expect(note.stop).toHaveBeenLastCalledWith();
+      audioManager.playSfx("LandPlayed");
+      audioManager.playCue("priority");
+      audioManager.playContestCue("win");
+      audioManager.ensurePlayback();
+      audioManager.setContext("deck_builder", true);
+      usePreferencesStore.setState({ masterVolume: 73, sfxVolume: 40, musicVolume: 25 });
+      expect(mockCreateGain.mock.results[0].value.gain.value).toBe(0);
+      expect(mockCreateGain.mock.results[1].value.gain.value).toBe(0);
+      vi.advanceTimersByTime(5000);
+      expect(mockAudioPlay.mock.calls.length).toBe(playCount);
+      expect(mockCreateBufferSource.mock.calls.length).toBe(buffers.length);
+      expect(mockCreateOscillator.mock.calls.length).toBe(notes.length);
+      expect(mockResume).not.toHaveBeenCalled();
+      visibility(false);
+      expect(mockResume).toHaveBeenCalledOnce();
+      expect(mockAudioPlay.mock.calls.length).toBe(playCount + 1);
+      expect(mockCreateGain.mock.results[0].value.gain.value).toBeCloseTo(0.73 * 0.4);
+      expect(mockCreateGain.mock.results[1].value.gain.value).toBeCloseTo(0.73 * 0.25);
+      vi.advanceTimersByTime(5000);
+      expect(mockAudioPlay.mock.calls.length).toBe(playCount + 1);
+      expect(mockCreateOscillator.mock.calls.length).toBe(notes.length);
+      audioManager.playSfx("LandPlayed");
+      expect(mockCreateBufferSource.mock.calls.length).toBe(buffers.length + 1);
+      expect(usePreferencesStore.getState()).toMatchObject({ masterVolume: 73, sfxVolume: 40, musicVolume: 25, masterMuted: false });
+    } finally {
+      visibility(false);
+      delete (document as unknown as Record<string, unknown>).hidden;
+      vi.useRealTimers();
+    }
+  });
+
+  it("resumes the same paused foreground track without replacing its media element", async () => {
+    audioManager.warmUp();
+    audioManager.setContext("battlefield", true);
+    await Promise.resolve();
+    const created = vi.mocked(Audio).mock.calls.length;
+    const played = mockAudioPlay.mock.calls.length;
+    window.dispatchEvent(new Event("pagehide"));
+    expect(mockAudioPause).toHaveBeenCalled();
+    expect(vi.mocked(Audio).mock.calls.length).toBe(created);
+    window.dispatchEvent(new Event("pageshow"));
+    expect(mockAudioPlay.mock.calls.length).toBe(played + 1);
+    expect(vi.mocked(Audio).mock.calls.length).toBe(created);
+  });
+
+  it("pagehide and freeze gate audio even before hidden is reported, with no delayed cue after return", async () => {
+    let finishResume!: () => void;
+    audioManager.warmUp();
+    contextState = "suspended";
+    mockResume.mockImplementationOnce(() => new Promise<void>(resolve => { finishResume = resolve; }));
+    audioManager.playCue("priority");
+    expect(mockResume).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event("pagehide"));
+    audioManager.playContestCue("win");
+    expect(mockCreateOscillator).not.toHaveBeenCalled();
+    contextState = "running";
+    window.dispatchEvent(new Event("pageshow"));
+    finishResume();
+    await Promise.resolve();
+    expect(mockCreateOscillator).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("freeze"));
+    audioManager.playCue("priority");
+    expect(mockCreateOscillator).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("resume"));
+    audioManager.playCue("priority");
+    expect(mockCreateOscillator).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ masterMuted: true }, { masterVolume: 0 }, { musicMuted: true }, { musicVolume: 0 }])(
+    "does not restart background music against saved silent preference %j",
+    async (silent) => {
+      audioManager.warmUp();
+      audioManager.setContext("battlefield", true);
+      const count = mockAudioPlay.mock.calls.length;
+      window.dispatchEvent(new Event("pagehide"));
+      usePreferencesStore.setState(silent);
+      window.dispatchEvent(new Event("pageshow"));
+      await Promise.resolve();
+      expect(mockAudioPlay.mock.calls.length).toBe(count);
+      expect(usePreferencesStore.getState()).toMatchObject(silent);
+    },
+  );
 
   // --- initAudioOnInteraction ---
 

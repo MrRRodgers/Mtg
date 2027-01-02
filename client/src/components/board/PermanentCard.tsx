@@ -20,7 +20,7 @@ import { ArtCropCard, artCropNameFontSize } from "../card/ArtCropCard.tsx";
 import { CardImage } from "../card/CardImage.tsx";
 import { tileFaceOf } from "../card/useTileFace.ts";
 import { FULL_CARD_PT_INSET, PTBox } from "./PTBox.tsx";
-import { ART_CROP_PT_INSET } from "../card/artCropGeometry.ts";
+import { ART_CROP_PT_INSET, artCropHeaderHeight } from "../card/artCropGeometry.ts";
 import { useCardHover } from "../../hooks/useCardHover.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsMobile } from "../../hooks/useIsMobile.ts";
@@ -54,6 +54,7 @@ import { getKeywordRows } from "../../viewmodel/keywordRows.ts";
 import { getCardDisplayColors } from "../card/cardFrame.ts";
 import { ManaFontIcon } from "../icons/ManaFontIcon.tsx";
 import { CounterTooltip } from "../ui/CounterTooltip.tsx";
+import { BattlefieldCounterStrip } from "../card/BattlefieldCounterStrip.tsx";
 import { GameplayTooltip } from "../ui/GameplayTooltip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { useBoardInteractionState } from "./BoardInteractionContext.tsx";
@@ -501,6 +502,7 @@ export const PermanentCard = memo(function PermanentCard({
   // never blends into ambient interaction state.
   const isDebugHighlighted = debugHighlightedObjectId === objectId;
   const isValidTarget = validTargetObjectIds.has(objectId);
+  const markerTargetCard = isValidTarget || (coveredIds?.some(id => validTargetObjectIds.has(id)) ?? false);
   const isValidAttacker = validAttackerIds.has(objectId);
   const hasActivatableAbility = activatableObjectIds.has(objectId);
   const canTapForMana = manaTappableObjectIds.has(objectId);
@@ -1295,6 +1297,27 @@ export const PermanentCard = memo(function PermanentCard({
     : undefined;
   const tiltInset = holdsTapRoom && !isAttachment ? tapRestOverhangCss(useArtCropFace ? "--art-crop" : "--card", tapAngle, 1).inline : undefined;
   const highlightRadiusClass = useArtCrop ? "rounded-[6px]" : "rounded-lg";
+  // Commander identity is a neutral, static marker rather than a ring:
+  // rings remain reserved for legal actions, targeting and combat.
+  // The cropped card reserves space in its name strip; a full card uses
+  // only its illustration area, or a reserved heading slot if art is absent.
+  const crownSize = useArtCrop
+    ? `calc(${artCropHeaderHeight(isCompactHeight)} - 2px)`
+    : "clamp(8px, calc(var(--card-w) * 0.18), calc(18px * var(--screen-scale)))";
+  const commanderBadge = obj.is_commander === true && obj.zone === "Battlefield" ? (
+    <span
+      role="img"
+      aria-label={t("zone.commander")}
+      data-commander-badge=""
+      className="pointer-events-none inline-flex shrink-0 items-center justify-center"
+      style={{ width: crownSize, height: crownSize }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-full w-full">
+        <path d="M2.5 5.5 8 10l4-7.25L16 10l5.5-4.5-2 13h-15z" fill="#fbbf24" stroke="#3f2507" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M5 21h14" stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    </span>
+  ) : null;
 
   // ⧉ badge scales with the active card width var (same idiom as the keyword
   // strip / tap glyph) so it stays a corner affordance instead of covering
@@ -1461,7 +1484,7 @@ export const PermanentCard = memo(function PermanentCard({
       {/* Main card — art crop or full card based on preference */}
       {useArtCrop ? (
         <div className="relative z-10 rounded-lg">
-          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace />
+          <ArtCropCard objectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} keepsFace showCounters={false} commanderBadge={commanderBadge} />
           {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
               matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
           {isPhasedOut && (
@@ -1475,7 +1498,7 @@ export const PermanentCard = memo(function PermanentCard({
       ) : (
         <>
           <div className="relative z-10 rounded-lg overflow-hidden">
-            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} />
+            <CardImage battlefieldTile tileFace={tileFaceOf(obj)} cardName={imgName} faceIndex={imgFace} oracleId={imgOracleId} faceName={imgFaceName} ownerPrinting={ownerPrinting} foilObjectId={objectId} foilHidden={isVeiledByAnimation || flightHidden} size="small" labelsName unimplementedMechanics={obj.unimplemented_mechanics} colors={displayColors} isToken={obj.display_source === "Token"} tokenFilters={obj.display_source === "Token" ? tokenFiltersForObject(obj) : undefined} tokenImageRef={obj.token_image_ref} oracleText={obj.display_source === "Token" ? obj.token_rules_text : undefined} sleeve={sleeve} faceDown={renderCardBack} faceDownCause={obj.face_down ? obj.face_down_cause : undefined} commanderBadge={commanderBadge} />
             {/* CR 702.26: phased-out tint overlay — sky-blue mix-blend-screen
                 matches the player-area treatment (PlayerArea.tsx 4d6cfb506). */}
             {isPhasedOut && (
@@ -1536,8 +1559,10 @@ export const PermanentCard = memo(function PermanentCard({
 
           <BlockedAbilitiesBadge obj={obj} />
 
-          {/* Top-right overlay stack: counter badges kept clear of the
-              bottom-right P/T box. */}
+          {/* Compact full faces use the same bounded counter row as art crops. */}
+          {isMobile || isCompactHeight ? (
+            <BattlefieldCounterStrip rows={counters} width="var(--card-w)" style={{ top: 3 }} full />
+          ) : (
           <div className="game-scaled-chrome absolute right-0.5 top-0.5 z-[60] flex flex-col items-end gap-0.5">
             {counters.map((row) => {
               const type = row.counter;
@@ -1568,6 +1593,7 @@ export const PermanentCard = memo(function PermanentCard({
               );
             })}
           </div>
+          )}
 
         </>
       )}
@@ -1579,6 +1605,7 @@ export const PermanentCard = memo(function PermanentCard({
           keywords={keywordMarkers}
           objectId={objectId}
           memberIds={keywordMemberIds}
+          targetCard={markerTargetCard}
           badgeSize={keywordStrip.badgeSize}
           availableHeight={keywordStrip.availableHeight}
           counted={countBadge !== undefined}
@@ -1588,6 +1615,7 @@ export const PermanentCard = memo(function PermanentCard({
         <PermanentStatuses
           object={obj}
           memberIds={statusMemberIds}
+          targetCard={markerTargetCard}
           display={battlefieldCardDisplay}
           nameFontSize={useArtCrop ? artCropNameFontSize(isCompactHeight) : undefined}
           ptInset={ptDisplay ? (useArtCrop ? ART_CROP_PT_INSET : FULL_CARD_PT_INSET) : undefined}
@@ -1619,6 +1647,10 @@ export const PermanentCard = memo(function PermanentCard({
             }}
           />
         </div>
+      )}
+
+      {useArtCrop && (
+        <BattlefieldCounterStrip rows={counters} width="var(--art-crop-w)" style={{ top: `calc(${artCropHeaderHeight(isCompactHeight)} + 4px)` }} />
       )}
 
       <AbilityChoiceRing objectId={objectId} coveredIds={coveredIds} radiusClass={highlightRadiusClass} />
@@ -1762,7 +1794,7 @@ export const PermanentCard = memo(function PermanentCard({
     <div className="permanent-count-slot relative flex self-end"
       style={permanentCountSlotStyle(battlefieldCardDisplay, isRotatedFull ? tapAngle : 0, tiltInset, countBadge.value)}>
       {face}
-      <PermanentCountBadge {...countBadge} />
+      <PermanentCountBadge {...countBadge} previewObjectId={objectId} />
     </div>
   );
 });

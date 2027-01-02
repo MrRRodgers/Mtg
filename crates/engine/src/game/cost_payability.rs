@@ -739,6 +739,7 @@ fn object_cost_node(cost: &AbilityCost) -> ObjectCostNode<'_> {
         },
         AbilityCost::Mana { .. }
         | AbilityCost::ManaDynamic { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
@@ -823,9 +824,9 @@ fn object_leg_demand_and_candidates(
                 SacrificeRequirement::ObjectCount {
                     bounds: CostObjectCount::AtLeast { count },
                 } => ObjectLegDemand::ChosenAtLeast(*count as usize),
-                SacrificeRequirement::Aggregate { .. } | SacrificeRequirement::All => {
-                    ObjectLegDemand::Unmodeled
-                }
+                SacrificeRequirement::DistinctNames { .. }
+                | SacrificeRequirement::Aggregate { .. }
+                | SacrificeRequirement::All => ObjectLegDemand::Unmodeled,
             };
             (demand, candidates)
         }
@@ -1987,6 +1988,17 @@ impl AbilityCostLegPayability for AbilityCost {
             // not the 601.2b choice-of-object gate.
             AbilityCost::Mana { .. } => true,
             // Un-card: saying a phrase requires that the player has opted in.
+            AbilityCost::RevealChosenOpponent => {
+                payment == ObjectLegPayment::GuidedActivation
+                    && matches!(role, CostSourceRole::AbilitySource)
+                    && super::costs::unrevealed_linked_opponent(
+                        state,
+                        source,
+                        player,
+                        ability_index,
+                    )
+                    .is_some()
+            }
             AbilityCost::SayPhrase { .. } => state.un_actions.is_enabled(player),
             // CR 118.3: Tap/Untap availability is enforced at payment time
             // (the object must be in the correct state). This gate only concerns
@@ -2009,6 +2021,26 @@ impl AbilityCostLegPayability for AbilityCost {
             // CR 601.2b: Sacrifice requires a choice of permanent; self-sacrifice
             // is always payable so long as the source exists on the battlefield.
             AbilityCost::Sacrifice(cost) => match &cost.requirement {
+                SacrificeRequirement::DistinctNames { count } => {
+                    if role != CostSourceRole::AbilitySource
+                        || payment != ObjectLegPayment::GuidedActivation
+                    {
+                        return false;
+                    }
+                    let eligible = super::casting::find_eligible_sacrifice_targets(
+                        state,
+                        player,
+                        source,
+                        granting_object,
+                        &cost.target,
+                    );
+                    super::casting::distinct_sacrifice_names_witness(
+                        state,
+                        &eligible,
+                        *count as usize,
+                    )
+                    .is_some()
+                }
                 SacrificeRequirement::ObjectCount {
                     bounds: CostObjectCount::Exactly { .. },
                 }

@@ -14,6 +14,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   type DeckFolder,
 } from "../../constants/storage";
+import { DECK_RECORD_CHANGED, getDeckMatchRecord } from "../../services/deckMatchRecords";
 import { withSavedDeckLibrary } from "../../services/savedDeckTransaction";
 import { attemptSavedDeckWrite } from "../../services/savedDeckWriteFailure";
 import { PROFILE_REPLACED_EVENT } from "../../stores/cloudSyncStore";
@@ -263,6 +264,29 @@ function BracketChipForDeck({ candidate }: { candidate: DeckCatalogCandidate }) 
   return <EstimatedBracketChipForDeck candidate={candidate} />;
 }
 
+function DeckMatchRecordBadge({ deckName }: { deckName: string }) {
+  const [record, setRecord] = useState(() => getDeckMatchRecord(deckName));
+  useEffect(() => {
+    const refresh = () => setRecord(getDeckMatchRecord(deckName));
+    refresh();
+    window.addEventListener(DECK_RECORD_CHANGED, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(DECK_RECORD_CHANGED, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [deckName]);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/10 pt-2 text-[11px] font-semibold tabular-nums"
+      aria-label={`Solo Commander record: ${record.wins} wins, ${record.losses} losses, ${record.draws} draws`}>
+      <span className="text-emerald-300">{record.wins} W</span>
+      <span className="text-rose-300">{record.losses} L</span>
+      {record.draws > 0 && <span className="text-slate-300">{record.draws} D</span>}
+      <span className="ml-auto text-slate-400">{record.winRate === null ? "—" : `${record.winRate}%`} win</span>
+    </div>
+  );
+}
+
 interface DeckTileProps {
   deckName: string;
   isActive: boolean;
@@ -291,7 +315,7 @@ const DeckTile = memo(function DeckTile({ deckName, isActive, compatibility, onC
 
   useEffect(() => {
     if (!confirmingDelete) return;
-    const timer = setTimeout(() => setConfirmingDelete(false), 3000);
+    const timer = setTimeout(() => setConfirmingDelete(false), 8000);
     return () => clearTimeout(timer);
   }, [confirmingDelete]);
   const colors = compatibility?.color_identity
@@ -322,6 +346,8 @@ const DeckTile = memo(function DeckTile({ deckName, isActive, compatibility, onC
   const feedBadge = !hideFeedBadge && feedOrigin ? (feedForBadge?.name ?? t("deckTile.feedBadge")) : null;
   const isPrecon = deckName.startsWith(PRECON_PREFIX);
   const displayName = isPrecon ? deckName.slice(PRECON_PREFIX.length) : deckName;
+  // Only real saved decks can be deleted; catalog-only precons are read-only.
+  const canDelete = !!onDelete && captureSavedDeck(deckName).raw !== null;
   const coverage = compatibility?.coverage ?? coverageFromPct(preconDeckOverride?.coveragePct);
 
   return (
@@ -356,35 +382,39 @@ const DeckTile = memo(function DeckTile({ deckName, isActive, compatibility, onC
         )}
 
         {/* Top-left: selected check only — the source label lives in the body so
-            it never competes with the color-identity mana pips. Hover actions
-            (delete/adopt) overlay this corner. */}
+            it never competes with the color-identity mana pips. Saved-deck
+            delete is visible even on touch devices. */}
         {isActive && (
           <span className="absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-[#04241a]">
             <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 1 1 1.06-1.06L6.75 10.19l5.97-5.97a.75.75 0 0 1 1.06 0Z" /></svg>
           </span>
         )}
 
-        {onDelete && (
+        {canDelete && onDelete && (
           confirmingDelete ? (
-            <div className="absolute left-2 top-2 z-20 flex gap-1">
+            <div className={`absolute ${isActive ? "left-9" : "left-2"} top-2 z-20 flex gap-1`}>
               <button
+                type="button"
                 onClick={(e) => { e.stopPropagation(); onDelete(); setConfirmingDelete(false); }}
-                className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-red-500"
+                className="min-h-10 rounded-full bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-500"
               >
                 {t("deckTile.delete")}
               </button>
               <button
+                type="button"
                 onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false); }}
-                className="rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-gray-300 transition-colors hover:bg-black/90"
+                className="min-h-10 rounded-full bg-black/80 px-3 text-xs font-medium text-gray-200 transition-colors hover:bg-black/90"
               >
                 {t("common:actions.cancel")}
               </button>
             </div>
           ) : (
             <button
+              type="button"
               onClick={(e) => { e.stopPropagation(); setConfirmingDelete(true); }}
-              className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-gray-400 opacity-0 transition-opacity hover:bg-red-600 hover:text-white group-hover:opacity-100"
+              className={`absolute ${isActive ? "left-9" : "left-2"} top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-black/75 text-gray-100 shadow-sm ring-1 ring-white/15 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 min-[820px]:h-8 min-[820px]:w-8`}
               title={t("deckTile.deleteTitle")}
+              aria-label={`${t("deckTile.deleteTitle")}: ${displayName}`}
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
                 <path fillRule="evenodd" d="M5 3.25V4H2.75a.75.75 0 0 0 0 1.5h.3l.815 8.15A1.5 1.5 0 0 0 5.357 15h5.285a1.5 1.5 0 0 0 1.493-1.35l.815-8.15h.3a.75.75 0 0 0 0-1.5H11v-.75A2.25 2.25 0 0 0 8.75 1h-1.5A2.25 2.25 0 0 0 5 3.25Zm2.25-.75a.75.75 0 0 0-.75.75V4h3v-.75a.75.75 0 0 0-.75-.75h-1.5ZM6.05 6a.75.75 0 0 1 .787.713l.275 5.5a.75.75 0 0 1-1.498.075l-.275-5.5A.75.75 0 0 1 6.05 6Zm3.9 0a.75.75 0 0 1 .712.787l-.275 5.5a.75.75 0 0 1-1.498-.075l.275-5.5A.75.75 0 0 1 9.95 6Z" clipRule="evenodd" />
@@ -493,6 +523,7 @@ const DeckTile = memo(function DeckTile({ deckName, isActive, compatibility, onC
             );
           })()}
         </div>
+        {canDelete && <DeckMatchRecordBadge deckName={deckName} />}
       </div>
     </div>
   );
@@ -676,6 +707,8 @@ interface MyDecksProps {
     launchRequest: ImportDeckLaunchRequest | null;
   } | null;
   onImportLinkClose?: () => void;
+  /** Optional first-open import tab for the Commander quick-start route. */
+  initialImportTab?: "url";
 }
 
 type MyDecksTab = "decks" | "subscriptions";
@@ -697,12 +730,13 @@ export function MyDecks({
   aiCatalog,
   importLink,
   onImportLinkClose,
+  initialImportTab,
 }: MyDecksProps) {
   const { t } = useTranslation(["menu", "common"]);
   const effectiveOffline = useEffectiveOffline();
   const [activeTab, setActiveTab] = useState<MyDecksTab>("decks");
   const [deckNames, setDeckNames] = useState<string[]>([]);
-  const [showImport, setShowImport] = useState(false);
+  const [showImport, setShowImport] = useState(initialImportTab === "url");
   const [showPrecon, setShowPrecon] = useState(false);
   const [showFeedManager, setShowFeedManager] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1482,7 +1516,12 @@ export function MyDecks({
     const mainGridDecks = activeTab === "subscriptions" && mode === "manage"
       ? subscriptionVisibleDeckNames
       : [...userDecks, ...bundledDecks, ...displayedPreconDeckNames];
-    return mainGridDecks.filter((deckName) => {
+    // Inspect the selected deck before the rest of the visible catalog. This
+    // gets a newly imported deck's card list onto the match setup screen promptly.
+    const ordered = mode === "select" && activeDeckName
+      ? [...new Set([activeDeckName, ...mainGridDecks])]
+      : mainGridDecks;
+    return ordered.filter((deckName) => {
       const existing = compatibilities[deckName];
       if (existing?.coverage) return false;
       if (pendingCoverage.current.has(deckName)) return false;
@@ -1492,6 +1531,7 @@ export function MyDecks({
     });
   }, [
     activeTab,
+    activeDeckName,
     bundledDecks,
     compatibilities,
     deckCandidatesByName,
@@ -2400,6 +2440,7 @@ export function MyDecks({
 
       <ImportDeckModal
         open={showImport}
+        initialTab={initialImportTab}
         onClose={() => setShowImport(false)}
         onImported={handleImported}
       />

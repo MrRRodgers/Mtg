@@ -293,7 +293,17 @@ pub(crate) fn parse_typed_you_control(
                 );
             }
             let typed_filter = if extra_props.is_empty() {
-                if let Some(filter) = parse_modified_creature_subject_filter(full_subject) {
+                // CR 109.2 + CR 205.3m: bare "Cats you control" includes
+                // Kindred Cat permanents, not only creatures. Keep the
+                // explicit "Cat creatures" branch above creature-constrained.
+                // Scope this correction to the reviewed Cat subject.
+                if descriptor.eq_ignore_ascii_case("cats") {
+                    TargetFilter::Typed(
+                        TypedFilter::default()
+                            .subtype("Cat".to_string())
+                            .controller(ControllerRef::You),
+                    )
+                } else if let Some(filter) = parse_modified_creature_subject_filter(full_subject) {
                     filter
                 } else if let Some(color) = parse_named_color(descriptor) {
                     TargetFilter::Typed(
@@ -1553,6 +1563,26 @@ pub(crate) fn parse_dynamic_pt_in_text(
             .filter(|filter| filter.contains_source_attachment_host())
             .and_then(|_| {
                 let lower = wx.trim().to_lowercase();
+                // CR 607.2a + 607.3: an attachment's static modifier referring
+                // to the exiled card reads its linked exile population, not
+                // a transient cost-paid object. Drach'Nyen sums the powers
+                // when its entry trigger was copied. Scope this arm to the
+                // attachment's host so Corpse Lunge and similar spell costs
+                // still use their existing cost-paid-object binding.
+                if lower == "the exiled card's power" {
+                    use crate::types::ability::{
+                        AggregateFunction, CardTypeSetSource, ObjectProperty, PropertyAggregate,
+                    };
+                    return PropertyAggregate::new(
+                        AggregateFunction::Sum,
+                        ObjectProperty::Power,
+                        CardTypeSetSource::ExiledBySource,
+                    )
+                    .ok()
+                    .map(|aggregate| QuantityExpr::Ref {
+                        qty: QuantityRef::PropertyAggregate(aggregate),
+                    });
+                }
                 crate::parser::oracle_nom::quantity::parse_recipient_controller_graveyard_count(
                     &lower,
                 )

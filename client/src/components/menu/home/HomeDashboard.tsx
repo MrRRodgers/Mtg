@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { isAiDifficulty } from "../../../constants/ai";
 import { ACTIVE_DECK_KEY, isRandomDeckSelection } from "../../../constants/storage";
 import { MenuShell } from "../MenuShell";
+import { PlayerProfileCard } from "./PlayerProfileCard";
 import { MenuActionTile, type MenuTileTone } from "../MenuActionTile";
 import type { TileMotif } from "../TileMotif";
 import { ManaSymbol } from "../../mana/ManaSymbol";
@@ -13,6 +14,7 @@ import { useCardImage } from "../../../hooks/useCardImage";
 import { useResumables } from "../../../hooks/useResumables";
 import { useCardDataStore } from "../../../stores/cardDataStore";
 import { evaluateDeckCompatibility } from "../../../services/deckCompatibility";
+import { isMemoryConstrainedDevice } from "../../../utils/device";
 import {
   getDeckCardCount,
   getDeckColorIdentity,
@@ -32,7 +34,7 @@ interface ActionDef {
   gated: boolean;
 }
 const ACTIONS: ActionDef[] = [
-  { key: "setup", to: "/setup", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
+  { key: "setup", to: "/setup?format=Commander&players=4", tone: "arcane", icon: "play", motif: "swords", titleKey: "home.setup.title", descKey: "home.setup.description", gated: true },
   { key: "online", to: "/multiplayer", tone: "jade", icon: "online", motif: "network", titleKey: "home.online.title", descKey: "home.online.description", gated: true },
   { key: "draft", to: "/draft", tone: "ember", icon: "draft", motif: "pack", titleKey: "home.draft.title", descKey: "home.draft.description", gated: false },
 ];
@@ -42,7 +44,7 @@ const ACTIONS: ActionDef[] = [
 function CardActionButton({ action, disabled }: { action: ActionDef; disabled: boolean }) {
   const { t } = useTranslation("menu");
   const navigate = useNavigate();
-  const src = `/icons/sections/${action.icon}.png`;
+  const src = `${import.meta.env.BASE_URL}icons/sections/${action.icon}.png`;
   return (
     <MenuActionTile
       tone={action.tone}
@@ -154,7 +156,7 @@ function ResumeHero() {
             </div>
           </div>
           <span className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-ember-soft/30 bg-ember/[0.12] px-4 py-2.5 text-sm font-medium text-ember-text transition-colors group-hover:border-ember-soft/50 min-[480px]:w-auto">
-            <img src="/icons/sections/resume.png" alt="" aria-hidden="true" className="h-4 w-4 opacity-80" />
+            <img src={`${import.meta.env.BASE_URL}icons/sections/resume.png`} alt="" aria-hidden="true" className="h-4 w-4 opacity-80" />
             {primary.cta}
           </span>
         </div>
@@ -182,6 +184,7 @@ const INFO_CARD = "rounded-card border border-hairline p-5 surface-card";
 const SECTION_LABEL = "text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-fg-meta";
 
 function ActiveDeckCard() {
+  const cardStatus = useCardDataStore((s) => s.status);
   const { t } = useTranslation("menu");
   const navigate = useNavigate();
   const [name, setName] = useState<string | null>(null);
@@ -211,6 +214,12 @@ function ActiveDeckCard() {
       return;
     }
 
+    // A memory-constrained phone should be able to reopen the menu without
+    // starting a 100 MB database just to decorate the active deck tile.
+    if (isMemoryConstrainedDevice() && cardStatus !== "ready") {
+      setColors(null);
+      return;
+    }
     const deck = loadDeck(name);
     if (!deck) {
       setColors(null);
@@ -225,7 +234,7 @@ function ActiveDeckCard() {
     return () => {
       cancelled = true;
     };
-  }, [name, randomDeckSelected]);
+  }, [name, randomDeckSelected, cardStatus]);
 
   if (!name) {
     return (
@@ -316,7 +325,7 @@ function CoverageCard() {
   return (
     <button type="button" onClick={() => navigate("/coverage")} className={`${INFO_CARD} cursor-pointer text-left transition-colors hover:border-hairline-hover`}>
       <div className={`${SECTION_LABEL} mb-3 flex items-center gap-2`}>
-        <img src="/icons/sections/coverage.png" alt="" aria-hidden="true" className="h-3.5 w-3.5 opacity-70" />
+        <img src={`${import.meta.env.BASE_URL}icons/sections/coverage.png`} alt="" aria-hidden="true" className="h-3.5 w-3.5 opacity-70" />
         {t("home.coverage.heading")}
       </div>
       <div className="grid grid-cols-2 gap-x-5 gap-y-1.5">
@@ -333,22 +342,27 @@ function CoverageCard() {
 
 /* ------------------------------------------------------------- dashboard --- */
 export function HomeDashboard() {
-  const { t } = useTranslation("menu");
+  const navigate = useNavigate();
   const cardStatus = useCardDataStore((s) => s.status);
-  const cardsPending = cardStatus !== "ready" && cardStatus !== "error";
+  // The setup/import routes themselves warm the database and enforce
+  // readiness before starting a match. On phones an idle home is intentional.
+  const cardsPending = cardStatus === "loading" ||
+    (cardStatus === "idle" && !isMemoryConstrainedDevice());
 
   // Left-aligned wordmark masthead at the grid's left edge. The wordmark carries
   // the name without re-stating the sigil the rail already owns, so the brand
   // reads once (rail = sigil, masthead = wordmark) with no repeated shape.
   const masthead = (
     <div className="flex w-full flex-col items-start">
-      <img
-        src="/wordmark.webp"
-        alt="phase.rs"
-        className="h-10 w-auto drop-shadow-[0_0_16px_rgba(251,146,60,0.25)]"
-      />
+      <div className="flex items-center gap-3">
+        <img src={`${import.meta.env.BASE_URL}commander-table.svg`} alt="" aria-hidden="true" className="h-12 w-12 rounded-xl" />
+        <div>
+          <div className="text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-amber-200/80">Solo Commander</div>
+          <h1 className="font-display text-[clamp(1.9rem,6vw,3.3rem)] font-semibold leading-none text-white">Commander Table</h1>
+        </div>
+      </div>
       <p className="mt-3 max-w-xl text-[1.02rem] leading-relaxed text-fg-muted">
-        {t("home.dashboard.tagline")}
+        Bring your own 100-card deck. Practice against bots, explore combos and sharpen your play before game night.
       </p>
     </div>
   );
@@ -357,6 +371,28 @@ export function HomeDashboard() {
     <MenuShell header={masthead} layout="stacked">
       <div className="flex w-full flex-col gap-4">
         <ResumeHero />
+        <PlayerProfileCard />
+        <section className="relative overflow-hidden rounded-card border border-sky-300/25 p-5 surface-card sm:p-6" aria-label="Commander quick start">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_110%_at_100%_0%,rgba(45,138,157,0.23),transparent_60%)]" />
+          <div className="relative">
+            <div className="flex flex-wrap gap-2 text-[0.7rem] font-semibold uppercase tracking-wider text-sky-200/85">
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">100 cards</span>
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">40 life</span>
+              <span className="rounded-full border border-sky-300/25 px-2.5 py-1">1–3 bots</span>
+            </div>
+            <h2 className="mt-4 font-display text-2xl font-semibold text-white">Take your seat.</h2>
+            <p className="mt-1 text-sm leading-relaxed text-fg-muted">Choose your saved deck or import a public Moxfield deck to set up your Commander match.</p>
+            <div className="mt-5 grid gap-2 min-[480px]:grid-cols-2">
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&players=4")} className="min-h-12 rounded-xl border border-emerald-300/35 bg-emerald-900/55 px-4 py-3 text-sm font-bold text-emerald-100 transition hover:bg-emerald-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50">
+                {cardsPending ? "Preparing cards…" : "Play Commander vs AI"}
+              </button>
+              <button type="button" disabled={cardsPending} onClick={() => navigate("/setup?format=Commander&players=4&import=moxfield")} className="min-h-12 rounded-xl border border-sky-300/30 bg-sky-950/45 px-4 py-3 text-sm font-bold text-sky-100 transition hover:bg-sky-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-50">
+                Import from Moxfield
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-fg-meta">The deck library also accepts a pasted export or a file. Card support is displayed per deck; unsupported abilities are still being developed.</p>
+          </div>
+        </section>
         <div className="grid grid-cols-1 gap-4 min-[680px]:grid-cols-3">
           {ACTIONS.map((a) => (
             <CardActionButton key={a.key} action={a} disabled={a.gated && cardsPending} />

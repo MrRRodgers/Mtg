@@ -1984,6 +1984,9 @@ pub enum NamedChoiceSourceBinding {
 pub struct NamedChoiceSource {
     pub prompt: PromptSourceBinding,
     pub binding: NamedChoiceSourceBinding,
+    /// CR 607.5: the exact copiable-value set that produced a secret linked opponent prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked_opponent_characteristic_set: Option<crate::types::ability::CharacteristicSetRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     // Keep the private snapshot off the inline WaitingFor / GameState budget.
     pub context: Option<Box<TriggerSourceContext>>,
@@ -2009,6 +2012,7 @@ impl NamedChoiceSource {
         Self {
             prompt: PromptSourceBinding::from_trigger_source(&context),
             binding,
+            linked_opponent_characteristic_set: None,
             context: Some(Box::new(context)),
             pending_mana_ability: None,
         }
@@ -2581,6 +2585,9 @@ pub struct SpellCastRecord {
     /// cast-time for per-turn spell-history filters ("first kicked spell each turn").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_kicked: bool,
+    /// CR 601.2h: Whether at least one mana actually paid came from a Treasure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paid_with_treasure_mana: bool,
     /// CR 400.7: Storage id of the spell object this record was created for. The
     /// engine keeps ObjectId STABLE across zone changes — `zones::move_to_zone`
     /// never reallocates ids; instead `reset_for_battlefield_entry` bumps the
@@ -2646,6 +2653,7 @@ impl Default for SpellCastRecord {
             from_outside_game: false,
             cast_variant: CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             prepared_copy_source: None,
             linked_exile: Vec::new(),
@@ -5270,6 +5278,12 @@ impl Clone for CounterAddedRecord {
 pub enum ExileLinkKind {
     /// CR 610.3: Return the exiled object when the source leaves the battlefield.
     UntilSourceLeaves { return_zone: Zone },
+    /// CR 610.3: the exact separately targeted permanent is the return anchor.
+    /// This is not a CR 607 "exiled with" pile belonging to either permanent.
+    UntilTargetLeaves {
+        return_zone: Zone,
+        anchor: ObjectIncarnationRef,
+    },
     /// CR 610.3: Return the exiled object immediately after an opponent of
     /// `controller` becomes the monarch.
     UntilOpponentBecomesMonarch {
@@ -11413,6 +11427,17 @@ impl PendingBatchDeliveries {
             member.request.cause,
             PendingBatchZoneChangeCause::Discard { .. }
         );
+        let sacrifice = matches!(
+            member.request.cause,
+            PendingBatchZoneChangeCause::Sacrifice { .. }
+        );
+        if sacrifice
+            && (member.expected_origin != Some(Zone::Battlefield)
+                || member.request.destination != Zone::Graveyard
+                || member.operation != StagedMemberOperation::ZoneMove)
+        {
+            return Err("sacrifice does not describe a battlefield-to-graveyard proposal".into());
+        }
         if discard
             && (member.expected_origin != Some(Zone::Hand)
                 || member.request.destination != Zone::Graveyard
@@ -11440,6 +11465,14 @@ impl PendingBatchDeliveries {
                     && (merged_departure.is_none() || *from == Zone::Battlefield)
             }
             ProposedEvent::Destroy { object_id, .. } => *object_id == member.identity.object_id,
+            ProposedEvent::Sacrifice {
+                object_id,
+                player_id,
+                ..
+            } => {
+                matches!(member.request.cause, PendingBatchZoneChangeCause::Sacrifice { player } if player == *player_id)
+                    && *object_id == member.identity.object_id
+            }
             ProposedEvent::Discard {
                 object_id,
                 player_id,
@@ -11459,8 +11492,8 @@ impl PendingBatchDeliveries {
             }
             _ => false,
         };
-        if discard {
-            // CR 701.9a: retained outer consultations still name this owner's
+        if discard || sacrifice {
+            // CR 701.9a / 701.21a: retained outer consultations still name this owner's
             // exact hand occurrence, whether held or currently being answered.
             let held = member
                 .held_decision
@@ -11471,8 +11504,12 @@ impl PendingBatchDeliveries {
                 .filter(|paused| paused.member == member.identity)
                 .map(|paused| &paused.expected_event);
             for event in held.into_iter().chain(asking) {
-                if matches!(event, ProposedEvent::Discard { .. }) && !approved_object(event) {
-                    return Err("a discard consultation names another owner or occurrence".into());
+                if matches!(
+                    event,
+                    ProposedEvent::Discard { .. } | ProposedEvent::Sacrifice { .. }
+                ) && !approved_object(event)
+                {
+                    return Err("an outer consultation names another actor or occurrence".into());
                 }
             }
         }
@@ -11497,6 +11534,7 @@ impl PendingBatchDeliveries {
                                 ..
                             })
                         ) || discard
+                            || sacrifice
                             || member.request.cause
                                 == PendingBatchZoneChangeCause::MergedComponentRouting))
                 }
@@ -11564,7 +11602,10 @@ impl PendingBatchDeliveries {
                 outer, ProposedEvent::Destroy { object_id, .. }
                     if *object_id == member.identity.object_id
             );
-            if !owns_approved_destroy || !consulted || !names_member {
+            let owns_approved_sacrifice = sacrifice
+                && matches!(outer, ProposedEvent::Sacrifice { .. })
+                && approved_object(outer);
+            if !consulted || !(owns_approved_destroy && names_member || owns_approved_sacrifice) {
                 return Err("a staged member carries an outer approval it cannot own".into());
             }
         }
@@ -11581,7 +11622,7 @@ impl PendingBatchDeliveries {
             }
             StagedBatchMemberState::OuterConsulting => {
                 // CR 616.1g: destruction and discards have outer events.
-                if !is_destroy && !discard {
+                if !is_destroy && !discard && !sacrifice {
                     return Err(
                         "a zone-move staged member is in the outer-consulting state".to_string()
                     );
@@ -11598,6 +11639,12 @@ impl PendingBatchDeliveries {
                             if approved_object(event)
                                 && ((is_destroy
                                     && matches!(event, ProposedEvent::Destroy { .. }))
+                                    || (sacrifice
+                                        && matches!(
+                                            event,
+                                            ProposedEvent::Sacrifice { .. }
+                                                | ProposedEvent::ZoneChange { .. }
+                                        ))
                                     || (discard
                                         && matches!(
                                             event,
@@ -11625,6 +11672,11 @@ impl PendingBatchDeliveries {
                     return Err(
                         "an inner-consulting destroy member has no outer approval".to_string()
                     );
+                }
+                if sacrifice
+                    && !matches!(member.approved_outer, Some(ProposedEvent::Sacrifice { .. }))
+                {
+                    return Err("an inner-consulting sacrifice has no outer approval".into());
                 }
                 if member.approved_event.is_some() || member.terminal.is_some() {
                     return Err(
@@ -12040,6 +12092,9 @@ pub enum PendingBatchZoneChangeCause {
         source: Option<ObjectId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_controller: Option<PlayerId>,
+    },
+    Sacrifice {
+        player: PlayerId,
     },
     SpellResolutionDefault,
     StateBasedAction,
@@ -27962,6 +28017,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -28021,6 +28077,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -30742,6 +30799,9 @@ pub enum DigChoiceMode {
     /// CR 608.2c: Select cards to keep under the effect's instructions.
     #[default]
     Select,
+    /// CR 701.20a/e: private look; the selected cards alone are revealed
+    /// immediately before their delivery. A declined selection reveals none.
+    SelectAndReveal,
     /// CR 401.4: Arrange the entire pile on top of the library.
     ReorderAllToLibraryTop,
 }
@@ -40970,6 +41030,10 @@ declare_game_state! {
     #[serde(default, skip_serializing_if = "omit_client_unread")]
     #[serde(serialize_with = "crate::types::deterministic_serde::hash_map_of_hash_set")]
     pub creature_attacked_defenders_this_turn: HashMap<ObjectId, HashSet<PlayerId>>,
+    /// CR 508.6 + CR 400.7: each active player's most recent completed combat's
+    /// directly attacked opponents, pinned to the declared attacker incarnation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_combat_direct_attacks: Vec<(PlayerId, ObjectIncarnationRef, PlayerId)>,
     /// CR 509.1g + CR 400.7 + CR 500.8: The turn-scoped counterpart to
     /// `CombatState::creature_blocked_attackers_this_combat`, accumulated across
     /// every combat phase of the turn — effects can add phases to a turn
@@ -46975,6 +47039,9 @@ pub struct DrawDealer {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DrawDealerStage {
+    /// CR 121.2c: each seat settles and draws its complete instruction before
+    /// the next seat begins. Retains each seat's completed receipt over pauses.
+    Sequential { next: usize },
     /// CR 121.2a: instruction counts settle in dealing order; `next` is the seat
     /// whose instruction the frame holds.
     Settling { next: usize },
@@ -47002,7 +47069,7 @@ impl DrawSequenceFrame {
     pub(crate) fn settling_seat(&self) -> Option<usize> {
         match self.dealer.as_ref()?.stage {
             DrawDealerStage::Settling { next } => Some(next),
-            DrawDealerStage::Dealing { .. } => None,
+            DrawDealerStage::Dealing { .. } | DrawDealerStage::Sequential { .. } => None,
         }
     }
 
@@ -47309,6 +47376,18 @@ fn validate_draw_dealer(frame: &DrawSequenceFrame, dealer: &DrawDealer) -> Resul
         ));
     }
     match &dealer.stage {
+        DrawDealerStage::Sequential { next } => {
+            if dealer
+                .seats
+                .get(*next)
+                .is_none_or(|seat| seat.player != frame.player)
+            {
+                return Err(format!(
+                    "draw frame {id:?} has invalid sequential seat {next}"
+                ));
+            }
+            Ok(())
+        }
         DrawDealerStage::Settling { next } if *next >= dealer.seats.len() => Err(format!(
             "draw frame {id:?} settles seat {next} of {}",
             dealer.seats.len()
@@ -47785,7 +47864,9 @@ impl PendingReplacement {
             (&self.proposed, predecessor),
             (
                 ProposedEvent::ZoneChange { .. },
-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
+                ProposedEvent::Destroy { .. }
+                    | ProposedEvent::Discard { .. }
+                    | ProposedEvent::Sacrifice { .. }
             )
         );
         if self.delivery_boundary.is_none()
@@ -53682,6 +53763,7 @@ impl GameState {
             attacked_players_directly_this_turn: HashMap::new(),
             attacked_defenders_last_turn: Box::default(),
             creature_attacked_defenders_this_turn: HashMap::new(),
+            last_combat_direct_attacks: Vec::new(),
             creature_blocked_attackers_this_turn: HashSet::new(),
             steps_started_this_turn: StepTally::default(),
             creatures_attacked_this_turn: HashSet::new(),
@@ -54634,6 +54716,22 @@ impl GameState {
         creating_ability: Option<&ResolvedAbility>,
     ) -> Option<u64> {
         debug_assert!(creating_ability.is_none_or(|ability| ability.source_id == source_id));
+        // CR 113.11 and Arcane Lighthouse's 2014-11-07 ruling: a subsequent
+        // resolution cannot create a forbidden keyword grant on that
+        // recipient. Preserve all independent modifications of the same
+        // effect, such as a power bonus. Broadcast characteristic-changing
+        // effects are normally installed per recipient by the resolver.
+        let mut modifications = modifications;
+        if let TargetFilter::SpecificObject { id } = &affected {
+            let count = modifications.len();
+            modifications.retain(|modification| {
+                !matches!(modification, ContinuousModification::AddKeyword { keyword }
+                    if crate::game::layers::keyword_denied_for_object(self, *id, keyword))
+            });
+            if count != 0 && modifications.is_empty() {
+                return None;
+            }
+        }
         self.transient_effect_begins(
             source_id,
             controller,
@@ -56687,6 +56785,7 @@ impl GameState {
                 }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::PlayerEliminated { .. }
                 | GameEvent::CrimeCommitted { .. }
@@ -56748,6 +56847,7 @@ impl GameState {
                 | GameEvent::VoteCast { .. }
                 | GameEvent::CardNamed { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -57082,6 +57182,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -57140,6 +57241,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -57272,6 +57374,7 @@ impl GameState {
                 | GameEvent::TurnedFaceUp { .. }
                 | GameEvent::TurnedFaceDown { .. }
                 | GameEvent::CardsRevealed { .. }
+                | GameEvent::ChosenOpponentRevealed { .. }
                 | GameEvent::ChosenNumbersRevealed { .. }
                 | GameEvent::CombatDamageDealtToPlayer { .. }
                 | GameEvent::PlayerEliminated { .. }
@@ -57330,6 +57433,7 @@ impl GameState {
                 | GameEvent::Clash { .. }
                 | GameEvent::VoteCast { .. }
                 | GameEvent::VoteResolved { .. }
+                | GameEvent::SecretChoicesRevealed { .. }
                 | GameEvent::PowerToughnessChanged { .. }
                 | GameEvent::CascadeMissed { .. }
                 | GameEvent::DebugActionUsed { .. }
@@ -58610,6 +58714,7 @@ impl GameState {
             attacked_defenders_this_turn: _,
             attacked_defenders_last_turn: _,
             creature_attacked_defenders_this_turn: _,
+            last_combat_direct_attacks: _,
             steps_started_this_turn: _,
             creatures_attacked_this_turn: _,
             creatures_blocked_this_turn: _,
@@ -58842,6 +58947,7 @@ impl GameState {
                 pre_payment_board: _,
                 attacked_defenders_this_combat: _,
                 creature_attacked_defenders_this_combat: _,
+                direct_attacks_this_combat: _,
                 removed_attackers_this_combat: _,
                 damage_assignments: _,
                 first_strike_done: _,
@@ -60122,6 +60228,7 @@ fn _gamestate_partition_is_total(s: &GameState) {
         attacked_players_directly_this_turn: _,
         attacked_defenders_last_turn: _,
         creature_attacked_defenders_this_turn: _,
+        last_combat_direct_attacks: _,
         creature_blocked_attackers_this_turn: _,
         steps_started_this_turn: _,
         creatures_attacked_this_turn: _,
@@ -60889,6 +60996,7 @@ impl PartialEq for GameState {
             && self.attacked_defenders_last_turn == other.attacked_defenders_last_turn
             && self.creature_attacked_defenders_this_turn
                 == other.creature_attacked_defenders_this_turn
+            && self.last_combat_direct_attacks == other.last_combat_direct_attacks
             && self.creature_blocked_attackers_this_turn
                 == other.creature_blocked_attackers_this_turn
             && self.steps_started_this_turn == other.steps_started_this_turn
@@ -62926,6 +63034,7 @@ mod tests {
             sacrifice_at: None,
             source_id: object_id,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         });
@@ -63298,6 +63407,7 @@ mod tests {
                         source_id: ObjectId(42),
                         controller: PlayerId(0),
                         // Test batch: no donor in scope (no dynamic P/T mods).
+                        required_host: None,
                         donor: None,
                         // Single-faced fixture values: no other face to carry.
                         double_faced: None,
@@ -74247,6 +74357,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         a.stack.push_back(entry(20, copy_effect.clone()));
@@ -74349,6 +74460,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         let fixture = |effect: Effect| {
@@ -88716,6 +88828,7 @@ Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenev
             from_zone: Zone::Graveyard,
             cast_variant: CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             prepared_copy_source: None,
             from_outside_game: false,

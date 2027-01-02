@@ -32,15 +32,15 @@ export function SplashScreen({ progress, onComplete, label }: SplashScreenProps)
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gray-950"
         >
           <motion.img
-            src="/logo.webp"
-            alt="phase.rs"
-            className="mb-4 w-[160px]"
+            src={`${import.meta.env.BASE_URL}commander-table.svg`}
+            alt="Commander Table"
+            className="mb-4 w-[100px]"
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.6, ease: "easeOut" }}
           />
 
-          <p className="mb-6 text-sm tracking-wider text-gray-500">phase.rs</p>
+          <p className="mb-6 text-sm tracking-wider text-gray-500">COMMANDER TABLE</p>
 
           <div className="h-1 w-[200px] overflow-hidden rounded-full bg-gray-800">
             <motion.div

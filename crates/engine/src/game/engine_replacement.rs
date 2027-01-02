@@ -282,6 +282,7 @@ pub(crate) fn quantity_ref_reads_battlefield(qty: &QuantityRef) -> bool {
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::PlayerCount { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::CardsExiledBySource { .. }
@@ -340,7 +341,9 @@ pub(crate) fn quantity_ref_reads_battlefield(qty: &QuantityRef) -> bool {
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::VoteCount { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. } => false,
     }
@@ -412,6 +415,7 @@ pub(crate) fn replacement_condition_reads_battlefield(condition: &ReplacementCon
         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
         | ReplacementCondition::EventSourceControlledBy { .. }
         | ReplacementCondition::EffectCausedDiscard
+        | ReplacementCondition::LifeLossFromRadiation
         | ReplacementCondition::EffectCausedPlacement
         | ReplacementCondition::PlacementByTaggedAbility { .. }
         | ReplacementCondition::OnlyExtraTurn
@@ -2648,7 +2652,9 @@ fn handle_replacement_choice_inner(
         .filter(|(_, expected)| {
             matches!(
                 expected,
-                ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
+                ProposedEvent::Destroy { .. }
+                    | ProposedEvent::Discard { .. }
+                    | ProposedEvent::Sacrifice { .. }
             )
         })
         .and_then(|(identity, expected)| {
@@ -3927,7 +3933,9 @@ fn handle_replacement_choice_inner(
                                 (&pending.proposed, boundary),
                                 (
                                     ProposedEvent::ZoneChange { .. },
-                                    ProposedEvent::Destroy { .. } | ProposedEvent::Discard { .. }
+                                    ProposedEvent::Destroy { .. }
+                                        | ProposedEvent::Discard { .. }
+                                        | ProposedEvent::Sacrifice { .. }
                                 )
                             ))
                         && (boundary.affected_object_id().is_some()
@@ -4872,6 +4880,20 @@ pub(super) fn handle_entry_named_choice(
             "as-enters choice has no pending battlefield entry".to_string(),
         ));
     }
+    // Read Ahead is the exact pre-entry choice with a dependent entry
+    // counter modification (CR 702.155b). Validate the bounded number before
+    // mutating the parked proposal.
+    let read_ahead_lore = super::replacement::pending_entry_read_ahead_lore_max(state)
+        .map(|max| {
+            choice
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=max).contains(n))
+                .ok_or_else(|| {
+                    EngineError::InvalidAction("read ahead chapter out of range".to_string())
+                })
+        })
+        .transpose()?;
     let pending = state
         .pending_replacement
         .as_mut()
@@ -4887,6 +4909,25 @@ pub(super) fn handle_entry_named_choice(
             choice_type,
             choice,
         ));
+    if let Some(lore) = read_ahead_lore {
+        // CR 614.1c + CR 702.155b: fold into the entry payload so the
+        // delivery's normal placement/replacement pipeline applies the
+        // counters, BEFORE zone-arrival observers. No second post-entry
+        // Choose/PutCounter instruction is executed.
+        match &mut pending.proposed {
+            ProposedEvent::ZoneChange {
+                enter_with_counters,
+                ..
+            }
+            | ProposedEvent::OutsideGameCardEntry {
+                enter_with_counters,
+                ..
+            } => {
+                enter_with_counters.push((CounterType::Lore, lore));
+            }
+            _ => unreachable!("live pre-entry choice owns entry event"),
+        }
+    }
     // Mark before re-entering the ordinary handler so the choice is not raised
     // again while that handler applies this same replacement.
     pending.proposed.mark_applied(rid);
@@ -4967,6 +5008,7 @@ fn handle_entry_copy_choice(
             sacrifice_at: duration,
             source_id,
             controller: player,
+            required_host: None,
             donor,
             double_faced: None,
         };
@@ -6130,6 +6172,7 @@ fn apply_copy_target_choice(
                 sacrifice_at: duration,
                 source_id,
                 controller: player,
+                required_host: None,
                 donor: Some(ObjectIncarnationRef::from_object(target)),
                 double_faced: None,
             };
@@ -7781,6 +7824,7 @@ pub(crate) fn is_entry_event_of(event: &GameEvent, source_id: ObjectId) -> bool 
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -7840,6 +7884,7 @@ pub(crate) fn is_entry_event_of(event: &GameEvent, source_id: ObjectId) -> bool 
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }
@@ -7956,6 +8001,7 @@ fn parked_event_holds(parked: &GameEvent, event: &GameEvent) -> bool {
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -8015,6 +8061,7 @@ fn parked_event_holds(parked: &GameEvent, event: &GameEvent) -> bool {
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }
@@ -8407,6 +8454,7 @@ fn parked_entry_is_of_incarnation(event: &GameEvent, entrant: ObjectIncarnationR
             | GameEvent::TurnedFaceUp { .. }
             | GameEvent::TurnedFaceDown { .. }
             | GameEvent::CardsRevealed { .. }
+            | GameEvent::ChosenOpponentRevealed { .. }
             | GameEvent::ChosenNumbersRevealed { .. }
             | GameEvent::CombatDamageDealtToPlayer { .. }
             | GameEvent::PlayerEliminated { .. }
@@ -8466,6 +8514,7 @@ fn parked_entry_is_of_incarnation(event: &GameEvent, entrant: ObjectIncarnationR
             | GameEvent::Clash { .. }
             | GameEvent::VoteCast { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::DebugActionUsed { .. }
@@ -8905,6 +8954,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
             | GameEvent::TurnedFaceUp { .. }
             | GameEvent::TurnedFaceDown { .. }
             | GameEvent::CardsRevealed { .. }
+            | GameEvent::ChosenOpponentRevealed { .. }
             | GameEvent::ChosenNumbersRevealed { .. }
             | GameEvent::CombatDamageDealtToPlayer { .. }
             | GameEvent::PlayerEliminated { .. }
@@ -8964,6 +9014,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
             | GameEvent::Clash { .. }
             | GameEvent::VoteCast { .. }
             | GameEvent::VoteResolved { .. }
+            | GameEvent::SecretChoicesRevealed { .. }
             | GameEvent::PowerToughnessChanged { .. }
             | GameEvent::CascadeMissed { .. }
             | GameEvent::DebugActionUsed { .. }
@@ -9074,6 +9125,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -9133,6 +9185,7 @@ fn parked_entrant_left_the_game(state: &GameState, event: &GameEvent) -> bool {
         | GameEvent::Clash { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }
@@ -15070,6 +15123,7 @@ mod tests {
                 source_id: entering_aura,
                 controller: PlayerId(0),
                 // Test-only Treasure tail stages no donor; empty mods are stamp-proof.
+                required_host: None,
                 donor: None,
                 // Single-faced fixture values: no other face to carry.
                 double_faced: None,

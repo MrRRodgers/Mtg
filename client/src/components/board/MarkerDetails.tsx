@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { KEYWORD_BADGE_ATTRIBUTE, MARKER_LIST_ATTRIBUTE, STATUS_BADGE_ATTRIBUTE } from "../../game/unTouch";
 import { useLongPress } from "../../hooks/useLongPress";
 import { useLiveElementRects } from "../../hooks/useLiveElementRects";
-import { BoardInputGatedContext } from "./BoardInteractionContext";
+import { BoardInputGatedContext, useBoardInteractionState } from "./BoardInteractionContext";
 
 // Slop undoes the full painted zoom, including the row probe fit that
 // KEEP_TAP_SIZE leaves in the marker's paint.
@@ -46,6 +46,8 @@ interface MarkerDetailsProps {
   cardName: string;
   /** An optional accessible name that summarizes the displayed markers. */
   triggerLabel?: string;
+  /** Its host or one of the host's actual grouped members is a legal target. */
+  targetCard?: boolean;
   children: ReactNode;
   details: ReactNode;
   className?: string;
@@ -54,14 +56,22 @@ interface MarkerDetailsProps {
 
 /** A named, scrollable list, portalled out of tapped cards, stacks and seat panes.
  * Tap/hold pin it; hover/focus expose the same list.
- * Marker presses (tap, click, hold, drag) never select, activate, drag, or open the card.
- * Mouse hover still shows the card preview, as elsewhere on the card.
+ * Outside an object-target prompt, marker presses (tap, click, hold, drag)
+ * inspect the marker, not the card. During such a prompt the marker is part
+ * of the card's hit area, so the existing card dispatch and hold preview own
+ * the gesture instead. Mouse hover still shows the card preview.
  */
-export function MarkerDetails({ kind, cardName, triggerLabel, children, details, className, style }: MarkerDetailsProps) {
+export function MarkerDetails({ kind, cardName, triggerLabel, targetCard = false, children, details, className, style }: MarkerDetailsProps) {
   const { t } = useTranslation("game");
   const heading = t(`markers.${kind}`);
   const label = t(kind === "keywords" ? "markers.keywordsOf" : "markers.statusesOf", { name: cardName });
   const inputGated = useContext(BoardInputGatedContext);
+  // The board's legal-object set is already scoped to the authorized viewer.
+  // Do not let any keyword/status information popover obscure the legal
+  // targets while the engine waits for a board-object choice. Keep the
+  // glyph in place, but route its hit to its own card, never a neighbour.
+  const { validTargetObjectIds } = useBoardInteractionState();
+  const prioritizeCard = !inputGated && validTargetObjectIds.size > 0;
   const id = useId();
   const descriptionId = `${id}-description`;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -74,7 +84,7 @@ export function MarkerDetails({ kind, cardName, triggerLabel, children, details,
   const [pinned, setPinned] = useState(false);
   const [modal, setModal] = useState<HTMLElement | null>(null);
   const [position, setPosition] = useState({ left: 8, top: 8, maxWidth: 352, maxHeight: 448, transform: "" });
-  const open = !inputGated && (hover || pinned);
+  const open = !inputGated && !prioritizeCard && (hover || pinned);
   const liveRects = useLiveElementRects(new Map(
     open && trigger.current ? [["trigger", [trigger.current]]] : [],
   ));
@@ -138,7 +148,7 @@ export function MarkerDetails({ kind, cardName, triggerLabel, children, details,
   useLayoutEffect(() => {
     // Removing a focused panel need not dispatch blur.
     if (!open && document.activeElement !== trigger.current) focusOrigin.current.keyboard = false;
-    if (inputGated) {
+    if (inputGated || prioritizeCard) {
       cancelPress();
       activePress.current = null;
       focusOrigin.current.mouseDown = false;
@@ -146,7 +156,7 @@ export function MarkerDetails({ kind, cardName, triggerLabel, children, details,
     } else if (pinned) {
       panel.current?.focus({ preventScroll: true });
     }
-  }, [open, inputGated, pinned, cancelPress, dismiss]);
+  }, [open, inputGated, prioritizeCard, pinned, cancelPress, dismiss]);
 
   useEffect(() => {
     if (!open) return;
@@ -230,6 +240,32 @@ export function MarkerDetails({ kind, cardName, triggerLabel, children, details,
       observer?.disconnect();
     };
   }, [open, details, liveAnchor, modal]);
+
+  // A decorated span (not pointer-events:none) still catches the marker's
+  // painted lip outside a compact card and sends the gesture up its own card
+  // path. Legal target markers leave the whole gesture to their card; grouped
+  // cards keep the ordinary picker. Non-target markers consume short taps
+  // instead of opening a different card detail panel or targeting through an
+  // overlapping card; their pointerdown still reaches the host's long press.
+  // Either way, the host's full-card hold preview remains available.
+  // Suppressing the portal also closes one that was pinned before the engine
+  // switched to targeting. Its Close handler below retains stopPropagation
+  // while the dialog is present.
+  if (prioritizeCard) {
+    return (
+      <span
+        data-target-priority-marker=""
+        data-owns-tap={targetCard ? undefined : ""}
+        {...{ [kind === "keywords" ? KEYWORD_BADGE_ATTRIBUTE : STATUS_BADGE_ATTRIBUTE]: "" }}
+        className={`${TRIGGER_CLASS} ${kind === "statuses" ? STATUS_SLOP_CLASS : ""} ${className ?? ""}`}
+        style={{ ...style, cursor: "inherit" }}
+        onClick={targetCard ? undefined : (event) => event.stopPropagation()}
+        onDoubleClick={targetCard ? undefined : (event) => event.stopPropagation()}
+      >
+        {children}
+      </span>
+    );
+  }
 
   return (
     <>

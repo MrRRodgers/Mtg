@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // DISABLE WIRING (verdict → disable → silent, completed boot) and its
 // ordering. The service's own seam (isTauri, invoke, timeout race) is proven
 // in services/__tests__/audioHealth.test.ts.
-const { audioDeviceSafeMock } = vi.hoisted(() => ({
+const { audioDeviceSafeMock, isTauriMock } = vi.hoisted(() => ({
   audioDeviceSafeMock: vi.fn(),
+  isTauriMock: vi.fn(),
 }));
 vi.mock("../../services/audioHealth", () => ({ audioDeviceSafe: audioDeviceSafeMock }));
+vi.mock("../../services/platform", async (load) => ({ ...(await load<typeof import("../../services/platform")>()), isTauri: isTauriMock }));
 
 // Swappable so a test can reproduce the WebKitGTK failure mode from issue
 // #6744: a decode that neither resolves nor rejects because the pipeline it
@@ -33,6 +35,7 @@ const audioContextSpy = vi.fn().mockImplementation(function () {
     })),
     decodeAudioData: vi.fn().mockImplementation(() => decodeAudioData()),
     createBufferSource: createBufferSourceSpy,
+    state: "running", // a decoded, foreground media context can start a sound
     close: vi.fn(),
     destination: {},
     currentTime: 0,
@@ -69,6 +72,7 @@ async function freshBoot() {
 describe("ensurePreload audio gate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isTauriMock.mockReturnValue(true);
     decodeAudioData = () => Promise.resolve({});
   });
 
@@ -150,6 +154,7 @@ describe("ensurePreload audio gate", () => {
 describe("ensurePreload SFX deadline", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isTauriMock.mockReturnValue(true);
     vi.useFakeTimers();
     audioDeviceSafeMock.mockResolvedValue(true);
     decodeAudioData = () => Promise.resolve({});
@@ -241,6 +246,45 @@ describe("ensurePreload SFX deadline", () => {
     expect(audioManager.isDisabled).toBe(true);
     expect(diagnostic).toHaveBeenCalledOnce();
     diagnostic.mockRestore();
+    warn.mockRestore();
+  });
+
+  it("browser initial decode failures are retryable and actual playable sound clears the status", async () => {
+    isTauriMock.mockReturnValue(false);
+    decodeAudioData = () => Promise.reject(new Error("temporarily offline"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ensurePreload, audioManager, useAudioHealthStore } = await freshBoot();
+    await ensurePreload();
+    expect(audioManager.isDisabled).toBe(false);
+    expect(useAudioHealthStore.getState().unavailable).toBe("web-media-unavailable");
+    expect(audioManager.sfxAvailability()).toBe("none");
+    decodeAudioData = () => Promise.resolve({});
+    await audioManager.preloadSfx();
+    expect(useAudioHealthStore.getState().unavailable).toBeNull();
+    expect(audioManager.sfxAvailability()).toBe("loaded");
+    audioManager.playSfx("LandPlayed");
+    expect(createBufferSourceSpy).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("a browser timeout does not latch the audio manager off; a late decoded buffer recovers", async () => {
+    isTauriMock.mockReturnValue(false);
+    let resolveLate!: (buffer: unknown) => void;
+    let count = 0;
+    decodeAudioData = () => ++count === 1
+      ? new Promise((resolve) => { resolveLate = resolve; })
+      : new Promise(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ensurePreload, audioManager, useAudioHealthStore, SFX_PRELOAD_DEADLINE_MS } = await freshBoot();
+    const boot = ensurePreload();
+    await vi.advanceTimersByTimeAsync(SFX_PRELOAD_DEADLINE_MS);
+    await boot;
+    expect(audioManager.isDisabled).toBe(false);
+    expect(useAudioHealthStore.getState().unavailable).toBe("web-media-unavailable");
+    resolveLate({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAudioHealthStore.getState().unavailable).toBeNull();
+    expect(audioManager.sfxAvailability()).toBe("partial");
     warn.mockRestore();
   });
 

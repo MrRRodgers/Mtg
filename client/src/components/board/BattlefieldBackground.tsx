@@ -6,6 +6,7 @@ import { useGameStore } from "../../stores/gameStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
 import type { BoardBackground } from "../../stores/preferencesStore.ts";
 import { getDeckDominantColor } from "../../viewmodel/dominantColor.ts";
+import { isMemoryConstrainedDevice } from "../../utils/device.ts";
 import { BATTLEFIELDS, BATTLEFIELD_MAP } from "./battlefields.ts";
 import { ArenaBackground } from "./ArenaBackground.tsx";
 import { PLAIN_BACKGROUND_MAP } from "./plainBackgrounds.ts";
@@ -130,7 +131,10 @@ export function BattlefieldBackground() {
 
   return (
     <div className={className} style={style}>
-      {bg?.kind === "arena" && <ArenaBackground color={bg.color} quality={quality} />}
+      {/* The arena's opaque painting is unchanged on phones, but its
+          decorative full-screen WebGL loop would compete with card effects,
+          touch input and the resident rules engine on limited mobile GPUs. */}
+      {bg?.kind === "arena" && <ArenaBackground color={bg.color} quality={quality} animated={!isMemoryConstrainedDevice()} />}
     </div>
   );
 }

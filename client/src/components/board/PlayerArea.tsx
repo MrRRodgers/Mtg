@@ -16,6 +16,7 @@ import {
 import { useUiStore } from "../../stores/uiStore.ts";
 import { useIsCompactHeight } from "../../hooks/useIsCompactHeight.ts";
 import { useIsPhoneScreen } from "../../hooks/useIsPhoneScreen.ts";
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { useSeatColor } from "../../hooks/useSeatColor.ts";
 import { useStateDisplay } from "../../hooks/useStateDisplay.ts";
 import { seatTurnTone } from "../../viewmodel/stateDisplay.ts";
@@ -35,6 +36,7 @@ import { permanentPaintEnvelope, permanentTapAngle, tapSweepClearance } from "./
 import { useFitSeatZoom } from "./useFitSeatZoom.ts";
 import type { MeasuredBox } from "../../hooks/useMeasuredChild.ts";
 import { useRailFootprintReserve } from "../../hooks/useRailFootprintReserve.ts";
+import { COMPACT_SUPPORT_SCALE, sparseSupportScale } from "./sparseSupportFit.ts";
 
 /** Base scales — used when few cards; shrinks as more are added.
  *  On compact-height (landscape phones), lands shrink hard so creatures
@@ -43,7 +45,7 @@ import { useRailFootprintReserve } from "../../hooks/useRailFootprintReserve.ts"
 const LAND_BASE_SCALE = 0.82;
 const LAND_BASE_SCALE_COMPACT = 0.42;
 const OTHER_BASE_SCALE = 0.92;
-const OTHER_BASE_SCALE_COMPACT = 0.42;
+const OTHER_BASE_SCALE_COMPACT = COMPACT_SUPPORT_SCALE;
 /** Minimum scale floor */
 const MIN_ZONE_SCALE = 0.35;
 /** Smallest zoom an opponent row shrinks to when its cards wrap taller than the
@@ -371,6 +373,7 @@ export type PlayerAreaMode = "full" | "focused" | "compact";
 interface PlayerAreaProps {
   playerId: PlayerId;
   mode: PlayerAreaMode;
+  phoneDock?: boolean;
   onFocus?: () => void;
   /** Whether this compact strip is the currently focused opponent */
   isActive?: boolean;
@@ -393,6 +396,7 @@ interface PlayerAreaProps {
 export function PlayerArea({
   playerId,
   mode,
+  phoneDock = false,
   onFocus,
   isActive,
   creatureOverride,
@@ -407,6 +411,11 @@ export function PlayerArea({
   const gameState = useGameStore((s) => s.gameState);
   const isCompactHeight = useIsCompactHeight();
   const isPhone = useIsPhoneScreen();
+  const shortTouchLandscape = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 699px)");
+  // The established ultra-short board already packs a delicate set of
+  // controls into its final pixels. Keep that layout byte-for-behavior below
+  // 350px rather than taking more height out of either seat.
+  const stableCombatLanes = useMediaQuery("(min-height: 350px)");
   const battlefieldCardDisplay = usePreferencesStore((s) => s.battlefieldCardDisplay);
   const tapRotation = usePreferencesStore((s) => s.tapRotation);
   const showKeywordStrip = usePreferencesStore((s) => s.showKeywordStrip) ?? true;
@@ -446,6 +455,87 @@ export function PlayerArea({
     () => [...(battlefieldView?.support ?? []), ...(battlefieldView?.planeswalkers ?? [])],
     [battlefieldView?.support, battlefieldView?.planeswalkers],
   );
+
+  // The sparse right wing already owns a fixed grid track. Measure that
+  // track (not the support row's intrinsic height) and use only spare room.
+  // Complex piles/attachments and crowded combat keep the original compact
+  // geometry; their existing overflow/interaction paths remain unchanged.
+  const sparseSupportCell = useRef<HTMLDivElement>(null);
+  const supportSizeProbe = useRef<HTMLSpanElement>(null);
+  const [fittedSupport, setFittedSupport] = useState({scale: COMPACT_SUPPORT_SCALE, top: 0, bottom: 0, tight: false});
+  const sparseCreatureCount = (creatureOverride ?? battlefieldView?.creatures ?? []).length;
+  const fitSparseSupport = mode === "full" && phoneDock && shortTouchLandscape && isPhone && isCompactHeight
+    && !fitSeat && !splitOverview && !flexEditMode && sparseCreatureCount < 5
+    && (battlefieldView?.lands.length ?? 0) <= 6 && (battlefieldView?.other.length ?? 0) === 0
+    && supportGroups.length >= 1 && supportGroups.length <= 3
+    && supportGroups.length === (battlefieldView?.support.length ?? 0)
+    && supportGroups.every(group => group.ids.length === 1 && groupCardScale(group) === 1
+      && group.ids.every(id => {
+        const obj = gameState?.objects[id];
+        return Boolean(obj && !obj.attached_to && !obj.attachments.length
+          && !(gameState?.derived?.linked_exile_ids?.[id]?.length));
+      }));
+  useLayoutEffect(() => {
+    const cell = sparseSupportCell.current;
+    const probe = supportSizeProbe.current;
+    const wing = cell?.closest<HTMLElement>("[data-viewer-compact-support]");
+    const ownArea = cell?.closest<HTMLElement>("[data-play-surface]");
+    const apply = (scale: number, top = 0, bottom = 0, tight = false) =>
+      setFittedSupport(previous => previous.scale === scale && previous.top === top
+        && previous.bottom === bottom && previous.tight === tight ? previous : { scale, top, bottom, tight });
+    if (!fitSparseSupport || !cell || !probe || !wing || !ownArea) {
+      apply(COMPACT_SUPPORT_SCALE);
+      return;
+    }
+    const read = () => {
+      // A collapsed summary is not an inline card row, even if sparse.
+      if (!cell.querySelector('[data-battlefield-row="support"]')) {
+        apply(COMPACT_SUPPORT_SCALE);
+        return;
+      }
+      const css = getComputedStyle(cell);
+      const px = (value: string) => Number.parseFloat(value) || 0;
+      const width = cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
+      const face = getComputedStyle(probe);
+      const fit = (height: number) => sparseSupportScale(width, height, px(face.width), px(face.height),
+        supportGroups.length, permanentTapAngle(true, tapRotation), battlefieldCardDisplay !== "art_crop");
+      if (sparseCreatureCount === 0) {
+        // The empty local creature lane deliberately gives the opponent more
+        // room. Do not change that split. Reclaim only the own area's existing
+        // vertical padding, bounded by its real painted outer rectangle. The
+        // fixed wing and every neighbouring element stay where they were.
+        const area = ownArea.getBoundingClientRect(), lane = wing.getBoundingClientRect();
+        const top = Math.max(0, Math.min(8, Math.floor(lane.top - area.top)));
+        const bottom = Math.max(0, Math.min(8, Math.floor(area.bottom - lane.bottom)));
+        // The fit itself reserves edge slack for the complete tap sweep. Its
+        // tight padding therefore substitutes for, not adds to, CSS padding.
+        const scale = fit(wing.clientHeight + top + bottom);
+        if (scale >= COMPACT_SUPPORT_SCALE + 0.04) apply(scale, top, bottom, true);
+        else apply(COMPACT_SUPPORT_SCALE);
+        return;
+      }
+      apply(fit(wing.clientHeight - px(css.paddingTop) - px(css.paddingBottom)));
+    };
+    read();
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; read(); });
+    };
+    // The wing has a fixed grid height; the cell has a flex basis of zero.
+    // Do not observe the card row: its dimensions follow our own scale.
+    const observer = new ResizeObserver(schedule);
+    observer.observe(wing);
+    observer.observe(ownArea);
+    observer.observe(cell);
+    observer.observe(probe);
+    const mounted = new MutationObserver(schedule);
+    mounted.observe(cell, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      mounted.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [fitSparseSupport, sparseCreatureCount, supportGroups.length, battlefieldCardDisplay, tapRotation]);
 
   // A split pane's lands and support cells never go narrower than one of their cards, so neither paints into the other, and they stay
   // side by side: stacking them would take the creatures' height. A cell showing its summary button shares the width as when focused, and never gets less than that button
@@ -503,7 +593,26 @@ export function PlayerArea({
   // the resting pose. Resolve dimensions inside each row's own CSS context.
   const tapAngle = permanentTapAngle(isCompactHeight, tapRotation);
   const faceVar = battlefieldCardDisplay === "art_crop" ? "--art-crop" : "--card";
-  const opponentRowsHeightFraction = isCompactHeight ? 0.4 : 0.5;
+  // When the focused opponent has no creatures, their lands/support need not
+  // be squeezed into the usual 40% ceiling of an otherwise empty phone lane.
+  // Keep the actual painted card and scrollport in the same fitted budget.
+  const sparsePhoneOpponent = shortTouchLandscape && isMirrored && (battlefieldView?.creatures.length ?? 0) === 0;
+  // Small focused multiplayer boards have room alongside their creatures.
+  // Keep lands on the left, the creature line in the broad middle and
+  // support/command on the right, rather than spending two vertical
+  // bands on a handful of creatures. A support-heavy board retains the
+  // ordinary stacked layout.
+  const opponentCreatureCount = battlefieldView?.creatures.length ?? 0;
+  // Keep the middle combat lane in place as small boards grow. A sparse
+  // support/land wing can stay beside seven or eight distinct creatures;
+  // the existing fitted row and drawer handle pressure inside that lane.
+  // Truly busy boards still have the full-width, two-band fallback.
+  const opponentWingRoom = supportGroups.length <= 3 && (battlefieldView?.lands.length ?? 0) <= 6;
+  const compactOpponentLanes = phoneDock && shortTouchLandscape && isPhone && constrainOpponentRows
+    && (getSeatCount(gameState) > 2 || opponentCreatureCount >= 5) && opponentCreatureCount >= 1
+    && opponentCreatureCount <= (stableCombatLanes && opponentWingRoom ? 8 : 6)
+    && supportGroups.length <= 5 && (battlefieldView?.other.length ?? 0) === 0;
+  const opponentRowsHeightFraction = compactOpponentLanes ? 1 : sparsePhoneOpponent ? 0.8 : isCompactHeight ? 0.4 : 0.5;
   const tapPadding = (groups: GroupedPermanent[]): CSSProperties => {
     const scale = groups.reduce((largest, group) => Math.max(largest, groupCardScale(group)), 1);
     const starts = ["0px"];
@@ -578,13 +687,25 @@ export function PlayerArea({
   const supportLen = partitioned?.support.length ?? 0;
   const planeswalkerLen = partitioned?.planeswalkers.length ?? 0;
   const supportCount = supportLen + planeswalkerLen;
+  // Match the opponent's compact geometry on a sparse local board, but
+  // retain the separate rows for crowded/support-heavy boards or editing.
+  const viewerWingRoom = supportCount <= 3 && landCount <= 6;
+  const compactViewerLanes = phoneDock && shortTouchLandscape && isPhone && isOwnArea
+    && !fitSeat && !flexEditMode && (creatures.length > 0 || supportCount > 0)
+    && creatures.length <= (stableCombatLanes && viewerWingRoom ? 8 : 6)
+    && supportCount <= 5 && (partitioned?.other.length ?? 0) === 0;
+  // Use the same three tracks at one creature or six, so adding a creature
+  // or a land cannot suddenly compress both seats. The narrower land wing
+  // keeps its existing horizontal scroll/summary options.
+  const wideViewerCreatures = compactViewerLanes && (stableCombatLanes || creatures.length >= 5 || landCount > 6);
+
   // Divider sits at the enchantment/artifact → planeswalker boundary within the
   // single combined support row, but only when both sub-clusters are present.
   const supportDividerIndex = supportLen > 0 && planeswalkerLen > 0 ? supportLen : undefined;
   const landBase = isCompactHeight ? LAND_BASE_SCALE_COMPACT : LAND_BASE_SCALE;
   const supportBase = isCompactHeight ? OTHER_BASE_SCALE_COMPACT : OTHER_BASE_SCALE;
   const landStyle = zoneStyle(zoneScale(landBase, landCount));
-  const supportStyle = zoneStyle(zoneScale(supportBase, supportCount));
+  const supportStyle = zoneStyle(fitSparseSupport ? fittedSupport.scale : zoneScale(supportBase, supportCount));
 
   // Middle row of three reorderable cells — lands, support, command. The lands
   // and support tracks split the row by `landSupportRatio` (flexGrow); command
@@ -623,7 +744,13 @@ export function PlayerArea({
     // the two sub-clusters without stacking them onto a second row.
     support: {
       className: `z-10 flex gap-2 ${middleCellWidth} flex-1 ${supportAlignClass}`,
-      style: { ...supportStyle, flexGrow: 1 - landSupportRatio },
+      style: { ...supportStyle, flexGrow: 1 - landSupportRatio,
+        // The parent wing already has a fixed height. Stretch only this cell
+        // inside it so a rotated face has the measured vertical room.
+        ...(fitSparseSupport ? { alignSelf: "stretch" } : {}),
+        ...(fitSparseSupport && sparseCreatureCount === 0 && fittedSupport.tight ? {
+          marginTop: -fittedSupport.top, marginBottom: -fittedSupport.bottom, paddingBlock: 0,
+        } : {}) },
       debugLabel: "Support",
       flexZone: isOwnArea ? "support-col" : undefined,
       labelKey: "battlefieldOverflow.support.label",
@@ -638,7 +765,7 @@ export function PlayerArea({
           className="justify-end px-0"
           showCollapseControl={isOwnArea}
           splitOverview={splitOverview}
-          renderInlineRow={constrainOpponentRows && supportCount > 0 ? (row) => (
+          renderInlineRow={constrainOpponentRows && !compactOpponentLanes && supportCount > 0 ? (row) => (
             <OpponentPaintRow row="support" style={tapPadding(supportGroups)} heightFraction={opponentRowsHeightFraction} fitActual>
               {row}
             </OpponentPaintRow>
@@ -656,7 +783,7 @@ export function PlayerArea({
       badgeClass: "bg-amber-400",
       // The page draws the opponent's dock under their piles: this cell stays empty and the middle
       // row below keeps the dock's width clear instead, so a reordered cell cannot slide under it.
-      content: commandReserve || (commandInRail && !isMirrored) ? null : (
+      content: commandReserve || compactOpponentLanes || (commandInRail && !isMirrored) ? null : (
         <CommandDock
           playerId={playerId}
           isMirrored={isMirrored}
@@ -687,6 +814,30 @@ export function PlayerArea({
   // resulting order persists globally and applies to every area (incl. plain
   // render below). Framer's Reorder distinguishes a drag from a tap, so cards
   // stay tappable.
+  const renderMiddleCell = (key: MiddleCell) => {
+    const cell = middleCells[key];
+    return (
+      <div key={key} className={cell.className} style={cell.style}
+        ref={key === "support" ? sparseSupportCell : undefined}
+        data-debug-label={cell.debugLabel} data-flex-zone={cell.flexZone}
+        data-tap-through={mode === "full" ? "" : undefined}>
+        {key === "support" && fitSparseSupport && (
+          <span ref={supportSizeProbe} aria-hidden="true" className="absolute invisible pointer-events-none"
+            style={{
+              transform: "scale(0)", transformOrigin: "top left",
+              width: battlefieldCardDisplay === "art_crop"
+                ? "calc(var(--art-crop-base) * var(--card-size-scale))"
+                : "calc(var(--card-base) * var(--card-size-scale))",
+              height: battlefieldCardDisplay === "art_crop"
+                ? "calc(var(--art-crop-base) * var(--card-size-scale) * 0.85)"
+                : "calc(var(--card-base) * var(--card-size-scale) * 1.4)",
+            }}
+          />
+        )}
+        {cell.content}
+      </div>
+    );
+  };
   const middleRow =
     isOwnArea && flexEditMode ? (
       <Reorder.Group
@@ -717,7 +868,7 @@ export function PlayerArea({
     ) : (
       <div
         className={middleRowClass}
-        style={commandReserve && commandReserve.w > 0 ? { paddingRight: commandReserve.w + 8 } : undefined}
+        style={!compactOpponentLanes && commandReserve && commandReserve.w > 0 ? { paddingRight: commandReserve.w + 8 } : undefined}
         data-debug-label="Middle Row"
         data-tap-through={mode === "full" ? "" : undefined}
         // The viewer's own middle row is protected by its cards; the HUD is a sibling.
@@ -726,21 +877,15 @@ export function PlayerArea({
         // of the cards in this row (the focused viewport is protected whole).
         data-opponent-cards={isMirrored && !constrainOpponentRows ? "" : undefined}
       >
-        {middleOrder.map((key) => {
-          const cell = middleCells[key];
-          return (
-            <div
-              key={key}
-              className={cell.className}
-              style={cell.style}
-              data-debug-label={cell.debugLabel}
-              data-flex-zone={cell.flexZone}
-              data-tap-through={mode === "full" ? "" : undefined}
-            >
-              {cell.content}
+        {compactViewerLanes ? (
+          <>
+            {renderMiddleCell("lands")}
+            <div data-viewer-compact-support="" data-tap-through="">
+              {renderMiddleCell("support")}
+              {renderMiddleCell("command")}
             </div>
-          );
-        })}
+          </>
+        ) : compactOpponentLanes ? renderMiddleCell("lands") : middleOrder.map(renderMiddleCell)}
       </div>
     );
 
@@ -763,7 +908,7 @@ export function PlayerArea({
       : { kind: "opponentHud", tableSize: "oneVsOne" };
   const hudBand = hud ? (
     <div
-      className={`absolute left-1/2 z-20 -translate-x-1/2 ${isMirrored ? "bottom-[130%] translate-y-full" : "top-[165%] -translate-y-full"}`}
+      className={`absolute left-1/2 z-20 -translate-x-1/2 ${isMirrored ? compactOpponentLanes ? "top-0 -translate-y-[83%]" : "bottom-[130%] translate-y-full" : "top-[165%] -translate-y-full"}`}
       data-debug-label="HUD"
       {...(mode === "full" ? { "data-player-hud-anchor": "" } : {})}
       // The local plate is centred on the hand, which reserves the corner
@@ -807,6 +952,7 @@ export function PlayerArea({
       }`}
       data-testid={`player-area-${playerId}`}
       data-play-surface={playerId}
+      data-viewer-empty-creature-lane={isOwnArea && creatures.length === 0 && (partitioned?.other.length ?? 0) === 0 ? "" : undefined}
       // The viewer's board box reaches over the top of the hand: its empty
       // layout boxes let taps through to the cards.
       data-tap-through={mode === "full" ? "" : undefined}
@@ -824,6 +970,13 @@ export function PlayerArea({
     >
       <div
         ref={seatContentRef}
+        data-viewer-battlefield={mode === "full" ? "" : undefined}
+        data-opponent-compact-lanes={compactOpponentLanes ? "" : undefined}
+        data-opponent-wide-creatures={compactOpponentLanes && (stableCombatLanes || opponentCreatureCount >= 5) ? "" : undefined}
+        data-viewer-compact-lanes={compactViewerLanes ? "" : undefined}
+        data-viewer-wide-creatures={wideViewerCreatures ? "" : undefined}
+        data-viewer-stable-combat-lanes={compactViewerLanes && stableCombatLanes ? "" : undefined}
+        data-viewer-crowded-creatures={mode === "full" && creatures.length >= 10 ? "" : undefined}
         data-tap-through={mode === "full" ? "" : undefined}
         className={`flex min-w-0 flex-1 flex-col px-1 ${constrainOpponentRows ? "min-h-0 " : ""}${areaGap} ${verticalPlacement}`}
       >
@@ -835,7 +988,7 @@ export function PlayerArea({
               style={constrainOpponentRows ? { maxHeight: `${opponentRowsHeightFraction * 100}%` } : undefined}
             >
               {constrainOpponentRows ? (
-                <OpponentRowsScroller gap={areaGap} dockReserve={commandDockReserve}>
+                <OpponentRowsScroller gap={areaGap} dockReserve={compactOpponentLanes ? 0 : commandDockReserve}>
                   {(partitioned?.other.length ?? 0) > 0 && (
                     // The dock reaches this row from above. The reserve is outside the row, so the
                     // row's fit zoom does not shrink it, and it adds to the row's own tap clearance.
@@ -848,14 +1001,19 @@ export function PlayerArea({
                   {middleRow}
                 </OpponentRowsScroller>
               ) : middleRow}
-              {hudBand}
+              {!compactOpponentLanes && hudBand}
             </div>
             <div
               className={`flex min-h-0 flex-1 ${mirroredCreatureAlign} px-2`}
               data-debug-label="Opp Creatures"
               data-creature-row=""
+              // Reserve tap clearance from the game state, even when the
+              // fitted row temporarily shows only its summary. Measuring
+              // mounted cards would change the space that determines the
+              // layout itself, repeatedly mounting/unmounting the creatures.
+              data-creature-row-tapped={creatures.some(group => group.ids.some(id => gameState.objects[id]?.tapped)) ? "" : undefined}
               // A dock tall enough to hang over this row would cover its right end, regroup button included.
-              style={commandReserve?.reachesCreatures && commandDockReserve > 0 ? { paddingRight: commandDockReserve } : undefined}
+              style={!compactOpponentLanes && commandReserve?.reachesCreatures && commandDockReserve > 0 ? { paddingRight: commandDockReserve } : undefined}
             >
               <BattlefieldZoneOverflow
                 groups={creatures}
@@ -864,9 +1022,16 @@ export function PlayerArea({
                 className="w-full"
                 splitOverview={splitOverview}
                 multiplayerOpponent={getSeatCount(gameState) > 2}
+                compactOpponentLane={compactOpponentLanes}
                 opponentCards
               />
             </div>
+            {compactOpponentLanes && (
+              <div data-opponent-compact-command="" className="flex min-w-0 justify-end items-center gap-1 pr-2">
+                {renderMiddleCell("support")}
+                {!commandReserve && <CommandDock playerId={playerId} isMirrored />}
+              </div>
+            )}
           </>
         ) : (
           <>
@@ -875,20 +1040,24 @@ export function PlayerArea({
                 groups={creatures}
                 zone="creatures"
                 side="left"
+                compactViewerLane={compactViewerLanes}
               />
             </div>
-            <div data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} className={`relative ${isCompactHeight ? "min-h-0 max-h-[40%]" : "shrink-0"}`}>
+            <div data-viewer-middle={isOwnArea ? "" : undefined} data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} className={`relative ${isCompactHeight ? "min-h-0 max-h-[40%]" : "shrink-0"}`}>
               {middleRow}
               {hudBand}
             </div>
             {(partitioned?.other.length ?? 0) > 0 && (
-              <div data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} data-player-cards={isOwnArea ? "" : undefined}>
+              <div data-viewer-other={isOwnArea ? "" : undefined} data-tap-through={mode === "full" ? "" : undefined} data-rail-yield={isOwnArea ? "" : undefined} data-player-cards={isOwnArea ? "" : undefined}>
                 <BattlefieldRow groups={partitioned?.other ?? []} rowType="other" />
               </div>
             )}
           </>
         )}
       </div>
+      {/* In compact 1v1 view the lands occupy only the left grid track.
+          Anchor the inline opponent HUD to the whole seat, not that track. */}
+      {isMirrored && compactOpponentLanes && hudBand}
       {/* Eliminated badge */}
       {isEliminated && (
         <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">

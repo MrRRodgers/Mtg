@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "これまでの選択",
     "declined": "選択しなかった",
-    "object": "オブジェクト #{{id}}"
+    "object": "オブジェクト #{{id}}",
+    "chosenBy": "{{count}}人が選択済み"
   },
   "playerLatency": {
     "host": "ホスト",
@@ -222,6 +223,9 @@
       "title": "選択済み",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "プレイヤー{{id}}",
+      "secretOpponent": "秘密の対戦相手（自分のみ）：{{player}}",
+      "revealedOpponent": "公開された対戦相手：{{player}}",
+      "repeatedSecretHouseRule": "秘密の選択を繰り返した場合のハウスルール（非公式）：自分の選択をすべて一度に公開し、選んだ対戦相手のいずれかがコントロールする、あなたを攻撃しているクリーチャー1体を追放する。",
       "twoColorsValue": "{{first}}、{{second}}",
       "unknown": "不明",
       "kind": {
@@ -2710,6 +2714,7 @@
       "cardName": "カード名を指定",
       "landType": "土地タイプを選択",
       "opponent": "対戦相手を選択",
+      "secretOpponent": "対戦相手をひそかに選択",
       "player": "プレイヤーを選択",
       "twoColors": "2色を選択",
       "numberRange": "数を選択",
@@ -2760,6 +2765,7 @@
     "replacementChoices": "置換効果の選択（{{count, number}}）"
   },
   "choiceModal": {
+    "viewFullCard": "カード全体を表示",
     "holdForFullCard": "長押しでカード全体を表示"
   },
   "entryPayment": {

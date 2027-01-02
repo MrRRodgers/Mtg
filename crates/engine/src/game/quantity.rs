@@ -1646,6 +1646,7 @@ fn target_constraint_is_cast_stable_for_pre_cast(constraint: &TargetSelectionCon
         TargetSelectionConstraint::DifferentTargetPlayers
         | TargetSelectionConstraint::ObjectControllers { relation: _ }
         | TargetSelectionConstraint::SameZoneOwner { .. }
+        | TargetSelectionConstraint::ControllerOwnsZone { .. }
         | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => true,
     }
 }
@@ -2656,6 +2657,7 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -2735,6 +2737,7 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
@@ -2742,7 +2745,8 @@ fn quantity_ref_uses_unspent_mana(qty: &QuantityRef) -> bool {
         | QuantityRef::DistinctCounterKindsAmong { .. }
         | QuantityRef::EnteredThisTurn { .. }
         | QuantityRef::CommanderManaValue { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -2876,6 +2880,7 @@ pub(crate) fn static_condition_uses_unspent_mana(condition: &StaticCondition) ->
         | StaticCondition::IsDefendingPlayer { .. }
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: the poison predicate reads poison counters, never mana.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -3025,6 +3030,7 @@ fn quantity_ref_uses_object_count(qty: &QuantityRef) -> bool {
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -3095,10 +3101,11 @@ fn quantity_ref_uses_object_count(qty: &QuantityRef) -> bool {
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -3370,6 +3377,7 @@ fn quantity_ref_characteristic_reads(qty: &QuantityRef, depth: u32) -> Character
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::Variable { .. }
         // Digital-only Alchemy counter-like value; no layer writes it.
         | QuantityRef::Intensity { .. }
@@ -3439,7 +3447,8 @@ fn quantity_ref_characteristic_reads(qty: &QuantityRef, depth: u32) -> Character
         | QuantityRef::ManaSpentToCast { .. }
         // CR 903.4: color identity is fixed by the printed card.
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => CharacteristicKinds::EMPTY,
@@ -3674,6 +3683,7 @@ fn entered_object_perturbs_quantity_ref(
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -3744,10 +3754,11 @@ fn entered_object_perturbs_quantity_ref(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
-        | QuantityRef::CommanderCastFromCommandZoneCount => false,
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => false,
     }
 }
 
@@ -5986,6 +5997,24 @@ fn resolve_ref_exact(
         // scope resolves to a single player; Opponents/All may span multiple.
         // Per-player u32 is widened to u64 before summing; the i32::try_from
         // saturates on the (only theoretically reachable) overflow.
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            let players = state
+                .players
+                .iter()
+                .filter(|p| !p.is_eliminated && p.is_phased_in())
+                .map(|p| {
+                    p.player_counters.values().copied().fold(
+                        p.energy.saturating_add(p.poison_counters),
+                        u32::saturating_add,
+                    )
+                })
+                .fold(0_u32, u32::saturating_add);
+            crate::game::targeting::zone_object_ids(state, Zone::Battlefield)
+                .iter()
+                .filter_map(|id| state.objects.get(id))
+                .map(|obj| counter_count_from_map(obj.counters(Reader::Ability), None))
+                .fold(u32_to_i32_saturating(players), i32::saturating_add)
+        }
         QuantityRef::PlayerCounter { kind, scope } => {
             let total: u64 = scoped_players(state, scope, ctx, controller)
                 .map(|p| u64::from(p.player_counter(kind)))
@@ -6520,6 +6549,35 @@ fn resolve_ref_exact(
         // requires. `ManaValue` doesn't need LKI: the printed mana cost is
         // stable across zones.
         QuantityRef::PropertyAggregate(aggregate) => {
+            // CR 701.9c: an unrevealed card discarded into a hidden zone
+            // has no defined mana value. Read the settled instruction receipt.
+            if let CardTypeSetSource::TrackedSet {
+                set: TrackedAnaphorSource::ChainSet,
+                caused_by: Some(crate::types::ability::ThisWayCause::Discarded),
+                filter,
+            } = aggregate.source()
+            {
+                if aggregate.property() == ObjectProperty::ManaValue {
+                    if let Some(receipt) = state.settled_discards_this_way.as_deref() {
+                        let values = receipt
+                            .discards
+                            .iter()
+                            .filter_map(|discard| discard.public_departure.as_deref())
+                            .filter(|record| {
+                                filter.as_ref().is_none_or(|filter| {
+                                crate::game::filter::matches_target_filter_on_zone_change_record(
+                                    state, record, filter, &filter_ctx,
+                                )
+                            })
+                            })
+                            .map(|record| u32_to_i32_saturating(record.mana_value));
+                        return match aggregate.function() {
+                            AggregateFunction::Sum => sum_exact_i64(values),
+                            function => i64::from(reduce_property_values(values, function)),
+                        };
+                    }
+                }
+            }
             let journal_controller = ability
                 .and_then(|ability| ability.original_controller)
                 .unwrap_or(controller);
@@ -7301,6 +7359,15 @@ fn resolve_ref_exact(
         QuantityRef::CommanderCastFromCommandZoneCount => u32_to_i32_saturating(
             super::commander::commander_casts_from_command_zone(state, controller),
         ),
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { commander } => {
+            // Read now, not at payment: the current cast is committed after
+            // costs are paid, and another cast may occur before this trigger resolves.
+            u32_to_i32_saturating(
+                commander
+                    .and_then(|id| state.commander_cast_count.get(&id).copied())
+                    .unwrap_or(0),
+            )
+        }
         // CR 903.3d / CR 903.3e: mana value of a commander the owner owns,
         // read live (CR 903.3e "current characteristics", CR 202.3). The sync
         // reader takes the first candidate by `ObjectId`, else 0: inside a
@@ -7366,6 +7433,12 @@ fn resolve_ref_exact(
         // times". The ledger holds post-modifier results (CR 706.2) of the
         // surviving dice only. `tally` says whether equal results count
         // separately or once ("for each different result").
+        QuantityRef::DieResultAtIndex { index } => state
+            .die_results_this_resolution
+            .get(usize::from(*index))
+            .copied()
+            .map(i32::from)
+            .unwrap_or(0),
         QuantityRef::DieResultCount { filter, tally } => {
             let matching = state
                 .die_results_this_resolution
@@ -9681,6 +9754,26 @@ fn read_counters_on_scope<T>(
                     .map(|lki| read(lki.counters.read(Reader::Ability))),
                 BattlefieldDepartureCounterContext::Malformed => None,
                 BattlefieldDepartureCounterContext::NotBattlefieldDeparture => {
+                    // Damage-to-player triggers identify the incarnation that
+                    // dealt the damage. A blink does not substitute the new
+                    // creature's counters for the original one's last known map.
+                    if let Some(GameEvent::DamageDealt {
+                        source_id,
+                        source_incarnation: Some(incarnation),
+                        ..
+                    }) = event.as_ref()
+                    {
+                        if let Some(live) = state.objects.get(source_id).filter(|object| {
+                            object.zone == Zone::Battlefield && object.incarnation == *incarnation
+                        }) {
+                            return Some(read(live.counters(Reader::Ability)));
+                        }
+                        return state
+                            .lki_by_incarnation
+                            .get(source_id)
+                            .and_then(|history| history.get(incarnation))
+                            .map(|lki| read(lki.counters.read(Reader::Ability)));
+                    }
                     let object_id = event
                         .as_ref()
                         .and_then(crate::game::targeting::extract_source_from_event)?;
@@ -11342,7 +11435,7 @@ fn player_filter_reads_life_history(filter: &PlayerFilter) -> bool {
         // actions players have taken, the effect can find actions that were
         // taken by a player who has left the game." A spell cast last turn is
         // such an action ("a player cast two or more spells last turn", Gatstaf
-        // Howler), so the last-turn spell attr joins the life-change attrs.
+        // Howler), so the spell history attrs join the life-change attrs.
         PlayerFilter::PlayerAttribute { attr, .. } => matches!(
             attr.as_ref(),
             QuantityRef::LifeLost { .. }
@@ -11350,7 +11443,7 @@ fn player_filter_reads_life_history(filter: &PlayerFilter) -> bool {
                     basis: LifeGainBasis::ThisTurn(_)
                 }
                 | QuantityRef::SpellsCast {
-                    window: TurnWindow::LastTurn,
+                    window: TurnWindow::ThisTurn | TurnWindow::LastTurn,
                     ..
                 }
         ),
@@ -16839,6 +16932,35 @@ mod tests {
         };
         assert_eq!(resolve_quantity(&state, &expr, PlayerId(0), ObjectId(0)), 3);
         assert_eq!(resolve_quantity(&state, &expr, PlayerId(1), ObjectId(0)), 1);
+        // Existing serialized aggregate readers stay byte-compatible.
+        let legacy = serde_json::to_value(&expr).unwrap();
+        assert_eq!(legacy["qty"]["type"], "CommanderCastFromCommandZoneCount");
+        assert_eq!(
+            serde_json::from_value::<QuantityExpr>(legacy).unwrap(),
+            expr
+        );
+
+        let exact = QuantityExpr::Ref {
+            qty: QuantityRef::PaidCommanderCastFromCommandZoneCount {
+                commander: Some(commander_b),
+            },
+        };
+        assert_eq!(
+            resolve_quantity(&state, &exact, PlayerId(0), ObjectId(0)),
+            1
+        );
+        // The exact card's count is evaluated at resolution, not sampled when
+        // its mana-spend trigger was created.
+        record_commander_cast(&mut state, commander_b);
+        assert_eq!(
+            resolve_quantity(&state, &exact, PlayerId(0), ObjectId(0)),
+            2
+        );
+        let saved = serde_json::to_value(&exact).unwrap();
+        assert_eq!(
+            serde_json::from_value::<QuantityExpr>(saved).unwrap(),
+            exact
+        );
     }
 
     #[test]
@@ -22404,6 +22526,7 @@ mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -22422,6 +22545,7 @@ mod tests {
                     from_zone: Zone::Hand,
                     cast_variant: crate::types::game_state::CastingVariant::Normal,
                     was_kicked: false,
+                    paid_with_treasure_mana: false,
                     spell_object_id: None,
                     from_outside_game: false,
                     prepared_copy_source: None,
@@ -22541,6 +22665,7 @@ mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -32801,4 +32926,46 @@ mod intensity_tests {
             4
         );
     }
+}
+
+/// CR 608.2b/c: an object count bound to a declared group must read every
+/// selected live player, never another opponent or an absent declaration.
+#[cfg(test)]
+#[test]
+fn object_count_controller_matches_declared_group_is_ability_local() {
+    use crate::types::ability::ChosenGroupId;
+    use crate::types::format::FormatConfig;
+    use crate::types::identifiers::CardId;
+    use crate::game::zones::create_object;
+    let mut state = GameState::new(FormatConfig::commander(), 4, 42);
+    for (seat, total) in [(0, 4), (1, 1), (2, 2), (3, 3)] {
+        for n in 0..total {
+            let id = create_object(&mut state, CardId((seat * 10 + n) as u64),
+                PlayerId(seat as u8), format!("Seat {seat} creature {n}"), Zone::Battlefield);
+            state.objects.get_mut(&id).unwrap().card_types.core_types.push(CoreType::Creature);
+        }
+    }
+    let group = ChosenGroupId(0);
+    let expr = QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+        filter: TargetFilter::Typed(TypedFilter::creature().properties(vec![
+            FilterProp::ControllerMatches { player: Box::new(PlayerFilter::DeclaredPlayers { group }) },
+        ])),
+    }};
+    let source = create_object(&mut state, CardId(99), PlayerId(0),
+        "Count source".to_string(), Zone::Stack);
+    let mut ability = ResolvedAbility::new(Effect::TargetOnly { target: TargetFilter::Player },
+        vec![TargetRef::Player(PlayerId(1)), TargetRef::Player(PlayerId(3))], source, PlayerId(0));
+    ability.declares_chosen_group = Some(group);
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 4);
+    state.players[3].is_eliminated = true;
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 1);
+    state.players[3].is_eliminated = false;
+    assert_eq!(resolve_quantity(&state, &expr, PlayerId(0), source), 0);
+    ability.targets = vec![TargetRef::Player(PlayerId(2))];
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 2);
+    ability.targets.clear();
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 0);
+    ability.targets = vec![TargetRef::Player(PlayerId(3))];
+    ability.declares_chosen_group = None;
+    assert_eq!(resolve_quantity_with_targets(&state, &expr, &ability), 0);
 }

@@ -207,6 +207,23 @@ describe("gameStore commitEngineSnapshot — revision gate", () => {
     expect(store.waitingFor).toEqual(OPTIONAL_EFFECT_CHOICE);
   });
 
+  it("keeps retained history references when an actual delivery contains no new events or log entries", () => {
+    const initial = snapshotOf(PRIORITY, [{ type: "PassPriority" }]);
+    const events: GameEvent[] = [{ type: "PriorityPassed", data: { player_id: 0 } }];
+    useGameStore.getState().commitEngineSnapshot(initial, { events, logEntries: [logEntry("first")] });
+    const before = useGameStore.getState();
+    const next = snapshotOf(PRIORITY, [{ type: "PassPriority" }]);
+    expect(useGameStore.getState().commitEngineSnapshot(next, { events: [], logEntries: [] })).toBe(true);
+    const after = useGameStore.getState();
+    expect(after.events).toEqual([]);
+    expect(after.eventHistory).toBe(before.eventHistory);
+    expect(after.logHistory).toBe(before.logHistory);
+    expect(after.nextLogSeq).toBe(before.nextLogSeq);
+    useGameStore.getState().commitEngineSnapshot(snapshotOf(PRIORITY, []), { events, logEntries: [logEntry("second")] });
+    expect(useGameStore.getState().eventHistory).toHaveLength(2);
+    expect(useGameStore.getState().logHistory.map((entry) => entry.seq)).toEqual([0, 1]);
+  });
+
   it("applies extraState only on an accepted commit, after the base commit", () => {
     const first = snapshotOf(PRIORITY, [{ type: "PassPriority" }]);
     useGameStore.getState().commitEngineSnapshot(first, {

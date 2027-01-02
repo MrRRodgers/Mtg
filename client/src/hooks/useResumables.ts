@@ -9,6 +9,7 @@ import {
   nativeEngineKeyForCurrentOrigin,
 } from "../services/nativeEngine";
 import { usePreferencesStore } from "../stores/preferencesStore";
+import { requestMatchFullscreen } from "../services/matchFullscreen";
 import {
   loadActiveQuickDraft,
   type ActiveQuickDraftMeta,
@@ -21,6 +22,8 @@ import {
   ACTIVE_GAME_CHANGED_EVENT,
   activeGamePointerToken,
   loadGameStrict,
+  loadResumableLocalGame,
+  GameDiscarded,
   clearActiveGameIfUnchanged,
 } from "../services/gamePersistence";
 import {
@@ -162,7 +165,8 @@ export function useResumables(): Resumables {
           setMatchSummary(null);
         }
       } else {
-        loadGameStrict(saved.id).then((state) => {
+        const solo = saved.mode === "ai" || saved.mode === "local";
+        (solo ? loadResumableLocalGame(saved.id) : loadGameStrict(saved.id)).then((state) => {
           if (!isCurrent()) return;
           if (state) {
             const publicState = persistedGameStateView(state);
@@ -180,13 +184,28 @@ export function useResumables(): Resumables {
           } else {
             setMatch(null);
             setMatchSummary(null);
-            clearActiveGameIfUnchanged(pointerToken);
+            if (solo) {
+              // A fresh local launch publishes its pointer before the strict
+              // initial IndexedDB save. Another Home tab can observe absence
+              // during that gap. Do not erase the only game identity: hide
+              // Resume until saved data arrives, and retry on focus.
+              window.addEventListener("focus", validate, { once: true });
+            } else {
+              clearActiveGameIfUnchanged(pointerToken);
+            }
           }
-        }, () => {
+        }, (error: unknown) => {
           if (!isCurrent()) return;
-          // Failed validation says nothing about whether the record exists.
-          // Keep the pointer and try again when the menu regains focus.
-          setMatch(null);
+          if (error instanceof GameDiscarded) {
+            setMatch(null);
+            setMatchSummary(null);
+            clearActiveGameIfUnchanged(pointerToken);
+            return;
+          }
+          // A refusal to read does not prove that the save is gone. Keep the
+          // solo resume action available so the player can explicitly retry,
+          // even when Safari never fires a new focus event on the menu.
+          setMatch(solo ? saved : null);
           setMatchSummary(null);
           window.addEventListener("focus", validate, { once: true });
         });
@@ -246,6 +265,7 @@ export function useResumables(): Resumables {
         return;
       }
     }
+    requestMatchFullscreen();
     openMatch(match);
   };
 

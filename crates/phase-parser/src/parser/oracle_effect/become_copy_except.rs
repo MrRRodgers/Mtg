@@ -2199,7 +2199,14 @@ fn parse_enters_with_additional_counter(input: &str) -> Option<(&str, Continuous
     // CR 122.1: "an additional N counter[s]" — N defaults to 1 for "an
     // additional <counter>". Try the explicit-N form first, fall back to
     // the implicit-1 form.
-    let (rest, count) = parse_additional_count(rest)?;
+    let (rest, count) = if let Some(rest) = rest.strip_prefix("x additional ") {
+        // CR 107.3m: the entrant remembers the X paid when cast; a copy
+        // replacement has no resolving spell ability from which to read bare X.
+        (rest, QuantityExpr::Ref { qty: QuantityRef::CostXPaid })
+    } else {
+        let (rest, value) = parse_additional_count(rest)?;
+        (rest, QuantityExpr::Fixed { value })
+    };
     // Counter type token: `+1/+1`, `loyalty`, etc. The counter-type word may
     // be hyphenated/numeric, so consume everything up to ` counter ` or
     // ` counters `. Use `nom_primitives::split_once_on` for the structural
@@ -2224,7 +2231,7 @@ fn parse_enters_with_additional_counter(input: &str) -> Option<(&str, Continuous
         rest,
         ContinuousModification::AddCounterOnEnter {
             counter_type,
-            count: QuantityExpr::Fixed { value: count },
+            count,
             if_type,
         },
     ))
@@ -4646,6 +4653,21 @@ mod tests {
             )),
             "expected AddKeyword Defender, got {mods:?}"
         );
+    }
+
+    #[test]
+    fn copy_entry_x_counter_uses_cast_x() {
+        let (rest, mods) = parse_except_clause(
+            ", except it enters with x additional +1/+1 counters on it.",
+            "Altered Ego",
+            &ParseContext::default(),
+        ).unwrap();
+        assert!(rest.trim_end_matches('.').trim().is_empty());
+        assert!(matches!(mods.as_slice(), [ContinuousModification::AddCounterOnEnter {
+            counter_type: crate::types::counter::CounterType::Plus1Plus1,
+            count: QuantityExpr::Ref { qty: QuantityRef::CostXPaid },
+            if_type: None,
+        }]));
     }
 
     /// CR 122.1 + CR 614.1c: Spark Double-class conditional counter clause.

@@ -404,6 +404,116 @@ describe("PermanentCard", () => {
     vi.unstubAllGlobals();
   });
 
+  function expectStaticCommanderCrown(container: HTMLElement) {
+    const crown = within(container).getByRole("img", { name: "Commander" });
+    expect(crown).toHaveAttribute("data-commander-badge");
+    expect(crown.closest("[data-permanent-card]")).toHaveAttribute("data-permanent-card", "1");
+    expect(crown).toHaveClass("pointer-events-none");
+    expect(crown.querySelector("svg path")).toHaveAttribute("fill", "#fbbf24");
+    // Commander identity is a static glyph, not an interaction ring or glow.
+    expect(crown.className).not.toMatch(/(?:^|\s)(?:animate-|ring-|outline-|shadow-|border-amber)/);
+    expect(crown.parentElement?.className ?? "").not.toMatch(/(?:^|\s)(?:animate-|ring-|outline-|shadow-|border-amber)/);
+    expect(container.querySelectorAll("[data-commander-badge]")).toHaveLength(1);
+    expect(container.querySelector("[data-commander-outline]")).not.toBeInTheDocument();
+    return crown;
+  }
+
+  it.each([
+    { display: "full_card", src: "/test.png", fallback: false },
+    { display: "full_card", src: null, fallback: true },
+    { display: "art_crop", src: "/test.png", fallback: false },
+  ] as const)("marks only actual battlefield commanders in $display display (fallback=$fallback)", ({ display, src, fallback }) => {
+    usePreferencesStore.setState({ battlefieldCardDisplay: display });
+    const gameState = makeState();
+    gameState.objects[1].is_commander = true;
+    gameState.objects[1].owner = 0;
+    gameState.objects[1].controller = 1; // a stolen commander remains a commander
+    gameState.objects[2].card_types.supertypes = ["Legendary"];
+    gameState.objects[2].is_commander = false;
+    useGameStore.setState({ gameState, waitingFor: gameState.waiting_for });
+    // CardImage normally has a lightweight stand-in here. Exercise the
+    // production renderer so the full-card and missing-art badge placement
+    // are both real, rather than manufacturing the marker in a test mock.
+    Object.assign(imageMock, { src, isLoading: false, realCardImage: true });
+    try {
+      const { container } = renderPermanent();
+      const crown = expectStaticCommanderCrown(container);
+      expect(affordanceHighlightClass(container)).toBeUndefined();
+      expect(container.querySelector('[data-permanent-card="2"] [data-commander-badge]')).not.toBeInTheDocument();
+      if (display === "art_crop" || fallback) {
+        // Both text renderers reserve a separate heading slot beside the
+        // name, rather than laying the glyph across the text. The art-crop
+        // slot has one extra wrapper to keep its own right-hand spacing.
+        const heading = fallback ? crown.parentElement : crown.parentElement?.parentElement;
+        expect(heading?.querySelector('[data-card-label="name"]')).toBeInTheDocument();
+        expect(crown.closest('[data-card-label="name"]')).toBeNull();
+        if (fallback) expect(crown.closest('[data-testid="card-art-fallback"]')).toBeInTheDocument();
+      } else {
+        // jsdom does not decode the mock image; the actual image element and
+        // artwork overlay are still rendered without a fake badge in the mock.
+        expect(container.querySelector('[data-permanent-card="1"] img[alt="Test Creature"]')).toBeInTheDocument();
+        expect(crown.parentElement).toHaveClass("absolute", "top-[34%]");
+        expect(crown.closest('[data-testid="card-art-fallback"]')).toBeNull();
+      }
+      act(() => useGameStore.setState({
+        gameState: { ...gameState, objects: { ...gameState.objects, 1: { ...gameState.objects[1], zone: "Command" } } },
+      }));
+      expect(container.querySelector("[data-commander-badge]")).not.toBeInTheDocument();
+      act(() => useGameStore.setState({
+        gameState: { ...gameState, objects: { ...gameState.objects, 1: { ...gameState.objects[1], is_commander: false } } },
+      }));
+      expect(container.querySelector("[data-commander-badge]")).not.toBeInTheDocument();
+      expect(container.querySelector("[data-commander-outline]")).not.toBeInTheDocument();
+    } finally {
+      Object.assign(imageMock, { src: "/test.png", isLoading: false, realCardImage: false });
+    }
+  });
+
+  it("keeps the static commander crown separate from the legal attack highlight", () => {
+    const waitingFor: WaitingFor = { type: "DeclareAttackers", data: { player: 0, valid_attacker_ids: [1] } };
+    const gameState = { ...makeState(), waiting_for: waitingFor };
+    gameState.objects[1].is_commander = true;
+    useGameStore.setState({ gameState, waitingFor });
+    useUiStore.setState({ combatMode: "attackers" });
+    Object.assign(imageMock, { realCardImage: true });
+    try {
+      const { container } = renderPermanent(undefined, undefined, undefined, undefined, undefined, undefined,
+        { validAttackerIds: new Set([1]) });
+      const crown = expectStaticCommanderCrown(container);
+      expect(crown.closest("[data-card-affordance-highlight]")).toBeNull();
+      expect(affordanceHighlightClass(container)).toContain("outline-dashed");
+      expect(affordanceHighlightClass(container)).toContain("outline-orange-400");
+      expect(affordanceHighlightClass(container)).not.toContain("ring-orange-400");
+    } finally {
+      Object.assign(imageMock, { realCardImage: false });
+    }
+  });
+
+  it("keeps the actual target highlight and target action independent of the static commander crown", () => {
+    const gameState: GameState = {
+      ...makeState(),
+      waiting_for: buildTargetSelectionWaitingFor({
+        data: {
+          player: 0,
+          pending_cast: buildPendingCast({ object_id: 99 }),
+          target_slots: [],
+          selection: buildTargetSelectionProgress({ current_legal_targets: [{ Object: 1 }] }),
+        },
+      }),
+    };
+    gameState.objects[1].is_commander = true;
+    useGameStore.setState({ gameState, waitingFor: gameState.waiting_for });
+    usePreferencesStore.setState({ battlefieldCardDisplay: "art_crop" });
+    const { container } = renderPermanent(new Set([1]));
+    const crown = expectStaticCommanderCrown(container);
+    expect(crown.closest("[data-card-affordance-highlight]")).toBeNull();
+    expect(affordanceHighlightClass(container)).toContain("ring-lime-300");
+    fireEvent.click(container.querySelector('[data-permanent-card="1"]') as HTMLElement);
+    expect(dispatchAction).toHaveBeenCalledWith({
+      type: "ChooseTarget", data: { target: { Object: 1 } },
+    });
+  });
+
   it("badges a face-up card-art token copy as a token", () => {
     const gameState = makeState();
     gameState.objects[1].is_token = true;

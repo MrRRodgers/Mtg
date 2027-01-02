@@ -167,6 +167,7 @@ pub fn resolve(
             source_id: ability.source_id,
             controller: ability.controller,
             // Pool-drawn values name no donor object; empty mods are stamp-proof.
+            required_host: None,
             donor: None,
             // CR 707.8a: a format-pool copy is built from one card face, so it carries no
             // other face; a double-faced pool card (Momir) is not modeled as double-faced.

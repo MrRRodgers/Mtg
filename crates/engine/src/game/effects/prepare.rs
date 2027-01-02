@@ -530,6 +530,11 @@ pub(crate) fn strip_non_copiable_state(copy: &mut GameObject) {
     copy.paired_with = None;
     copy.pair_controller = None;
     copy.chosen_attributes.clear();
+    copy.secret_linked_opponent = None;
+    copy.additional_secret_linked_opponents.clear();
+    copy.linked_opponent_house_rule_applies = false;
+    copy.revealed_linked_opponent = None;
+    copy.additional_revealed_linked_opponents.clear();
     copy.entered_battlefield_turn = None;
     copy.summoning_sick = false;
     copy.echo_due = false;

@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getCurrentWindowMock, isDesktopTauriMock, isTauriMock } = vi.hoisted(() => ({
@@ -46,6 +46,32 @@ describe("FullscreenButton Tauri synchronization", () => {
     expect(view.getByRole("button")).toBeInTheDocument();
     expect(addEventListener).toHaveBeenCalledWith("fullscreenchange", expect.any(Function));
     expect(getCurrentWindowMock).not.toHaveBeenCalled();
+  });
+
+  it("serializes browser fullscreen toggles and re-syncs after an external exit on pageshow", async () => {
+    let fullscreen: Element | null = null;
+    const stateDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
+    const enterDescriptor = Object.getOwnPropertyDescriptor(document.documentElement, "requestFullscreen");
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreen });
+    let finish!: () => void;
+    const enter = vi.fn(() => new Promise<void>((resolve) => { finish = () => { fullscreen = document.documentElement; resolve(); }; }));
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: enter });
+    const { getByRole } = render(<FullscreenButton variant="game" />);
+    const button = getByRole("button");
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(enter).toHaveBeenCalledOnce();
+    await act(async () => finish());
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-label", "Exit fullscreen");
+    fullscreen = null; // Native/OS exit while the tab was backgrounded.
+    act(() => window.dispatchEvent(new Event("pageshow")));
+    expect(button).toHaveAttribute("aria-label", "Enter fullscreen");
+    if (stateDescriptor) Object.defineProperty(document, "fullscreenElement", stateDescriptor);
+    else Reflect.deleteProperty(document, "fullscreenElement");
+    if (enterDescriptor) Object.defineProperty(document.documentElement, "requestFullscreen", enterDescriptor);
+    else Reflect.deleteProperty(document.documentElement, "requestFullscreen");
   });
 
   it("unlistens when onResized resolves after unmount and absorbs rejected resize sync", async () => {

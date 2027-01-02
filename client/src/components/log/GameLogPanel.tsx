@@ -1,5 +1,5 @@
 import type { ParseKeys } from "i18next";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LOG_CATEGORIES, type GameLogEntry, type LogCategory, type ObjectId } from "../../adapter/types.ts";
@@ -63,12 +63,16 @@ function listEndVisible(body: HTMLDivElement | null): boolean {
   );
 }
 
-export function GameLogPanel() {
+export const GameLogPanel = memo(function GameLogPanel() {
   const { t } = useTranslation("game");
-  const logHistory = useGameStore((s) => s.logHistory ?? EMPTY_LOG);
   const logPanelLastChoice = usePreferencesStore((s) => s.logPanelLastChoice);
   const isGameOver = useGameStore((s) => s.gameState?.waiting_for?.type === "GameOver");
   const isOpen = useUiStore((s) => s.logPanelOpen);
+  // This panel remains mounted even when closed (mobile's default). Subscribe
+  // to a stable empty value while closed instead of filtering/formatting the
+  // entire 2,000-entry history on every engine commit. The real store retains
+  // the full history for inspection, export, reopening and undo.
+  const logHistory = useGameStore((s) => isOpen ? s.logHistory ?? EMPTY_LOG : EMPTY_LOG);
   const setLogPanelOpen = useUiStore((s) => s.setLogPanelOpen);
   const setLogPanelOpenByUser = useUiStore((s) => s.setLogPanelOpenByUser);
   const inspectObjectSticky = useUiStore((s) => s.inspectObjectSticky);
@@ -156,6 +160,9 @@ export function GameLogPanel() {
   }, [isGameOver, setLogPanelOpen]);
 
   useEffect(() => {
+    // Retain the last visible sequence across a closed interval. Reopening
+    // calculates the unread delta once against the current history.
+    if (!isOpen) return;
     const nextLogSeq = rows[rows.length - 1] && timelineRowSeq(rows[rows.length - 1]);
     const previousLogSeq = lastVisibleLogSeqRef.current;
     lastVisibleLogSeqRef.current = nextLogSeq;
@@ -184,7 +191,7 @@ export function GameLogPanel() {
       return;
     }
     setUnreadCount((count) => count + newEntries);
-  }, [filterSignature, gameSessionGeneration, rows]);
+  }, [filterSignature, gameSessionGeneration, isOpen, rows]);
 
   useEffect(() => () => {
     if (copyResetRef.current) clearTimeout(copyResetRef.current);
@@ -333,7 +340,7 @@ export function GameLogPanel() {
           <div ref={bodyRef} onScroll={handleScroll} className="[body:has([data-connection-banner]):has([data-restore-beside-menu])_&]:pl-[var(--restore-end)]! relative flex min-h-0 flex-1 flex-col overflow-y-auto [@container_game-log_(height<105px)]:[body:has([data-log-jump])_&]:pr-[calc(48px_+_env(safe-area-inset-right,0px))] max-lg:min-h-[min(100%,53px)] [@container_game-log_(height<105px)]:[body:has([data-un-launcher])_&]:pl-[calc(64px_+_env(safe-area-inset-left,0px))] max-lg:pr-[env(safe-area-inset-right,0px)] [@container_game-log_(height<159px)]:[body:has([data-peek-tab=square])_&]:pr-[calc(56px_+_env(safe-area-inset-right,0px))]">
             {view === "diagnostics" && <label className="flex min-h-11 items-center gap-2 border-b border-gray-800 px-3 text-[10px] text-gray-300"><input type="checkbox" checked={showHiddenInformation} onChange={(event) => setShowHiddenInformation(event.target.checked)} className="h-4 w-4 accent-cyan-500" />{t("log.showHiddenInformation")}</label>}
 
-            <div className={`border-b border-gray-800 px-3 py-2 max-lg:[@media(max-height:380px)]:py-0 ${filtersOpen ? "shrink-0 overflow-y-auto max-h-[max(116px,60%)]" : "shrink-0"}`}>
+            <div data-log-filters="" className={`border-b border-gray-800 px-3 py-2 max-lg:[@media(max-height:380px)]:py-0 ${filtersOpen ? "shrink-0 overflow-y-auto max-h-[max(116px,60%)]" : "shrink-0"}`}>
               <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} className="block min-h-11 w-full rounded px-1 text-left text-[10px] text-gray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">{t("log.filters", { count: categoryFilter.size + (turnFilter == null ? 0 : 1) + (searchQuery ? 1 : 0) })}</button>
               {filtersOpen && (
                 <div className="space-y-2 pt-2">
@@ -393,4 +400,4 @@ export function GameLogPanel() {
           <p className="sr-only top-0" aria-live="polite">{copyStatus === "success" ? t("log.copySuccess") : copyStatus === "failure" ? t("log.copyFailure") : filterSummary}</p>
         </aside>
   );
-}
+});

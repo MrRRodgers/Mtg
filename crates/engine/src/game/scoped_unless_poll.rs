@@ -77,6 +77,7 @@ fn payment_is_deferred_selection(cost: &AbilityCost) -> bool {
             SacrificeRequirement::ObjectCount {
                 bounds: crate::types::ability::CostObjectCount::AtLeast { .. },
             }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::All => false,
         },
         // CR 701.9a + CR 701.9b: a chosen discard is a choice; a random one is
@@ -93,6 +94,7 @@ fn payment_is_deferred_selection(cost: &AbilityCost) -> bool {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::PayLife { .. }
         | AbilityCost::Exile { .. }

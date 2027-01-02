@@ -935,6 +935,7 @@ pub(crate) fn battlefield_departure_slot(effect: &Effect) -> Option<&TargetFilte
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -2469,6 +2470,11 @@ pub struct GrantedActivationPaymentSnapshot {
 /// Conditions in the sub_ability chain are evaluated against this context.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SpellContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealed_linked_opponent: Option<PlayerId>,
+    /// Paid linked reveal snapshot for the additional house-rule choices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_revealed_linked_opponents: Vec<PlayerId>,
     /// CR 602.2a + CR 609.4b: The activated instance's payment context, captured before costs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granted_activation_mana_spending: Option<Box<GrantedActivationPaymentSnapshot>>,
@@ -5499,6 +5505,7 @@ impl ResolvedAbility {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread

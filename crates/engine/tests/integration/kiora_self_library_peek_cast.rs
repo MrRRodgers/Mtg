@@ -4029,3 +4029,148 @@ fn sentence_leading_duration_over_a_capped_coordinated_cast_refuses() {
          shared duration-scoped gap, got gaps {gaps:?}"
     );
 }
+
+// The actual Perception Bobblehead has just these two activated abilities;
+// the existing synthetic BOBBLEHEAD fixture above appends a third Svella line.
+const PRINTED_PERCEPTION_BOBBLEHEAD: &str = "{T}: Add one mana of any color.\n{3}, {T}: Look at the top X cards of your library, where X is the number of Bobbleheads you control. You may cast a spell with mana value 3 or less from among them without paying its mana cost. Put the rest on the bottom of your library in a random order.";
+
+fn printed_perception_bobblehead_trial(seed: u64, decline: bool) -> Vec<ObjectId> {
+    let mut scenario = GameScenario::new_with_format(FormatConfig::commander(), 4, seed);
+    scenario.at_phase(Phase::PreCombatMain);
+    let bobblehead = scenario
+        .add_artifact_from_oracle(P0, "Perception Bobblehead", PRINTED_PERCEPTION_BOBBLEHEAD)
+        .with_subtypes(vec!["Bobblehead"])
+        .with_mana_cost(ManaCost::generic(3))
+        .id();
+    for name in [
+        "Charisma Bobblehead",
+        "Strength Bobblehead",
+        "Endurance Bobblehead",
+    ] {
+        scenario
+            .add_artifact_from_oracle(P0, name, "{T}: Add one mana of any color.")
+            .with_subtypes(vec!["Bobblehead"]);
+    }
+    scenario
+        .add_artifact_from_oracle(P1, "Opponent Bobblehead", "{T}: Add one mana of any color.")
+        .with_subtypes(vec!["Bobblehead"]);
+    // Top is at index zero; staging in reverse order establishes exactly four
+    // looked cards, then one legal but not looked at, then a second sentinel.
+    let bottom = scenario.add_land_to_library_top(P0, "Bottom Sentinel").id();
+    let outside = scenario
+        .add_spell_to_library_top(P0, "Unseen Eligible Spell", false)
+        .with_mana_cost(ManaCost::generic(1))
+        .from_oracle_text("You gain 1 life.")
+        .id();
+    let land = scenario.add_land_to_library_top(P0, "Looked Land").id();
+    let expensive = scenario
+        .add_spell_to_library_top(P0, "Looked MV4", false)
+        .with_mana_cost(ManaCost::generic(4))
+        .from_oracle_text("You gain 1 life.")
+        .id();
+    let eligible_two = scenario
+        .add_spell_to_library_top(P0, "Looked MV2", false)
+        .with_mana_cost(ManaCost::generic(2))
+        .from_oracle_text("You gain 1 life.")
+        .id();
+    let eligible_three = scenario
+        .add_spell_to_library_top(P0, "Looked MV3", false)
+        .with_mana_cost(ManaCost::generic(3))
+        .from_oracle_text("You gain 1 life.")
+        .id();
+    scenario.with_mana_pool(
+        P0,
+        vec![ManaUnit::new(ManaType::Colorless, bobblehead, false, vec![]); 3],
+    );
+    let mut runner = scenario.build();
+    let index = runner.state().objects[&bobblehead]
+        .abilities
+        .iter()
+        .position(|a| matches!(a.effect.as_ref(), Effect::Dig { .. }))
+        .expect("printed look ability");
+    assert_eq!(runner.state().objects[&bobblehead].abilities.len(), 2);
+    runner
+        .activate(bobblehead, index)
+        .accept_optional()
+        .resolve();
+    let WaitingFor::EffectZoneChoice {
+        cards,
+        zone,
+        player,
+        ..
+    } = runner.state().waiting_for.clone()
+    else {
+        panic!(
+            "actual four-Bobblehead private choice missing: {:?}",
+            runner.state().waiting_for
+        );
+    };
+    assert_eq!(zone, Zone::Library);
+    assert_eq!(player, P0);
+    assert_eq!(cards.len(), 2);
+    assert!(cards.contains(&eligible_two) && cards.contains(&eligible_three));
+    assert!(!cards.contains(&land) && !cards.contains(&expensive) && !cards.contains(&outside));
+    assert_eq!(
+        runner.state().last_revealed_ids,
+        vec![eligible_three, eligible_two, expensive, land]
+    );
+    assert_eq!(runner.state().players[0].mana_pool.total(), 0);
+    assert!(runner.state().objects[&bobblehead].tapped);
+    runner
+        .act(GameAction::SelectCards {
+            cards: if decline {
+                vec![]
+            } else {
+                vec![eligible_three]
+            },
+        })
+        .expect("cast or decline the one-shot private offer");
+    if decline {
+        assert_eq!(runner.state().objects[&eligible_three].zone, Zone::Library);
+        assert!(runner.state().stack.is_empty());
+    } else {
+        assert_eq!(runner.state().objects[&eligible_three].zone, Zone::Stack);
+        assert_eq!(
+            runner.state().players[0].mana_pool.total(),
+            0,
+            "MV3 spell cast with zero remaining mana"
+        );
+    }
+    let library: Vec<_> = runner.state().players[0].library.iter().copied().collect();
+    assert_eq!(
+        &library[..2],
+        &[outside, bottom],
+        "only the looked batch moves to bottom"
+    );
+    let mut expected = vec![eligible_two, expensive, land];
+    if decline {
+        expected.push(eligible_three);
+    }
+    let mut actual = library[2..].to_vec();
+    actual.sort();
+    expected.sort();
+    assert_eq!(
+        actual, expected,
+        "all and only leftover cards bottomed once"
+    );
+    for id in &library {
+        assert!(runner.state().objects[id].casting_permissions.is_empty());
+    }
+    library[2..].to_vec()
+}
+
+#[test]
+fn printed_perception_bobblehead_four_seat_accept_decline_bound_and_random_bottom() {
+    for decline in [false, true] {
+        let first = printed_perception_bobblehead_trial(42, decline);
+        assert_eq!(
+            first,
+            printed_perception_bobblehead_trial(42, decline),
+            "seed reproducible"
+        );
+        assert!(
+            (43..50).any(|seed| printed_perception_bobblehead_trial(seed, decline) != first),
+            "bottom order actually varies with the RNG seed"
+        );
+    }
+}

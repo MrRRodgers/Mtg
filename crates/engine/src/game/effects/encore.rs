@@ -80,6 +80,7 @@ pub fn resolve(
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![Keyword::Haste],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
         let copy_ability =

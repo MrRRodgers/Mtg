@@ -4514,6 +4514,7 @@ impl ReflexiveGateParent {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -5060,6 +5061,7 @@ pub(crate) fn rewrite_those_tokens_from_antecedent(cur: &mut Effect, antecedent:
             tapped: *tapped,
             count: count.clone(),
             extra_keywords: extra_keywords.clone(),
+            attachment_hosts: None,
             additional_modifications: additional_modifications.clone(),
         }),
         Effect::Token {
@@ -10045,7 +10047,9 @@ pub(crate) fn strip_trailing_duration(text: &str) -> (&str, Option<Duration>) {
     let text = text.trim();
     let duration_text = text.trim_end_matches('.').trim();
     let lower = duration_text.to_lowercase();
-    if target_relative_clause_owns_suffix(lower.as_str())
+    // CR 608.2h: this turn describes the completed actions, not a lasting draw effect.
+    if lower.ends_with(" if you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn")
+        || target_relative_clause_owns_suffix(lower.as_str())
         || zone_provenance_owns_suffix(lower.as_str())
         || bare_dealt_damage_relative_clause_owns_suffix(lower.as_str())
         || player_lookback_relative_clause_owns_suffix(lower.as_str())
@@ -14383,11 +14387,38 @@ pub(super) fn parse_pump_modifier_phrase(input: &str) -> OracleResult<'_, (PtVal
         tag("additional "),
     )))
     .parse(input)?;
+    // CR 107.3a + CR 613.4c: "twice -X/-X" doubles the signed
+    // modification, not the creature's current power and toughness.
+    let (rest, twice) = opt(tag::<_, _, OracleError<'_>>("twice ")).parse(rest)?;
     let (rest, token) =
         take_till1(|c: char| c.is_whitespace() || c == ',' || c == '.').parse(rest)?;
     let (power, toughness) = parse_pt_modifier(token)
         .ok_or_else(|| nom::Err::Error(OracleError::new(token, nom::error::ErrorKind::Verify)))?;
-    Ok((rest, (power, toughness)))
+    if twice.is_none() {
+        return Ok((rest, (power, toughness)));
+    }
+    let double_modifier = |pt: PtValue| match pt {
+        PtValue::Fixed(value) => value.checked_mul(2).map(PtValue::Fixed),
+        PtValue::Variable(alias) if alias == "X" || alias == "-X" => {
+            Some(PtValue::Quantity(QuantityExpr::Multiply {
+                factor: if alias == "-X" { -2 } else { 2 },
+                inner: Box::new(QuantityExpr::Ref {
+                    qty: QuantityRef::Variable {
+                        name: "X".to_string(),
+                    },
+                }),
+            }))
+        }
+        _ => None,
+    };
+    let error = || nom::Err::Error(OracleError::new(token, nom::error::ErrorKind::Verify));
+    Ok((
+        rest,
+        (
+            double_modifier(power).ok_or_else(error)?,
+            double_modifier(toughness).ok_or_else(error)?,
+        ),
+    ))
 }
 
 pub(crate) fn try_parse_pump(lower: &str, _text: &str) -> Option<Effect> {
@@ -16891,6 +16922,7 @@ fn apply_where_x_to_ability_cost(
         | AbilityCost::NinjutsuFamily { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -22632,6 +22664,7 @@ mod token_anaphor_rewrite_tests {
             tapped: true,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: Vec::new(),
+            attachment_hosts: None,
             additional_modifications: Vec::new(),
         };
         let mut cur = Effect::unimplemented("create", "create two of those tokens");

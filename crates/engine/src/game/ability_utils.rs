@@ -2534,6 +2534,7 @@ fn constraint_can_prune_prefix(constraint: &TargetSelectionConstraint) -> bool {
         TargetSelectionConstraint::DifferentTargetPlayers
         | TargetSelectionConstraint::ObjectControllers { .. }
         | TargetSelectionConstraint::SameZoneOwner { .. }
+        | TargetSelectionConstraint::ControllerOwnsZone { .. }
         | TargetSelectionConstraint::DistinctCardTypes { .. } => true,
     }
 }
@@ -8034,6 +8035,7 @@ fn filter_prop_contains_quantity_scope(prop: &FilterProp, scope: ObjectScope) ->
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -8045,6 +8047,7 @@ fn filter_prop_contains_quantity_scope(prop: &FilterProp, scope: ObjectScope) ->
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -9272,7 +9275,7 @@ fn sub_ability_inherits_parent_creature_target_only(
     }
     if matches!(
         &sub.effect,
-        Effect::Attach { .. } | Effect::ExchangeControl { .. }
+        Effect::Attach { .. } | Effect::ExchangeControl { .. } | Effect::SacrificeAndReturn { .. }
     ) {
         return false;
     }
@@ -9437,9 +9440,23 @@ fn collect_target_slot_specs(
     // `collect_target_slots_inner` or the slot-count invariant fires).
     // CR 608.2k: the `None` superset admission is documented at that mirror.
     if paired_subject_filters(&ability.effect).is_some() {
-        for filter in paired_subject_slot_filters(&ability.effect) {
+        // CR 115.3: a quantified exchange ("two target creatures") shares one
+        // printed target instance. A compound exchange with two explicit
+        // target words still uses two instances, even for identical filters.
+        let one_instance = matches!(&ability.effect, Effect::ExchangeControl { target_a, target_b }
+            if target_a == target_b && !target_a.is_context_ref())
+            && ability.multi_target.as_ref().is_some_and(|spec| *spec == MultiTargetSpec::fixed(2, 2));
+        let shared_id = if one_instance {
             let id = TargetInstanceId::Ordinary(*next_instance);
             *next_instance += 1;
+            Some(id)
+        } else { None };
+        for filter in paired_subject_slot_filters(&ability.effect) {
+            let id = shared_id.unwrap_or_else(|| {
+                let id = TargetInstanceId::Ordinary(*next_instance);
+                *next_instance += 1;
+                id
+            });
             specs.push(TargetSlotSpec {
                 shared_qualities: Vec::new(),
                 filter: filter.clone(),
@@ -14457,6 +14474,26 @@ fn validate_occurrence_constraints(
                         ));
                     }
                     SharedQualityRelation::DoesNotShare | SharedQualityRelation::Shares => {}
+                }
+            }
+            TargetSelectionConstraint::ControllerOwnsZone { zone } => {
+                let Some(state) = state else { continue };
+                let members = constraint_members(state, occurrences)?;
+                // One target is a valid intermediate selection. Both printed
+                // target slots are mandatory in the declaration that emits
+                // this relation. Do not equate graveyard-card controller
+                // metadata with actual ownership (CR 108.4).
+                if members.len() < 2 {
+                    continue;
+                }
+                if members.len() != 2
+                    || members[0].zone.is_some_and(|z| z != Zone::Battlefield)
+                    || members[1].zone.is_some_and(|z| z != *zone)
+                    || members[0].controller != members[1].owner
+                {
+                    return Err(EngineError::InvalidAction(
+                        "The first target's controller must own the second target in the named zone".into()
+                    ));
                 }
             }
             TargetSelectionConstraint::SameZoneOwner { zone } => {
@@ -22481,6 +22518,7 @@ mod tests {
                         selection_constraint: SearchSelectionConstraint::None,
                         split: None,
                         source_zones: vec![crate::types::zones::Zone::Library],
+                        zone_selection: Default::default(),
                     },
                 )
                 .cost(AbilityCost::Composite {
@@ -23746,6 +23784,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             source,
@@ -24095,6 +24134,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![],
@@ -24173,6 +24213,7 @@ mod tests {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![],
             },
             vec![],
@@ -29384,6 +29425,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![],
             ObjectId(900),
@@ -32550,6 +32592,33 @@ mod tests {
             .is_ok(),
             "two distinct legal creatures must satisfy the multi_target instance"
         );
+    }
+
+    /// CR 115.3: a single "two target" instance on a paired exchange
+    /// refuses a repeated choice, yet a pair of different objects controlled
+    /// by one player remains legal (exchange itself then does nothing).
+    #[test]
+    fn commander_djinn_quantified_exchange_targets_are_distinct() {
+        let mut state = GameState::new(FormatConfig::standard(), 4, 42);
+        let a = create_creature(&mut state, PlayerId(1), CardId(1), "A");
+        let b = create_creature(&mut state, PlayerId(1), CardId(2), "B");
+        let c = create_creature(&mut state, PlayerId(2), CardId(3), "C");
+        let mut ability = ResolvedAbility::new(
+            Effect::ExchangeControl {
+                target_a: TargetFilter::Typed(TypedFilter::creature()),
+                target_b: TargetFilter::Typed(TypedFilter::creature()),
+            }, vec![], ObjectId(900), PlayerId(0)
+        );
+        ability.multi_target = Some(MultiTargetSpec::fixed(2, 2));
+        let specs = target_slot_specs(&state, &ability);
+        let target_slots = build_target_slots(&state, &ability).expect("slots build");
+        assert_eq!(specs.len(), 2);
+        assert_eq!(specs[0].instance, specs[1].instance);
+        let prior = vec![Some(TargetRef::Object(a))];
+        let slot1 = legal_targets_for_spec_slot(&state, &ability, &specs, &target_slots, 1, &prior);
+        assert!(!slot1.contains(&TargetRef::Object(a)));
+        assert!(slot1.contains(&TargetRef::Object(b)));
+        assert!(slot1.contains(&TargetRef::Object(c)));
     }
 
     /// CR 601.2c + CR 115.3 (THE binding cross-instance Example): "Destroy

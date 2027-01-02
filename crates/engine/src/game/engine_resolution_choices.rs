@@ -3960,6 +3960,14 @@ impl VoteRoundState {
     /// that has become eligible is added at the end. No index changes meaning, so
     /// every ballot already cast still names the object it was cast for.
     fn refresh_candidates(&mut self, state: &GameState) {
+        if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            self.withdrawn_candidates =
+                effects::vote::withdrawn_player_vote_candidates(state, &self.options, self.player);
+            return;
+        }
         let Some(filter) = self.candidate_filter.as_deref() else {
             return;
         };
@@ -4018,11 +4026,22 @@ impl VoteRoundState {
             if self.remaining_votes > 0 {
                 self.refresh_candidates(state);
             }
+        } else if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            self.refresh_candidates(state);
         }
     }
 
     /// CR 608.2d: whether a voter still has something to vote for.
     fn offers_a_choice(&self) -> bool {
+        if matches!(
+            self.tally_mode,
+            crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+        ) {
+            return self.withdrawn_candidates.len() < self.options.len();
+        }
         self.candidate_objects.is_empty()
             || self.withdrawn_candidates.len() < self.candidate_objects.len()
     }
@@ -4175,6 +4194,7 @@ fn finalize_vote(
 ) -> ResolutionChoiceOutcome {
     let VoteRoundState {
         options,
+        option_labels,
         tallies,
         ballots,
         per_choice_effect,
@@ -4185,19 +4205,45 @@ fn finalize_vote(
         outcome_template,
         chain_root_targets,
         voter_scope,
+        visibility,
         ..
     } = round;
     let tally_events_start = events.len();
     // CR 701.38a + CR 701.38c: "whenever players finish voting" refers only to an
     // actual vote, and nobody voted if a departure left nothing to vote for before
     // the first ballot. The spell goes on either way.
+    let player_vote = matches!(
+        tally_mode,
+        crate::types::ability::VoteTally::ReceivedDamageAndDraw { .. }
+    );
+    let reveal_labels = if player_vote {
+        &option_labels
+    } else {
+        &options
+    };
     if voter_scope.is_vote() && !ballots.is_empty() {
         events.push(GameEvent::VoteResolved {
             source_id,
-            tallies: options
+            tallies: reveal_labels
                 .iter()
                 .cloned()
                 .zip(tallies.iter().copied())
+                .collect(),
+        });
+    }
+    if (!voter_scope.is_vote() || player_vote)
+        && visibility == crate::types::ability::VoteVisibility::Secret
+        && !ballots.is_empty()
+    {
+        events.push(GameEvent::SecretChoicesRevealed {
+            source_id,
+            choices: ballots
+                .iter()
+                .filter_map(|(player, index)| {
+                    reveal_labels
+                        .get(*index as usize)
+                        .map(|label| (*player, label.clone()))
+                })
                 .collect(),
         });
     }
@@ -6614,6 +6660,11 @@ pub(super) fn handle_resolution_choice(
             };
             // CR 608.2c + CR 701.38: Named vote options are a small bounded set
             // (parse_vote_block yields at most a few choices per Oracle text).
+            if round.withdrawn_candidates.contains(&(idx as u32)) {
+                return Err(EngineError::InvalidAction(
+                    "This player cannot be voted for".into(),
+                ));
+            }
             append_vote_ballot_and_advance(state, events, idx as u32, round)
         }
         // CR 701.38b: Object-pool vote ballot — the player picks one candidate
@@ -6924,6 +6975,7 @@ pub(super) fn handle_resolution_choice(
         }
         (
             WaitingFor::DigChoice {
+                mode,
                 player,
                 library_owner,
                 cards,
@@ -6993,6 +7045,31 @@ pub(super) fn handle_resolution_choice(
                 return Err(EngineError::InvalidAction(
                     "dig selection does not satisfy the kept set's constraint".to_string(),
                 ));
+            }
+
+            // CR 701.20a/e and CR 608.2c: the private look never made
+            // the full pile public. Reveal precisely the chosen card(s)
+            // before the zone delivery, and nothing on a zero-card choice.
+            if mode == crate::types::game_state::DigChoiceMode::SelectAndReveal && !kept.is_empty()
+            {
+                state
+                    .resolve_and_apply_information(
+                        &kept,
+                        ResolvedInformationAudience::Public,
+                        ResolvedInformationLifetime::UntilZoneChange,
+                        ResolvedInformationEdit::Reveal,
+                    )
+                    .map_err(|error| EngineError::InvalidAction(error.to_string()))?;
+                let card_names = kept
+                    .iter()
+                    .filter_map(|id| state.objects.get(id).map(|obj| obj.name.clone()))
+                    .collect();
+                events.push(GameEvent::CardsRevealed {
+                    player,
+                    occurrences: state.disclosed_occurrences(&kept),
+                    card_ids: kept.clone(),
+                    card_names,
+                });
             }
 
             let mut unkept: Vec<_> = cards
@@ -14351,8 +14428,14 @@ pub(crate) fn run_batch_completion(
                 // deserialized state that violates that pairing on the
                 // unchanged uniform route rather than silently relocating the
                 // pile into a library it was not sent to.
+                // CR 401.4: a Dig that puts every unkept card on the bottom
+                // "in any order" still requires an arrangement. Reuse the
+                // owner-addressed split carrier with zero cards on top so the
+                // exact kept/rest completion survives the ordering prompt.
+                let order_top_count = rest_split_top_count
+                    .or_else(|| (rest_order == DigRestOrder::PlayerChoice).then_some(0));
                 if let Some(top_count) =
-                    rest_split_top_count.filter(|_| rest_destination == Zone::Library)
+                    order_top_count.filter(|_| rest_destination == Zone::Library)
                 {
                     return split_rest_pile_or_park(
                         state,
@@ -17416,6 +17499,7 @@ mod tests {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![Zone::Library],
+                    zone_selection: Default::default(),
                 },
                 Vec::new(),
                 source,
@@ -17636,6 +17720,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Graveyard, Zone::Library],
+                zone_selection: Default::default(),
             },
             Vec::new(),
             ObjectId(90_099),
@@ -18073,6 +18158,7 @@ mod tests {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![Zone::Graveyard, Zone::Library],
+                zone_selection: Default::default(),
             },
             Vec::new(),
             ObjectId(90_122),

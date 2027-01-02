@@ -39,7 +39,10 @@ describe("ResolutionProgressOverlay", () => {
     });
     render(<ResolutionProgressOverlay />);
 
-    expect(await screen.findByText("Stack automation resumed")).toBeInTheDocument();
+    const title = await screen.findByText("Stack automation resumed");
+    expect(title).toBeInTheDocument();
+    expect(title.closest("section")).toHaveClass("pointer-events-none");
+    expect(screen.getByRole("button", { name: "Dismiss" })).toHaveClass("pointer-events-auto");
     expect(screen.getByText("Resolved 80; omitted 200")).toBeInTheDocument();
   });
 

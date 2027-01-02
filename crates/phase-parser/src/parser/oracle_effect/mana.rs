@@ -14,9 +14,9 @@ use crate::parser::oracle_nom::error::OracleResult;
 use crate::parser::oracle_nom::primitives as nom_primitives;
 use crate::parser::oracle_nom::target::parse_type_phrase;
 use crate::types::ability::{
-    AbilityKind, AbilityTag, Comparator, Duration, Effect, FilterProp, LinkedExileScope,
-    ManaContribution, ManaProduction, ManaSpendRestriction, ManaTargetRole, ObjectScope,
-    QuantityExpr, QuantityRef, TypeFilter, TypedFilter,
+    AbilityDefinition, AbilityKind, AbilityTag, Comparator, ControllerRef, Duration, Effect,
+    FilterProp, LinkedExileScope, ManaContribution, ManaProduction, ManaSpendRestriction,
+    ManaTargetRole, ObjectScope, QuantityExpr, QuantityRef, TypeFilter, TypedFilter,
 };
 use crate::types::keywords::KeywordKind;
 use crate::types::mana::{
@@ -3174,6 +3174,32 @@ pub fn parse_mana_spend_trigger(lower: &str) -> Option<ManaSpellGrant> {
     .ok()?;
     let filter = parse_spend_trigger_filter(filter_part.trim())?;
     let effect_text = after.trim().trim_end_matches('.').trim();
+    // CR 106.6 and 903.8: the possessive pronoun in this complete where-X
+    // clause refers to the particular commander bought with this mana, not
+    // the combined number of command-zone casts across partner commanders.
+    if filter_part.trim() == "your commander"
+        && effect_text == "scry x, where x is the number of times it's been cast from the command zone this game"
+    {
+        return Some(ManaSpellGrant::TriggerOnSpend {
+            filter: TargetFilter::Typed(TypedFilter {
+                properties: vec![FilterProp::IsCommander, FilterProp::Owned { controller: ControllerRef::You }],
+                ..TypedFilter::default()
+            }),
+            ability: Box::new(AbilityDefinition::new(
+                AbilityKind::Activated,
+                Effect::Scry {
+                    count: QuantityExpr::Ref {
+                        qty: QuantityRef::PaidCommanderCastFromCommandZoneCount { commander: None },
+                    },
+                    target: TargetFilter::Controller,
+                },
+            )),
+        });
+    }
+    // Unknown where-X clauses must not fall through to a partial parse of "scry X".
+    if filter_part.trim() == "your commander" && effect_text.contains(", where x is ") {
+        return None;
+    }
     if effect_text.is_empty() {
         return None;
     }

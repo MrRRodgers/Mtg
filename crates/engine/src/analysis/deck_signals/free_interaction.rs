@@ -113,6 +113,7 @@ fn alternative_cost_is_mana_free(cost: &AbilityCost) -> bool {
         | AbilityCost::PayLife { .. }
         | AbilityCost::Discard { .. }
         | AbilityCost::Exile { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::ExileMaterials { .. }
         | AbilityCost::CollectEvidence { .. }
@@ -257,6 +258,7 @@ mod tests {
             AbilityKind::Spell,
             Effect::SearchLibrary {
                 source_zones: vec![Zone::Library],
+                zone_selection: Default::default(),
                 filter: TargetFilter::Any,
                 count: QuantityExpr::Fixed { value: 1 },
                 reveal: false,

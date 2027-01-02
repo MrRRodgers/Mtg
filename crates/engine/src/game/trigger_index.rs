@@ -711,7 +711,7 @@ pub(crate) fn keys_from_event(event: &GameEvent, state: &GameState) -> Keys {
         // and no printed trigger watches for it, so it keys nothing. Listed
         // explicitly (not folded into `Revealed`) so a future "whenever a player
         // reveals a card" trigger cannot start firing on a number.
-        GameEvent::ChosenNumbersRevealed { .. } => {}
+        GameEvent::ChosenNumbersRevealed { .. } | GameEvent::ChosenOpponentRevealed { .. } => {}
         GameEvent::CrimeCommitted { .. } => push(TriggerEventKey::PlayerActionPerformed),
         GameEvent::Cycled { .. } => {}
         GameEvent::PlayerPerformedAction { .. } => push(TriggerEventKey::PlayerActionPerformed),
@@ -785,7 +785,7 @@ pub(crate) fn keys_from_event(event: &GameEvent, state: &GameState) -> Keys {
         GameEvent::VoteCast { .. } | GameEvent::VoteResolved { .. } => {
             push(TriggerEventKey::Voted);
         }
-        GameEvent::PowerToughnessChanged { .. } => {}
+        GameEvent::SecretChoicesRevealed { .. } | GameEvent::PowerToughnessChanged { .. } => {}
         GameEvent::CascadeMissed { .. }
         | GameEvent::CardNamed { .. }
         | GameEvent::CardPredicateGuessMade { .. }
@@ -1013,6 +1013,7 @@ fn keys_from_effect_kind(kind: EffectKind, push: &mut impl FnMut(TriggerEventKey
         // `RoomDoorUnlocked` event, not on this `EffectResolved` kind.
         | EffectKind::SetRoomDoorLock
         | EffectKind::ExchangeControl
+        | EffectKind::SacrificeAndReturn
         | EffectKind::ChangeTargets
         | EffectKind::Incubate
         | EffectKind::Amass

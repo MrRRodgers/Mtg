@@ -1,6 +1,7 @@
 import { CardFoilClockProvider } from "./components/animation/cardVfx/CardFoilOverlay.tsx";
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Routes, Route, Outlet, useSearchParams } from "react-router";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams } from "react-router";
+import { notifyBrowserUpdateRouteChanged } from "./pwa/multiplayerGuard";
 
 import { AppShell } from "./components/chrome/AppShell";
 import { AppToast } from "./components/chrome/AppToast";
@@ -68,10 +69,18 @@ function GameRouteElement() {
 
 export function App() {
   return (
-    <BrowserRouter useTransitions={false}>
+    <BrowserRouter basename={import.meta.env.BASE_URL} useTransitions={false}>
       <AppContent />
     </BrowserRouter>
   );
+}
+
+/** Release parked browser updates after SPA navigation, even when an aborted
+ * game initialization never published a store owner or a cleanup snapshot. */
+function BrowserUpdateRouteObserver() {
+  const { pathname } = useLocation();
+  useEffect(() => { notifyBrowserUpdateRouteChanged(); }, [pathname]);
+  return null;
 }
 
 function AppContent() {
@@ -130,6 +139,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-gray-950 text-white">
       <RouteTelemetry />
+      <BrowserUpdateRouteObserver />
       {showSplash && (
         <SplashScreen progress={progress} onComplete={handleSplashComplete} label={loadLabel} />
       )}
@@ -143,6 +153,7 @@ function AppContent() {
             <Route path="/setup" element={<DevStrict><GameSetupPage /></DevStrict>} />
             <Route path="/multiplayer" element={<DevStrict><MultiplayerPage /></DevStrict>} />
             <Route path="/my-decks" element={<DevStrict><MyDecksPage /></DevStrict>} />
+            <Route path="/jaws" element={<Navigate to="/my-decks" replace />} />
             <Route path="/deck-builder" element={<DevStrict><DeckBuilderPage /></DevStrict>} />
             <Route path="/coverage" element={<DevStrict><CoveragePage /></DevStrict>} />
             <Route path="/draft" element={<DevStrict><DraftLandingPage /></DevStrict>} />

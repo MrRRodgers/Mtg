@@ -2785,6 +2785,31 @@ fn filter_state_for_scope(state: &GameState, viewer: Option<PlayerId>) -> GameSt
         }
     }
 
+    // CR 607.2d: the secret belongs to the player who actually chose it,
+    // not the current controller (control of a permanent may change).
+    filtered.objects.update_where(
+        |_, object| {
+            object
+                .secret_linked_opponent
+                .is_some_and(|choice| viewer != Some(choice.chooser))
+                || object
+                    .additional_secret_linked_opponents
+                    .iter()
+                    .any(|choice| viewer != Some(choice.chooser))
+        },
+        |_, object| {
+            if object
+                .secret_linked_opponent
+                .is_some_and(|choice| viewer != Some(choice.chooser))
+            {
+                object.secret_linked_opponent = None;
+            }
+            object
+                .additional_secret_linked_opponents
+                .retain(|choice| viewer == Some(choice.chooser));
+        },
+    );
+
     // CR 400.2 + CR 400.7: the turn-scoped zone-change journal snapshots a
     // card's identity independently of `objects`. A staged shadow may append a
     // hand -> public-zone record before commit, so redact that record from a
@@ -7584,6 +7609,7 @@ fn redact_spell_cast_record(record: &mut crate::types::game_state::SpellCastReco
         from_outside_game: _,
         cast_variant: _,
         was_kicked: _,
+        paid_with_treasure_mana: _,
         spell_object_id,
         // An id-only link kept as-is; stable-id tracking is out of scope.
         prepared_copy_source: _,

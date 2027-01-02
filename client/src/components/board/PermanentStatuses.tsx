@@ -17,6 +17,7 @@ import { watchStatusLane } from "./statusLaneLayout";
 import { KEEP_TAP_SIZE } from "./useFitSeatZoom.ts";
 
 interface PermanentStatusesProps {
+  targetCard?: boolean;
   object: GameObject;
   memberIds?: readonly ObjectId[];
   display?: BattlefieldCardDisplay;
@@ -102,7 +103,7 @@ function selectStatusMembers(objectId: ObjectId, name: string | null, memberIds?
   };
 }
 
-export const PermanentStatuses = memo(function PermanentStatuses({ object, memberIds, display, nameFontSize, ptInset, keywordSize }: PermanentStatusesProps) {
+export const PermanentStatuses = memo(function PermanentStatuses({ object, memberIds, display, nameFontSize, ptInset, keywordSize, targetCard }: PermanentStatusesProps) {
   const { t, i18n } = useTranslation("game");
   const viewerId = usePlayerId();
   const spectator = useSpectatorMode();
@@ -312,6 +313,7 @@ export const PermanentStatuses = memo(function PermanentStatuses({ object, membe
       <MarkerDetails
         kind="statuses"
         cardName={cardName}
+        targetCard={targetCard}
         triggerLabel={triggerLabel}
         className="permanent-status-trigger relative flex w-max shrink-0 items-start"
         details={<ul className="m-0 grid list-none gap-2 p-0">

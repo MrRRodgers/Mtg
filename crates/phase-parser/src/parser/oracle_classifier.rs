@@ -1132,6 +1132,10 @@ pub(crate) fn is_instruction_led_replacement_rider(lower: &str) -> bool {
 }
 
 fn is_replacement_pattern_head_scoped(lower: &str) -> bool {
+    if super::oracle_replacement::is_radiation_life_replacement(lower) {
+        return true;
+    }
+
     if super::oracle_replacement::is_search_found_replacement_pattern(lower) {
         return true;
     }

@@ -43,7 +43,7 @@ function selectAttackers(state: { attackTargetDraft: AttackTargetDraft | null },
 export type PreviewPlacement = "cursor" | "side";
 type PreviewInput = "touch" | "other";
 /** Where a preview was opened, for a surface that must close only its own. */
-export type PreviewSource = "playerHand" | "stack" | "pointerHover";
+export type PreviewSource = "playerHand" | "closedHand" | "stack" | "pointerHover";
 export type DebugContextMenuSurface =
   | "game"
   | "zone-viewer"

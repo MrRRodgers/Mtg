@@ -2123,6 +2123,7 @@ fn optional_replacement_choice_labels(
 /// forces a deliberate label decision here.
 fn replacement_cost_description(cost: &AbilityCost) -> String {
     match cost {
+        AbilityCost::RevealChosenOpponent => "Reveal the player you chose".to_string(),
         AbilityCost::SayPhrase {
             phrase,
             repetitions,
@@ -2169,7 +2170,8 @@ fn replacement_cost_description(cost: &AbilityCost) -> String {
                 format!("Sacrifice creatures with total power {value} ({comparator:?} constraint)")
             }
             crate::types::ability::SacrificeRequirement::ObjectCount { bounds: crate::types::ability::CostObjectCount::AtLeast { .. } }
-            | crate::types::ability::SacrificeRequirement::Variable => {
+            | crate::types::ability::SacrificeRequirement::Variable
+            | crate::types::ability::SacrificeRequirement::DistinctNames { .. } => {
                 "Unsupported sacrifice cost".to_string()
             }
             crate::types::ability::SacrificeRequirement::All => {
@@ -7267,6 +7269,7 @@ fn lose_life_applier(
             player_id,
             amount,
             applied,
+            origin,
             damage_source,
         } = event
         else {
@@ -7286,6 +7289,7 @@ fn lose_life_applier(
             player_id,
             amount: new_amount,
             applied,
+            origin,
             damage_source,
         });
     }
@@ -7299,6 +7303,7 @@ fn lose_life_applier(
                 player_id,
                 amount,
                 applied,
+                origin,
                 damage_source,
             },
             Effect::LoseLife {
@@ -7312,6 +7317,7 @@ fn lose_life_applier(
                     player_id: *player_id,
                     amount: new_amount,
                     applied: applied.clone(),
+                    origin: *origin,
                     damage_source: *damage_source,
                 });
             }
@@ -8116,6 +8122,7 @@ fn create_entry_copy_spec_for_replacement(
         controller,
         // Forwards BecomeCopy mods, but no BecomeCopy+halving card exists, so the
         // None fallback (today's token-id read) preserves behavior on this route.
+        required_host: None,
         donor: None,
         // CR 707.8 + CR 707.8a: a token that enters as a copy of a double-faced object
         // through a replacement effect takes only the face that's up.
@@ -13468,6 +13475,13 @@ fn evaluate_replacement_condition_on(
         // spell/ability effect itself, or another replacement/prevention
         // effect's modification. Cost payments and turn-based actions stamp
         // `Other` and fail closed here.
+        ReplacementCondition::LifeLossFromRadiation => matches!(
+            event,
+            ProposedEvent::LifeLoss {
+                origin: crate::types::proposed_event::LifeLossOrigin::Radiation,
+                ..
+            }
+        ),
         ReplacementCondition::EffectCausedPlacement => {
             let cause = match event {
                 ProposedEvent::AddCounter { placement, .. } => match placement {
@@ -21993,12 +22007,53 @@ fn park_entry_controller_choice(
     ReplacementResult::NeedsChoice(player)
 }
 
+/// CR 702.155b: exact synthesized read-ahead replacement, whose bounded
+/// choice also supplies the lore counters carried by the SAME entry event.
+/// Compare the entire typed shape against synthesis, not text description or a
+/// general Choose → PutCounter approximation.
+pub(crate) fn read_ahead_lore_max(def: &ReplacementDefinition) -> Option<u32> {
+    let execute = def.execute.as_deref()?;
+    let Effect::Choose {
+        choice_type:
+            ChoiceType::NumberRange {
+                min: 1,
+                max: Some(max),
+                ..
+            },
+        ..
+    } = &*execute.effect
+    else {
+        return None;
+    };
+    if *max == 0 {
+        return None;
+    }
+    let expected = ReplacementDefinition::new(ReplacementEvent::Moved)
+        .execute(crate::database::synthesis::read_ahead_execute(*max))
+        .valid_card(TargetFilter::SelfRef)
+        .destination_zone(Zone::Battlefield);
+    let mut observed = def.clone();
+    observed.description = None;
+    (observed == expected).then_some(*max)
+}
+
+/// The live parked Read Ahead proposal; reads the same typed authority as
+/// as_enters_choice_type before the answer changes the event.
+pub(crate) fn pending_entry_read_ahead_lore_max(state: &GameState) -> Option<u32> {
+    let pending = state.pending_replacement.as_ref()?;
+    let [rid] = pending.candidates.as_slice() else {
+        return None;
+    };
+    read_ahead_lore_max(replacement_definition_for_id(state, *rid)?)
+}
+
 /// CR 614.1c + CR 614.12a: the choice an "As ~ enters, choose …" replacement
 /// asks for, when `def` has the shape whose choice is made before the
 /// permanent enters: a mandatory `Moved` self-replacement whose execute is a
 /// single persisting, player-chosen `Effect::Choose` (no follow-up chain, no
-/// condition). Shapes with a chained follow-up, a random selection, or a
-/// `MayCost` keep the post-entry continuation.
+/// condition). The exact read-ahead lore chain is the sole admitted chained
+/// follow-up; any other follow-up, random selection, or `MayCost` keeps the
+/// post-entry continuation.
 pub(crate) fn as_enters_choice_type(def: &ReplacementDefinition) -> Option<&ChoiceType> {
     if def.event != ReplacementEvent::Moved
         || !matches!(def.mode, ReplacementMode::Mandatory)
@@ -22008,7 +22063,9 @@ pub(crate) fn as_enters_choice_type(def: &ReplacementDefinition) -> Option<&Choi
         return None;
     }
     let execute = def.execute.as_deref()?;
-    if execute.sub_ability.is_some() || execute.condition.is_some() {
+    if (execute.sub_ability.is_some() && read_ahead_lore_max(def).is_none())
+        || execute.condition.is_some()
+    {
         return None;
     }
     match &*execute.effect {
@@ -27659,6 +27716,7 @@ mod tests {
             source_id: ObjectId(40),
             controller: PlayerId(0),
             // Test-only enter-as-copy fixture stages no donor.
+            required_host: None,
             donor: None,
         };
         for (entrant_abilities, expected) in [
@@ -27861,6 +27919,7 @@ mod tests {
                 qty: QuantityRef::EventContextAmount,
             },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -29225,6 +29284,7 @@ mod tests {
                     player_id: PlayerId(0),
                     amount: 1,
                     applied: HashSet::new(),
+                    origin: Default::default(),
                     damage_source: Default::default(),
                 },
                 vec![
@@ -31308,6 +31368,7 @@ mod tests {
             player_id: PlayerId(1),
             amount,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         }
     }
@@ -41300,6 +41361,7 @@ mod tests {
             sacrifice_at: Some(Duration::UntilEndOfCombat),
             source_id: donor,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         };
@@ -42177,6 +42239,7 @@ mod tests {
             sacrifice_at: None,
             source_id: donor,
             controller: PlayerId(0),
+            required_host: None,
             donor: None,
             double_faced: None,
         };
@@ -42821,6 +42884,7 @@ mod tests {
             player_id: PlayerId(1),
             amount: 3,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         };
         let mut events = Vec::new();
@@ -42889,6 +42953,7 @@ mod tests {
                         player_id: *recipient,
                         amount: 3,
                         applied: HashSet::new(),
+                        origin: Default::default(),
                         damage_source: Default::default(),
                     },
                     &mut events,
@@ -42925,6 +42990,7 @@ mod tests {
                 player_id: PlayerId(1),
                 amount: 3,
                 applied: HashSet::new(),
+                origin: Default::default(),
                 damage_source: Default::default(),
             },
             &mut events,
@@ -42956,6 +43022,7 @@ mod tests {
                 player_id: PlayerId(1),
                 amount: 3,
                 applied: HashSet::new(),
+                origin: Default::default(),
                 damage_source: Default::default(),
             },
             &mut events,
@@ -43000,6 +43067,7 @@ mod tests {
             player_id: PlayerId(1),
             amount: 3,
             applied: HashSet::new(),
+            origin: Default::default(),
             damage_source: Default::default(),
         };
         let mut events = Vec::new();

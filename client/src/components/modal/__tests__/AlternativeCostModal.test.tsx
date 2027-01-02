@@ -138,6 +138,22 @@ describe("AlternativeCostModal", () => {
     });
   });
 
+  it("offers the player-facing Face Down choice and dispatches the morph casting alternative", () => {
+    setSpectacleChoice("FaceDown");
+    render(<AlternativeCostModal />);
+    expect(screen.getByText("Face Down")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cast Face Down/ }));
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: "ChooseAlternativeCast",
+      data: { choice: { type: "Alternative" } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Cast Normally/ }));
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: "ChooseAlternativeCast",
+      data: { choice: { type: "Normal" } },
+    });
+  });
+
   // The other engine `AlternativeCastKeyword` variants that the FE switch had
   // also been missing must likewise render without throwing.
   it.each<AltKeyword>([

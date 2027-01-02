@@ -5232,6 +5232,7 @@ fn record_one_spell_cast_this_turn(state: &mut GameState, player: PlayerId) {
             from_zone: Zone::Hand,
             cast_variant: CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -13406,6 +13407,7 @@ fn self_cost_reduction_applies_from_graveyard() {
                 from_zone: Zone::Hand,
                 cast_variant: CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -13424,6 +13426,7 @@ fn self_cost_reduction_applies_from_graveyard() {
                 from_zone: Zone::Hand,
                 cast_variant: CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -23578,6 +23581,7 @@ fn self_return_to_hand_cost_only_offers_source() {
                     selection_constraint: SearchSelectionConstraint::None,
                     split: None,
                     source_zones: vec![crate::types::zones::Zone::Library],
+                    zone_selection: Default::default(),
                 },
             )
             .cost(AbilityCost::ReturnToHand {
@@ -26869,6 +26873,7 @@ fn second_kicked_spell_not_reduced_after_first_kicked_this_turn() {
         .or_default()
         .push_back(crate::types::game_state::SpellCastRecord {
             was_kicked: true,
+            paid_with_treasure_mana: false,
             ..Default::default()
         });
 
@@ -32661,6 +32666,7 @@ fn first_qualified_spell_reducer_only_applies_to_first_matching_spell() {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -32784,6 +32790,7 @@ fn first_x_spell_reducer_uses_x_filter_dynamic_counter_count_and_first_gate() {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -32866,6 +32873,7 @@ fn opponent_first_noncreature_tax_uses_caster_history() {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -45130,6 +45138,7 @@ fn generous_ent_forestcycling_legal_when_creature_cast_is_unaffordable() {
                 selection_constraint: SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
         )
         .cost(AbilityCost::Composite {
@@ -55336,6 +55345,88 @@ fn install_first_spell_cascade_grant(state: &mut GameState) {
         .push(grant);
 }
 
+fn install_rain_of_riches(state: &mut GameState) {
+    let source = create_object(
+        state,
+        CardId(7_530),
+        PlayerId(0),
+        "Rain of Riches".to_string(),
+        Zone::Battlefield,
+    );
+    state.objects.get_mut(&source).unwrap().static_definitions.push(
+        parse_static_line("The first spell you cast each turn that mana from a Treasure was spent to cast has cascade.")
+            .expect("Rain of Riches static should parse"),
+    );
+}
+
+fn cast_rain_test_spell(state: &mut GameState, card_id: CardId, treasure_mana: bool) -> bool {
+    let mana_source = create_object(
+        state,
+        CardId(7_531),
+        PlayerId(0),
+        if treasure_mana {
+            "Treasure".to_string()
+        } else {
+            "Other source".to_string()
+        },
+        Zone::Battlefield,
+    );
+    let source = state.objects.get_mut(&mana_source).unwrap();
+    source.card_types.core_types.push(CoreType::Artifact);
+    if treasure_mana {
+        source.card_types.subtypes.push("Treasure".to_string());
+    }
+    state.players[0].mana_pool.add(ManaUnit::new(
+        ManaType::Colorless,
+        mana_source,
+        false,
+        Vec::new(),
+    ));
+    let spell = create_free_sorcery(state, card_id, PlayerId(0));
+    state.objects.get_mut(&spell).unwrap().mana_cost = ManaCost::generic(1);
+    let events = cast_free_sorcery_to_stack(state, spell, card_id);
+    assert_eq!(
+        state.spells_cast_this_turn_by_player[&PlayerId(0)]
+            .last()
+            .unwrap()
+            .paid_with_treasure_mana,
+        treasure_mana,
+        "cast history must remember the actual mana source",
+    );
+    let has_cascade = state.objects[&spell]
+        .cast_spell_keywords
+        .iter()
+        .any(|k| matches!(k, Keyword::Cascade));
+    super::super::triggers::process_triggers(state, &events);
+    assert_eq!(
+        state.stack.iter().filter(|entry| matches!(&entry.kind,
+            StackEntryKind::TriggeredAbility { ability, .. } if matches!(ability.effect, Effect::Cascade)
+        )).count(),
+        usize::from(has_cascade),
+        "actual cast trigger must agree with the cast keyword snapshot",
+    );
+    clear_stack_to_priority(state);
+    has_cascade
+}
+
+#[test]
+fn rain_of_riches_only_first_treasure_paid_spell_cascades() {
+    let mut state = setup_game_at_main_phase();
+    install_rain_of_riches(&mut state);
+    assert!(!cast_rain_test_spell(&mut state, CardId(7_540), false));
+    assert!(cast_rain_test_spell(&mut state, CardId(7_541), true));
+    assert!(!cast_rain_test_spell(&mut state, CardId(7_542), true));
+    assert!(!cast_rain_test_spell(&mut state, CardId(7_543), false));
+}
+
+#[test]
+fn rain_of_riches_entering_after_qualifying_cast_does_not_reset_turn_history() {
+    let mut state = setup_game_at_main_phase();
+    assert!(!cast_rain_test_spell(&mut state, CardId(7_550), true));
+    install_rain_of_riches(&mut state);
+    assert!(!cast_rain_test_spell(&mut state, CardId(7_551), true));
+}
+
 #[test]
 fn snapshot_first_qualifying_spell_captures_grant_second_does_not() {
     let mut state = setup_game_at_main_phase();
@@ -55471,6 +55562,7 @@ fn convoke_query_before_record_unaffected_by_snapshot() {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -68238,4 +68330,65 @@ fn resolution_cast_rejection_restores_adventure_front_face_and_clears_face_commi
             "rejected Adventure must clear cast_face_committed ({reject_action:?})"
         );
     }
+}
+
+#[test]
+fn committed_activation_target_population_counts_only_current_distinct_announced_objects() {
+    let mut scenario = GameScenario::new_n_player(4, 42);
+    scenario.at_phase(Phase::PreCombatMain);
+    let a = scenario.add_creature(P0, "Own A", 2, 4).id();
+    let b = scenario.add_creature(P0, "Own B", 2, 4).id();
+    let foreign = scenario.add_creature(PlayerId(3), "Foreign", 2, 4).id();
+    let source = scenario.add_creature(P0, "Source", 1, 5).id();
+    let mut runner = scenario.build();
+    let parsed = parse_oracle_text(
+        "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
+        "Test Source",
+        &[],
+        &["Creature".into()],
+        &[],
+    );
+    let def = &parsed.abilities[0];
+    let expr = QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::And {
+                filters: vec![
+                    TargetFilter::ParentTarget,
+                    TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                ],
+            },
+        },
+    };
+    let count = |state: &GameState, ability: &ResolvedAbility| {
+        committed_activation_target_population_count(state, P0, source, ability, &expr)
+    };
+    let assigned = |state: &GameState, targets: &[TargetRef]| {
+        let mut ability = build_resolved_from_def(def, source, P0);
+        crate::game::ability_utils::assign_targets_in_chain(state, &mut ability, targets).unwrap();
+        ability
+    };
+    let own = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(b)],
+    );
+    assert_eq!(count(runner.state(), &own), Some(2));
+    let foreign_pair = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(foreign)],
+    );
+    assert_eq!(count(runner.state(), &foreign_pair), Some(1));
+    // Deliberately feed a duplicate to the count itself; an actual fight
+    // independently forbids announcing it as the second target.
+    let duplicate = assigned(
+        runner.state(),
+        &[TargetRef::Object(a), TargetRef::Object(a)],
+    );
+    assert_eq!(count(runner.state(), &duplicate), Some(1));
+    let blank = build_resolved_from_def(def, source, P0);
+    assert_eq!(count(runner.state(), &blank), Some(0));
+    // Departure/reentry reuses the storage id but is not the announced object.
+    let mut events = Vec::new();
+    zones::move_to_zone(runner.state_mut(), b, Zone::Hand, &mut events);
+    zones::move_to_zone(runner.state_mut(), b, Zone::Battlefield, &mut events);
+    assert_eq!(count(runner.state(), &own), Some(1));
 }

@@ -1362,6 +1362,44 @@ describe("GamePage — toast surface", () => {
 });
 
 describe("GamePage — board settings focus handoff", () => {
+  it.each([
+    { name: "touch", pointerType: "touch", mobile: false, firesTouchEvents: false },
+    { name: "pen", pointerType: "pen", mobile: false, firesTouchEvents: false },
+    { name: "synthesized mouse", pointerType: "mouse", mobile: true, firesTouchEvents: true },
+    { name: "legacy mobile context event", pointerType: undefined, mobile: true, firesTouchEvents: false },
+  ])("ignores $name context menus retargeted from a held card to the board", ({ pointerType, mobile, firesTouchEvents }) => {
+    mockIsMobile.mockReturnValue(mobile);
+    renderGamePage();
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 60,
+    });
+    Object.defineProperties(event, {
+      pointerType: { value: pointerType },
+      sourceCapabilities: { value: { firesTouchEvents } },
+    });
+    expect(fireEvent(screen.getByTestId("game-board-layout"), event)).toBe(false);
+    expect(screen.queryByRole("menuitem", { name: /Change background/ })).toBeNull();
+  });
+
+  it("retains an actual mouse context menu even on a narrow layout", () => {
+    mockIsMobile.mockReturnValue(true);
+    renderGamePage();
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 60,
+    });
+    Object.defineProperty(event, "pointerType", { value: "mouse" });
+    fireEvent(screen.getByTestId("game-board-layout"), event);
+    expect(screen.getByRole("menuitem", { name: /Change background/ })).toBeInTheDocument();
+  });
+
+  it("does not open a board menu for a contextmenu already owned by a card", () => {
+    renderGamePage();
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    event.preventDefault();
+    fireEvent(screen.getByTestId("game-board-layout"), event);
+    expect(screen.queryByRole("menuitem", { name: /Change background/ })).toBeNull();
+  });
+
   it("returns Change Background from its transient menu to the game menu", async () => {
     renderGamePage();
     fireEvent.contextMenu(screen.getByTestId("game-board-layout"), {

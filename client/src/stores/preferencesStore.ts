@@ -331,6 +331,7 @@ function buildDefaultPreferences(): PreferencesState {
     boardBackground: "auto-wubrg",
     customBackgroundUrl: "",
     vfxQuality: "full",
+    autoMatchFullscreen: false,
     // The WebGL card overlay adds GPU contexts and textures on top of an engine
     // that already sits near iOS Safari's memory ceiling.
     cardAnimationStyle: isMemoryConstrainedDevice() ? "classic" : "webgl",
@@ -370,6 +371,7 @@ function buildDefaultPreferences(): PreferencesState {
     draftDoubleClickConfirmPick: true,
     cardPreviewHoverDelayMs: 0,
     showCardPreviewFooter: true,
+    pauseToReadOpponentCards: false,
     showOwnerPrintings: true,
     showFoilEffects: true,
     showOpponentsSleeves: true,
@@ -415,6 +417,7 @@ interface PreferencesState {
   boardBackground: BoardBackground;
   customBackgroundUrl: string;
   vfxQuality: VfxQuality;
+  autoMatchFullscreen: boolean;
   /** New (`"webgl"`) or Classic card animations. Independent of `vfxQuality`. */
   cardAnimationStyle: CardAnimationStyle;
   /** Continuous global animation-speed multiplier. `0` = instant (skip waits).
@@ -505,6 +508,7 @@ interface PreferencesState {
   /** Whether desktop hover previews show the informational footer beneath the
    *  card art (name, legal activated abilities, and keyboard hints). */
   showCardPreviewFooter: boolean;
+  pauseToReadOpponentCards: boolean;
   /** The viewer's display choice, not an owner's submitted printing. */
   showOwnerPrintings: boolean;
   showFoilEffects: boolean;
@@ -578,6 +582,7 @@ interface PreferencesActions {
   setBoardBackground: (bg: BoardBackground) => void;
   setCustomBackgroundUrl: (url: string) => void;
   setVfxQuality: (quality: VfxQuality) => void;
+  setAutoMatchFullscreen: (enabled: boolean) => void;
   setCardAnimationStyle: (style: CardAnimationStyle) => void;
   setAnimationSpeedMultiplier: (multiplier: number) => void;
   setPacingMultiplier: (category: PacingCategory, multiplier: number) => void;
@@ -625,6 +630,7 @@ interface PreferencesActions {
   setDraftDoubleClickConfirmPick: (enabled: boolean) => void;
   setCardPreviewHoverDelayMs: (ms: number) => void;
   setShowCardPreviewFooter: (show: boolean) => void;
+  setPauseToReadOpponentCards: (enabled: boolean) => void;
   setShowOwnerPrintings: (show: boolean) => void;
   setShowFoilEffects: (show: boolean) => void;
   setShowOpponentsSleeves: (show: boolean) => void;
@@ -744,6 +750,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
       setBoardBackground: (bg) => set({ boardBackground: bg }),
       setCustomBackgroundUrl: (url) => set({ customBackgroundUrl: url.trim() }),
       setVfxQuality: (quality) => set({ vfxQuality: quality }),
+      setAutoMatchFullscreen: (enabled) => set({ autoMatchFullscreen: enabled }),
       setCardAnimationStyle: (style) => set({ cardAnimationStyle: style }),
       setAnimationSpeedMultiplier: (multiplier) =>
         set({ animationSpeedMultiplier: clamp(multiplier, ANIMATION_SPEED_MIN, ANIMATION_SPEED_MAX) }),
@@ -833,6 +840,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
           ),
         }),
       setShowCardPreviewFooter: (show) => set({ showCardPreviewFooter: show }),
+      setPauseToReadOpponentCards: (enabled) => set({ pauseToReadOpponentCards: enabled }),
       setShowOpponentsSleeves: (show) => set({ showOpponentsSleeves: show }),
       setDefaultSleeve: (design) => set({ defaultSleeve: design }),
       setShowOwnerPrintings: (show) => set({ showOwnerPrintings: show }),
@@ -1371,6 +1379,7 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
           showOpponentsSleeves: typeof saved.showOpponentsSleeves === "boolean"
             ? saved.showOpponentsSleeves
             : current.showOpponentsSleeves,
+          pauseToReadOpponentCards: saved.pauseToReadOpponentCards === true,
           showFoilEffects: typeof saved.showFoilEffects === "boolean" ? saved.showFoilEffects : true,
           logDockSide: saved.logDockSide === "left" || saved.logDockSide === "right"
             ? saved.logDockSide

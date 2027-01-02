@@ -1,6 +1,6 @@
 import { ART_CROP_PT_INNER_PADDING, ART_CROP_PT_NUMBER_SIZE, ART_CROP_PT_OUTER_PADDING, ART_CROP_PT_OVERHANG, artCropHeaderHeight } from "./artCropGeometry.ts";
 import { CardFoilImage } from "../animation/cardVfx/CardFoilOverlay.tsx";
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { PTColor } from "../../viewmodel/cardProps";
@@ -13,8 +13,8 @@ import { cardImageLookup, tokenFiltersForObject } from "../../services/cardImage
 import { faceDownMarkerName, faceDownMarkerRef } from "./faceDownMarker.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { useUiStore } from "../../stores/uiStore.ts";
-import { COUNTER_COLORS, computePTDisplay, hasOtherPrintedFace } from "../../viewmodel/cardProps.ts";
-import { CounterTooltip } from "../ui/CounterTooltip.tsx";
+import { computePTDisplay, hasOtherPrintedFace } from "../../viewmodel/cardProps.ts";
+import { BattlefieldCounterStrip } from "./BattlefieldCounterStrip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { CardArtFallback } from "./CardArtFallback.tsx";
 import { useObjectBack } from "../../hooks/useObjectBack.ts";
@@ -27,6 +27,10 @@ interface ArtCropCardProps {
   foilHidden?: boolean;
   /** The board tile: it marks the face it has painted, for a card turning over. */
   keepsFace?: boolean;
+  /** The board host places counters above its own tap wash. */
+  showCounters?: boolean;
+  /** Optional neutral board identity mark occupying its own name-strip space. */
+  commanderBadge?: ReactNode;
 }
 
 const PT_COLORS: Record<PTColor, string> = {
@@ -42,7 +46,7 @@ export function artCropNameFontSize(isCompactHeight: boolean): string {
     : "clamp(6.5px, calc(var(--art-crop-h) * 0.105), calc(11.5px * var(--screen-scale)))";
 }
 
-export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, keepsFace = false }: ArtCropCardProps) {
+export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, keepsFace = false, showCounters = true, commanderBadge }: ArtCropCardProps) {
   const { t } = useTranslation("game");
   const obj = useGameStore((s) => s.gameState?.objects[objectId]);
   const counterDisplay = useCounterDisplay(objectId);
@@ -140,11 +144,6 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
     paddingInline: headerInlinePadding,
   } as CSSProperties;
   const headerTextStyle = { fontSize: artCropNameFontSize(isCompactHeight) };
-  const counterStyle = {
-    width: "clamp(13px, calc(var(--art-crop-w) * 0.24), calc(20px * var(--screen-scale)))",
-    height: "clamp(13px, calc(var(--art-crop-w) * 0.24), calc(20px * var(--screen-scale)))",
-    fontSize: "clamp(6.5px, calc(var(--art-crop-h) * 0.085), calc(9px * var(--screen-scale)))",
-  } as CSSProperties;
   const ptOuterStyle = {
     padding: ART_CROP_PT_OUTER_PADDING,
   } as CSSProperties;
@@ -188,11 +187,12 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
                 accents to the card frame's own clip. */}
             <span
               data-card-label="name"
-              className={`font-extrabold tracking-tight leading-none truncate mt-[calc(1px-0.3em)] pt-[0.3em] pb-[0.25em] -mb-[0.25em] ${lightText ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' : isToken ? 'text-[#1a1a1a] drop-shadow-[0_1px_1px_rgba(255,255,255,0.6)]' : 'text-[#111] drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]'}`}
+              className={`${commanderBadge ? "min-w-0 flex-1" : ""} font-extrabold tracking-tight leading-none truncate mt-[calc(1px-0.3em)] pt-[0.3em] pb-[0.25em] -mb-[0.25em] ${lightText ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' : isToken ? 'text-[#1a1a1a] drop-shadow-[0_1px_1px_rgba(255,255,255,0.6)]' : 'text-[#111] drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]'}`}
               style={headerTextStyle}
             >
               {cardName}
             </span>
+            {commanderBadge && <span className="ml-0.5 inline-flex shrink-0">{commanderBadge}</span>}
           </div>
 
           {/* 4. ART AREA */}
@@ -233,32 +233,6 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
                   overflow-visible level (so they can straddle the card edge),
                   covering both art-crop and full-card modes. */}
 
-              {/* Top-right overlay stack: counter badges kept clear of the
-                  bottom P/T and loyalty badges. */}
-              <div className="absolute top-0.5 right-0.5 z-[60] flex flex-col items-end gap-0.5">
-                {counters.map((row) => {
-                  const type = row.counter;
-                  // CR 732.2a / CR 701.34a: an accepted counter-growth loop pumps this
-                  // counter unboundedly — render ∞ instead of the (still-finite) real count.
-                  const unbounded = isUnbounded(row);
-                  return (
-                    <CounterTooltip
-                      key={type}
-                      type={type}
-                      count={row.count}
-                      isUnbounded={unbounded}
-                    >
-                      <span
-                        className={`rounded-full flex items-center justify-center font-bold text-white shadow-md border border-black/50 ${COUNTER_COLORS[type] ?? "bg-purple-600"}`}
-                        style={counterStyle}
-                      >
-                        {unbounded ? "∞" : row.count}
-                      </span>
-                    </CounterTooltip>
-                  );
-                })}
-              </div>
-
               {hasDfc && (
                 <button
                   type="button"
@@ -273,6 +247,8 @@ export const ArtCropCard = memo(function ArtCropCard({ objectId, foilHidden, kee
           </div>
         </div>
       </div>
+
+      {showCounters && <BattlefieldCounterStrip rows={counters} width="var(--art-crop-w)" style={{ top: `calc(${headerHeight} + 4px)` }} />}
 
       {/* 5b. GOLDEN DEVOTION/TRACKER BADGE */}
       {!isToken && devotionValue != null && (

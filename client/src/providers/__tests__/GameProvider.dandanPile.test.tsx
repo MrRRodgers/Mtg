@@ -130,6 +130,7 @@ vi.mock("../../services/gamePersistence", async (importOriginal) => ({
   loadGameStrict: vi.fn(async () => null),
   loadP2PHostSessionStrict: vi.fn(async () => null),
   loadFullTerminalCleanupStrict: vi.fn(async () => null),
+  loadResumableLocalGame: vi.fn(async () => null),
 }));
 
 vi.mock("../../stores/gameStore", () => ({

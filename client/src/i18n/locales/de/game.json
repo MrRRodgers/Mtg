@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Bisherige Entscheidungen",
     "declined": "Verzichtet",
-    "object": "Objekt Nr. {{id}}"
+    "object": "Objekt Nr. {{id}}",
+    "chosenBy": "Gewählt von {{count}}"
   },
   "playerLatency": {
     "host": "Host",
@@ -222,6 +223,9 @@
       "title": "Gewählt",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Spieler {{id}}",
+      "secretOpponent": "Geheim gewählter Gegner (nur du): {{player}}",
+      "revealedOpponent": "Aufgedeckter Gegner: {{player}}",
+      "repeatedSecretHouseRule": "Hausregel für wiederholte geheime Auswahl (nicht offiziell): Decke alle deine Wahlen einmal auf; schicke eine dich angreifende Kreatur ins Exil, falls ein gewählter Gegner sie kontrolliert.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Unbekannt",
       "kind": {
@@ -2669,6 +2673,7 @@
       "cardName": "Benenne eine Karte",
       "landType": "Wähle einen Landtyp",
       "opponent": "Wähle einen Gegner",
+      "secretOpponent": "Wähle heimlich einen Gegner",
       "player": "Wähle einen Spieler",
       "twoColors": "Wähle zwei Farben",
       "numberRange": "Wähle eine Zahl",
@@ -2719,6 +2724,7 @@
     "replacementChoices": "Ersetzungsentscheidungen ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "Vollständige Karte ansehen",
     "holdForFullCard": "Gedrückt halten, um die ganze Karte zu sehen"
   },
   "entryPayment": {

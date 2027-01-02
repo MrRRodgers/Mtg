@@ -38686,6 +38686,7 @@ fn render_net_reaches_every_nested_description_carrier() {
         tapped: false,
         count: QuantityExpr::Fixed { value: 1 },
         extra_keywords: vec![],
+        attachment_hosts: None,
         additional_modifications: vec![granted("copy_token_of")],
     }));
     tags.push("copy_token_of");
@@ -39054,6 +39055,7 @@ fn guard_walk_reaches_every_continuous_modification_carrier() {
                 tapped: false,
                 count: QuantityExpr::Fixed { value: 1 },
                 extra_keywords: vec![],
+                attachment_hosts: None,
                 additional_modifications: vec![marked()],
             },
         ),
@@ -40140,20 +40142,12 @@ fn rent_is_due_if_you_do_binds_otherwise() {
     );
 }
 
-/// CR 608.2c coverage honesty control, and the blast-radius guard for the
-/// CR 603.4 hoist suppression: Rose Room Treasurer — "Alliance — Whenever
-/// another creature you control enters, create a Treasure token if this is the
-/// first or second time this ability has resolved this turn. Otherwise, you may
-/// pay {X}. When you do, this creature deals X damage to any target."
-///
-/// Same SURFACE as Bogardan Phoenix (trailing `if` + `Otherwise`), so the hoist
-/// suppression applies to it too — but its antecedent condition ("the first or
-/// second time this ability has resolved this turn") is a genuine Mode-A parser
-/// gap, and its else branch contains a CR 603.12 reflexive trigger. Nothing here
-/// is supported, so the card must keep an honest `Effect::Unimplemented` marker
-/// rather than silently reporting as covered.
+/// CR 608.2c + CR 603.12: Rose Room Treasurer's resolution tally gates the
+/// Treasure branch, and the Otherwise branch is optional payment followed by
+/// a separate reflexive target-selection/damage trigger.
 #[test]
-fn rose_room_treasurer_otherwise_remains_fallback() {
+fn rose_room_treasurer_first_two_resolution_range_and_paid_reflexive() {
+    use crate::types::ability::AbilityUseTally;
     let r = parse(
         "Alliance — Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.",
         "Rose Room Treasurer",
@@ -40161,18 +40155,70 @@ fn rose_room_treasurer_otherwise_remains_fallback() {
         &["Creature"],
         &["Ogre", "Warrior"],
     );
-
-    let alliance = r
-        .triggers
-        .iter()
-        .find(|t| t.execute.is_some())
-        .unwrap_or_else(|| panic!("no Alliance trigger parsed: {r:#?}"));
-    let execute = alliance.execute.as_deref().expect("trigger has a body");
-    assert!(
-        has_unimplemented(execute),
-        "an unparsed antecedent must keep the honest gap marker rather than \
-         binding an Otherwise it cannot evaluate: {execute:#?}"
+    let execute = r.triggers[0].execute.as_deref().expect("Alliance body");
+    assert!(!has_unimplemented(execute), "{execute:#?}");
+    assert_eq!(
+        execute.condition,
+        Some(AbilityCondition::AbilityUseCountThisTurn {
+            tally: AbilityUseTally::Resolved,
+            comparator: Comparator::LE,
+            n: 2,
+        })
     );
+    assert!(matches!(execute.effect.as_ref(), Effect::Token { .. }));
+    assert!(execute.sub_ability.is_none());
+    let payment = execute.else_ability.as_deref().expect("Otherwise branch");
+    assert!(payment.optional);
+    assert!(matches!(
+        payment.effect.as_ref(),
+        Effect::PayCost {
+            cost: AbilityCost::Mana { cost },
+            scale: None,
+            payer: TargetFilter::Controller,
+        } if cost.has_x()
+    ));
+    assert!(payment.else_ability.is_none());
+    let damage = payment.sub_ability.as_deref().expect("reflexive damage");
+    assert!(damage.sub_ability.is_none() && damage.else_ability.is_none());
+    assert_eq!(damage.condition, Some(AbilityCondition::WhenYouDo));
+    assert!(matches!(
+        damage.effect.as_ref(),
+        Effect::DealDamage {
+            amount: QuantityExpr::Ref { qty: QuantityRef::Variable { name } },
+            target: TargetFilter::Any,
+            ..
+        } if name == "X"
+    ));
+}
+
+/// CR 608.2c: a truly independent sentence after an Otherwise branch
+/// must still follow BOTH branches (the Wedding Announcement assembly rule).
+/// Use the same resolution-count and optional payment head as the reflexive
+/// regression, but an unconditional fixed damage instruction instead.
+#[test]
+fn independent_sentence_after_otherwise_still_follows_both_branches() {
+    let r = parse(
+        "Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. This creature deals 1 damage to any target.",
+        "Independent Sentence Probe",
+        &[],
+        &["Creature"],
+        &["Ogre", "Warrior"],
+    );
+    let execute = r.triggers[0].execute.as_deref().expect("trigger body");
+    let yes_tail = execute.sub_ability.as_deref().expect("independent true-branch tail");
+    let payment = execute.else_ability.as_deref().expect("Otherwise branch");
+    let no_tail = payment.sub_ability.as_deref().expect("independent false-branch tail");
+    for damage in [yes_tail, no_tail] {
+        assert!(matches!(
+            damage.effect.as_ref(),
+            Effect::DealDamage {
+                amount: QuantityExpr::Fixed { value: 1 },
+                target: TargetFilter::Any,
+                ..
+            }
+        ));
+        assert!(damage.condition.is_none());
+    }
 }
 
 /// CR 611.2 + CR 109.5: full-pipeline routing regression for Promise of
@@ -47387,4 +47433,208 @@ fn the_miniaturizer_parses_without_gaps() {
             },
         ]
     );
+}
+
+/// CR 608.2d + CR 609.3 + CR 701.23d: comparative opponent choice binds
+/// the following search's actual dynamic count and destination partition.
+#[test]
+fn chosen_opponent_land_deficit_search_preserves_quantity_and_split() {
+    use crate::types::ability::{
+        ChoiceType, ControllerRef, QuantityExpr, QuantityRef, TargetFilter, TypeFilter,
+    };
+    use crate::types::zones::{EtbTapState, Zone};
+    let r = parse(
+        "Flying\nWhen this creature leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.",
+        "Boreas Charger", &[], &["Creature"], &["Horse", "Spirit"],
+    );
+    let root = r.triggers[0].execute.as_deref().expect("LTB trigger");
+    assert!(matches!(
+        root.effect.as_ref(),
+        Effect::Choose {
+            choice_type: ChoiceType::Opponent {
+                restriction: Some(_),
+                ..
+            },
+            ..
+        }
+    ));
+    let search = root.sub_ability.as_deref().expect("comparative search");
+    let Effect::SearchLibrary {
+        filter: TargetFilter::Typed(filter),
+        count: QuantityExpr::ClampMin { inner, minimum: 0 },
+        reveal: true,
+        split: Some(split),
+        ..
+    } = search.effect.as_ref()
+    else {
+        panic!("expected real dynamic search: {search:?}")
+    };
+    assert_eq!(
+        filter.type_filters,
+        vec![TypeFilter::Land, TypeFilter::Subtype("Plains".into())]
+    );
+    assert!(
+        matches!(inner.as_ref(), QuantityExpr::Sum { exprs } if matches!(&exprs[0], QuantityExpr::Ref { qty: QuantityRef::ObjectCount { filter: TargetFilter::Typed(typed) } } if typed.controller == Some(ControllerRef::ChosenPlayer { index: 0 })))
+    );
+    assert_eq!(split.primary_destination, Zone::Battlefield);
+    assert_eq!(split.primary_count, 1);
+    assert_eq!(split.primary_enter_tapped, EtbTapState::Tapped);
+    assert_eq!(split.rest_destination, Zone::Hand);
+    assert!(matches!(
+        search.sub_ability.as_deref().unwrap().effect.as_ref(),
+        Effect::Shuffle { .. }
+    ));
+    assert!(
+        r.parse_warnings.is_empty(),
+        "typed quantity must reach coverage rather than be swallowed: {:?}",
+        r.parse_warnings
+    );
+}
+
+/// CR 105.4 + CR 115.1 + CR 611.2c + CR 702.16: this protection
+/// spell must name one resolution-time color, one declared creature, and
+/// a separate untargeted population sharing a color with the chosen target.
+#[test]
+fn bathe_in_light_has_one_color_choice_and_nontargeted_radiance_population() {
+    use crate::types::ability::{SharedQuality, SharedQualityRelation};
+    use crate::types::keywords::ProtectionTarget;
+    let parsed = parse_oracle_text(
+        "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn.",
+        "Bathe in Light", &[], &["Instant".into()], &[],
+    );
+    let [root] = parsed.abilities.as_slice() else { panic!("one printed spell") };
+    assert!(matches!(root.effect.as_ref(), Effect::Choose { choice_type: ChoiceType::Color { .. }, persist: true, .. }));
+    let grant = root.sub_ability.as_deref().expect("targeted grant");
+    let fanout = grant.sub_ability.as_deref().expect("radiance fanout");
+    let Effect::GenericEffect { static_abilities, target, duration, .. } = grant.effect.as_ref() else { panic!("targeted protection") };
+    assert_eq!(target, &Some(TargetFilter::Typed(TypedFilter::creature())));
+    assert_eq!(duration, &Some(Duration::UntilEndOfTurn));
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::ParentTarget));
+    assert!(matches!(static_abilities[0].modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Protection(ProtectionTarget::ChosenColor) }]));
+    let Effect::GenericEffect { static_abilities: shared, target, duration, .. } = fanout.effect.as_ref() else { panic!("untargeted protection") };
+    assert!(target.is_none());
+    assert_eq!(duration, &Some(Duration::UntilEndOfTurn));
+    assert_eq!(shared[0].modifications, static_abilities[0].modifications);
+    assert_eq!(shared[0].affected, Some(TargetFilter::Typed(TypedFilter::creature().properties(vec![
+        FilterProp::SharesQuality { quality: SharedQuality::Color, reference: Some(Box::new(TargetFilter::ParentTarget)), relation: SharedQualityRelation::Shares },
+        FilterProp::DistinctFrom { reference: Box::new(TargetFilter::ParentTarget) },
+    ]))));
+    assert!(fanout.sub_ability.is_none());
+}
+
+#[test]
+fn dark_salvation_targeted_token_then_optional_creature_pump() {
+    use crate::types::ability::{MultiTargetSpec, PtValue};
+    use crate::types::mana::ManaColor;
+    let parsed = parse_oracle_text("Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls.", "Dark Salvation", &[], &["Sorcery".into()], &[]);
+    let [root] = parsed.abilities.as_slice() else { panic!("one spell") };
+    let group = root.declares_chosen_group.expect("player declaration");
+    assert!(matches!(root.effect.as_ref(), Effect::Token { owner: TargetFilter::Player, count: QuantityExpr::Ref { qty: QuantityRef::Variable { name } }, colors, power: PtValue::Fixed(2), toughness: PtValue::Fixed(2), .. } if name == "X" && colors == &[ManaColor::Black]));
+    let pump = root.sub_ability.as_deref().expect("separate creature target");
+    assert_eq!(pump.multi_target, Some(MultiTargetSpec::fixed(0, 1)));
+    assert!(pump.optional_targeting);
+    let expected = PtValue::Quantity(QuantityExpr::Multiply {
+        factor: -1,
+        inner: Box::new(QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+            filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into()))
+                .controller(ControllerRef::DeclaredPlayer { group })),
+        } }),
+    });
+    assert!(matches!(pump.effect.as_ref(), Effect::Pump { target: TargetFilter::Typed(typed), power, toughness } if *typed == TypedFilter::creature() && *power == expected && *toughness == expected));
+    assert_eq!(pump.duration, Some(Duration::UntilEndOfTurn));
+}
+
+#[test]
+fn wand_of_orcus_grants_deathtouch_to_event_creature_and_your_zombies() {
+    let parsed = parse_oracle_text(
+        "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nWhenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.\nEquip {3}",
+        "Wand of Orcus", &[], &["Artifact".into()], &["Equipment".into()],
+    );
+    assert_eq!(parsed.triggers.len(), 2);
+    let tr = &parsed.triggers[0];
+    assert_eq!(tr.mode, TriggerMode::AttacksOrBlocks);
+    assert_eq!(tr.valid_card, Some(TargetFilter::AttachedTo));
+    let ability = tr.execute.as_ref().expect("attack/block grant");
+    let Effect::GenericEffect { static_abilities, duration, target, .. } = ability.effect.as_ref() else { panic!("typed grant") };
+    assert_eq!(*duration, Some(Duration::UntilEndOfTurn));
+    assert!(target.is_none());
+    assert_eq!(static_abilities.len(), 2);
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::TriggeringSource));
+    assert_eq!(static_abilities[1].affected, Some(TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into())).controller(ControllerRef::You))));
+    for definition in static_abilities {
+        assert!(matches!(definition.modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Deathtouch }]));
+    }
+    let damage = &parsed.triggers[1];
+    assert_eq!(damage.mode, TriggerMode::DamageDone);
+    assert_eq!(damage.valid_source, Some(TargetFilter::AttachedTo));
+    assert_eq!(damage.valid_target, Some(TargetFilter::Player));
+    assert!(matches!(damage.execute.as_ref().unwrap().effect.as_ref(), Effect::Token { count: QuantityExpr::Ref { qty: QuantityRef::EventContextAmount }, .. }));
+}
+
+#[test]
+fn immovable_rod_lock_contains_ability_loss_and_combat_prohibition() {
+    let parsed = parse_oracle_text(
+        "You may choose not to untap this artifact during your untap step.\nWhenever this artifact becomes untapped, venture into the dungeon.\n{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block.",
+        "Immovable Rod", &[], &["Artifact".into()], &[],
+    );
+    let [root] = parsed.abilities.as_slice() else { panic!("one activated ability") };
+    let Effect::GenericEffect { static_abilities, target, duration, .. } = root.effect.as_ref() else { panic!("continuous lock") };
+    assert_eq!(target, &Some(TargetFilter::Typed(TypedFilter::permanent().properties(vec![FilterProp::Another]))));
+    assert_eq!(root.duration.as_ref(), duration.as_ref());
+    assert!(duration.is_some());
+    assert_eq!(static_abilities[0].affected, Some(TargetFilter::ParentTarget));
+    assert!(matches!(static_abilities[0].modifications.as_slice(), [ContinuousModification::RemoveAllAbilities, ContinuousModification::AddStaticMode { mode: StaticMode::CantAttackOrBlock }]));
+    assert!(parsed.statics.iter().any(|d| d.mode == StaticMode::MayChooseNotToUntap));
+    assert!(parsed.triggers.iter().any(|tr| tr.mode == TriggerMode::Untaps && tr.execute.as_ref().is_some_and(|a| matches!(a.effect.as_ref(), Effect::VentureIntoDungeon))));
+}
+
+#[test]
+fn titan_hunter_intervening_if_no_creature_died_each_players_end_step() {
+    use crate::types::ability::Comparator;
+    let parsed = parse_oracle_text(
+        "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life.",
+        "Titan Hunter", &[], &["Creature".into()], &["Human".into(), "Warrior".into()],
+    );
+    let [trigger] = parsed.triggers.as_slice() else { panic!("one end step trigger") };
+    assert_eq!(trigger.mode, TriggerMode::Phase);
+    assert_eq!(trigger.phase, Some(Phase::End));
+    assert_eq!(trigger.valid_target, Some(TargetFilter::Player));
+    assert!(trigger.constraint.is_none(), "each player's end step, not your own only");
+    assert_eq!(trigger.condition, Some(TriggerCondition::QuantityComparison {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::ZoneChangeCountThisTurn {
+            from: Some(Zone::Battlefield),
+            to: Some(Zone::Graveyard),
+            filter: TargetFilter::Typed(TypedFilter::creature()),
+        } },
+        comparator: Comparator::EQ,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }));
+    assert!(matches!(trigger.execute.as_ref().unwrap().effect.as_ref(),
+        Effect::DealDamage { amount: QuantityExpr::Fixed { value: 4 }, target: TargetFilter::ScopedPlayer, damage_source: None, excess: None }));
+    let [activation] = parsed.abilities.as_slice() else { panic!("one activated ability") };
+    assert!(matches!(activation.effect.as_ref(), Effect::GainLife { amount: QuantityExpr::Fixed { value: 4 }, .. }));
+}
+
+#[test]
+fn summoners_sending_reads_exact_exiled_target_mana_value() {
+    use crate::types::ability::{Comparator, ObjectScope};
+    let parsed = parse_oracle_text(
+        "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater.",
+        "Summoner's Sending", &[], &["Enchantment".into()], &[],
+    );
+    let [trigger] = parsed.triggers.as_slice() else { panic!("one end-step trigger") };
+    assert_eq!(trigger.phase, Some(Phase::End));
+    assert_eq!(trigger.constraint, Some(TriggerConstraint::OnlyDuringYourTurn));
+    let root = trigger.execute.as_ref().unwrap();
+    assert!(root.optional);
+    assert!(matches!(root.effect.as_ref(), Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Exile, .. }));
+    let token = root.sub_ability.as_ref().unwrap();
+    assert!(matches!(token.effect.as_ref(), Effect::Token { .. }));
+    let counter = token.sub_ability.as_ref().unwrap();
+    assert!(matches!(counter.effect.as_ref(), Effect::PutCounter { target: TargetFilter::LastCreated, .. }));
+    assert_eq!(counter.condition, Some(AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Target } },
+        comparator: Comparator::GE,
+        rhs: QuantityExpr::Fixed { value: 4 },
+    }));
 }

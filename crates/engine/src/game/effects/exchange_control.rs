@@ -42,6 +42,15 @@ pub fn resolve(
         crate::game::layers::flush_layers(state);
     }
 
+    // A player-pair form denotes the two creature populations for reciprocal
+    // control (Reins of Power), not a CR 701.12 exchange of two objects.
+    // The sole declared opponent is bound by the prior TargetOnly node.
+    if matches!(target_a, TargetFilter::Controller)
+        && matches!(target_b, TargetFilter::DeclaredPlayer { .. })
+    {
+        return resolve_reciprocal_creatures(state, ability, target_b, events);
+    }
+
     // Diagnostic: both slot filters being `Any` indicates either an
     // old-format `card-data.json` row that deserialised via the serde default,
     // or a parser gap. A bare `Any/Any` slot set plus a slot-less
@@ -266,6 +275,76 @@ pub fn resolve(
         subject: None,
     });
 
+    Ok(())
+}
+
+
+/// CR 608.2e: reciprocal temporary control is one simultaneous instruction.
+/// Both creature populations are frozen on the settled pre-control board;
+/// unlike an exchange of individual permanents, either cohort may be empty.
+fn resolve_reciprocal_creatures(
+    state: &mut GameState,
+    ability: &ResolvedAbility,
+    opponent: &TargetFilter,
+    events: &mut Vec<GameEvent>,
+) -> Result<(), EffectError> {
+    use crate::types::card_type::CoreType;
+    use crate::types::keywords::Keyword;
+    let controller = ability.controller;
+    if let Some(other) = targeting::resolve_effect_player_ref(state, ability, opponent)
+        .filter(|p| *p != controller && crate::game::players::is_alive(state, *p))
+    {
+        // Read CURRENT controller, not owner: a stolen creature is included.
+        // Phased-out permanents are treated as nonexistent (CR 702.26b).
+        let members: Vec<_> = state.battlefield.iter().filter_map(|id| {
+            let obj = state.objects.get(id)?;
+            if !obj.card_types.core_types.contains(&CoreType::Creature)
+                || obj.is_phased_out_permanent()
+            {
+                return None;
+            }
+            let recipient = if obj.controller == controller {
+                other
+            } else if obj.controller == other {
+                controller
+            } else {
+                return None;
+            };
+            Some((*id, recipient))
+        }).collect();
+        let boundary = super::gain_control::InstructionBoundary::Own(
+            super::gain_control::capture_control_change_instruction(
+                state, members.iter().map(|(id, _)| *id),
+            ),
+        );
+        let evidence: Vec<_> = members.iter().map(|(id, recipient)| {
+            (super::gain_control::instruction_member(state, &boundary, *id), *recipient)
+        }).collect();
+        let installs = members.iter().map(|(id, recipient)| (
+            *recipient,
+            TargetFilter::SpecificObject { id: *id },
+            // CR 611.2c and 613.1: both effects apply to the same frozen
+            // population; control is layer 2 and granted haste is layer 6.
+            vec![ContinuousModification::ChangeController,
+                 ContinuousModification::AddKeyword { keyword: Keyword::Haste }],
+        )).collect();
+        if state.add_simultaneous_transient_continuous_effects(
+            ability.source_id,
+            Duration::UntilEndOfTurn,
+            installs,
+        ) {
+            for (member, recipient) in evidence {
+                if let Some(member) = member {
+                    super::gain_control::publish_controller_changed(state, events, member, recipient);
+                }
+            }
+        }
+    }
+    events.push(GameEvent::EffectResolved {
+        kind: EffectKind::ExchangeControl,
+        source_id: ability.source_id,
+        subject: None,
+    });
     Ok(())
 }
 

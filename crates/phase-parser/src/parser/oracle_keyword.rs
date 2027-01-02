@@ -873,6 +873,7 @@ fn parse_ward_cost_single(lower: &str) -> Option<WardCost> {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::PayLife { .. }
@@ -3247,6 +3248,9 @@ fn format_cumulative_upkeep_cost(cost: &AbilityCost) -> String {
                 SacrificeRequirement::Variable => format!("Sacrifice any number of {subject}s"),
                 SacrificeRequirement::Aggregate { value, .. } => {
                     format!("Sacrifice {subject} with total power {value} or greater")
+                }
+                SacrificeRequirement::DistinctNames { count } => {
+                    format!("Sacrifice {count} {subject}s with different names")
                 }
                 SacrificeRequirement::All => format!("Sacrifice all {subject}s"),
             }

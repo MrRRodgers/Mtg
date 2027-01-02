@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
+import { useMediaQuery } from "../../hooks/useMediaQuery.ts";
 import { useCanActForWaitingState, usePlayerId } from "../../hooks/usePlayerId.ts";
 import { getSeatColor } from "../../hooks/useSeatColor.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
@@ -16,6 +17,7 @@ import {
   buildBoardChoiceAction,
   canConfirmBoardChoice,
   getBoardChoiceView,
+  getWaitingForObjectChoiceIds,
   getWaitingForPlayerChoiceIds,
   isBoardChoiceImmediate,
   type BoardChoiceView,
@@ -31,6 +33,7 @@ import {
 } from "../../adapter/types.ts";
 import { GAME_Z_LAYER } from "../../constants/ui.ts";
 import { flattenRichLabel, RichLabel } from "../mana/RichLabel.tsx";
+import { FullscreenButton } from "../chrome/FullscreenButton.tsx";
 import { PriorZoneChoices } from "../modal/PriorZoneChoices.tsx";
 
 /** Ties the disclosure button to the panel it opens (`aria-controls`). */
@@ -384,6 +387,20 @@ export function TargetingOverlay({
       : [],
     [isTargetSelection, isChooseObjectsSinglePick, waitingFor],
   );
+  // On touch phones, several full-width "Choose: Name" buttons can wrap
+  // across the battlefield in either orientation. Even a single optional
+  // creature-only Skip covered a creature at 568x320: that is an irreversible
+  // choice, not a harmless obstruction. Reuse the compact target footer for
+  // mixed targets and optional battlefield target slots, leaving other board
+  // choice layouts unchanged and retaining 44px touch reach.
+  const touchLandscapeFullscreen = useMediaQuery("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
+  const touchPortrait = useMediaQuery("(pointer: coarse) and (orientation: portrait) and (max-width: 699px)");
+  const compactTargetActions = (touchLandscapeFullscreen || touchPortrait)
+    && (legalPlayerTargets.length > 0 || (isTargetSelection && isOptionalCurrentSlot))
+    && getWaitingForObjectChoiceIds(waitingFor).some((id) => objects?.[id]?.zone === "Battlefield");
+  // A lone Skip (or Skip/Cancel) fits in the inactive right action dock.
+  // Unlike a mixed player-target strip it need not span the resting hand.
+  const compactOptionalObjectOnly = compactTargetActions && legalPlayerTargets.length === 0;
   const sourceId = boardChoice?.sourceId ?? (
     waitingFor?.type === "TriggerTargetSelection"
       ? waitingFor.data.source_id
@@ -460,6 +477,7 @@ export function TargetingOverlay({
     : undefined;
   const enginePrompt = triggerDescription ?? spellTargetDescription;
   const descriptionLineRef = useRef<HTMLDivElement>(null);
+  const setStackToggleHost = useTargetingPromptStore((s) => s.setStackToggleHost);
   const [descriptionOverflows, setDescriptionOverflows] = useState(false);
   const showOverlay = canActForWaitingState && (isTargetSelection || isCopyTargetChoice ||
     isCopyRetarget || isExploreChoice || isEquipTarget || isPopulateChoice || isReturnAsAuraTarget ||
@@ -815,7 +833,8 @@ export function TargetingOverlay({
               of shrinking. The `100%` term is what keeps it on screen; the
               `48rem` term is the reading width. Measured at a 500px viewport:
               768px wide starting at x = -141 without the `100%` term. */}
-          <div className="flex max-w-[min(48rem,100%)] flex-col items-center gap-0.5 rounded-lg bg-gray-900/90 px-4 py-1.5 shadow-lg ring-1 ring-white/10">
+          <div className="flex max-w-[min(48rem,100%)] items-center gap-2 rounded-lg bg-gray-900/90 px-4 py-1.5 shadow-lg ring-1 ring-white/10 has-[[data-targeting-stack-tab]]:w-full">
+            <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
             {/* `leading-snug` rather than the `text-lg` default: 18px semibold
                 set at 1.556 gives a 28px line box, and 1.375 gives 24.75px.
                 That 3.25px is spent line spacing, not type size — the size
@@ -902,6 +921,14 @@ export function TargetingOverlay({
                 <PriorZoneChoices choices={boardChoice.priorChoices} />
               </div>
             )}
+            </div>
+            {/* If the target prompt itself covers the menu, fullscreen must
+                remain reachable without dismissing or choosing a target. */}
+            {touchLandscapeFullscreen && <FullscreenButton variant="targeting" />}
+            {/* StackDisplay supplies a touch-phone inspection toggle here when
+                the stack would otherwise cover legal targets. An empty host
+                has no layout footprint on desktop or stack-only prompts. */}
+            <div ref={setStackToggleHost} data-targeting-stack-toggle-host="" className="empty:hidden shrink-0" />
           </div>
           {enginePrompt && descriptionExpanded && (
             // Only the scroll panels and disclosure take pointer events so
@@ -935,8 +962,14 @@ export function TargetingOverlay({
         <div
           ref={actionsRef}
           data-board-choice-actions
-          className="absolute inset-x-0 flex flex-wrap justify-center gap-4 px-2"
-          style={{ bottom: "max(var(--game-board-choice-bottom), var(--board-choice-plate-clearance, 0px))" }}
+          className={`absolute inset-x-0 flex flex-wrap ${compactOptionalObjectOnly ? "justify-end" : "justify-center"} px-2 ${compactTargetActions
+            ? `gap-1 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:break-words [&>button]:px-1! [&>button]:py-0! [&>button]:text-xs [&>button]:leading-tight [&>button]:[zoom:1] ${touchPortrait
+              ? "[&>button]:flex-1 [&>button]:basis-11 [&>button]:max-w-24"
+              : "[&>button]:flex-none [&>button]:w-24 max-[519px]:[&>button]:w-20 max-[435px]:[&>button]:w-16"}`
+            : "gap-4"}`}
+          style={{ bottom: compactTargetActions
+            ? "calc(env(safe-area-inset-bottom) + 0.5rem)"
+            : "max(var(--game-board-choice-bottom), var(--board-choice-plate-clearance, 0px))" }}
         >
           {legalPlayerTargets.map((targetPlayerId) => {
             const seatColor = getSeatColor(targetPlayerId, seatOrder);

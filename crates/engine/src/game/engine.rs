@@ -22710,13 +22710,6 @@ pub(super) fn begin_pending_trigger_target_selection(
     }
 
     let ability = trigger.ability.clone();
-    // CR 601.2c + CR 603.3d + CR 109.5: a targeted "of their choice" trigger routes
-    // target selection to the scoped (upkeep) player, not the source's controller.
-    let player = ability
-        .target_chooser
-        .as_ref()
-        .and_then(|f| crate::game::targeting::resolve_effect_player_ref(state, &ability, f))
-        .unwrap_or(trigger.controller);
     let source_id = trigger.source_id;
     let target_constraints = trigger.target_constraints.clone();
     let description = trigger.description.clone();
@@ -22736,6 +22729,14 @@ pub(super) fn begin_pending_trigger_target_selection(
         subject_match_count,
         damage_total,
     );
+    // CR 601.2c + CR 603.3d + CR 109.5: resolve an event-bound target chooser
+    // under the firing event, just as for target slot construction. The
+    // attacking/upkeep player can be distinct from the ability controller.
+    let player = ability
+        .target_chooser
+        .as_ref()
+        .and_then(|f| crate::game::targeting::resolve_effect_player_ref(state, &ability, f))
+        .unwrap_or(trigger_controller);
     // CR 603.3d: only proven target absence earns a removal report. Slot
     // synthesis errors still go through the no-prompt cleanup; aborting
     // the action would leave this construction blocking priority. Errors
@@ -25908,17 +25909,25 @@ pub(super) fn check_exile_returns(state: &mut GameState, events: &mut Vec<GameEv
             GameEvent::ZoneChanged {
                 object_id,
                 from: Some(Zone::Battlefield),
+                record,
                 ..
             } => {
                 // Find exile links where this object was the source and the exile
                 // effect specified an automatic return when that source leaves.
                 for link in &state.exile_links {
-                    if link.source_id == *object_id
-                        && matches!(
-                            &link.kind,
-                            crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
-                        )
-                    {
+                    let anchor_left = match &link.kind {
+                        crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. } => {
+                            link.source_id == *object_id
+                        }
+                        crate::types::game_state::ExileLinkKind::UntilTargetLeaves {
+                            anchor,
+                            ..
+                        } => record
+                            .trigger_source_context()
+                            .is_some_and(|source| source.identity.reference == *anchor),
+                        _ => false,
+                    };
+                    if anchor_left {
                         to_return.push(link.clone());
                     }
                 }
@@ -25971,6 +25980,7 @@ pub(super) fn check_exile_returns(state: &mut GameState, events: &mut Vec<GameEv
         }
         let return_zone = match &link.kind {
             crate::types::game_state::ExileLinkKind::UntilSourceLeaves { return_zone }
+            | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { return_zone, .. }
             | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch {
                 return_zone,
                 ..

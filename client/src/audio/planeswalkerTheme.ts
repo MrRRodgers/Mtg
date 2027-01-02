@@ -6,6 +6,10 @@ import type { AudioThemeManifest, GamePhaseTag } from "./types";
  * Declared as __AUDIO_BASE_URL__ so Vite can inject it at build time.
  */
 declare const __AUDIO_BASE_URL__: string;
+// Vite owns the deployed pathname (for example /Mtg/ on GitHub Pages).
+// Keep only our bundled assets relative to it; the optional external CDN
+// and custom manifest URLs retain their existing resolution semantics.
+const LOCAL_AUDIO_ROOT = `${import.meta.env.BASE_URL}audio`;
 const AUDIO_BASE_URL =
   typeof __AUDIO_BASE_URL__ !== "undefined" ? __AUDIO_BASE_URL__ : "";
 
@@ -27,24 +31,24 @@ export const PLANESWALKER_THEME: AudioThemeManifest = {
   author: "phase.rs (AI-generated via Suno)",
   description:
     "Epic fantasy orchestral soundtrack with phase-aware battlefield music that intensifies as the game progresses",
-  baseUrl: AUDIO_BASE_URL || "/audio/music",
+  baseUrl: AUDIO_BASE_URL || `${LOCAL_AUDIO_ROOT}/music`,
   phaseBreakpoints: { mid: 5, late: 10 },
   sfx: [
-    { eventType: "DamageDealt", url: "/audio/sfx/sfx_combat_block_001.m4a" },
-    { eventType: "LifeGained", url: "/audio/sfx/sfx_life_gain_001.m4a" },
-    { eventType: "LifeLost", url: "/audio/sfx/sfx_life_loss_001.m4a" },
-    { eventType: "SpellCast", url: "/audio/sfx/sfx_spell_cast_001.m4a" },
-    { eventType: "CreatureDestroyed", url: "/audio/sfx/sfx_creature_destroy_001.m4a" },
-    { eventType: "AttackersDeclared", url: "/audio/sfx/sfx_attack_declare_001.m4a" },
-    { eventType: "BlockersDeclared", url: "/audio/sfx/sfx_combat_block_001.m4a" },
-    { eventType: "LandPlayed", url: "/audio/sfx/sfx_land_play_001.m4a" },
-    { eventType: "CardDrawn", url: "/audio/sfx/sfx_card_draw_002.m4a", volume: 0.3 },
-    { eventType: "SpellCountered", url: "/audio/sfx/sfx_spell_counter_001.m4a" },
-    { eventType: "TokenCreated", url: "/audio/sfx/sfx_token_create_001.m4a" },
-    { eventType: "GameStarted", url: "/audio/sfx/sfx_game_start_001.m4a" },
-    { eventType: "PermanentSacrificed", url: "/audio/sfx/sfx_sacrifice_001.m4a" },
-    { eventType: "CounterAdded", url: "/audio/sfx/sfx_counter_add_001.m4a" },
-    { eventType: "AbilityActivated", url: "/audio/sfx/sfx_ability_activate_001.m4a" },
+    { eventType: "DamageDealt", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_combat_block_001.m4a` },
+    { eventType: "LifeGained", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_life_gain_001.m4a` },
+    { eventType: "LifeLost", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_life_loss_001.m4a` },
+    { eventType: "SpellCast", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_spell_cast_001.m4a` },
+    { eventType: "CreatureDestroyed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_creature_destroy_001.m4a` },
+    { eventType: "AttackersDeclared", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_attack_declare_001.m4a` },
+    { eventType: "BlockersDeclared", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_combat_block_001.m4a` },
+    { eventType: "LandPlayed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_land_play_001.m4a` },
+    { eventType: "CardDrawn", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_card_draw_002.m4a`, volume: 0.3 },
+    { eventType: "SpellCountered", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_spell_counter_001.m4a` },
+    { eventType: "TokenCreated", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_token_create_001.m4a` },
+    { eventType: "GameStarted", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_game_start_001.m4a` },
+    { eventType: "PermanentSacrificed", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_sacrifice_001.m4a` },
+    { eventType: "CounterAdded", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_counter_add_001.m4a` },
+    { eventType: "AbilityActivated", url: `${LOCAL_AUDIO_ROOT}/sfx/sfx_ability_activate_001.m4a` },
   ],
   music: {
     menu: [

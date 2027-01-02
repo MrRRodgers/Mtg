@@ -14,6 +14,7 @@ use crate::types::game_state::{
 use crate::types::identifiers::ObjectId;
 use crate::types::mana::ManaColor;
 use crate::types::player::PlayerId;
+use crate::types::zones::Zone;
 
 /// Rank printed creature types in the chooser's registered game deck, per copy.
 /// Live objects deliberately do not participate: control, copying, face-down
@@ -408,6 +409,50 @@ pub(crate) fn bind_named_choice(
     persist_player: Option<PlayerId>,
     inline_chooser: Option<&mut ResolvedAbility>,
 ) -> Option<TriggerSourceContext> {
+    if matches!(choice_type, ChoiceType::SecretLinkedOpponent) {
+        // CR 607.2d + CR 400.7: the private answer is bound only to the
+        // same battlefield incarnation that supplied the prompt, and to the
+        // actual chooser. Do not publish it to last_named_choice, the public
+        // chosen attributes, a continuation, or a trigger LKI snapshot.
+        if let Some(source) = source
+            .as_deref()
+            .filter(|source| source.is_exact_object_and_resolution())
+        {
+            let pin = source.prompt.identity.reference;
+            let chooser = source.prompt.controller;
+            if let Ok(raw) = choice.parse::<u8>() {
+                let opponent = PlayerId(raw);
+                if players::choosable_opponents(state, chooser).contains(&opponent) {
+                    if let Some(object) = state.objects.get_mut(&pin.object_id).filter(|object| {
+                        object.incarnation == pin.incarnation && object.zone == Zone::Battlefield
+                    }) {
+                        if let Some(characteristic_set) = source.linked_opponent_characteristic_set
+                        {
+                            let linked = crate::game::game_object::SecretLinkedOpponentChoice {
+                                chooser,
+                                opponent,
+                                incarnation: pin.incarnation,
+                                characteristic_set,
+                            };
+                            if object.secret_linked_opponent.is_some()
+                                || object.revealed_linked_opponent.is_some()
+                            {
+                                // CR 607.3 covers multiple exiled objects, not chosen
+                                // players. Retain each private answer independently for
+                                // the explicitly labeled reveal-all house rule.
+                                object.additional_secret_linked_opponents.push(linked);
+                                object.linked_opponent_house_rule_applies = true;
+                            } else {
+                                object.secret_linked_opponent = Some(linked);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        state.last_named_choice = None;
+        return None;
+    }
     let answer = ChoiceValue::from_choice(choice_type, choice);
     // CR 608.2c + CR 608.2d: Apply the answer to the marked next instruction
     // whether that instruction is still inline or parked for a player answer.
@@ -763,7 +808,17 @@ pub(crate) fn named_choice_authority(
         NamedChoiceSourceBinding::ResolutionContext
     };
     (
-        context.map(|context| NamedChoiceSource::from_trigger_source(context, binding)),
+        context.map(|context| {
+            let mut source = NamedChoiceSource::from_trigger_source(context, binding);
+            if matches!(choice_type, ChoiceType::SecretLinkedOpponent) {
+                if let Some(crate::types::ability::AbilityProvenance::Characteristic(set)) =
+                    ability.source_ability_provenance()
+                {
+                    source.linked_opponent_characteristic_set = Some(set);
+                }
+            }
+            source
+        }),
         persist_player,
     )
 }
@@ -1367,6 +1422,10 @@ pub(crate) fn compute_options(
         // CR 608.2d: "The player can't choose an option that's illegal or impossible" —
         // a CHOICE, not a target (CR 115.10a), so the option list is the CHOOSABLE
         // opponents. The distinctness and restriction filters below are untouched.
+        ChoiceType::SecretLinkedOpponent => players::choosable_opponents(state, choosing_player)
+            .iter()
+            .map(|player| player.0.to_string())
+            .collect(),
         ChoiceType::Opponent {
             restriction,
             distinctness,
@@ -1375,6 +1434,29 @@ pub(crate) fn compute_options(
             .filter(|id| {
                 *distinctness != PlayerChoiceDistinctness::DistinctFromPriorChoices
                     || !prior_choices.contains(id)
+            })
+            .filter(|id| {
+                if *distinctness != PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat {
+                    return true;
+                }
+                let source = trigger_source
+                    .map(|ctx| ctx.identity.reference)
+                    .or_else(|| {
+                        source_incarnation
+                            .or_else(|| state.objects.get(&source_id).map(|o| o.incarnation))
+                            .map(|incarnation| {
+                                crate::types::identifiers::ObjectIncarnationRef::of(
+                                    source_id,
+                                    incarnation,
+                                )
+                            })
+                    });
+                !state
+                    .last_combat_direct_attacks
+                    .iter()
+                    .any(|(player, attacker, defender)| {
+                        *player == choosing_player && Some(*attacker) == source && *defender == **id
+                    })
             })
             .filter(|id| {
                 restriction.as_ref().is_none_or(|filter| {
@@ -1516,6 +1598,7 @@ mod tests {
     use crate::types::card_type::CoreType;
     use crate::types::identifiers::ObjectId;
     use crate::types::player::PlayerId;
+    use crate::types::zones::Zone;
 
     fn make_choose_ability(choice_type: ChoiceType) -> ResolvedAbility {
         ResolvedAbility::new(
@@ -2254,6 +2337,55 @@ mod tests {
             }
             other => panic!("Expected NamedChoice, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn last_combat_random_opponent_excludes_exact_previous_direct_attack() {
+        let mut state = GameState::new_two_player(42);
+        let source = crate::types::identifiers::ObjectIncarnationRef::of(ObjectId(100), 7);
+        let choice = ChoiceType::Opponent {
+            restriction: None,
+            distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat,
+        };
+        let options = |state: &GameState, incarnation| {
+            compute_options(
+                state,
+                &choice,
+                PlayerId(0),
+                source.object_id,
+                None,
+                Some(incarnation),
+                &[],
+            )
+        };
+        assert_eq!(options(&state, 7), vec!["1".to_string()]);
+        state.combat = Some(crate::game::combat::CombatState {
+            direct_attacks_this_combat: vec![(source, PlayerId(1))],
+            ..Default::default()
+        });
+        state.active_player = PlayerId(0);
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert!(options(&state, 7).is_empty());
+        assert_eq!(
+            options(&state, 8),
+            vec!["1".to_string()],
+            "a new incarnation has no old memory"
+        );
+        state.active_player = PlayerId(1);
+        state.combat = Some(Default::default());
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert!(
+            options(&state, 7).is_empty(),
+            "other player's combat does not overwrite your history"
+        );
+        state.active_player = PlayerId(0);
+        state.combat = Some(Default::default());
+        crate::game::turns::remove_all_from_combat(&mut state);
+        assert_eq!(
+            options(&state, 7),
+            vec!["1".to_string()],
+            "a later no-attack combat clears prior exclusions"
+        );
     }
 
     #[test]

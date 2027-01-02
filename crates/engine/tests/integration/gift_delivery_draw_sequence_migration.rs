@@ -1059,3 +1059,79 @@ wasn't promised, you lose 2 life.";
         assert_settled_by_the_answer(&runner);
     }
 }
+
+// CR 400.3 + CR 400.7j + CR 608.2d + CR 611.2e: the destruction
+// result in Necromantic Selection is not restricted to your graveyard.
+const NECROMANTIC_SELECTION: &str = "Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control. It's a black Zombie in addition to its other colors and types. Exile Necromantic Selection.";
+
+fn necromantic_selection(scenario: &mut GameScenario) -> ObjectId {
+    scenario.at_phase(Phase::PreCombatMain);
+    let spell = scenario
+        .add_spell_to_hand_from_oracle(P0, "Necromantic Selection", false, NECROMANTIC_SELECTION)
+        .with_mana_cost(ManaCost::Cost {
+            generic: 4,
+            shards: vec![ManaCostShard::Black; 3],
+        })
+        .id();
+    fund(scenario, &[(ManaType::Black, 7)]);
+    spell
+}
+
+#[test]
+fn necromantic_selection_offers_each_owner_and_preserves_entry_characteristics() {
+    use engine::types::mana::ManaColor;
+    let mut scenario = GameScenario::new();
+    let spell = necromantic_selection(&mut scenario);
+    let own = scenario.add_creature(P0, "Grizzly Bears", 2, 2).id();
+    let foe = scenario
+        .add_creature(P1, "Runeclaw Bear", 2, 2)
+        .with_color(vec![ManaColor::Green])
+        .with_subtypes(vec!["Bear"])
+        .id();
+    let old = scenario
+        .add_creature_to_graveyard(P1, "Alpine Grizzly", 4, 2)
+        .id();
+    let indestructible = scenario
+        .add_creature(P1, "Darksteel Myr", 0, 1)
+        .from_oracle_text_with_keywords(&["Indestructible"], "Indestructible")
+        .id();
+    let mut runner = scenario.build();
+    runner.cast(spell).resolve();
+    // Same resolution chooser contract, but the population is from both owners.
+    assert_starfall_choice(runner.state(), spell, &[own, foe]);
+    assert!(runner
+        .act(GameAction::SelectCards { cards: vec![old] })
+        .is_err());
+    assert_starfall_choice(runner.state(), spell, &[own, foe]);
+    let saved =
+        serde_json::to_string(&PersistedGameState::capture(runner.state().clone())).unwrap();
+    *runner.state_mut() = serde_json::from_str::<PersistedGameState>(&saved)
+        .unwrap()
+        .into_game_state()
+        .unwrap();
+    select_return(&mut runner, foe);
+    let returned = &runner.state().objects[&foe];
+    assert_eq!(returned.owner, P1);
+    assert!(returned.color.contains(&ManaColor::Black));
+    assert!(returned.color.contains(&ManaColor::Green));
+    assert!(returned.card_types.subtypes.iter().any(|s| s == "Bear"));
+    assert!(returned.card_types.subtypes.iter().any(|s| s == "Zombie"));
+    assert_eq!(object_zone(&runner, own), Zone::Graveyard);
+    assert_eq!(object_zone(&runner, old), Zone::Graveyard);
+    assert_eq!(object_zone(&runner, indestructible), Zone::Battlefield);
+    assert_eq!(object_zone(&runner, spell), Zone::Exile);
+}
+
+#[test]
+fn necromantic_selection_exiles_itself_without_eligible_creature_card() {
+    let mut scenario = GameScenario::new();
+    let spell = necromantic_selection(&mut scenario);
+    let old = scenario
+        .add_creature_to_graveyard(P1, "Alpine Grizzly", 4, 2)
+        .id();
+    let mut runner = scenario.build();
+    runner.cast(spell).resolve();
+    assert_eq!(object_zone(&runner, old), Zone::Graveyard);
+    assert_eq!(object_zone(&runner, spell), Zone::Exile);
+    assert_settled_by_the_answer(&runner);
+}

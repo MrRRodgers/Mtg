@@ -176,6 +176,22 @@ describe("ImportDeckModal", () => {
     vi.unstubAllGlobals();
   });
 
+  it("opens the Moxfield shortcut on the URL tab and preserves the commander", async () => {
+    const user = userEvent.setup();
+    const onImported = vi.fn();
+    mocks.fetchDeckFromUrl.mockResolvedValue(
+      "Name: Commander Practice\n[Commander]\n1 Isamaru, Hound of Konda\n[Main]\n99 Plains",
+    );
+    render(<ImportDeckModal open initialTab="url" onClose={vi.fn()} onImported={onImported} />);
+
+    const url = screen.getByPlaceholderText(/moxfield\.com\/decks/i);
+    await user.type(url, "https://moxfield.com/decks/example");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith("Commander Practice", ["Commander Practice"], "open"));
+    expect(loadSavedDeck("Commander Practice")?.commander).toEqual(["Isamaru, Hound of Konda"]);
+    expect(loadSavedDeck("Commander Practice")?.main).toEqual([{ name: "Plains", count: 99 }]);
+  });
+
   it("keeps URL import visible but unavailable offline without calling the service", async () => {
     const user = userEvent.setup();
     render(<ImportDeckModal open onClose={vi.fn()} onImported={vi.fn()} />);

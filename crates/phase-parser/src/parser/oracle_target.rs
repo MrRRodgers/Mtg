@@ -5736,7 +5736,11 @@ fn parse_type_phrase_folding_unbound<'a>(
     let counters_offset = lower[pos..].len() - remaining_counters.len();
     if let Ok((rest, _)) = (
         tag::<_, _, OracleError<'_>>("that had "),
-        alt((tag("a counter"), tag("counters"))),
+        alt((
+            tag("a double strike counter"),
+            tag("a counter"),
+            tag("counters"),
+        )),
         tag(" put on "),
         alt((tag("it"), tag("them"))),
         tag(" this way"),
@@ -7213,6 +7217,7 @@ fn prop_reads_creature_pt(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -7224,6 +7229,7 @@ fn prop_reads_creature_pt(prop: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -11261,8 +11267,10 @@ pub(crate) fn zone_provenance_suffix_at_end(lower: &str) -> bool {
             parse_zone_suffix_nom(suffix, NounPhraseOwnership::Unestablished)?;
         let zone = zone_for_scope(&props).ok_or_else(|| oracle_err(suffix))?;
         let consumed = if zone == Zone::Graveyard {
-            parse_graveyard_pool_provenance_suffix(history, Some(zone))
-                .map(|(_, consumed)| consumed)
+            parse_milled_this_turn_suffix(history).or_else(|| {
+                parse_graveyard_pool_provenance_suffix(history, Some(zone))
+                    .map(|(_, consumed)| consumed)
+            })
         } else {
             parse_zone_changed_this_turn_suffix(history, Some(zone)).map(|(_, consumed)| consumed)
         }
@@ -11271,6 +11279,22 @@ pub(crate) fn zone_provenance_suffix_at_end(lower: &str) -> bool {
             .parse(&history[consumed..])
     })
     .is_some()
+}
+
+/// The literal mill action, not a generic library-to-graveyard move.
+fn parse_milled_this_turn_suffix(input: &str) -> Option<usize> {
+    let trimmed = input.trim_start();
+    let (rest, _) = (
+        tag::<_, _, OracleError<'_>>("that "),
+        alt((tag("was "), tag("were "))),
+        tag("milled this turn"),
+    )
+        .parse(trimmed)
+        .ok()?;
+    if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+        return None;
+    }
+    Some(input.len() - rest.len())
 }
 
 fn fold_type_phrase_zone(
@@ -11293,6 +11317,12 @@ fn fold_type_phrase_zone(
     }
 
     let zone = zone_for_scope(properties);
+    if zone == Some(Zone::Graveyard) && matches!(provenance_time, ProvenanceTime::Optional) {
+        if let Some(consumed) = parse_milled_this_turn_suffix(&input[pos..]) {
+            properties.push(FilterProp::MilledThisTurn);
+            pos += consumed;
+        }
+    }
     if let Some((provenance, consumed)) = (zone == Some(Zone::Graveyard))
         .then(|| parse_graveyard_pool_provenance_suffix(&input[pos..], zone))
         .flatten()
@@ -11388,6 +11418,11 @@ pub(crate) fn parse_graveyard_pool_provenance_suffix(
     input: &str,
     to: Option<Zone>,
 ) -> Option<(Vec<FilterProp>, usize)> {
+    if to == Some(Zone::Graveyard) {
+        if let Some(consumed) = parse_milled_this_turn_suffix(input) {
+            return Some((vec![FilterProp::MilledThisTurn], consumed));
+        }
+    }
     let trimmed = input.trim_start();
     let offset = input.len() - trimmed.len();
 
@@ -14499,8 +14534,11 @@ fn fold_cross_zone_target_leg<'a>(
             after_leg1 = after;
         }
     }
-    let disjunction: OracleResult<'_, &str> =
-        preceded(multispace0, alt((tag("or "), tag(", or ")))).parse(after_leg1);
+    let disjunction: OracleResult<'_, &str> = preceded(
+        multispace0,
+        alt((tag("and/or "), tag(", and/or "), tag("or "), tag(", or "))),
+    )
+    .parse(after_leg1);
     let Ok((after_or, _)) = disjunction else {
         return (head, rest);
     };
@@ -15898,6 +15936,13 @@ mod tests {
                         Some(ControllerRef::Opponent),
                         vec![battlefield.clone()],
                     ),
+                ],
+            ),
+            (
+                "up to three other target creatures from the battlefield and/or creature cards from graveyards",
+                vec![
+                    cross_zone_leg(TypeFilter::Creature, None, vec![FilterProp::Another, battlefield.clone()]),
+                    cross_zone_leg(TypeFilter::Creature, None, vec![graveyard.clone()]),
                 ],
             ),
             (

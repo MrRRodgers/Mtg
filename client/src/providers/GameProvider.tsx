@@ -28,6 +28,7 @@ import { audioManager } from "../audio/AudioManager";
 import type { NativeAiSeat, WsAdapterEvent } from "../adapter/ws-adapter";
 import {
   ACTIVE_DECK_KEY,
+  captureSavedDeck,
   isRandomDeckSelection,
   loadActiveDeck,
   loadActiveDeckBracket,
@@ -75,9 +76,9 @@ import {
   type SubmittedDeck,
   type SubmissionDeck,
 } from "../services/deckSubmission";
+import { bindSoloDeckMatch } from "../services/deckMatchRecords";
 import { formatSuppliesDeck } from "../data/formatRegistry";
 import { emptySeatDeck, pileSeatDeck, pileSourceFromParam, type PileSource } from "../services/pileSource";
-import { consumeRecentAutoUpdateMarker } from "../pwa/updateMarker";
 import { inspectActiveQuickDraftLifecycle, loadDraftRun } from "../services/quickDraftPersistence";
 import {
   CheckpointHistoryUnavailable,
@@ -88,6 +89,7 @@ import {
   clearOnlineSession,
   loadFullTerminalCleanupStrict,
   loadGameStrict,
+  loadResumableLocalGame,
   loadP2PHostSessionStrict,
   markNativeSoloSessionTerminal,
   type NativeSoloSessionIdentity,
@@ -109,7 +111,6 @@ import {
   clearGame,
   clearActiveGame,
   loadActiveGame,
-  loadGame,
   hasLocalInstallation,
   retireLocalInstallation,
   nextGameSessionGeneration,
@@ -175,44 +176,71 @@ function setupRandomAvatars(playerCount: number, seed: string, preservePlayerNam
 /**
  * Install one commander-derived identity per owner, and report whether it did.
  *
- * Derived from EVERY `is_commander` object in the state — deliberately NOT from
- * `command_zone`, which is only the cards sitting in the command zone at this
- * instant (`viewmodel/commanderColumn.ts` reads it that way). A commander that
- * has been cast, that died, or that was exiled is still its owner's commander
- * (CR 903.3), but it no longer appears in `command_zone` — so gating on that
- * list made a mid-game reload skip this derivation entirely and keep the random
- * planeswalker identities `setupRandomAvatars` seeded, swapping every seat's
- * name and avatar on refresh (issue #8053).
- *
- * A state with no commander object at all — a non-Commander game, or a snapshot
- * that has not loaded yet — writes NOTHING and answers `false`, so a caller's
- * existing fallback identities survive instead of being erased to empty maps.
+ * A commander stays a commander in every zone (CR 903.3), but a redacted
+ * object is not a player identity. Only learn from a face-up public-zone
+ * commander, and remember that name within this exact mounted game session.
+ * A resumed hidden commander with no public observation gets the regular
+ * seat-name fallback; do not inspect hidden card identities or private decks.
  */
 function setupCommanderAvatars(
-  gameState: { objects: Record<number, { name: string; owner: number; is_commander?: boolean }> },
+  gameState: {
+    objects: Record<number, {
+      name: string;
+      owner: number;
+      is_commander?: boolean;
+      zone?: string;
+      face_down?: boolean;
+      display_visible_to_viewer?: boolean;
+    }>;
+    command_zone?: readonly number[];
+  },
+  knownCommanderNames: Map<number, string>,
   preservePlayerNames = false,
 ): boolean {
+  const commanderOwners = new Set<number>();
   const names = new Map<number, string>();
-  const commanderNames = new Map<number, string>();
   const playerAvatars = new Map<number, PlayerAvatarIdentity>();
 
-  for (const obj of Object.values(gameState.objects)) {
+  for (const [id, obj] of Object.entries(gameState.objects)) {
     if (!obj?.is_commander) continue;
-    if (commanderNames.has(obj.owner)) continue;
-    commanderNames.set(obj.owner, obj.name);
+    commanderOwners.add(obj.owner);
+    if (knownCommanderNames.has(obj.owner)) continue;
+    // A missing zone is only accepted if the public command-zone list is
+    // explicit (legacy presentation fixtures). Never learn from a hand or
+    // library, even if the viewer has private look permission.
+    const zone = obj.zone ?? (gameState.command_zone?.includes(Number(id)) ? "Command" : undefined);
+    if (zone !== "Command" && zone !== "Battlefield" && zone !== "Graveyard"
+      && zone !== "Exile" && zone !== "Stack") continue;
+    if (obj.face_down || obj.display_visible_to_viewer === false) continue;
+    const cardName = obj.name.trim();
+    if (!cardName || /^hidden card(?:\s+\d+)?$/i.test(cardName)) continue;
+    knownCommanderNames.set(obj.owner, cardName);
   }
 
-  if (commanderNames.size === 0) return false;
+  if (commanderOwners.size === 0) return false;
 
-  for (const [playerId, cardName] of commanderNames) {
+  for (const [playerId, cardName] of knownCommanderNames) {
     names.set(playerId, cardName.split(",")[0].split(" //")[0]);
     playerAvatars.set(playerId, { kind: "card", cardName });
   }
 
-  useMultiplayerStore.setState(
-    preservePlayerNames ? { playerAvatars } : { playerNames: names, playerAvatars },
-  );
-  return true;
+  const previous = useMultiplayerStore.getState();
+  const sameNames = previous.playerNames.size === names.size
+    && [...names].every(([id, name]) => previous.playerNames.get(id) === name);
+  const sameAvatars = previous.playerAvatars.size === playerAvatars.size
+    && [...knownCommanderNames].every(([id, cardName]) => {
+      const avatar = previous.playerAvatars.get(id);
+      return avatar?.kind === "card" && avatar.cardName === cardName;
+    });
+
+  // Missing entries deliberately fall back to the generic seat label/art.
+  // Keep listening while an observed commander owner is still unknown.
+  if (!sameAvatars || (!preservePlayerNames && !sameNames)) {
+    useMultiplayerStore.setState(
+      preservePlayerNames ? { playerAvatars } : { playerNames: names, playerAvatars },
+    );
+  }
+  return [...commanderOwners].every((owner) => knownCommanderNames.has(owner));
 }
 
 /**
@@ -592,6 +620,7 @@ export async function buildLocalAiDeckList(
   seats: readonly LocalAiSeatPlan[],
   launchDeck?: LaunchDeckSnapshot,
   localSleeves?: GameSleeveBindings,
+  onRandomPlayerDeck?: (savedName: string | null) => void,
 ): Promise<DeckListPayload> {
   const presentation = launchDeck?.presentation ?? (deck && !(formatConfig && formatSuppliesDeck(formatConfig.format))
     ? captureActiveDeckSleeve()
@@ -776,6 +805,7 @@ export async function buildLocalAiDeckList(
       );
     }
     playerDeck = playerPick.deck;
+    onRandomPlayerDeck?.(playerPick.source.type === "saved" ? playerPick.name : null);
     playerDeclarations = candidateDeclarations(playerPick);
     excludeIds.add(playerPick.id);
   }
@@ -943,7 +973,6 @@ export function GameProvider({
   onCardDataMissing,
   onNoDeck,
   onDraftMatchReturn,
-  onResumeReset,
   children,
 }: GameProviderProps) {
   const { t } = useTranslation(["game", "common", "draft", "multiplayer"]);
@@ -963,7 +992,6 @@ export function GameProvider({
   const onCardDataMissingRef = useRef(onCardDataMissing);
   const onNoDeckRef = useRef(onNoDeck);
   const onDraftMatchReturnRef = useRef(onDraftMatchReturn);
-  const onResumeResetRef = useRef(onResumeReset);
   // `t` is referenced inside the game-setup effect. Keep it in a ref (like the
   // callback props above) so the effect dep array stays free of it — a language
   // switch must not re-run the heavy initGame/resumeGame pipeline.
@@ -975,7 +1003,6 @@ export function GameProvider({
   onCardDataMissingRef.current = onCardDataMissing;
   onNoDeckRef.current = onNoDeck;
   onDraftMatchReturnRef.current = onDraftMatchReturn;
-  onResumeResetRef.current = onResumeReset;
   tRef.current = t;
 
   useEffect(() => {
@@ -1013,6 +1040,8 @@ export function GameProvider({
       useMultiplayerStore.setState({ playerNames: new Map() });
     }
     let appliedCommanderAvatars = false;
+    const knownCommanderNames = new Map<number, string>();
+    let commanderGeneration = useGameStore.getState().gameSessionGeneration;
     const applyCommanderAvatars = (gameState: typeof state) => {
       if (!gameState?.format_config?.uses_commander) return;
       // Same zone-independent derivation as the AI path: `command_zone` is
@@ -1021,12 +1050,18 @@ export function GameProvider({
       // The lobby modes keep their names; the Commander pod game has none to
       // keep and takes commander-derived ones for every seat. Never `false` for
       // `setupRandomAvatars` above — that one would write a literal "You".
-      if (setupCommanderAvatars(gameState, !isCommanderDraftMatch)) {
+      if (setupCommanderAvatars(gameState, knownCommanderNames, !isCommanderDraftMatch)) {
         appliedCommanderAvatars = true;
       }
     };
     applyCommanderAvatars(state);
     const unsub = useGameStore.subscribe((next) => {
+      if (next.gameSessionGeneration !== commanderGeneration) {
+        commanderGeneration = next.gameSessionGeneration;
+        appliedCommanderAvatars = false;
+        knownCommanderNames.clear();
+        setupRandomAvatars(next.gameState?.players.length ?? count, gameId, true);
+      }
       if (appliedCommanderAvatars) return;
       applyCommanderAvatars(next.gameState);
     });
@@ -1992,9 +2027,13 @@ export function GameProvider({
           combo: loadActiveDeckComboDeclaration(),
           ...captureSeatSleeve(randomPlayerDeck ? null : activeDeckName),
         });
+    const recordSelection = !suppliesDeck && !randomPlayerDeck && localSelection.name
+      ? captureSavedDeck(localSelection.name)
+      : null;
     activateGameSleeve(gameId);
     const buildLocalDeckList = async () => {
       const localSleeves: GameSleeveBindings = { 0: localSelection.localSleeve };
+      let recordDeck = recordSelection;
       const list = await buildLocalAiDeckList(
         tRef.current,
         randomPlayerDeck ? null : (localSelection.parsedDeck ?? EMPTY_PARSED_DECK),
@@ -2007,7 +2046,13 @@ export function GameProvider({
         resolveLocalAiSeatPlan(gameId, playerCount ?? 2, launchAiSeats),
         localSelection,
         localSleeves,
+        (savedName) => { recordDeck = savedName ? captureSavedDeck(savedName) : null; },
       );
+      // Bind before the accepted engine snapshot can publish a result. Only
+      // the Commander-vs-bots game we actually built is eligible.
+      if (!cancelled && mode === "ai" && formatConfig?.format === "Commander" && source !== "draft" && source !== "multiplayer") {
+        await bindSoloDeckMatch(gameId, recordDeck);
+      }
       if (!cancelled) activateGameSleeve(gameId, localSleeves);
       return list;
     };
@@ -2080,7 +2125,7 @@ export function GameProvider({
             playerCount,
             matchConfig,
             firstPlayer,
-            soloDraft ? "strict" : "best-effort",
+            soloDraft || (mode === "ai" && formatConfig?.format === "Commander") ? "strict" : "best-effort",
             localSetup,
           );
           if (cancelled || outcome !== "installed") return;
@@ -2130,7 +2175,7 @@ export function GameProvider({
       let draftDeckRaw: string | null = null;
       let savedState;
       try {
-        savedState = verifiedSave ?? (fresh ? null : await (soloDraft ? loadGameStrict(gameId) : loadGame(gameId)));
+        savedState = verifiedSave ?? (fresh ? null : await (soloDraft ? loadGameStrict(gameId) : loadResumableLocalGame(gameId)));
       } catch (error) {
         if (cancelled) return;
         reportLocalSetupError(error);
@@ -2238,54 +2283,22 @@ export function GameProvider({
             onNoDeckRef.current?.(err.message);
             return;
           }
-          console.warn("Failed to resume saved game, starting fresh:", err);
-          const wasAutoUpdate = consumeRecentAutoUpdateMarker();
-          const reason = wasAutoUpdate
-            ? tRef.current("gameProvider.resumeReset.appUpdated")
-            : tRef.current("gameProvider.resumeReset.restoreFailed", {
-                error: err instanceof Error ? err.message : String(err),
-              });
-          onResumeResetRef.current?.(reason);
-          clearGame(gameId);
-          if (!localSelection.parsedDeck && !suppliesDeck && !randomPlayerDeck) {
-            onNoDeckRef.current?.();
-            return;
-          }
-          let deckList: DeckListPayload;
-          try {
-            deckList = preparedDeckList ?? await buildLocalDeckList();
-          } catch (deckErr) {
-            onNoDeckRef.current?.(deckErr instanceof Error ? deckErr.message : String(deckErr));
-            return;
-          }
-          if (cancelled) return;
-          try {
-            const outcome = await initGame(gameId, adapter, deckList, initFormatConfig, playerCount, matchConfig, firstPlayer, "best-effort", localSetup);
-            if (cancelled || outcome !== "installed") return;
-            if (!adapter.cardDbLoaded) {
-              onCardDataMissingRef.current?.();
-            }
-            controller = createGameLoopController({
-              mode: mode === "local" ? "local" : "ai",
-              difficulty,
-              aiSeats: resolveAiSeatBindings(gameId, playerCount, difficulty, launchAiSeats),
-              playerCount,
-            });
-            controller.start();
-            audioManager.setContext("battlefield");
-          } catch (initErr) {
-            console.error("Deck validation failed:", initErr);
-            if (!cancelled) {
-              const isBracketViolation =
-                initErr instanceof AdapterError &&
-                initErr.code === AdapterErrorCode.BRACKET_VIOLATION;
-              onNoDeckRef.current?.(
-                initErr instanceof Error ? initErr.message : String(initErr),
-                isBracketViolation,
-              );
-            }
-          }
+          // Restore failures can be transient (worker restart, storage refusal,
+          // incompatible runtime). Never delete the last durable position or
+          // silently replace it with a new match under the same identity.
+          console.warn("Failed to resume saved game; preserving checkpoint:", err);
+          reportLocalSetupError(err);
         }
+        return;
+      }
+
+      // A reopened Commander URL with an existing active pointer is not a
+      // new launch. A missing snapshot must not silently start a new match.
+      if (!fresh && mode === "ai" && formatConfig?.format === "Commander"
+        && loadActiveGame()?.id === gameId) {
+        onNoDeckRef.current?.(tRef.current("gameProvider.toasts.resumeSaveUnavailable", {
+          defaultValue: "Could not read the saved match. Reopen it from the main menu to retry.",
+        }));
         return;
       }
 
@@ -2327,7 +2340,7 @@ export function GameProvider({
           playerCount,
           matchConfig,
           firstPlayer,
-          "best-effort",
+          mode === "ai" && initFormatConfig?.format === "Commander" ? "strict" : "best-effort",
           localSetup,
         );
         if (cancelled || outcome !== "installed") return;
@@ -2778,6 +2791,7 @@ export function GameProvider({
     // generation), and a Turtle→Cyberman or Commander→Turtle replacement
     // must reselect identities instead of keeping the previous game's.
     let commanderDone = false;
+    const knownCommanderNames = new Map<number, string>();
     let lastHordeKey: string | null = null;
     let lastGeneration = useGameStore.getState().gameSessionGeneration;
     // A generation change is a session replacement, never continuous play
@@ -2790,6 +2804,7 @@ export function GameProvider({
       if (state.gameId !== gameId || state.gameSessionGeneration === lastGeneration) return;
       lastGeneration = state.gameSessionGeneration;
       commanderDone = false;
+      knownCommanderNames.clear();
       lastHordeKey = null;
       // The count comes from the INSTALLED replacement snapshot, never the
       // mounted route: a debug import replaces the session under the same
@@ -2825,7 +2840,7 @@ export function GameProvider({
     };
     const applyCommanderAvatars = (state: ReturnType<typeof useGameStore.getState>) => {
       if (commanderDone || state.gameId !== gameId || !state.gameState) return false;
-      return setupCommanderAvatars(state.gameState);
+      return setupCommanderAvatars(state.gameState, knownCommanderNames);
     };
     const applyHordeAvatars = (state: ReturnType<typeof useGameStore.getState>) => {
       if (state.gameId !== gameId || !state.gameState) return false;

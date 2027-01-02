@@ -1443,7 +1443,14 @@ pub fn parse_quantity_ref(input: &str) -> OracleResult<'_, QuantityRef> {
         // CR 406.6: "cards exiled with ~" — must precede `parse_cards_in_zone_ref`
         // so "cards exiled with …" wins over the generic "cards in …" zone phrase.
         parse_cards_exiled_with_source,
-        parse_life_total_ref,
+        // CR 106.4 + CR 608.2c: the amount of unspent mana you have
+        // (Glissa Sunseeker) is the same live controller-pool quantity as
+        // "for each unspent [color] mana you have". Share its leaf grammar
+        // instead of confusing unspent mana with mana spent on a spell.
+        alt((
+            parse_life_total_ref,
+            preceded(tag("the amount of "), parse_for_each_unspent_mana),
+        )),
         // CR 700.8: party-size phrasings — must precede `parse_speed_ref`
         // and zone counts so the leading "your " possessive routes to the
         // dedicated party combinator instead of a generic zone fallback.
@@ -2221,13 +2228,8 @@ fn parse_tracked_set_noun(input: &str) -> OracleResult<'_, ()> {
 /// CR 608.2c: The participles that name the action which PUBLISHED the chain
 /// tracked set.
 ///
-/// This list is deliberately restricted to the causes the engine actually
-/// stamps (`ThisWayCause::{Exiled, Discarded, Sacrificed, Milled}`, stamped via
-/// `publish_tracked_set_with_causes`). "goaded" is **excluded on purpose**:
-/// `game/effects/goad.rs` publishes no tracked set, so binding "creatures
-/// goaded this way" (Havoc Eater) would aggregate over a stale or empty set and
-/// silently resolve to 0 — a well-typed lie. It stays an honest red until goad
-/// publishes its set.
+/// This grammar is limited to actions which publish a chain tracked set.
+/// Targeted goad publishes each successfully goaded object from its resolver.
 fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
     value(
         (),
@@ -2236,6 +2238,7 @@ fn parse_this_way_participle(input: &str) -> OracleResult<'_, ()> {
             tag("discarded"),
             tag("sacrificed"),
             tag("milled"),
+            tag("goaded"),
         )),
     )
     .parse(input)
@@ -3817,6 +3820,7 @@ fn is_admissible_zone_card_count_property(property: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -3828,6 +3832,7 @@ fn is_admissible_zone_card_count_property(property: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -5434,6 +5439,22 @@ fn parse_attached_creature_pt_ref(input: &str) -> OracleResult<'_, QuantityRef> 
 fn parse_damage_dealt_this_turn_ref(input: &str) -> OracleResult<'_, QuantityRef> {
     let (input, _) = opt(tag("the ")).parse(input)?;
     alt((
+        // A distributive "each player" damage-history effect binds the
+        // damage-time source controller to that player (Grothama).
+        value(
+            QuantityRef::DamageDealtThisTurn {
+                source: Box::new(TargetFilter::Typed(
+                    TypedFilter::default().controller(ControllerRef::ScopedPlayer),
+                )),
+                target: Box::new(TargetFilter::SelfRef),
+                aggregate: AggregateFunction::Sum,
+                group_by: None,
+                damage_kind: DamageKindFilter::Any,
+                channel: DamageChannel::Total,
+                window: TurnWindow::ThisTurn,
+            },
+            tag("amount of damage dealt to ~ this turn by sources they controlled"),
+        ),
         value(
             QuantityRef::DamageDealtThisTurn {
                 source: Box::new(TargetFilter::Any),
@@ -5511,6 +5532,7 @@ fn parse_life_lost_ref(input: &str) -> OracleResult<'_, QuantityRef> {
         ));
     }
     alt((
+        // CR 119.3 + 800.4i: current Oracle may omit "have" (Florian).
         value(
             QuantityRef::LifeLost {
                 player: PlayerScope::Opponent {
@@ -5518,16 +5540,12 @@ fn parse_life_lost_ref(input: &str) -> OracleResult<'_, QuantityRef> {
                 },
                 window: TurnWindow::ThisTurn,
             },
-            tag("the total amount of life your opponents have lost this turn"),
-        ),
-        value(
-            QuantityRef::LifeLost {
-                player: PlayerScope::Opponent {
-                    aggregate: AggregateFunction::Sum,
-                },
-                window: TurnWindow::ThisTurn,
-            },
-            tag("total amount of life your opponents have lost this turn"),
+            (
+                opt(tag("the ")),
+                tag("total amount of life your opponents "),
+                opt(tag("have ")),
+                tag("lost this turn"),
+            ),
         ),
         // CR 119.3 + CR 608.2h: total the selected players' losses at resolution.
         map(
@@ -7244,6 +7262,15 @@ fn parse_for_each_clause_ref_with_they_controller<'a>(
     // group size belongs to the for-each expression grammar, so ref-only
     // consumers decline it.
     let (input, ()) = not(parse_for_each_group_size).parse(input)?;
+    // This mixed census is not an object count; accept only the complete
+    // unqualified printed clause so additional qualifiers cannot be swallowed.
+    if matches!(
+        input.trim().trim_end_matches('.'),
+        "counter among players and permanents" | "counter among permanents and players"
+    ) {
+        return Ok(("", QuantityRef::AllPlayerAndPermanentCounters));
+    }
+
     alt((
         // CR 123.6d + CR 123.6e: first, so no earlier arm can stop `alt` with a
         // stranded remainder; its "unique vowel"/"<letter>'s" + sticker-set
@@ -9192,7 +9219,28 @@ pub(crate) fn attachment_object_count(types: Vec<TypeFilter>, prop: FilterProp) 
 fn parse_for_each_attached_to_source(input: &str) -> OracleResult<'_, QuantityRef> {
     let (rest, types) = parse_attachment_type_list(input)?;
     let (rest, prop) = parse_attachment_referent_prop(rest)?;
-    Ok((rest, attachment_object_count(types, prop)))
+    // CR 201.5a: inside a granted ability, "attached to this creature"
+    // names the host, while "other than [granting card name]" excludes
+    // only the particular granting object's incarnation. The quote masker
+    // emits a dedicated granter symbol; do not collapse it to host SelfRef
+    // or compare printed names (another copy of the Aura does count).
+    let (rest, excluded) = opt(preceded(
+        tag(" other than "),
+        super::target::parse_granting_object_ref,
+    ))
+    .parse(rest)?;
+    let mut count = attachment_object_count(types, prop);
+    if let Some(reference) = excluded {
+        if let QuantityRef::ObjectCount {
+            filter: TargetFilter::Typed(ref mut filter),
+        } = count
+        {
+            filter.properties.push(FilterProp::DistinctFrom {
+                reference: Box::new(reference),
+            });
+        }
+    }
+    Ok((rest, count))
 }
 
 fn parse_for_each_attacking_controller_type(input: &str) -> OracleResult<'_, QuantityRef> {
@@ -9694,7 +9742,11 @@ fn parse_player_counter_ref_tail(input: &str) -> OracleResult<'_, QuantityRef> {
 /// composed inside `parse_quantity_ref` so static and imperative parsing
 /// share a single grammar authority.
 pub fn parse_the_number_of_player_counters(input: &str) -> OracleResult<'_, QuantityRef> {
-    preceded(tag("the number of "), parse_player_counter_ref_tail).parse(input)
+    preceded(
+        alt((tag("the total number of "), tag("the number of "))),
+        parse_player_counter_ref_tail,
+    )
+    .parse(input)
 }
 
 /// CR 122.1: Typed alt over named player-counter kinds. Each arm emits the
@@ -9722,6 +9774,16 @@ fn parse_player_counter_possessor(input: &str) -> OracleResult<'_, CountScope> {
         value(CountScope::Opponents, tag("each opponent has")),
         value(CountScope::Opponents, tag("your opponents have")),
         value(CountScope::All, tag("each player has")),
+        // CR 122.1: named player counters among all players, as printed on
+        // Vault 12. Require the whole possessor; "among players and
+        // permanents" is a different census and must not be truncated.
+        value(
+            CountScope::All,
+            terminated(
+                tag("among players"),
+                peek(alt((eof, tag("."), tag(","), tag(";")))),
+            ),
+        ),
     ))
     .parse(input)
 }
@@ -12537,6 +12599,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn parse_amount_of_unspent_mana_ref() {
+        assert_eq!(
+            parse_quantity_ref_complete("the amount of unspent mana you have"),
+            Ok(("", QuantityRef::UnspentMana { color: None }))
+        );
+        assert_eq!(
+            parse_quantity_ref_complete("the amount of unspent blue mana you have"),
+            Ok((
+                "",
+                QuantityRef::UnspentMana {
+                    color: Some(ManaColor::Blue)
+                }
+            ))
+        );
+        assert!(
+            parse_quantity_ref_complete("the amount of unspent mana you have next turn").is_err()
+        );
+        assert!(parse_quantity_ref_complete("the amount of unspent purple mana you have").is_err());
+    }
+
     /// CR 106.3 + CR 201.5: the clause reads the trigger's own source, whichever
     /// self-reference token the text uses; the head alone is name-independent.
     #[test]
@@ -14345,19 +14428,24 @@ mod tests {
 
     #[test]
     fn test_parse_opponents_total_life_lost_this_turn() {
-        let (rest, q) =
-            parse_quantity_ref("the total amount of life your opponents have lost this turn")
-                .unwrap();
-        assert_eq!(
-            q,
-            QuantityRef::LifeLost {
-                player: PlayerScope::Opponent {
-                    aggregate: AggregateFunction::Sum,
-                },
-                window: TurnWindow::ThisTurn,
-            }
-        );
-        assert_eq!(rest, "");
+        for phrase in [
+            "the total amount of life your opponents have lost this turn",
+            "the total amount of life your opponents lost this turn",
+            "total amount of life your opponents have lost this turn",
+            "total amount of life your opponents lost this turn",
+        ] {
+            let (rest, q) = parse_quantity_ref(phrase).unwrap();
+            assert_eq!(
+                q,
+                QuantityRef::LifeLost {
+                    player: PlayerScope::Opponent {
+                        aggregate: AggregateFunction::Sum,
+                    },
+                    window: TurnWindow::ThisTurn,
+                }
+            );
+            assert_eq!(rest, "");
+        }
     }
 
     #[test]
@@ -16951,6 +17039,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn total_rad_counters_among_players_is_named_player_count() {
+        let (rest, quantity) =
+            parse_quantity_ref("the total number of rad counters among players").unwrap();
+        assert_eq!(rest, "");
+        assert_eq!(
+            quantity,
+            QuantityRef::PlayerCounter {
+                kind: PlayerCounterKind::Rad,
+                scope: CountScope::All,
+            }
+        );
+        assert!(parse_the_number_of_player_counters(
+            "the total number of rad counters among players and permanents"
+        )
+        .is_err());
+    }
+
     /// CR 122.1: the public entry point accepts the full "the number of …"
     /// phrase so the imperative-side `parse_earthbend_count_expr` can hook in.
     #[test]
@@ -17925,10 +18031,7 @@ mod tests {
     /// axis is independent of the noun axis; only `exiled` was recognized, so
     /// `discarded` / `sacrificed` fell to honest reds.
     ///
-    /// Restricted to causes the engine actually STAMPS
-    /// (`ThisWayCause::{Exiled,Discarded,Sacrificed,Milled}`). "goaded" is
-    /// deliberately absent — `effects/goad.rs` publishes no tracked set, so
-    /// binding it would resolve against a stale/empty set (a lying-green).
+    /// Targeted goad also publishes the actual successful population.
     #[test]
     fn tracked_set_anaphor_participle_axis_binds() {
         // Ill-Timed Explosion (discarded), Sword of the Ages / Reign of the
@@ -17946,6 +18049,11 @@ mod tests {
             ),
             (
                 "the total power of the cards exiled this way",
+                AggregateFunction::Sum,
+                ObjectProperty::Power,
+            ),
+            (
+                "the total power of creatures goaded this way",
                 AggregateFunction::Sum,
                 ObjectProperty::Power,
             ),

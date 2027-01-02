@@ -198,6 +198,7 @@ import { DayNightBadge } from "../components/hud/HudBadges.tsx";
 import { GraveyardPile } from "../components/zone/GraveyardPile.tsx";
 import { LibraryPile } from "../components/zone/LibraryPile.tsx";
 import { CommandDock } from "../components/zone/CommandDock.tsx";
+import { useResolvedCommandZoneDisplay } from "../hooks/useResolvedCommandZoneDisplay.ts";
 import { ExilePile } from "../components/zone/ExilePile.tsx";
 import { ZoneViewer } from "../components/zone/ZoneViewer.tsx";
 import {
@@ -245,7 +246,6 @@ import { useUiStore } from "../stores/uiStore.ts";
 import { usePreferencesStore } from "../stores/preferencesStore.ts";
 import { skipsDrawMotion } from "../animation/cardFlightTiming.ts";
 import { applyAwaitedSeats, useClearEndedAbsences } from "../game/seatAbsence.ts";
-import { MULLIGAN_REVIEW_OVERLAP } from "../components/hand/handFanPresentation.ts";
 import {
   FORMAT_DEFAULTS,
   getOpponentDisplayName,
@@ -1183,6 +1183,15 @@ function GamePageContent({
   const slimBar = useIsSlimBar();
   const isCompactHeight = useIsCompactHeight();
   // The query the rail strip's CSS reads (`max-lg:landscape`), so the copy that shows is the one with the tick.
+  const compactTouchRail = useMediaQuery("(pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 699px)");
+  const isSpectatorMode = useSpectatorMode();
+  const phoneDock = compactTouchRail && !slimBar && !isSpectatorMode;
+  const landscapePhone = useMediaQuery("(orientation: landscape)");
+  const commandZoneDisplay = useResolvedCommandZoneDisplay();
+  // The compact command tile (including commander damage) belongs beside
+  // the local pile controls, not on the battlefield's artifact/support wing.
+  // Keep the explicit inline layout, portrait, and the desktop rail unchanged.
+  const commandBesidePiles = phoneDock && landscapePhone && commandZoneDisplay === "compact";
   const railStripShown = useMediaQuery("(width < 64rem) and (orientation: landscape)");
   const cardCarried = useUiStore((s) => s.isDragging || s.cardCarrySettleOwners.size > 0);
   useGameViewportLock();
@@ -1273,7 +1282,6 @@ function GamePageContent({
 
   const playerId = usePlayerId();
   const perspectivePlayerId = usePerspectivePlayerId();
-  const isSpectatorMode = useSpectatorMode();
   // Card-report picker is valid in a live, participating game (never spectate).
   const canReportCard = gameState != null && !isSpectatorMode;
   const canActForWaitingState = useCanActForWaitingState();
@@ -2084,6 +2092,7 @@ function GamePageContent({
         data-focus-fallback=""
         tabIndex={-1}
         data-game-board-column=""
+        data-phone-dock={phoneDock ? "" : undefined}
         data-connection-banner={isReconnecting ? "" : undefined}
         // Clip, not hidden: a hidden box can still be scrolled by focus() or
         // scrollIntoView, and nothing here scrolls it back. Older Safari keeps hidden.
@@ -2093,7 +2102,22 @@ function GamePageContent({
         data-card-carried={cardCarried || undefined}
         style={gamePageStyle}
       onContextMenu={(e) => {
+        const alreadyHandled = e.defaultPrevented;
         e.preventDefault();
+        // A phone can emit contextmenu after the hold preview has appeared,
+        // with the event retargeted to the board underneath it. That is not
+        // a desktop right-click, even when its target is blank board space.
+        const native = e.nativeEvent as MouseEvent & {
+          pointerType?: string;
+          sourceCapabilities?: { firesTouchEvents?: boolean } | null;
+        };
+        const touchOrPen = native.pointerType === "touch" || native.pointerType === "pen"
+          || native.sourceCapabilities?.firesTouchEvents === true;
+        // Older mobile browsers may only send a legacy MouseEvent; keep a
+        // real mouse right-click (including on a narrow/hybrid layout).
+        const legacyTouch = !native.pointerType &&
+          (isMobile || window.matchMedia?.("(any-pointer: coarse)").matches === true);
+        if (alreadyHandled || touchOrPen || legacyTouch) return;
         const target = e.target as HTMLElement | null;
         // Cards, buttons, HUD, and the menu itself "own" their right-clicks.
         // Anything else is considered the board background.
@@ -2281,10 +2305,11 @@ function GamePageContent({
               <GameBoard
                 effectiveMultiplayerBoardLayout={effectiveMultiplayerBoardLayout}
                 oppHud={oppHud}
-                playerHud={slimBar ? undefined : playerHud}
+                playerHud={slimBar || phoneDock ? undefined : playerHud}
+                phoneDock={phoneDock}
                 commandUnderPilesFor={opponentDockPlayerId}
                 commandReserve={commandReserve}
-                commandInRail={slimBar && !isSpectatorMode}
+                commandInRail={(slimBar && !isSpectatorMode) || commandBesidePiles}
                 onKickPlayer={isP2PHost ? handleKickPlayer : undefined}
                 onViewZone={handleViewZone}
                 tableWashHost={tableWashHost}
@@ -2309,7 +2334,15 @@ function GamePageContent({
           className={`relative min-w-0 self-end overflow-visible ${slimBar ? "pointer-events-none z-[31]" : ""}`}
           style={{ height: "var(--game-player-row-height)" }}
           data-flex-zone="player-row"
+          data-phone-footer={phoneDock ? "" : undefined}
         >
+          {phoneDock && (
+            <div data-phone-hud-anchor="" data-player-hud-anchor="" className="absolute z-20 w-fit">
+              <DraggableWidget target={{ kind: "widget", key: "playerHud" }} flexZone="playerHud">
+                {playerHud}
+              </DraggableWidget>
+            </div>
+          )}
           {/* The fan reserves the desktop corner column on its right and the
               bottom-left pile cluster on its left, so it never runs under
               either. Both tokens are zero below `lg`, so mobile geometry is
@@ -2387,6 +2420,12 @@ function GamePageContent({
                 }
                 phoneHitArea
               />
+              {commandBesidePiles && (
+                <div data-phone-command-home="" className="self-end shrink-0 empty:hidden" inert={isReconnecting}>
+                  <CommandDock playerId={perspectivePlayerId} isMirrored={false}
+                    inactive={flexEditMode || isReconnecting} footerHome />
+                </div>
+              )}
             </div>
           </DraggableWidget>
           {/* The slim bar, docked under the hand and centred on the same centre
@@ -2480,7 +2519,7 @@ function GamePageContent({
             // On a phone the hand chip's tap area reaches below it: the summaries keep clear.
             className="hidden flex-col gap-1 max-lg:portrait:flex max-lg:portrait:min-w-0 touch-phone:gap-3"
           >
-            <div data-tap-through className="flex flex-col gap-1 max-lg:gap-1 touch-phone:gap-3">
+            <div data-tap-through data-phone-portrait-primary={phoneDock ? "" : undefined} className="flex flex-col gap-1 max-lg:gap-1 touch-phone:gap-3">
               <div data-tap-through className="flex items-center gap-1.5">
                 {!slimBar && <MobilePhaseChip compact />}
                 {isMobile && !slimBar && <PriorityModeChip />}
@@ -2489,15 +2528,22 @@ function GamePageContent({
               <DayNightBadge />
             </div>
             {/* With nothing to summarize the row takes no gap on a phone either. */}
-            <div data-tap-through className="flex items-center gap-1.5 touch-phone:empty:hidden">
-              <PriorityYieldList />
-              <MayTriggerAutoChoiceList />
+            <div data-tap-through data-phone-portrait-summaries={phoneDock ? "" : undefined} className="flex items-center gap-1.5 touch-phone:empty:hidden">
+              {phoneDock ? (
+                <>
+                  <div data-phone-status-summary="" data-tap-through><PriorityYieldList /></div>
+                  <div data-phone-status-summary="" data-tap-through><MayTriggerAutoChoiceList /></div>
+                </>
+              ) : (
+                <><PriorityYieldList /><MayTriggerAutoChoiceList /></>
+              )}
             </div>
           </div>
         )}
         <div
           data-mobile-action-right
           data-corner-controls=""
+          data-stable-phone-rail={compactTouchRail && !slimBar ? "" : undefined}
           data-slim-corner={slimBar ? "" : undefined}
           data-tap-through
           // Beside the slim bar the column's width is fixed, since the bar is
@@ -2522,12 +2568,13 @@ function GamePageContent({
             </div>
           ) : (
             <>
-              <div data-tap-through className="hidden max-lg:portrait:block max-lg:portrait:w-full">
-                <TurnStatusLine />
+              <div data-tap-through data-phone-portrait-status={compactTouchRail ? "" : undefined} data-phone-rail-footprint={compactTouchRail ? "" : undefined} className="hidden max-lg:portrait:block max-lg:portrait:w-full">
+                <TurnStatusLine compact={compactTouchRail} className={compactTouchRail ? "w-full" : undefined} />
               </div>
               <ActionRailStatusRow playerHud={playerHudElement} railMaxScale={drawnRailScale} />
               <div
                 data-testid="action-column"
+                data-phone-rail-footprint={compactTouchRail && !slimBar ? "" : undefined}
                 data-tap-through
                 // Beside the slim bar the column is one width whatever the button
                 // says: the bar is placed from it.
@@ -2545,7 +2592,6 @@ function GamePageContent({
         </div>
       </DraggableWidget>
 
-      <MobileHandDrawer interactionDisabled={boardChoiceLayerActive} />
       <FlexEditOverlay />
 
       {/* Game menu — top-left hamburger */}
@@ -2605,6 +2651,12 @@ function GamePageContent({
           the board's paint containment and the overlay subtree mounted. */}
       {createPortal(
         <div ref={overlayRootRef} className="game-no-select text-white" style={gamePageStyle}>
+          {/* The drawer is modal: give it the same viewport stacking context
+              as TargetingOverlay and StackDisplay. The contained board column
+              cannot rise above the portaled prompts even with a larger z-index.
+              Keep their pending selection mounted behind the drawer so Close
+              returns to the exact same choice without dispatching an action. */}
+          <MobileHandDrawer interactionDisabled={boardChoiceLayerActive} />
           <HelpSheet />
           <CardReportDialog returnFocusRef={gameMenuTriggerRef} />
 
@@ -3563,17 +3615,16 @@ function MulliganDecisionPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="relative w-full overflow-x-auto">
-          <div data-draw-review-hand={playerId} className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="relative w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div data-draw-review-hand={playerId} className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {handObjects.map((obj, index) => (
               <motion.div
                 // Keyed to the deal too: a redraw that keeps a card (even the
                 // last one) re-deals it, so its completion unlocks this hand.
                 key={`${handKey}:${obj.id}`}
                 data-draw-hand-card={obj.id}
-                className="cursor-pointer flex-shrink-0 rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
+                className="cursor-pointer flex-shrink-0 snap-start rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
                 style={{
-                  marginLeft: index === 0 ? 0 : MULLIGAN_REVIEW_OVERLAP,
                   visibility: drawVeils.has(obj.id) ? "hidden" : undefined,
                 }}
                 initial={instant || drawVeils.has(obj.id) ? false : { opacity: 0, y: 80, scale: 0.8 }}
@@ -3663,15 +3714,12 @@ function CompanionRevealPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="w-full overflow-x-auto">
-          <div className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {eligibleCompanions.map((choice, index) => (
               <motion.div
                 key={`${choice.name}-${choice.source.type}`}
-                className="flex-shrink-0 rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(245,158,11,0.22)]"
-                style={{
-                  marginLeft: index === 0 ? 0 : "clamp(-26px, -3vw, -16px)",
-                }}
+                className="flex-shrink-0 snap-start rounded-[18px] transition-shadow duration-200 hover:z-50 hover:shadow-[0_0_24px_rgba(245,158,11,0.22)]"
                 initial={{ opacity: 0, y: 80, scale: 0.8 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{
@@ -3850,8 +3898,8 @@ function MulliganBottomCardsPrompt({
           } as React.CSSProperties
         }
       >
-        <div className="w-full overflow-x-auto">
-          <div className="mx-auto flex w-max min-w-full items-center justify-center px-2 sm:px-4">
+        <div className="w-full overflow-x-auto snap-x snap-proximity scroll-px-2 sm:scroll-px-4">
+          <div className="mx-auto flex w-max min-w-full items-center justify-center gap-2 px-2 sm:gap-3 sm:px-4">
             {handObjects.map((obj, index) => {
               const position = order.indexOf(obj.id) + 1;
               const isSelected = selectedCardIds.includes(obj.id);
@@ -3860,14 +3908,11 @@ function MulliganBottomCardsPrompt({
                   key={occurrence(obj)}
                   onClick={() => cycleSelectedCard(obj.id, count)}
                   disabled={!buttonsVisible}
-                  className={`relative flex-shrink-0 rounded-[18px] p-1 transition hover:z-50 ${
+                  className={`relative flex-shrink-0 snap-start rounded-[18px] p-1 transition hover:z-50 ${
                     isSelected
                       ? "z-40 ring-2 ring-cyan-300 shadow-[0_0_0_1px_rgba(103,232,249,0.55)] opacity-75"
                       : "hover:shadow-[0_0_24px_rgba(56,189,248,0.22)]"
                   }`}
-                  style={{
-                    marginLeft: index === 0 ? 0 : "clamp(-26px, -3vw, -16px)",
-                  }}
                   initial={{ opacity: 0, y: 80, scale: 0.8 }}
                   animate={{ opacity: isSelected ? 0.75 : 1, y: 0, scale: 1 }}
                   transition={{

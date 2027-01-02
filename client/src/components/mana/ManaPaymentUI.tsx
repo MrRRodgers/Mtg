@@ -54,6 +54,10 @@ export function ManaPaymentUI() {
   const gameState = useGameStore((s) => s.gameState);
   const dispatch = useGameDispatch();
   const canAct = useCanActForWaitingState();
+  // The engine is the authority on when a payment may be finalized. In
+  // particular, a green Pay button must not submit an unavailable pass while
+  // the player still needs to activate a mana source.
+  const canConfirmMana = useGameStore((s) => s.legalActions.some((a) => a.type === "PassPriority"));
 
   const isManaPayment = waitingFor?.type === "ManaPayment";
   const isPhyrexianPayment = waitingFor?.type === "PhyrexianPayment";
@@ -342,8 +346,8 @@ export function ManaPaymentUI() {
       dispatch({ type: "SubmitPhyrexianChoices", data: { choices } });
       return;
     }
-    dispatch({ type: "PassPriority" });
-  }, [dispatch, isPhyrexianPayment, phyrexianChoices, phyrexianShards]);
+    if (canConfirmMana) dispatch({ type: "PassPriority" });
+  }, [dispatch, isPhyrexianPayment, phyrexianChoices, phyrexianShards, canConfirmMana]);
 
   const handleCancel = useCallback(() => {
     void dispatch({ type: "CancelCast" });
@@ -673,10 +677,16 @@ export function ManaPaymentUI() {
           </div>
 
           {/* Confirm / Cancel buttons */}
+          {!isPhyrexianPayment && !canConfirmMana && costShards && (
+            <p className="mb-2 text-center text-xs text-slate-300" role="status">
+              {t("mana.paymentNotReady")}
+            </p>
+          )}
           <div className="flex justify-center gap-3">
             <button
               onClick={handlePay}
-              className={gameButtonClass({ tone: "emerald", size: "md" })}
+              disabled={!isPhyrexianPayment && !canConfirmMana}
+              className={gameButtonClass({ tone: "emerald", size: "md", disabled: !isPhyrexianPayment && !canConfirmMana })}
             >
               {t("mana.pay")}
             </button>

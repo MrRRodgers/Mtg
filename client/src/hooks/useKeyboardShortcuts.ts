@@ -11,7 +11,7 @@ import { holdsFullControl } from "../stores/preferencesStore";
 import { useUiStore } from "../stores/uiStore";
 import { isInFocusScope } from "../components/ui/FocusScope";
 import { isAnswerPending } from "../game/answerPending";
-import { actionsEqual, dispatchAction, dispatchActionRun, undoLastAction } from "../game/dispatch";
+import { actionsEqual, dispatchAction, dispatchActionRun, requestUndoLastAction } from "../game/dispatch";
 import { passOnce, pressTime } from "../game/passPress";
 import { passPresses } from "../game/passPressState";
 import { dispatchPassTurn } from "../game/passTurnRequest";
@@ -333,12 +333,12 @@ export function useKeyboardShortcuts({
         case "z":
         case "Z":
           // Only plain Z (no Ctrl/Cmd modifier to avoid conflict with browser undo).
-          // Suppressed in multiplayer: undoLastAction() already does nothing
+          // Suppressed in multiplayer: requestUndoLastAction() already does nothing
           // in that mode, but gating the shortcut here also avoids swallowing
           // the keystroke.
           if (!e.ctrlKey && !e.metaKey && !isAuthorityRemote(gameMode)) {
             e.preventDefault();
-            void undoLastAction();
+            if (!e.repeat) void requestUndoLastAction();
           }
           break;
 

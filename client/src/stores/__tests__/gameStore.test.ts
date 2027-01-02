@@ -1,7 +1,7 @@
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ActionRejection, EngineAdapter, GameEvent, GameLogEntry, LocalMutationResult, PersistedGameState, SubmitResult } from "../../adapter/types";
+import type { ActionRejection, EngineAdapter, GameEvent, GameLogEntry, GameAction, LocalMutationResult, PersistedGameState, SubmitResult } from "../../adapter/types";
 import { actionRejectionError, nextSnapshotSeq, persistedGameStateView } from "../../adapter/types";
 import { loadCheckpoints, saveAuthoritativeGame, saveAuthoritativeGameStrict, saveOwnedLocalGame } from "../../services/gamePersistence";
 import { useAppNotificationStore } from "../../stores/appToastStore";
@@ -13,7 +13,7 @@ import {
   buildStackEntry,
   waitingForFactory,
 } from "../../test/factories/gameStateFactory";
-import { dispatchAction, undoLastAction } from "../../game/dispatch";
+import { dispatchAction, requestUndoLastAction, undoLastAction } from "../../game/dispatch";
 import type { GameMode } from "../gameStore";
 import {
   canExportAuthoritativeState,
@@ -420,34 +420,45 @@ describe("gameStore", () => {
     expect(useGameStore.getState().adapter).toBe(replacement);
   });
 
-  it("dispatch does not push to stateHistory when the stack is non-empty", async () => {
-    // Even an undoable action like PassPriority must skip the checkpoint
-    // while something is mid-resolution. Otherwise undoing later would
-    // land the player back on a stack-with-stuff state instead of a clean
-    // pre-trigger boundary.
-    const triggerOnStack = buildStackEntry({
-      id: 100,
-      kind: {
-        type: "TriggeredAbility",
-        data: {
-          source_id: 1,
-          ability: { targets: [] },
+  it.each(["priority", "pending cast", "resolving stack entry"] as const)(
+    "preserves Undo at a stable stack priority but not during %s",
+    async (boundary) => {
+      const triggerOnStack = buildStackEntry({
+        id: 100,
+        kind: {
+          type: "TriggeredAbility",
+          data: {
+            source_id: 1,
+            ability: { targets: [] },
+          },
         },
-      },
-    });
-    const state1 = buildGameState({ turn_number: 1, stack: [triggerOnStack] });
-    const state2 = buildGameState({ turn_number: 2 });
-    const exportPersistenceState = vi.fn().mockResolvedValue("{}");
-    const adapter = buildEngineAdapterMock(state1, { exportPersistenceState });
+      });
+      const state1 = buildGameState({
+        turn_number: 1,
+        stack: [triggerOnStack],
+        has_pending_cast: boundary === "pending cast",
+        resolving_stack_entry: boundary === "resolving stack entry" ? triggerOnStack : undefined,
+      });
+      const state2 = buildGameState({ turn_number: 2 });
+      const envelope = { state: state1, precast_shortcut_runtime: null };
+      const exportPersistenceState = vi.fn().mockResolvedValue(JSON.stringify(envelope));
+      const adapter = buildEngineAdapterMock(state1, { exportPersistenceState });
 
-    await act(() => useGameStore.getState().initGame("test-id", adapter));
-    adapter.getState.mockResolvedValue(state2);
+      await act(() => useGameStore.getState().initGame("test-id", adapter));
+      adapter.getState.mockResolvedValue(state2);
 
-    await act(() => dispatchAction({ type: "PassPriority" }));
+      await act(() => dispatchAction({ type: "PassPriority" }));
 
-    expect(useGameStore.getState().stateHistory).toHaveLength(0);
-    expect(exportPersistenceState).not.toHaveBeenCalled();
-  });
+      if (boundary === "priority") {
+        expect(exportPersistenceState).toHaveBeenCalledOnce();
+        expect(exportPersistenceState.mock.invocationCallOrder[0]).toBeLessThan(adapter.submitAction.mock.invocationCallOrder[0]);
+        expect(useGameStore.getState().stateHistory).toEqual([{ state: envelope, scope: mockLocalPosition(state1).scope, logSeq: 0 }]);
+      } else {
+        expect(exportPersistenceState).not.toHaveBeenCalled();
+        expect(useGameStore.getState().stateHistory).toHaveLength(0);
+      }
+    },
+  );
 
   it("dispatch does not push to stateHistory for revealed-info actions", async () => {
     const state1 = buildGameState();
@@ -458,13 +469,106 @@ describe("gameStore", () => {
     await act(() => useGameStore.getState().initGame("test-id", adapter));
     adapter.getState.mockResolvedValue(state2);
 
-    // PlayLand is NOT in UNDOABLE_ACTIONS
+    // Mulligan choices still do not create separate undo points.
     await act(() =>
-      dispatchAction({ type: "PlayLand", data: { object_id: 10, card_id: 1 } }),
+      dispatchAction({ type: "MulliganDecision", data: { choice: { type: "Keep" } } }),
     );
 
     expect(useGameStore.getState().stateHistory).toHaveLength(0);
     expect(exportPersistenceState).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { type: "PlayLand", data: { object_id: 10, card_id: 1 } },
+    { type: "CastSpell", data: { object_id: 11, card_id: 2, targets: [] } },
+    { type: "ActivateAbility", data: { source_id: 12, ability_index: 0 } },
+    { type: "Equip", data: { equipment_id: 13, target_id: 14 } },
+  ] satisfies GameAction[])("checkpoints the deliberate move $type before it happens", async (action) => {
+    const before = buildGameState({ turn_number: 4 });
+    const after = buildGameState({ turn_number: 4, lands_played_this_turn: 1 });
+    const envelope = { state: before, precast_shortcut_runtime: null };
+    const adapter = buildEngineAdapterMock(before, {
+      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
+    });
+    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
+      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
+    });
+    await act(() => useGameStore.getState().initGame("test-id", adapter));
+    adapter.getState.mockResolvedValue(after);
+    await act(() => dispatchAction(action));
+    expect(useGameStore.getState().stateHistory).toHaveLength(1);
+    expect(useGameStore.getState().stateHistory[0].state).toEqual(envelope);
+    // A previous undo may have removed many log entries without reusing their
+    // sequence numbers. A normal one-move rollback must not ask for confirmation.
+    useGameStore.setState({ nextLogSeq: 100, logHistory: [] });
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      await act(() => requestUndoLastAction());
+      expect(confirm).not.toHaveBeenCalled();
+      expect(useGameStore.getState().gameState?.lands_played_this_turn).toBe(before.lands_played_this_turn);
+      expect(useGameStore.getState().stateHistory).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("asks before a large rewind, leaves declined play intact and restores only on approval", async () => {
+    const before = buildGameState({ turn_number: 4, phase: "PreCombatMain" });
+    const after = buildGameState({ turn_number: 7, phase: "PostCombatMain" });
+    const envelope = { state: before, precast_shortcut_runtime: null };
+    const adapter = buildEngineAdapterMock(before, {
+      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
+    });
+    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
+      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
+    });
+    await act(() => useGameStore.getState().initGame("test-id", adapter));
+    adapter.getState.mockResolvedValue(after);
+    await act(() => dispatchAction({ type: "PlayLand", data: { object_id: 10, card_id: 1 } }));
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      await act(() => requestUndoLastAction());
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("turn 4 (Main Phase 1)"));
+      expect(adapter.undoToCheckpoint).not.toHaveBeenCalled();
+      expect(useGameStore.getState().gameState?.turn_number).toBe(7);
+      expect(useGameStore.getState().stateHistory).toHaveLength(1);
+      confirm.mockReturnValue(true);
+      await act(() => requestUndoLastAction());
+      expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
+      expect(useGameStore.getState().gameState?.turn_number).toBe(4);
+      expect(useGameStore.getState().stateHistory).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("names a large rewind to a pending target decision and restores only on approval", async () => {
+    const waiting_for = waitingForFactory.triggerTargetSelection({ player: 0, source_id: 42 }).build();
+    const before = buildGameState({ turn_number: 27, phase: "PreCombatMain", waiting_for });
+    const after = buildGameState({ turn_number: 28, phase: "PreCombatMain" });
+    const envelope = { state: before, precast_shortcut_runtime: null };
+    const adapter = buildEngineAdapterMock(before, {
+      exportPersistenceState: vi.fn().mockResolvedValue(JSON.stringify(envelope)),
+    });
+    adapter.restoreState.mockImplementation((restored: PersistedGameState) => {
+      adapter.getState.mockResolvedValue(persistedGameStateView(restored));
+    });
+    await act(() => useGameStore.getState().initGame("test-id", adapter));
+    adapter.getState.mockResolvedValue(after);
+    await act(() => dispatchAction({ type: "ChooseTarget", data: { target: { Player: 1 } } }));
+    expect(useGameStore.getState().stateHistory).toHaveLength(1);
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      await act(() => requestUndoLastAction());
+      expect(confirm).toHaveBeenCalledWith("Undo this target choice on turn 27 (Main Phase 1)? This also rewinds any moves and bot actions after that choice.");
+      expect(adapter.undoToCheckpoint).not.toHaveBeenCalled();
+      expect(useGameStore.getState().gameState?.turn_number).toBe(28);
+      expect(useGameStore.getState().stateHistory).toHaveLength(1);
+      confirm.mockReturnValue(true);
+      await act(() => requestUndoLastAction());
+      expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
+      expect(useGameStore.getState().gameState?.waiting_for).toEqual(waiting_for);
+      expect(useGameStore.getState().stateHistory).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("undo restores previous state from stateHistory", async () => {

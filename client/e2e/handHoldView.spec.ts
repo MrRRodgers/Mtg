@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 // A finger or pen held on a hand-fan card shows that card large at the BOTTOM
-// of the screen, over the card held, and closes when it lifts — at every breakpoint and whatever the
+// of the screen, over the card held. On a narrow display a stationary lift pins
+// a readable preview; on a wide tablet it closes as before — whatever the
 // preview-mode preference says. The overlay takes no pointer events and a
 // release after the hold must not also tap or cast. Real WASM adapter, printed
 // card text only.
@@ -189,7 +190,7 @@ for (const screen of screens) {
   test.describe(`${screen.name} ${screen.width}x${screen.height}`, () => {
     test.use({ viewport: { width: screen.width, height: screen.height }, hasTouch: true, isMobile: screen.width < 1024 });
 
-    test("a finger hold opens the card at the bottom, sized to the viewport, and closes on lift", async ({ page }) => {
+    test("a finger hold opens the card at the bottom, sized to the viewport, with the correct lift behavior", async ({ page }) => {
       await loadHand(page);
       await expect.poll(() => handPoint(page)).not.toBeNull();
       const at = await handPoint(page);
@@ -232,6 +233,10 @@ for (const screen of screens) {
       expect(held!.fingerTaken).toBe(false);
 
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      if (screen.width < 1024) {
+        await expect(page.locator("[data-card-preview]")).toBeVisible();
+        await page.touchscreen.tap(3, 3);
+      }
       // Park the pointer off the fan so a hybrid surface's lingering :hover
       // cannot re-open a hover preview while the lift is asserted.
       await page.mouse.move(2, 2);

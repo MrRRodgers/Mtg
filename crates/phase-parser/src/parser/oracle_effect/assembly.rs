@@ -2477,6 +2477,7 @@ fn is_delayed_source_zone_condition(condition: &StaticCondition) -> bool {
         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
         | StaticCondition::PlayerAttackedPlayer { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::Unrecognized { .. }
@@ -2766,6 +2767,7 @@ fn optional_decline_exile_origin(
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -3906,6 +3908,40 @@ pub(crate) fn assemble_effect_chain_with_provenance(
         bind_lone_chosen_number(&mut def, &defs);
         // CR 608.2c: "that player discards that many cards" (Dreamstealer).
         bind_opening_discard_to_event(&mut def, &defs);
+        // CR 121.2c + CR 608.2c: the explicit unscoped follow-up to a
+        // scoped opponents' draw counts ALL cards actually delivered by the
+        // completed prior instruction, not the last seat or the trigger event.
+        if clause_ir
+            .source
+            .fragment()
+            .unwrap_or_default()
+            .trim()
+            .trim_end_matches('.')
+            .eq_ignore_ascii_case("you draw a card for each card drawn this way")
+            && def.player_scope.is_none()
+            && defs.last().is_some_and(|previous| {
+                previous.player_scope == Some(crate::types::ability::PlayerFilter::Opponent)
+                    && matches!(
+                        previous.effect.as_ref(),
+                        Effect::Draw {
+                            count: QuantityExpr::Fixed { value: 1 },
+                            ..
+                        }
+                    )
+                    && previous.sub_ability.is_none()
+            })
+        {
+            if let Effect::Draw {
+                count,
+                target: TargetFilter::Controller,
+            } = def.effect.as_mut()
+            {
+                count.rebind_event_context_amount(&QuantityRef::PreviousEffectAmount {
+                    channel: DamageChannel::Total,
+                    aggregate: AggregateFunction::Sum,
+                });
+            }
+        }
         if let Some(prev) = defs.last() {
             if def.sub_link == SubAbilityLink::ContinuationStep
                 && prev.sub_ability.is_none()
@@ -4563,6 +4599,16 @@ pub(crate) fn assemble_effect_chain_with_provenance(
             parse_same_zone_owner_target_constraint(clause_ir.source.fragment().unwrap_or_default())
         {
             def = def.target_constraint(constraint);
+        }
+        // The two independent target slots have a dependent controller/zone
+        // owner relation. Restrict this to the fully understood printed target
+        // declaration; do not infer ownership from an arbitrary "that player".
+        if matches!(&*def.effect, Effect::SacrificeAndReturn { .. }) || clause_ir.source.fragment().unwrap_or_default().trim().trim_end_matches('.')
+            .eq_ignore_ascii_case("Choose target artifact a player controls and target artifact card in that player's graveyard")
+        {
+            def = def.target_constraint(TargetSelectionConstraint::ControllerOwnsZone {
+                zone: Zone::Graveyard,
+            });
         }
         if !matches!(
             &*def.effect,
@@ -5577,6 +5623,61 @@ pub(crate) fn assemble_effect_chain_with_provenance(
                 prev.else_ability = Some(Box::new(chain));
                 chain = prev;
                 continue;
+            }
+            // CR 603.12 + CR 118.12: a reflexive consequence of the optional
+            // X payment in the Otherwise branch is not an independent sentence.
+            // Rose Room Treasurer's first-two-resolution Treasure condition
+            // cannot provide the payment outcome. Bind this terminal typed
+            // damage clause exclusively to the branch that offers the payment.
+            // Keep other sequential siblings (e.g. Wedding Announcement)
+            // following both branches as before.
+            if chain.sub_link == SubAbilityLink::SequentialSibling
+                && chain.condition.as_ref() == Some(&AbilityCondition::WhenYouDo)
+                && chain.sub_ability.is_none()
+                && chain.else_ability.is_none()
+                && matches!(
+                    chain.effect.as_ref(),
+                    Effect::DealDamage {
+                        amount: QuantityExpr::Ref {
+                            qty: QuantityRef::Variable { name },
+                        },
+                        target: TargetFilter::Any,
+                        ..
+                    } if name == "X"
+                )
+                && prev.sub_ability.is_none()
+                && matches!(
+                    prev.condition.as_ref(),
+                    Some(AbilityCondition::AbilityUseCountThisTurn {
+                        tally: crate::types::ability::AbilityUseTally::Resolved,
+                        comparator: Comparator::LE,
+                        n: 2,
+                    })
+                )
+                && matches!(
+                    prev.effect.as_ref(),
+                    Effect::Token { name, count: QuantityExpr::Fixed { value: 1 }, .. }
+                        if name == "Treasure"
+                )
+            {
+                if let Some(payment) = prev.else_ability.as_mut().filter(|payment| {
+                    payment.optional
+                        && payment.condition.is_none()
+                        && payment.sub_ability.is_none()
+                        && payment.else_ability.is_none()
+                        && matches!(
+                            payment.effect.as_ref(),
+                            Effect::PayCost {
+                                cost: AbilityCost::Mana { cost },
+                                scale: None,
+                                payer: TargetFilter::Controller,
+                            } if cost.has_x()
+                        )
+                }) {
+                    payment.sub_ability = Some(Box::new(chain));
+                    chain = prev;
+                    continue;
+                }
             }
             // CR 608.2c: an independent sentence after an if/otherwise choice
             // resolves after either branch (for example, Wedding Announcement's

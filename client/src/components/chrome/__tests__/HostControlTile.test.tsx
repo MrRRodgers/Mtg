@@ -34,6 +34,7 @@ vi.mock("../../../services/scryfall", async (importOriginal) => ({
 
 const catalogMocks = vi.hoisted(() => ({
   candidates: [] as unknown[],
+  options: vi.fn(),
 }));
 
 // The engine's `FormatConfig::horde_seating` answer, stubbed per layout: the
@@ -47,12 +48,15 @@ vi.mock("../../../services/engineRuntime", async (importOriginal) => ({
 
 vi.mock("../../../services/aiDeckCatalog", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../services/aiDeckCatalog")>(),
-  useAiDeckCatalog: () => ({
-    candidates: catalogMocks.candidates,
-    allCandidates: catalogMocks.candidates,
-    loading: false,
-    error: null,
-  }),
+  useAiDeckCatalog: (options: unknown) => {
+    catalogMocks.options(options);
+    return {
+      candidates: catalogMocks.candidates,
+      allCandidates: catalogMocks.candidates,
+      loading: false,
+      error: null,
+    };
+  },
 }));
 
 const twoHeadedGiantSlots: PlayerSlot[] = [
@@ -106,6 +110,7 @@ describe("HostControlTile", () => {
   beforeEach(() => {
     usePreferencesStore.setState({ artChain: [], artOverrides: {}, aiPoolSelection: emptyPoolSelection() });
     hordeSeatingQuery.mockReset().mockResolvedValue(null);
+    catalogMocks.options.mockClear();
     art.face.mockReset().mockImplementation(async (name: string) => ({ scryfall_oracle_id: name }));
     art.printings.mockReset().mockResolvedValue([
       { id: "a", set: "aaa", collector_number: "001", released_at: "2000-01-01", frame_effects: [], faces: [] },
@@ -171,7 +176,13 @@ describe("HostControlTile", () => {
       return seatMutate;
     }
 
-    it("does not promote an already installed concrete deck", async () => {
+    it("does not initialize the deck catalog from invisible idle hosting chrome", () => {
+    useMultiplayerStore.setState({ hostGameCode: null, hostingStatus: "idle", hostSession: null, playerSlots: [] });
+    render(<MemoryRouter><HostControlTile /></MemoryRouter>);
+    expect(catalogMocks.options).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  });
+
+  it("does not promote an already installed concrete deck", async () => {
       // Guards the re-resolution loop.
       const onRandom = renderWithAiSeat({ type: "Random" });
       await waitFor(() => expect(onRandom).toHaveBeenCalledTimes(1));

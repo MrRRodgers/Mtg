@@ -2569,6 +2569,7 @@ fn quantity_ref_uses_filter_prop(qty: &QuantityRef, pred: &impl Fn(&FilterProp) 
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -2628,8 +2629,9 @@ fn quantity_ref_uses_filter_prop(qty: &QuantityRef, pred: &impl Fn(&FilterProp) 
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -5169,6 +5171,121 @@ fn parse_flash_cleanup_sacrifice_casting_option(
     Some((SpellCastingOption::as_though_had_flash(), trigger))
 }
 
+/// CR 608.2d + CR 609.3 + CR 701.23d: the comparative opponent-choice and
+/// search clauses of the land-deficit split-search grammar name the same land
+/// populations. The generic sentence parser cannot infer the operands of
+/// "the difference" from the next sentence, so pair the exact complete grammar
+/// with its parsed Choose → Search → Move → Shuffle carrier before auditing.
+fn bind_chosen_opponent_land_deficit_search(result: &mut ParsedAbilities) {
+    use crate::types::ability::{
+        Comparator, PlayerChoiceDistinctness, PlayerRelation, SearchDestinationSplit,
+    };
+    use crate::types::zones::EtbTapState;
+    let lands = |controller: Option<ControllerRef>| {
+        TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Land],
+            controller: controller.clone(),
+            properties: if controller.is_some() {
+                vec![FilterProp::InZone {
+                    zone: Zone::Battlefield,
+                }]
+            } else {
+                vec![]
+            },
+        })
+    };
+    let count = |controller| QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount {
+            filter: lands(Some(controller)),
+        },
+    };
+    for trigger in &mut result.triggers {
+        if trigger.mode != TriggerMode::LeavesBattlefield
+            || trigger.valid_card != Some(TargetFilter::SelfRef)
+            || !trigger.description.as_deref().is_some_and(|text| {
+                text.to_ascii_lowercase().trim_end_matches('.').ends_with(", choose an opponent who controls more lands than you. search your library for a number of plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle")
+            }) { continue; }
+        let Some(root) = trigger.execute.as_deref_mut() else {
+            continue;
+        };
+        let Effect::Choose { choice_type, .. } = root.effect.as_mut() else {
+            continue;
+        };
+        let Some(search) = root.sub_ability.as_deref_mut() else {
+            continue;
+        };
+        let Effect::SearchLibrary {
+            filter,
+            count: search_count,
+            reveal,
+            split,
+            ..
+        } = search.effect.as_mut()
+        else {
+            continue;
+        };
+        let Some(shuffle) = search.sub_ability.as_deref().and_then(|delivery| {
+            matches!(
+                delivery.effect.as_ref(),
+                Effect::ChangeZone {
+                    origin: Some(Zone::Library),
+                    destination: Zone::Battlefield,
+                    ..
+                }
+            )
+            .then(|| delivery.sub_ability.clone())
+            .flatten()
+        }) else {
+            continue;
+        };
+        if !matches!(
+            shuffle.effect.as_ref(),
+            Effect::Shuffle {
+                target: TargetFilter::Controller
+            }
+        ) {
+            continue;
+        }
+        let yours = count(ControllerRef::You);
+        *choice_type = ChoiceType::Opponent {
+            restriction: Some(Box::new(PlayerFilter::ControlsCount {
+                relation: PlayerRelation::Opponent,
+                filter: lands(None),
+                comparator: Comparator::GT,
+                count: Box::new(yours.clone()),
+            })),
+            distinctness: PlayerChoiceDistinctness::Independent,
+        };
+        *filter = TargetFilter::Typed(TypedFilter {
+            type_filters: vec![TypeFilter::Land, TypeFilter::Subtype("Plains".into())],
+            controller: None,
+            properties: vec![],
+        });
+        // A missing chosen opponent must yield zero, not the absolute value of
+        // your land count. The normal search/shuffle continuation remains.
+        *search_count = QuantityExpr::ClampMin {
+            inner: Box::new(QuantityExpr::Sum {
+                exprs: vec![
+                    count(ControllerRef::ChosenPlayer { index: 0 }),
+                    QuantityExpr::Multiply {
+                        factor: -1,
+                        inner: Box::new(yours),
+                    },
+                ],
+            }),
+            minimum: 0,
+        };
+        *reveal = true;
+        *split = Some(SearchDestinationSplit {
+            primary_destination: Zone::Battlefield,
+            primary_count: 1,
+            primary_enter_tapped: EtbTapState::Tapped,
+            rest_destination: Zone::Hand,
+        });
+        search.sub_ability = Some(shuffle);
+    }
+}
+
 /// Lower an `OracleDocIr` into the final `ParsedAbilities` via exhaustive match
 /// on each item's `OracleNodeIr` payload.
 ///
@@ -5492,6 +5609,10 @@ pub(crate) fn lower_oracle_ir(ir: &mut OracleDocIr) -> ParsedAbilities {
         &replacement_ids,
         &trigger_ids,
     );
+
+    // CR 608.2c: settle the paired land-deficit search's implicit difference
+    // before the swallow checker, which must see the actual quantity and split.
+    bind_chosen_opponent_land_deficit_search(&mut result);
 
     // Architectural rule: the parser must never silently discard Oracle text. Run
     // the swallow audit against the parsed result so any unrepresented clause
@@ -6226,6 +6347,7 @@ fn bind_printed_x_cost(cost: &mut AbilityCost, quantity: &QuantityExpr) -> bool 
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -7594,6 +7716,97 @@ fn parse_normalized_oracle_ir(
         }
 
         let lower = line.to_lowercase();
+
+        // CR 702.45a: Bushido X is a triggered ability, with the amount
+        // evaluated when the trigger resolves, not when combat begins.
+        // The existing numeric Bushido carrier cannot represent X.
+        if lower.trim_end_matches('.').ends_with(" has bushido x, where x is the number of attacking creatures")
+            && normalize_card_name_refs(&line, card_name).to_ascii_lowercase().trim_end_matches('.') == "~ has bushido x, where x is the number of attacking creatures"
+        {
+            use crate::types::ability::{AttackDefenderMatch, PtValue};
+            let amount = PtValue::Quantity(QuantityExpr::Ref {
+                qty: QuantityRef::ObjectCount {
+                    filter: TargetFilter::Typed(TypedFilter {
+                        type_filters: vec![TypeFilter::Creature],
+                        controller: None,
+                        properties: vec![FilterProp::Attacking {
+                            defender: None,
+                            scope: AttackDefenderMatch::DefendingSide,
+                        }],
+                    }),
+                },
+            });
+            let trigger = TriggerDefinition::new(TriggerMode::BlocksOrBecomesBlocked)
+                .valid_card(TargetFilter::SelfRef)
+                .trigger_zones(vec![Zone::Battlefield])
+                .execute(AbilityDefinition::new(
+                    AbilityKind::Spell,
+                    Effect::Pump {
+                        power: amount.clone(),
+                        toughness: amount,
+                        target: TargetFilter::SelfRef,
+                    },
+                ).duration(Duration::UntilEndOfTurn))
+                .description(normalize_card_name_refs(&line, card_name));
+            emitter.trigger_ir_at(item_line, TriggerNodeIr::from_definition(&line, trigger));
+            i += 1;
+            continue;
+        }
+
+        // CR 708.2a/708.3 and 608.2d: the reanimation may be declined,
+        // and return orientation is a resolution-time choice. The face-down
+        // branch is not a manifest action (Megamorph supplies its turn-up cost).
+        if matches!(
+            lower.trim_end_matches('.'),
+            "whenever a permanent you control is turned face up, you may return this card from your graveyard to the battlefield face up or face down"
+                | "whenever a permanent you control is turned face up, you may return ~ from your graveyard to the battlefield face up or face down"
+        ) {
+            use crate::types::ability::{ChooseOneOfKind, FaceDownCause, FaceDownProfile};
+            let branch = |face_down: bool, description: &str| AbilityDefinition::new(
+                AbilityKind::Spell,
+                Effect::ChangeZone {
+                    actor: Default::default(),
+                    library_shuffle: Default::default(),
+                    origin: Some(Zone::Graveyard),
+                    destination: Zone::Battlefield,
+                    target: TargetFilter::SelfRef,
+                    owner_library: false,
+                    enter_transformed: false,
+                    enters_under: None,
+                    enter_tapped: Default::default(),
+                    enters_attacking: false,
+                    up_to: false,
+                    enter_with_counters: vec![],
+                    conditional_enter_with_counters: vec![],
+                    face_down_profile: face_down.then(|| FaceDownProfile::vanilla_2_2()
+                        .caused_by(FaceDownCause::TurnedFaceDown)),
+                    enters_modified_if: None,
+                },
+            ).description(description.to_owned());
+            let trigger = TriggerDefinition::new(TriggerMode::TurnFaceUp)
+                .valid_card(TargetFilter::Typed(TypedFilter {
+                    type_filters: vec![TypeFilter::Permanent],
+                    controller: Some(ControllerRef::You),
+                    properties: vec![],
+                }))
+                .trigger_zones(vec![Zone::Graveyard])
+                .optional()
+                .execute(AbilityDefinition::new(
+                    AbilityKind::Spell,
+                    Effect::ChooseOneOf {
+                        chooser: PlayerFilter::Controller,
+                        kind: ChooseOneOfKind::Ordinary,
+                        branches: vec![
+                            branch(false, "Return this card from your graveyard to the battlefield face up"),
+                            branch(true, "Return this card from your graveyard to the battlefield face down"),
+                        ],
+                    },
+                ).optional())
+                .description(line.clone());
+            emitter.trigger_ir_at(item_line, TriggerNodeIr::from_definition(&line, trigger));
+            i += 1;
+            continue;
+        }
 
         // Un-card Gotcha (no CR entry): `Gotcha — If an opponent <behavior>, you may
         // say "Gotcha!" When you do, <effect>.` is one printed trigger — recognized
@@ -8992,6 +9205,21 @@ fn parse_normalized_oracle_ir(
 
         if let Some(option) = parse_conditional_self_payment(&line) {
             emitter.casting_option_at(item_line, option);
+            i += 1;
+            continue;
+        }
+
+        // An optional tapped-entry replacement and its "if you do"
+        // rad-counter rider must be parsed as a single line before the
+        // generic static/sentence split can drop the conditional rider.
+        if let Some(ir) =
+            super::oracle_replacement::parse_optional_tapped_rad_entry_ir(&line, card_name)
+        {
+            emitter.emit_at(
+                item_line,
+                OracleNodeIr::Replacement(ir),
+                OuterRoute::Replacement,
+            );
             i += 1;
             continue;
         }
@@ -10574,6 +10802,7 @@ fn find_mandatory_cost<'a, T>(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -10746,7 +10975,11 @@ fn parse_activated_ability_ir(
     // (Priority-6b path) or absent.
     let cost_text = strip_activated_cost_label(cost_text).unwrap_or(cost_text);
     let normalized_cost_text = normalize_self_refs_for_static(cost_text, card_name);
-    let cost = parse_activation_cost(&normalized_cost_text);
+    let cost = if is_linked_opponent_exile_activation(&normalized_cost_text, &effect_text) {
+        AbilityCost::RevealChosenOpponent
+    } else {
+        parse_activation_cost(&normalized_cost_text)
+    };
 
     // CR 608.2k: expose this ability's exile-cost source zone so the effect
     // parser can disambiguate "the exiled card" as a cost-paid-object
@@ -10783,6 +11016,20 @@ fn parse_activated_ability_ir(
     // or emitted a target-fallback warning.
     let previous_body = ctx.pending_printed_activation_body.replace(activation_body);
     let mut ir = parse_activated_ability_ir_with_self_ref_fallback(&effect_text, card_name, ctx);
+    // CR 701.20e/a: the inspected pile is private. Only the optional selected
+    // artifact is revealed. Keep this at the exact X-dig text, not all Digs.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Look at the top X cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
+    }
+    // CR 115.1c, 608.2d: announce the opponent, not the randomly selected
+    // creature card. The latter is chosen only while the ability resolves.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::BindRandomOpponentGraveyard);
+    }
     ctx.pending_printed_activation_body = previous_body;
 
     ctx.current_ability_exile_cost_zone = prev_exile_zone;
@@ -10818,7 +11065,22 @@ fn parse_activated_ability_ir(
     // unpayable rather than merely suboptimal. Reversing this precedence
     // regresses that card.
     let cost_activation_zone = activation_zone_from_self_cost(&cost);
-    let effect_activation_zone = activation_zone_from_self_effect(&lowered_for_activation_zone);
+    let effect_activation_zone = activation_zone_from_self_effect(&lowered_for_activation_zone)
+        .or_else(|| {
+            // CR 113.6m: PutAtLibraryPosition has no origin field. The
+            // explicit self-from-graveyard-to-top wording still confines the
+            // ability to its source's graveyard (Champion of Stray Souls).
+            let normalized = normalize_self_refs_for_static(&effect_text, card_name);
+            let wording = normalized.trim().trim_end_matches('.').to_ascii_lowercase();
+            (matches!(
+                wording.as_str(),
+                "put this card from your graveyard on top of your library"
+                    | "put ~ from your graveyard on top of your library"
+            ) && matches!(
+                lowered_for_activation_zone.effect.as_ref(),
+                Effect::PutAtLibraryPosition { target: TargetFilter::SelfRef, .. }
+            )).then_some(Zone::Graveyard)
+        });
     ir.shell.activation_zone = lowered_for_activation_zone.activation_zone.or({
         match (cost_activation_zone, effect_activation_zone) {
             // A self-sacrifice is paid from the battlefield, but Battlefield is
@@ -10940,8 +11202,46 @@ fn bind_linked_exile_returns(out: &mut ParsedAbilities) {
             LinkedExileReturnHost::PrintedOnSource,
         );
     }
+    // CR 607.2a + CR 400.3: a separate, printed LTB hand-return can arrive here
+    // through the legacy bounce parser without its plural linked-exile mark.
+    // Recover only the exact paired grammar with a unique printed self-ETB exile
+    // producer; never treat a created delayed trigger or a bare same-chain
+    // sentinel as this cross-resolution link.
+    let self_etb_exiles = out
+        .triggers
+        .iter()
+        .filter(|trigger| {
+            trigger.valid_card == Some(TargetFilter::SelfRef)
+                && trigger_is_etb_linked_exile(trigger)
+        })
+        .count();
     for trigger in &mut out.triggers {
         if let Some(execute) = trigger.execute.as_deref_mut() {
+            if self_etb_exiles == 1
+                && trigger.mode == TriggerMode::LeavesBattlefield
+                && trigger.valid_card == Some(TargetFilter::SelfRef)
+                && execute.sub_ability.is_none()
+                && matches!(execute.effect.as_ref(), Effect::Bounce { target, destination: None, .. } if is_sentinel_tracked_set(target))
+                && trigger.description.as_deref().is_some_and(|description| {
+                    description
+                        .to_ascii_lowercase()
+                        .trim_end_matches('.')
+                        .ends_with(", return the exiled cards to their owners' hands")
+                })
+            {
+                // This is a different printed trigger, not a same-chain
+                // continuation; the paired supplier establishes its linked set
+                // directly even when the chain-prior-publisher state is Absent.
+                *execute.effect = super::oracle_effect::imperative::return_all_to_zone_effect(
+                    None,
+                    Zone::Hand,
+                    TargetFilter::ExiledBySource,
+                    None,
+                    crate::types::zones::EtbTapState::Unspecified,
+                    Vec::new(),
+                );
+                execute.linked_exile_return = None;
+            }
             bind_linked_exile_returns_on_line(
                 execute,
                 Some(ChainPriorPublishers::Absent),
@@ -11994,6 +12294,7 @@ fn resolve_guards_in_effect(effect: &mut Effect) {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -12220,6 +12521,369 @@ fn parse_oracle_pipeline(
     // CR 607.2a + CR 608.2c + CR 603.7c: every return's chain is final here; decide
     // "the exiled card(s)" before the stage clone, so both trees carry the result.
     bind_linked_exile_returns(&mut parsed);
+    // CR 608.2h: the mana value belongs to this one exiled target,
+    // not a cumulative source-linked set of previously exiled cards.
+    if oracle_text.trim() == "At the beginning of your end step, you may exile target creature card from a graveyard. If you do, create a 1/1 white Spirit creature token with flying. Put a +1/+1 counter on it if the exiled card's mana value is 4 or greater." {
+        use crate::types::ability::{Comparator, ObjectScope};
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if let Some(root) = trigger.execute.as_mut() {
+                if matches!(root.effect.as_ref(), Effect::ChangeZone { origin: Some(Zone::Graveyard), destination: Zone::Exile, .. }) {
+                    if let Some(token) = root.sub_ability.as_mut() {
+                        if matches!(token.effect.as_ref(), Effect::Token { .. }) {
+                            if let Some(counter) = token.sub_ability.as_mut() {
+                                if matches!(counter.effect.as_ref(), Effect::PutCounter { target: TargetFilter::LastCreated, .. }) {
+                                    if let Some(AbilityCondition::QuantityCheck { lhs, comparator, rhs }) = counter.condition.as_mut() {
+                                        if matches!(lhs, QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(_) })
+                                            && *comparator == Comparator::GE && *rhs == (QuantityExpr::Fixed { value: 4 })
+                                        {
+                                            *lhs = QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Target } };
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // CR 108.3 + CR 404.1 + CR 608.2c: a targeted card in an opponent's
+    // graveyard identifies that graveyard's owner. The reanimated permanent
+    // changes controller, so the following mass move must read its owner,
+    // not the object itself or its new battlefield controller.
+    if oracle_text.trim() == "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard." {
+        use crate::types::zones::EtbTapState;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if matches!(root.effect.as_ref(), Effect::ChangeZone {
+                destination: Zone::Battlefield,
+                target: TargetFilter::Typed(filter),
+                enters_under: Some(ControllerRef::You),
+                enter_tapped: EtbTapState::Tapped,
+                ..
+            } if filter.type_filters == vec![TypeFilter::Creature]
+                && filter.controller.is_none()
+                && filter.properties == vec![
+                    FilterProp::Owned { controller: ControllerRef::Opponent },
+                    FilterProp::InZone { zone: Zone::Graveyard }
+                ]) {
+                if let Some(tail) = root.sub_ability.as_deref_mut().filter(|node| node.sub_ability.is_none() && node.else_ability.is_none()) {
+                    if let Effect::ChangeZoneAll {
+                        origin: Some(Zone::Graveyard),
+                        destination: Zone::Exile,
+                        target,
+                        ..
+                    } = tail.effect.as_mut() {
+                        if *target == TargetFilter::ParentTarget {
+                            *target = TargetFilter::ParentTargetOwner;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // CR 115.1a + CR 608.2b/c/h: "that creature's power" is a live
+    // read of the already-announced target, not an untargeted cost-paid
+    // object. Keep the single real target, and compare signed power strictly
+    // rather than subtracting one from a potentially minimal threshold.
+    if oracle_text.trim() == "Choose target creature you control. Destroy all creatures with power less than that creature's power." {
+        use crate::types::ability::{Comparator, ObjectScope, PowerTargetSlot, PtStat, PtValueScope};
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if matches!(root.effect.as_ref(), Effect::TargetOnly { target: TargetFilter::Typed(filter) }
+                if *filter == TypedFilter::creature().controller(ControllerRef::You)) {
+                if let Some(tail) = root.sub_ability.as_deref_mut().filter(|node| node.sub_ability.is_none() && node.else_ability.is_none()) {
+                    if let Effect::DestroyAll { target: TargetFilter::Typed(filter), cant_regenerate: false } = tail.effect.as_mut() {
+                        if filter.type_filters == vec![TypeFilter::Creature] && filter.controller.is_none() {
+                            if let [FilterProp::PtComparison { stat: PtStat::Power, scope: PtValueScope::Current, comparator, value }] = filter.properties.as_mut_slice() {
+                                if *comparator == Comparator::LE
+                                    && matches!(value, QuantityExpr::Offset { inner, offset: -1 }
+                                        if matches!(inner.as_ref(), QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::CostPaidObject, target_slot: PowerTargetSlot::Derived } }))
+                                {
+                                    *comparator = Comparator::LT;
+                                    *value = QuantityExpr::Ref { qty: QuantityRef::Power { scope: ObjectScope::Target, target_slot: PowerTargetSlot::ReadsAnnounced } };
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // CR 603.2 + CR 608.2c + CR 903.3d: this is an unconditional
+    // end-step trigger. Its "unless" clause reads the affected player at
+    // resolution, not the source's controller or the controller at trigger time.
+    if oracle_text.trim() == "Trample\nAt the beginning of each player's end step, this creature deals 4 damage to that player unless they control a commander." {
+        use crate::types::ability::Comparator;
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if trigger.mode == TriggerMode::Phase && trigger.phase == Some(Phase::End)
+                && trigger.valid_target == Some(TargetFilter::Player)
+                && trigger.condition.is_none() && trigger.constraint.is_none()
+            {
+                if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                    ability.condition.is_none() && ability.sub_ability.is_none()
+                        && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, .. }
+                            if name == "Unsupported unless clause")
+                }) {
+                    execute.effect = Box::new(Effect::DealDamage {
+                        amount: QuantityExpr::Fixed { value: 4 },
+                        target: TargetFilter::ScopedPlayer,
+                        damage_source: None,
+                        excess: None,
+                    });
+                    execute.condition = Some(AbilityCondition::QuantityCheck {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(TypedFilter::permanent()
+                                .controller(ControllerRef::ScopedPlayer)
+                                .properties(vec![FilterProp::IsCommander])),
+                        } },
+                        comparator: Comparator::EQ,
+                        rhs: QuantityExpr::Fixed { value: 0 },
+                    });
+                }
+            }
+        }
+    }
+    // CR 603.4 + CR 700.4: a death-free turn is an intervening-if
+    // condition; the affected player is the one whose end step triggered it.
+    if oracle_text.trim() == "At the beginning of each player's end step, if no creatures died this turn, this creature deals 4 damage to that player.\n{1}{B}, Sacrifice a creature: You gain 4 life." {
+        use crate::types::ability::Comparator;
+        if let [trigger] = parsed.triggers.as_mut_slice() {
+            if trigger.mode == TriggerMode::Phase && trigger.phase == Some(Phase::End)
+                && trigger.valid_target == Some(TargetFilter::Player)
+                && trigger.condition.is_none() && trigger.constraint.is_none()
+            {
+                if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                    ability.sub_ability.is_none() && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, .. }
+                        if name == "unparsed_condition")
+                }) {
+                    execute.effect = Box::new(Effect::DealDamage {
+                        amount: QuantityExpr::Fixed { value: 4 },
+                        target: TargetFilter::ScopedPlayer,
+                        damage_source: None,
+                        excess: None,
+                    });
+                    trigger.condition = Some(TriggerCondition::QuantityComparison {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::ZoneChangeCountThisTurn {
+                            from: Some(Zone::Battlefield),
+                            to: Some(Zone::Graveyard),
+                            filter: TargetFilter::Typed(TypedFilter::creature()),
+                        } },
+                        comparator: Comparator::EQ,
+                        rhs: QuantityExpr::Fixed { value: 0 },
+                    });
+                }
+            }
+        }
+    }
+    // CR 611.2b + CR 613.1f + CR 508.1c/509.1b: this continuous
+    // lock removes abilities and independently forbids attacking/blocking.
+    if oracle_text.trim() == "You may choose not to untap this artifact during your untap step.\nWhenever this artifact becomes untapped, venture into the dungeon.\n{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block." {
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let Effect::GenericEffect { static_abilities, .. } = root.effect.as_mut() {
+                if let [definition] = static_abilities.as_mut_slice() {
+                    if definition.affected == Some(TargetFilter::ParentTarget)
+                        && matches!(definition.modifications.as_slice(), [ContinuousModification::RemoveAllAbilities])
+                    {
+                        definition.modifications.push(ContinuousModification::AddStaticMode { mode: StaticMode::CantAttackOrBlock });
+                    }
+                }
+            }
+        }
+    }
+    // CR 115.1/601.2c: the first instruction targets a player; the
+    // optional second target is a creature, chosen on announcement.
+    // CR 608.2c: count that announced player's Zombies only after token creation.
+    if oracle_text.trim() == "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls." {
+        use crate::types::ability::{MultiTargetSpec, PtValue};
+        use crate::types::mana::ManaColor;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let (Some(group), Effect::Pump { target: TargetFilter::Player, .. }) =
+                (root.declares_chosen_group, root.effect.as_ref())
+            {
+                if root.sub_ability.is_none() {
+                    let mut pump = root.clone();
+                    pump.declares_chosen_group = None;
+                    pump.description = None;
+                    pump.optional_targeting = true;
+                    pump.multi_target = Some(MultiTargetSpec::fixed(0, 1));
+                    pump.sub_link = SubAbilityLink::SequentialSibling;
+                    let negative_count = PtValue::Quantity(QuantityExpr::Multiply {
+                        factor: -1,
+                        inner: Box::new(QuantityExpr::Ref { qty: QuantityRef::ObjectCount {
+                            filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into()))
+                                .controller(ControllerRef::DeclaredPlayer { group })),
+                        } }),
+                    });
+                    pump.effect = Box::new(Effect::Pump {
+                        power: negative_count.clone(),
+                        toughness: negative_count,
+                        target: TargetFilter::Typed(TypedFilter::creature()),
+                    });
+                    root.effect = Box::new(Effect::Token {
+                        name: "Zombie".into(),
+                        power: PtValue::Fixed(2),
+                        toughness: PtValue::Fixed(2),
+                        types: vec!["Creature".into(), "Zombie".into()],
+                        colors: vec![ManaColor::Black],
+                        keywords: vec![],
+                        tapped: false,
+                        count: QuantityExpr::Ref { qty: QuantityRef::Variable { name: "X".into() } },
+                        owner: TargetFilter::Player,
+                        attach_to: None,
+                        enters_attacking: false,
+                        attack_destination: Default::default(),
+                        enters_blocking: None,
+                        supertypes: vec![],
+                        static_abilities: vec![],
+                        enter_with_counters: vec![],
+                        additional_members: vec![],
+                    });
+                    root.duration = None;
+                    root.sub_ability = Some(Box::new(pump));
+                }
+            }
+        }
+    }
+    // CR 603.3 + CR 611.2c: the attack/block event's creature and the
+    // resolving controller's Zombies are two non-targeted populations. The
+    // current attachment is not reread to identify the event creature.
+    if oracle_text.trim() == "Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nWhenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.\nEquip {3}" {
+        if let Some(trigger) = parsed.triggers.first_mut().filter(|tr| {
+            tr.mode == TriggerMode::AttacksOrBlocks && tr.valid_card == Some(TargetFilter::AttachedTo)
+        }) {
+            if let Some(execute) = trigger.execute.as_mut().filter(|ability| {
+                ability.sub_ability.is_none() && matches!(ability.effect.as_ref(), Effect::Unimplemented { name, description }
+                    if name == "unbound_subject" && description.as_deref() == Some("it and Zombies you control gain deathtouch until end of turn"))
+            }) {
+                let grant = |affected| StaticDefinition::new(StaticMode::Continuous)
+                    .affected(affected)
+                    .modifications(vec![ContinuousModification::AddKeyword { keyword: Keyword::Deathtouch }])
+                    .description("gain deathtouch".into());
+                execute.effect = Box::new(Effect::GenericEffect {
+                    static_abilities: vec![
+                        grant(TargetFilter::TriggeringSource),
+                        grant(TargetFilter::Typed(TypedFilter::new(TypeFilter::Subtype("Zombie".into())).controller(ControllerRef::You))),
+                    ],
+                    duration: Some(Duration::UntilEndOfTurn),
+                    target: None,
+                    end_cost: None,
+                });
+                execute.duration = Some(Duration::UntilEndOfTurn);
+            }
+        }
+    }
+    // CR 105.4 + CR 608.2c + CR 611.2c + CR 702.16: the Radiance
+    // protection grant chooses one color only during resolution. Only the
+    // printed target is selected on announcement; all other creatures sharing
+    // any current color are a non-targeted, resolution-frozen population.
+    if oracle_text.trim() == "Radiance — Choose a color. Target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn." {
+        use crate::types::ability::{SharedQuality, SharedQualityRelation};
+        use crate::types::keywords::ProtectionTarget;
+        if let [root] = parsed.abilities.as_mut_slice() {
+            if let Effect::Choose { choice_type: ChoiceType::Color { .. }, persist, .. } = root.effect.as_mut() {
+                if let Some(grant) = root.sub_ability.as_deref_mut().filter(|node| node.sub_ability.is_none() && node.else_ability.is_none()) {
+                    if matches!(grant.effect.as_ref(), Effect::GenericEffect { static_abilities, target: Some(TargetFilter::Typed(typed)), .. }
+                        if *typed == TypedFilter::creature() && matches!(static_abilities.as_slice(), [definition]
+                            if definition.affected == Some(TargetFilter::ParentTarget)
+                                && matches!(definition.modifications.as_slice(), [ContinuousModification::AddKeyword { keyword: Keyword::Protection(ProtectionTarget::ChosenColor) }]))) {
+                        // Use the existing injected-color resolver binding. The
+                        // current resolution slot is cleared before the next top-level resolution;
+                        // each granted keyword snapshots the concrete color.
+                        *persist = true;
+                        let mut fanout = grant.clone();
+                        if let Effect::GenericEffect { static_abilities, target, .. } = fanout.effect.as_mut() {
+                            *target = None;
+                            static_abilities[0].affected = Some(TargetFilter::Typed(TypedFilter::creature().properties(vec![
+                                FilterProp::SharesQuality { quality: SharedQuality::Color, reference: Some(Box::new(TargetFilter::ParentTarget)), relation: SharedQualityRelation::Shares },
+                                FilterProp::DistinctFrom { reference: Box::new(TargetFilter::ParentTarget) },
+                            ])));
+                        }
+                        fanout.sub_link = SubAbilityLink::SequentialSibling;
+                        grant.sub_ability = Some(Box::new(fanout));
+                    }
+                }
+            }
+        }
+    }
+    // CR 118.12 + CR 500.8: this strictly matched payment-gated compound
+    // resolves untap, then the additional combat. Keep both as children of
+    // the existing optional payment node; declining must execute neither.
+    if oracle_text.trim() == "Double strike, haste\nWhenever this creature attacks, you get {E}{E} (two energy counters), then you may pay eight {E}. If you pay, untap all creatures you control, and after this phase, there is an additional combat phase." {
+        use crate::types::ability::{EffectOutcomeSignal, ExtraPhaseAnchor, ExtraPhaseRecipient};
+        use crate::types::phase::{PhaseGroup, TurnSegment};
+        if let Some(execute) = parsed.triggers.first_mut().and_then(|trigger| trigger.execute.as_mut()) {
+            if let Some(pay) = execute.sub_ability.as_mut().filter(|node| {
+                node.optional && matches!(&*node.effect, Effect::PayCost { .. })
+            }) {
+                if let Some(body) = pay.sub_ability.as_mut().filter(|node| {
+                    matches!(&*node.effect, Effect::Unimplemented { name, description }
+                        if name == "additional_phase" && description.as_deref() == Some("untap all creatures you control, and after this phase, there is an additional combat phase"))
+                }) {
+                    body.effect = Box::new(Effect::SetTapState {
+                        target: TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                        scope: EffectScope::All,
+                        state: TapStateChange::Untap,
+                    });
+                    body.condition = Some(AbilityCondition::EffectOutcome {
+                        signal: EffectOutcomeSignal::OptionalEffectPerformed,
+                    });
+                    let mut extra = AbilityDefinition::new(
+                        AbilityKind::Spell,
+                        Effect::AdditionalPhase {
+                            recipient: ExtraPhaseRecipient::NoPlayer,
+                            segment: TurnSegment::Phase(PhaseGroup::Combat),
+                            after: ExtraPhaseAnchor::ThisPhase { named: None },
+                            followed_by: vec![],
+                            count: QuantityExpr::Fixed { value: 1 },
+                            attacker_restriction: None,
+                        },
+                    );
+                    extra.condition = Some(AbilityCondition::EffectOutcome {
+                        signal: EffectOutcomeSignal::OptionalEffectPerformed,
+                    });
+                    extra.sub_link = SubAbilityLink::SequentialSibling;
+                    body.sub_ability = Some(Box::new(extra));
+                }
+            }
+        }
+    }
+    // This exact compound grammar uses one declared opponent, one untap
+    // population and a simultaneous, reciprocal control instruction. The
+    // ordinary single-subject imperative lowering cannot bind "each ... other".
+    if oracle_text.trim() == "Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn." {
+        let group = crate::types::ability::ChosenGroupId(2147483648);
+        let mut reciprocal = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::ExchangeControl {
+                target_a: TargetFilter::Controller,
+                target_b: TargetFilter::DeclaredPlayer { group },
+            },
+        );
+        reciprocal.duration = Some(Duration::UntilEndOfTurn);
+        reciprocal.sub_link = SubAbilityLink::SequentialSibling;
+        let mut untap = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::SetTapState {
+                target: TargetFilter::Or {
+                    filters: vec![
+                        TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::You)),
+                        TargetFilter::Typed(TypedFilter::creature().controller(ControllerRef::DeclaredPlayer { group })),
+                    ],
+                },
+                scope: EffectScope::All,
+                state: TapStateChange::Untap,
+            },
+        );
+        untap.sub_link = SubAbilityLink::SequentialSibling;
+        untap.sub_ability = Some(Box::new(reciprocal));
+        let mut target = AbilityDefinition::new(
+            AbilityKind::Spell,
+            Effect::TargetOnly { target: TargetFilter::Typed(TypedFilter::default().controller(ControllerRef::Opponent)) },
+        );
+        target.description = Some(oracle_text.trim().to_owned());
+        target.declares_chosen_group = Some(group);
+        target.sub_ability = Some(Box::new(untap));
+        parsed.abilities = vec![target];
+    }
     let mut raw_lowered = capture_stages.then(|| parsed.clone());
     render_granting_self_descriptions(&mut parsed, card_name);
     demote_unbound_delayed_sweeps(&mut parsed);
@@ -12696,6 +13360,7 @@ fn demote_lifetimes_in_cost(cost: &mut AbilityCost) {
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(..)
@@ -13095,6 +13760,7 @@ fn demote_lifetimes_in_effect(effect: &mut Effect) {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -14186,6 +14852,16 @@ fn parse_loyalty_ability_ir(
             self_exile_origin: None,
         });
     let mut ir = parse_ability_ir_with_context(effect_text, AbilityKind::Activated, ctx);
+    // CR 701.20e/a: the exact Calix-class loyalty text first looks at a
+    // private pile, then reveals one optional qualifying card. The previous
+    // fused Dig incorrectly treated the continuation's "reveal" as making
+    // all four public. Arm a narrow typed post-assembly transform, without
+    // changing other look/reveal grammar until separately verified.
+    if effect_text.trim().trim_end_matches('.').eq_ignore_ascii_case(
+        "Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order"
+    ) {
+        ir.root_transforms.push(AbilityRootTransform::RevealOnlyChosenDig);
+    }
     ctx.pending_printed_activation_body = previous_body;
     ir.shell.cost = Some(cost);
     ir.shell.description = Some(description.to_string());
@@ -14348,6 +15024,9 @@ pub(super) fn find_activated_colon(line: &str) -> Option<usize> {
     let colon_pos = find_top_level_colon(line)?;
     let prefix = &line[..colon_pos];
 
+    if is_linked_opponent_exile_activation(prefix, &line[colon_pos + 1..]) {
+        return Some(colon_pos);
+    }
     if cost_prefix_is_activated(prefix) {
         return Some(colon_pos);
     }
@@ -14365,6 +15044,22 @@ pub(super) fn find_activated_colon(line: &str) -> Option<usize> {
     }
 
     None
+}
+
+/// CR 607.2d: admit the exact linked reveal + conditional attacking-you exile
+/// grammar only as a complete activation. Other as-enters linked cards have
+/// different printed readers and are intentionally not widened until their
+/// entry-replacement and response effects are implemented end to end.
+fn is_linked_opponent_exile_activation(cost: &str, body: &str) -> bool {
+    if !cost
+        .trim()
+        .eq_ignore_ascii_case("reveal the player you chose")
+    {
+        return false;
+    }
+    let body = body.trim().trim_end_matches('.');
+    body.eq_ignore_ascii_case("exile target creature that's attacking you if it's controlled by the chosen player")
+        || body.eq_ignore_ascii_case("exile target creature that's attacking you if it's controlled by the chosen player. activate only once")
 }
 
 /// Whether the text preceding a top-level colon reads as an activation cost.
@@ -15080,6 +15775,31 @@ pub(super) fn strip_activated_constraints(text: &str) -> (String, ActivatedConst
                 }
                 None
             };
+
+        // CR 602.5 + CR 506.1: negative timing is the complement of all
+        // five combat steps, not sorcery speed nor "before combat". Restrict
+        // the activation itself, including on opponents' turns, using the
+        // existing typed phase predicate. Only strip a whole trailing sentence.
+        if let Some((prefix_len, _)) = strip_activated_constraint_suffix(
+            &lower,
+            &[
+                "you can't activate this ability during combat",
+                "you cannot activate this ability during combat",
+            ],
+        ) {
+            if is_empty_or_sentence_boundary(&remaining[..prefix_len]) {
+                remaining = remaining[..prefix_len].trim_end_matches(|c: char| c == '.' || c == ',' || c.is_whitespace()).to_string();
+                constraints.restrictions.push(ActivationRestriction::RequiresCondition {
+                    condition: Some(ParsedCondition::Not {
+                        condition: Box::new(ParsedCondition::CurrentPhaseIs {
+                            phases: crate::types::phase::PhaseGroup::Combat.steps().to_vec(),
+                        }),
+                    }),
+                });
+                if remaining.is_empty() { break; }
+                continue;
+            }
+        }
 
         if let Some((prefix_len, suffix_len)) = strip_activated_constraint_suffix(
             &lower,

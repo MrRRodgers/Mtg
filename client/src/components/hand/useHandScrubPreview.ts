@@ -9,8 +9,11 @@ import { HAND_PLAY_THRESHOLD_PX } from "../../game/cardGesture/release.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { hoverOwner, newCardGestureHoldOwner, useUiStore, type MobileHandGesture } from "../../stores/uiStore.ts";
 import { usePreferencesStore } from "../../stores/preferencesStore.ts";
+import { getCanActForWaitingState, getPerspectivePlayerId } from "../../hooks/usePlayerId.ts";
+import { isWatchedCardBack, shouldRenderCardBack } from "../../viewmodel/cardProps.ts";
 
-const HOLD_DELAY_MS = 400;
+// Closed-fan inspection only: board card long-press keeps its own threshold.
+const HOLD_DELAY_MS = 250;
 const PRE_HOLD_MOVE_THRESHOLD_PX = 12;
 // A held finger naturally drifts a few CSS pixels. Require a deliberate lift
 // before replacing the large inspection preview with the movable hand card.
@@ -18,7 +21,15 @@ const HELD_CARD_DRAG_START_PX = 16;
 const VERTICAL_SCRUB_TOLERANCE_PX = 28;
 const RELEASE_CLICK_SUPPRESSION_MS = 750;
 
-function cardAtPoint(container: HTMLElement, x: number, y: number) {
+function cardAtPoint(container: HTMLElement, x: number, y: number, preferredCard?: HTMLElement | null) {
+  // A real visible card under the original press stays its subject even as
+  // a new phase repaints/reflows the fan. It must not be replaced by a neighbor
+  // if it left the hand or became hidden before the hold timer fires.
+  if (preferredCard) {
+    if (!container.contains(preferredCard) || preferredCard.style.visibility === "hidden"
+      || preferredCard.dataset.cardBack !== undefined || preferredCard.closest("[inert]")) return null;
+    return { card: preferredCard, rect: carryFaceRect(preferredCard) };
+  }
   let closest: { card: HTMLElement; rect: DOMRect } | null = null;
   let bestDistance = Infinity;
   for (const card of container.querySelectorAll<HTMLElement>("[data-hand-card][data-object-id]")) {
@@ -44,7 +55,8 @@ function cardAtPoint(container: HTMLElement, x: number, y: number) {
  * - holding activates a non-blocking preview;
  * - horizontal movement while held scrubs across adjacent fanned cards;
  * - dragging a directly castable card above the hand arms release-to-cast;
- * - release elsewhere dismisses the preview without casting.
+ * - a stationary single-card hold becomes a readable modal on release;
+ * - scrubbing/drag release elsewhere dismisses the preview without casting.
  *
  * The fan cards carry no gesture of their own on mobile; their events bubble to
  * this hook's one pointer-captured surface, so the target never moves with them.
@@ -54,6 +66,9 @@ export function useHandScrubPreview(
   enabled: boolean,
   options: {
     onPreviewRelease?: (objectId: number) => void;
+    /** A real mouse/pen hover on another fan card retains its handoff when
+     *  the finger lifts, rather than competing with a new modal. */
+    canPinPreviewOnRelease?: (objectId: number) => boolean;
     isPlayable?: (objectId: number) => boolean;
     canReleaseToCast?: (objectId: number) => boolean;
     /** Returns the submission's settlement when one is sent: the held pose and
@@ -61,7 +76,7 @@ export function useHandScrubPreview(
     onReleaseToCast?: (objectId: number) => Promise<DispatchOutcome | null | void> | void;
   } = {},
 ) {
-  const { isPlayable, canReleaseToCast, onReleaseToCast, onPreviewRelease } = options;
+  const { isPlayable, canReleaseToCast, onReleaseToCast, onPreviewRelease, canPinPreviewOnRelease } = options;
   const inspectObjectSticky = useUiStore((s) => s.inspectObjectSticky);
   const scrubMark = useRef(0);
   const setMobileHandGesture = useUiStore((s) => s.setMobileHandGesture);
@@ -73,8 +88,11 @@ export function useHandScrubPreview(
   const pointerIdRef = useRef<number | null>(null);
   const startRef = useRef({ x: 0, y: 0 });
   const scrubbingRef = useRef(false);
+  const changedCardRef = useRef(false);
+  const interleavedInputRef = useRef(false);
   const activeCardRef = useRef<HTMLElement | null>(null);
   const activeObjectIdRef = useRef<number | null>(null);
+  const pressedObjectIdRef = useRef<number | null>(null);
   const cardGrabOffsetXRef = useRef(0);
   const cardGrabOffsetYRef = useRef(0);
   const sourceOriginRef = useRef({
@@ -151,10 +169,10 @@ export function useHandScrubPreview(
   }, []);
 
   const inspectAtPoint = useCallback(
-    (x: number, y: number, pointerType: string) => {
+    (x: number, y: number, pointerType: string, preferredCard?: HTMLElement | null) => {
       const container = containerRef.current;
       if (!container) return null;
-      const hit = cardAtPoint(container, x, y);
+      const hit = cardAtPoint(container, x, y, preferredCard);
       if (!hit) return activeObjectIdRef.current;
       const { card, rect } = hit;
       if (card === activeCardRef.current) return activeObjectIdRef.current;
@@ -162,6 +180,7 @@ export function useHandScrubPreview(
       const objectId = Number(card.dataset.objectId);
       if (!Number.isFinite(objectId)) return activeObjectIdRef.current;
 
+      if (activeCardRef.current != null) changedCardRef.current = true;
       clearActiveCard();
       card.dataset.handTouchActive = "true";
       activeCardRef.current = card;
@@ -236,6 +255,7 @@ export function useHandScrubPreview(
   const finishScrub = useCallback((
     mode: "release" | "cancel" | "interrupt",
     releasedAbovePlayLine = false,
+    readOnRelease?: string,
   ) => {
     const wasScrubbing = scrubbingRef.current;
     const generation = ++gestureGenerationRef.current;
@@ -247,6 +267,7 @@ export function useHandScrubPreview(
     scrubbingRef.current = false;
     const pointerId = pointerIdRef.current;
     pointerIdRef.current = null;
+    pressedObjectIdRef.current = null;
     holdOwnerRef.current = null;
     // Clear ownership first: our explicit release can itself emit lostpointercapture.
     if (pointerId !== null) {
@@ -255,8 +276,29 @@ export function useHandScrubPreview(
     }
     clearActiveCard();
     if (wasScrubbing) {
-      retireScrubPreview();
-      if (mode === "release" && heldGesture?.phase === "preview") onPreviewRelease?.(heldGesture.objectId);
+      const ui = useUiStore.getState();
+      // Only promote the still-owned, non-drag single-card contact. Another
+      // inspection, a hidden/removed card, a refusal, or a cancelled gesture
+      // must never leave an obsolete full-card preview over the board.
+      const pinned = mode === "release" && readOnRelease !== undefined
+        && heldGesture?.phase === "preview"
+        && ui.touchHoldObjectId === heldGesture.objectId
+        && ui.inspectedObjectId === heldGesture.objectId
+        && ui.deliberateInspection?.mark === scrubMark.current
+        && ui.cardReturnPreviewOwners.size === 0
+        && (canPinPreviewOnRelease?.(heldGesture.objectId) ?? true);
+      if (pinned) {
+        const id = heldGesture.objectId;
+        // A new deliberate request outlives endTouchHold. The distinct source
+        // is still hand-owned for target/prompt dismissal, but intentionally
+        // does not request the moving fan-anchored preview geometry.
+        ui.inspectObjectSticky(id, undefined, "cursor", undefined, "closedHand", hoverOwner(id), readOnRelease);
+        ui.endTouchHold(id);
+        ui.setMobileHandGesture(null);
+      } else {
+        retireScrubPreview();
+        if (mode === "release" && heldGesture?.phase === "preview") onPreviewRelease?.(heldGesture.objectId);
+      }
       if (mode !== "interrupt") {
         suppressClickRef.current = true;
         clearTimeout(suppressResetRef.current ?? undefined);
@@ -334,7 +376,7 @@ export function useHandScrubPreview(
     void pending.then(settle, (error: unknown) => settle({ status: "refused", error }));
   }, [
     clearActiveCard, clearClickSuppression, clearHoldTimer, containerRef, retireScrubPreview,
-    endGlide, onReleaseToCast, onPreviewRelease, releaseHold, setMobileHandGesture,
+    endGlide, onReleaseToCast, onPreviewRelease, canPinPreviewOnRelease, releaseHold, setMobileHandGesture,
   ]);
 
   // An outside dismissal can remove the visual without going through this
@@ -369,6 +411,7 @@ export function useHandScrubPreview(
       if (scrubbingRef.current) retireScrubPreview();
       else setMobileHandGesture(null);
       pointerIdRef.current = null;
+      pressedObjectIdRef.current = null;
       holdOwnerRef.current = null;
       scrubbingRef.current = false;
     };
@@ -388,7 +431,12 @@ export function useHandScrubPreview(
       // A wing or companion card has its own drag: a mouse or pen working one is
       // not a second finger, and leaves the held card shown.
       if (event.pointerType !== "touch" && event.target instanceof Element
-        && event.target.closest("[data-zone-fan-card], [data-companion-fan-card], [data-companion-hold-patch]")) return;
+        && event.target.closest("[data-zone-fan-card], [data-companion-fan-card], [data-companion-hold-patch]")) {
+        // Keep the existing held view while that independent pointer works
+        // the wing, but don't open a new modal on its eventual handoff.
+        interleavedInputRef.current = true;
+        return;
+      }
       finishScrub("cancel");
     };
     // Capture is best-effort. An up/cancel routed outside the hand must
@@ -431,7 +479,31 @@ export function useHandScrubPreview(
         || next.adapter !== prev.adapter
       ) {
         invalidateScrub();
-      } else if (next.waitingFor !== prev.waitingFor) {
+        if (useUiStore.getState().previewSource === "closedHand") useUiStore.getState().dismissPreview();
+        return;
+      }
+      const ui = useUiStore.getState();
+      const pinned = ui.previewSource === "closedHand";
+      if (pointerIdRef.current === null && !pinned) return;
+      // WaitingFor objects are replaced on every engine priority/phase answer,
+      // including an opponent's in-flight action. Reading one's still-visible
+      // hand card is not a decision on that stale priority window.
+      const blockingPrompt = next.waitingFor?.type === "GameOver"
+        || (next.waitingFor != null && next.waitingFor.type !== "Priority" && getCanActForWaitingState());
+      const id = activeObjectIdRef.current ?? pressedObjectIdRef.current
+        ?? (pinned ? ui.inspectedObjectId : null);
+      const state = next.gameState;
+      const object = id == null ? undefined : state?.objects[id];
+      const lostReadableCard = (prev.gameState != null && state == null)
+        || (state != null && id != null && (!object || object.zone !== "Hand"
+          || !state.players[getPerspectivePlayerId()]?.hand.includes(id)
+          || isWatchedCardBack(object, next.gameMode) || shouldRenderCardBack(object)));
+      if (blockingPrompt || lostReadableCard) {
+        cancelScrub();
+        if (pinned) ui.dismissPreview();
+      } else if (next.waitingFor !== prev.waitingFor && draggingCardRef.current) {
+        // An already-armed play belongs to its old legal-action decision.
+        // Retire the drag, never reinterpret it against a newer priority.
         cancelScrub();
       }
     });
@@ -510,6 +582,12 @@ export function useHandScrubPreview(
       holdOwnerRef.current = owner;
       pointerIdRef.current = event.pointerId;
       startRef.current = { x: event.clientX, y: event.clientY };
+      changedCardRef.current = false;
+      interleavedInputRef.current = false;
+      const pressedCard = event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-hand-card][data-object-id]") : null;
+      const pressedId = Number(pressedCard?.dataset.objectId);
+      pressedObjectIdRef.current = Number.isFinite(pressedId) ? pressedId : null;
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch {
@@ -522,7 +600,7 @@ export function useHandScrubPreview(
         timerRef.current = null;
         // The card is acquired at the normal hold boundary even while a refusal holds previews
         // back; only the preview's visibility waits (see inspectAtPoint).
-        const objectId = inspectAtPoint(x, y, pointerType);
+        const objectId = inspectAtPoint(x, y, pointerType, pressedCard);
         scrubbingRef.current = objectId != null;
         if (objectId != null) {
           acquireHold(owner);
@@ -583,7 +661,14 @@ export function useHandScrubPreview(
       const objectId = activeObjectIdRef.current;
       const releasedAbovePlayLine = scrubbingRef.current && draggingCardRef.current
         && objectId != null && updateGesture(objectId, event.clientX, event.clientY, "drag") === true;
-      finishScrub("release", releasedAbovePlayLine);
+      // A slight natural drift is fine; a scrub (even if it returns to the
+      // first card) or an upward carry retains its original release behavior.
+      const dx = event.clientX - startRef.current.x;
+      const dy = event.clientY - startRef.current.y;
+      const readOnRelease = scrubbingRef.current && !draggingCardRef.current
+        && !changedCardRef.current && !interleavedInputRef.current && activeCardRef.current?.isConnected
+        && dx * dx + dy * dy <= PRE_HOLD_MOVE_THRESHOLD_PX * PRE_HOLD_MOVE_THRESHOLD_PX;
+      finishScrub("release", releasedAbovePlayLine, readOnRelease ? event.pointerType : undefined);
     },
     [finishScrub, updateGesture],
   );

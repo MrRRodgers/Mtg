@@ -1103,6 +1103,17 @@ fn perpetual_keywords(
         }))
 }
 
+/// Private choice identity, never copied as a public characteristic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretLinkedOpponentChoice {
+    pub chooser: PlayerId,
+    pub opponent: PlayerId,
+    pub incarnation: u64,
+    /// CR 607.5: only the original linked characteristic ability set can spend this choice.
+    #[serde(default)]
+    pub characteristic_set: CharacteristicSetRef,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameObject {
     pub id: ObjectId,
@@ -1607,6 +1618,9 @@ pub struct GameObject {
     // and returns is a new object that was not discarded).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discarded_turn: Option<u32>,
+    /// CR 701.17a: actual mill arrival in this graveyard, cleared on any real zone change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milled_turn: Option<u32>,
 
     /// CR 302.6: Summoning-sickness state flag. True when this permanent has
     /// NOT been continuously under its controller's control since that player's
@@ -2027,6 +2041,33 @@ pub struct GameObject {
         skip_serializing_if = "LinkedColor::is_legacy"
     )]
     pub linked_color: LinkedColor,
+
+    /// CR 607.2d + CR 400.7: a hidden opponent choice belongs to the exact
+    /// battlefield incarnation and to the actual player who made it.
+    /// It is not a public ChosenAttribute and is intentionally absent from LKI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_linked_opponent: Option<SecretLinkedOpponentChoice>,
+    /// Keep each repeated choice private until its original chooser pays the
+    /// linked activation cost. Commander Table's selected house rule reveals
+    /// all their choices for the exact linked set, never another chooser's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_secret_linked_opponents: Vec<SecretLinkedOpponentChoice>,
+    /// Public fact: the duplicated trigger occurred. The repeat interaction
+    /// uses Commander Table's explicitly labeled house rule, not official CR.
+    #[serde(
+        default,
+        alias = "linked_opponent_multiple_choices_unsupported",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub linked_opponent_house_rule_applies: bool,
+    /// Publicly revealed linked choice, displayed without feeding unrelated
+    /// generic SourceChosenPlayer rules. The activation owns its own snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealed_linked_opponent: Option<SecretLinkedOpponentChoice>,
+    /// Additional linked choices actually revealed as part of the same paid
+    /// activation. Public, and never a generic chosen attribute.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_revealed_linked_opponents: Vec<SecretLinkedOpponentChoice>,
 
     /// CR 702.106a / CR 702.106f: Secretly chosen card names for face-down
     /// hidden-agenda / double-agenda conspiracies in the command zone.
@@ -2514,6 +2555,7 @@ fn _gameobject_partition_is_total(o: &GameObject) {
         incarnation: _,
         entered_battlefield_turn: _,
         discarded_turn: _,
+        milled_turn: _,
         summoning_sick: _,
         echo_due: _,
         cast_variant_paid: _,
@@ -2576,6 +2618,11 @@ fn _gameobject_partition_is_total(o: &GameObject) {
         chosen_attributes: _,
         linked_color: _,
         secret_chosen_names: _,
+        secret_linked_opponent: _,
+        additional_secret_linked_opponents: _,
+        linked_opponent_house_rule_applies: _,
+        revealed_linked_opponent: _,
+        additional_revealed_linked_opponents: _,
         goaded_by: _,
         detained_by: _,
         is_suspected: _,
@@ -4381,6 +4428,7 @@ impl GameObject {
             incarnation: 0,
             entered_battlefield_turn: None,
             discarded_turn: None,
+            milled_turn: None,
             summoning_sick: false,
             echo_due: false,
             cast_variant_paid: None,
@@ -4440,6 +4488,11 @@ impl GameObject {
             chosen_attributes: Vec::new(),
             linked_color: LinkedColor::Undefined,
             secret_chosen_names: Vec::new(),
+            secret_linked_opponent: None,
+            additional_secret_linked_opponents: Vec::new(),
+            linked_opponent_house_rule_applies: false,
+            revealed_linked_opponent: None,
+            additional_revealed_linked_opponents: Vec::new(),
             goaded_by: std::collections::HashSet::new(),
             detained_by: std::collections::HashSet::new(),
             is_suspected: false,
@@ -4739,6 +4792,11 @@ impl GameObject {
         self.paired_with = None;
         self.pair_controller = None;
         self.chosen_attributes.clear();
+        self.secret_linked_opponent = None;
+        self.additional_secret_linked_opponents.clear();
+        self.linked_opponent_house_rule_applies = false;
+        self.revealed_linked_opponent = None;
+        self.additional_revealed_linked_opponents.clear();
         self.linked_color = LinkedColor::Undefined;
         self.cast_variant_paid = None;
         // CR 400.7d: the cast-cost-paid object (e.g. the emerge-sacrificed

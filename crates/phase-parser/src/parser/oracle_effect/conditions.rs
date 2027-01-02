@@ -52,7 +52,7 @@ use crate::types::ability::{
     CoinFlipFilter, CoinFlipResult, Comparator, ControllerRef, CostCategory, CountScope,
     DamageChannel, DieResultFilter, DieResultTally, DigSource, Duration, Effect,
     EffectOutcomeSignal, FilterProp, GuessOutcome, LibraryPosition, ObjectProperty, ObjectScope,
-    ParsedCondition, PlayerScope, PtStat, PtValueScope, QuantityExpr, QuantityRef, SharedQuality,
+    Parity, ParitySource, ParsedCondition, PlayerScope, PtStat, PtValueScope, QuantityExpr, QuantityRef, SharedQuality,
     SpentColor, StaticCondition, TargetChoiceTiming, TargetFilter, TargetSelectionMode, TypeFilter,
     TypedFilter,
 };
@@ -4614,6 +4614,37 @@ pub(super) fn try_parse_type_setting(text: &str) -> Option<AbilityDefinition> {
         .ok()?;
 
     let type_name = type_name.trim();
+    // CR 205.1a and CR 611.2e: the returned object is a Spirit Detective,
+    // not its former creature types. Replace the creature subtype set,
+    // preserving all other card characteristics, at the entry itself.
+    // The exact subtype descriptor is conservative: no arbitrary untyped
+    // words are accepted as creature subtypes.
+    if type_name == "spirit detective" {
+        use crate::types::ability::{ContinuousModification, StaticDefinition};
+        use crate::types::card_type::SubtypeSet;
+        let effect = Effect::GenericEffect {
+            static_abilities: vec![StaticDefinition::continuous()
+                .affected(TargetFilter::SelfRef)
+                .modifications(vec![
+                    ContinuousModification::RemoveAllSubtypes {
+                        set: SubtypeSet::Creature,
+                    },
+                    ContinuousModification::AddSubtype {
+                        subtype: "Spirit".to_string(),
+                    },
+                    ContinuousModification::AddSubtype {
+                        subtype: "Detective".to_string(),
+                    },
+                ])],
+            duration: Some(Duration::UntilHostLeavesPlay),
+            target: None,
+            end_cost: None,
+        };
+        return Some(
+            AbilityDefinition::new(AbilityKind::Spell, effect)
+                .duration(Duration::UntilHostLeavesPlay),
+        );
+    }
     let capitalized = format!("{}{}", type_name[..1].to_uppercase(), &type_name[1..]);
     CoreType::from_str(&capitalized).ok()?;
 
@@ -5152,6 +5183,9 @@ pub(super) enum CounterConditionalContext {
     /// for every trigger whose head does not prove a zone change.
     TriggerBody {
         zone_change: TriggerZoneChangeProvenance,
+        // A singular demonstrative whose event-established referent is the
+        // permanent that caused this trigger, not a new target.
+        event_permanent: bool,
     },
 }
 
@@ -5160,6 +5194,16 @@ impl CounterConditionalContext {
     /// demonstrative ("that creature has …") subject set.
     pub(super) fn in_trigger(&self) -> bool {
         matches!(self, Self::TriggerBody { .. })
+    }
+
+    fn names_event_permanent(&self) -> bool {
+        matches!(
+            self,
+            Self::TriggerBody {
+                event_permanent: true,
+                ..
+            }
+        )
     }
 
     /// The enclosing trigger head's proven `(origin, destination)` pair, or
@@ -5178,6 +5222,11 @@ impl CounterConditionalContext {
         if ctx.in_trigger {
             Self::TriggerBody {
                 zone_change: ctx.trigger_zone_change.clone(),
+                event_permanent: ctx.chain_declared_object_target.is_none()
+                    && matches!(
+                        ctx.demonstrative_object_ref.as_deref(),
+                        Some(crate::parser::oracle_ir::context::DemonstrativeObjectPin::EventPermanent)
+                    ),
             }
         } else {
             Self::OutsideTrigger
@@ -5196,6 +5245,7 @@ impl CounterConditionalContext {
     pub(super) fn in_trigger_zone_change(origin: Zone, destination: Zone) -> Self {
         Self::TriggerBody {
             zone_change: TriggerZoneChangeProvenance::established(origin, destination),
+            event_permanent: false,
         }
     }
 }
@@ -5438,7 +5488,12 @@ pub(super) fn strip_counter_conditional(
     // radius is empty in practice; a regression would surface as a THIRD card's
     // `card-data.json` entry changing (see the card-data diff-scope check).
     let mut subjects: Vec<(&str, ObjectScope)> = vec![(" if it has ", ObjectScope::Source)];
-    if !in_trigger {
+    if ctx.names_event_permanent() {
+        // CR 608.2k: the printed demonstrative names the event object, which
+        // in a damage-to-player trigger is the actual dealing creature.
+        subjects.push((" if that creature has ", ObjectScope::EventSource));
+        subjects.push((" if that permanent has ", ObjectScope::EventSource));
+    } else if !in_trigger {
         subjects.push((" if that creature has ", ObjectScope::Target));
         subjects.push((" if that permanent has ", ObjectScope::Target));
         subjects.push((" if that card has ", ObjectScope::Target));
@@ -5508,6 +5563,30 @@ pub(super) fn strip_mana_value_conditional(text: &str) -> (Option<AbilityConditi
                 tail[consumed..].to_string(),
             );
         }
+    }
+
+    // CR 202.3 + CR 608.2c: a trailing odd/even mana-value predicate
+    // qualifies the previous referent, not the source of the instruction.
+    // In a reveal-then-cast chain (Yennett), this is the revealed card.
+    let (parity, remainder) = strip_trailing_target_referent(text, |input| {
+        let (rest, _) = tag("its mana value is ").parse(input)?;
+        let (rest, parity) = alt((
+            value(Parity::Odd, tag("odd")),
+            value(Parity::Even, tag("even")),
+        ))
+        .parse(rest)?;
+        let filter = TargetFilter::Typed(TypedFilter::default().properties(vec![
+            FilterProp::ManaValueParity {
+                parity: ParitySource::Fixed(parity),
+            },
+        ]));
+        Ok((
+            rest,
+            ReferentClause::filter(filter, ReferentPolarity::Affirmative, ReferentTense::Present),
+        ))
+    });
+    if parity.is_some() {
+        return (parity, remainder);
     }
 
     // Suffix position: "[effect] if its mana value was N or less/greater" / "[effect] if it
@@ -6110,6 +6189,68 @@ pub(super) fn strip_routed_suffix_conditional(
     };
 
     let condition_text = lower[if_pos + " if ".len()..].trim_end_matches('.').trim();
+    // CR 603.4 + CR 608.2h: a post-effect guard is checked on resolution,
+    // so the end-step trigger exists even before a qualifying action occurs.
+    if ctx.in_trigger && condition_text == "you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn" {
+        return (general(AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn), text[..if_pos].trim().to_string());
+    }
+
+    // CR 202.3 + CR 701.9c + CR 608.2c: read the exact completed
+    // coordinated discard, requiring a known controller-owned discard.
+    if ctx.in_trigger
+        && condition_text == "you discarded the card with the greatest mana value among those cards or tied for greatest"
+    {
+        use crate::types::ability::{
+            AggregateFunction, CardTypeSetSource, PlayerFilter, PropertyAggregate,
+            ThisWayCause, TrackedAnaphorSource,
+        };
+        let coordinated = PlayerFilter::AnyOf {
+            filters: vec![PlayerFilter::Controller, PlayerFilter::DefendingPlayer],
+        };
+        let proven_discard = preceding.last().is_some_and(|prior| {
+            matches!(&prior.parsed.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 },
+                target: TargetFilter::ScopedPlayer, .. })
+                && prior.player_scope.as_ref() == Some(&coordinated)
+                && prior.parsed.sub_ability.as_deref().is_some_and(|discard| {
+                    matches!(&*discard.effect, Effect::Discard {
+                        count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::ScopedPlayer,
+                        selection, filter: None, unless_filter: None, ..
+                    } if selection.is_chosen())
+                        && discard.player_scope.as_ref() == Some(&coordinated)
+                        && discard.sub_ability.is_none()
+                })
+        });
+        if proven_discard {
+            let own = TargetFilter::Typed(TypedFilter::card().properties(vec![
+                FilterProp::Owned { controller: ControllerRef::You },
+            ]));
+            let max_of = |filter| QuantityExpr::Ref {
+                qty: QuantityRef::PropertyAggregate(PropertyAggregate::new(
+                    AggregateFunction::Max, ObjectProperty::ManaValue,
+                    CardTypeSetSource::TrackedSet {
+                        set: TrackedAnaphorSource::ChainSet,
+                        caused_by: Some(ThisWayCause::Discarded), filter,
+                    },
+                ).expect("discard receipt supports mana value")),
+            };
+            return (
+                general(AbilityCondition::And { conditions: vec![
+                    AbilityCondition::QuantityCheck {
+                        lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+                            filter: Box::new(own.clone()),
+                            caused_by: Some(ThisWayCause::Discarded), destination: None,
+                        }},
+                        comparator: Comparator::GE,
+                        rhs: QuantityExpr::Fixed { value: 1 },
+                    },
+                    AbilityCondition::QuantityCheck {
+                        lhs: max_of(Some(own)), comparator: Comparator::GE, rhs: max_of(None),
+                    },
+                ]}),
+                text[..if_pos].trim().to_owned(),
+            );
+        }
+    }
     if reveal_performance_condition(condition_text) {
         if !super::optional_reveal_of_peek(preceding) {
             return (None, text.to_owned());
@@ -7153,6 +7294,7 @@ pub(super) fn reads_cast_time_snapshot(condition: &AbilityCondition) -> bool {
         | AbilityCondition::ZoneChangeObjectMatchesFilter { .. }
         | AbilityCondition::ControllerControlsMatching { .. }
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::ZoneChangedThisWay { .. }
         | AbilityCondition::CostPaidObjectMatchesFilter { .. }
@@ -9052,6 +9194,7 @@ pub(crate) fn static_condition_to_ability_condition(
         // (`AbilityCondition`) equivalent — lowering returns `None`.
         | StaticCondition::RecipientAttackingOwnerTarget { .. }
         | StaticCondition::SourceInZone { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::DefendingPlayerControls { .. }
         | StaticCondition::SourceIsBlocked
         | StaticCondition::SourceIsEquipped
@@ -9203,6 +9346,7 @@ fn source_zone_ability_condition(sc: &StaticCondition) -> Option<AbilityConditio
         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
         | StaticCondition::PlayerAttackedPlayer { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::Unrecognized { .. }
@@ -9424,6 +9568,7 @@ pub fn ability_condition_to_static_condition(ac: &AbilityCondition) -> Option<St
         | AbilityCondition::HasEnduringStory
         | AbilityCondition::IsRingBearer
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::SourceIsTapped
         | AbilityCondition::SourceMatchesFilter { .. }
@@ -10246,6 +10391,17 @@ fn try_unrouted_nom_condition_tail(text: &str, ctx: &mut ParseContext) -> Option
     {
         return Some(AbilityCondition::Not {
             condition: Box::new(AbilityCondition::effect_performed()),
+        });
+    }
+
+    // A failed named choice has no zone-change event; use the resolution
+    // mandatory-impossible signal, not the generic zone-change condition.
+    if matches!(
+        lower.trim().trim_end_matches('.'),
+        "you can't choose an opponent this way" | "you cannot choose an opponent this way"
+    ) {
+        return Some(AbilityCondition::Not {
+            condition: Box::new(AbilityCondition::current_scope_succeeded()),
         });
     }
 
@@ -12323,6 +12479,14 @@ fn parse_nth_resolution_clause(
     input: &str,
 ) -> OracleResult<'_, (AbilityUseTally, Comparator, u32)> {
     let (rest, _) = alt((tag("this is the "), tag("it's the "), tag("it is the "))).parse(input)?;
+    // CR 608.2c: the inclusive first/second-resolution range is printed by
+    // Rose Room Treasurer. Since resolution counts include the currently
+    // resolving ability, the reachable tally starts at one.
+    if let Some(rest) =
+        rest.strip_prefix("first or second time this ability has resolved this turn")
+    {
+        return Ok((rest, (AbilityUseTally::Resolved, Comparator::LE, 2)));
+    }
     let (rest, n) = parse_ordinal_word(rest)?;
     let (rest, _) = tag(" time").parse(rest)?;
     let (rest, _) = opt(tag(" this ability has resolved this turn")).parse(rest)?;

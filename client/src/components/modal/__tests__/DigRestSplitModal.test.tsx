@@ -135,6 +135,24 @@ describe("DigRestSplitModal keyboard/button reordering", () => {
     expect(submittedArrangement()).toEqual([41, 43, 42]);
   });
 
+  it("orders a bottom-only remainder without misleading top-pile instructions", () => {
+    mount({
+      player: 0,
+      library_owner: 0,
+      cards: [41, 42, 43],
+      top_count: 0,
+      bottom_count: 3,
+      scope: "partition_and_order",
+      source_id: 99,
+    });
+    expect(screen.getByText("Order the rest on the bottom")).toBeInTheDocument();
+    expect(screen.getByText(/Put 3 cards on the bottom of your library, in any order/i)).toBeInTheDocument();
+    expect(screen.queryByText(/go on top of your library/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move Cosmo at position 3 earlier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Cosmo at position 2 earlier" }));
+    expect(submittedArrangement()).toEqual([43, 41, 42]);
+  });
+
   // NON-BLOCKING 2: the bottom-pile count in the subtitle is engine-supplied,
   // not derived from `cards.length - top_count` in the component.
   it("renders the engine-supplied bottom count rather than deriving one", () => {

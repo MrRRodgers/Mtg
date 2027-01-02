@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
+import { MemoryRouter, Navigate, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
 
 import i18n from "../../i18n";
 import germanMenu from "../../i18n/locales/de/menu.json";
@@ -14,6 +14,7 @@ import { loadActiveGame, saveActiveGame } from "../../stores/gameStore";
 import { usePreferencesStore } from "../../stores/preferencesStore";
 import { UNDECLARED_COMBO } from "../../types/bracketEstimate";
 import { MyDecksPage } from "../MyDecksPage";
+import { detectAndParseDeck } from "../../services/deckParser";
 
 const mocks = vi.hoisted(() => ({
   formatGate: vi.fn(),
@@ -109,13 +110,14 @@ function GameRoute() {
   return <div data-testid="game-route">{JSON.stringify(useLocation().state)}</div>;
 }
 
-function renderAt(hash: string, { strict = false } = {}) {
+function renderAt(hash: string, { strict = false, path = "/my-decks" } = {}) {
   const tree = (
-    <MemoryRouter initialEntries={[`/my-decks${hash}`]}>
+    <MemoryRouter initialEntries={[`${path}${hash}`]}>
       <LocationProbe />
       <NavigateProbe />
       <Routes>
         <Route path="/my-decks" element={<MyDecksPage />} />
+        <Route path="/jaws" element={<Navigate to="/my-decks" replace />} />
         <Route path="/game/:id" element={<GameRoute />} />
       </Routes>
     </MemoryRouter>
@@ -151,6 +153,29 @@ describe("MyDecksPage import link", () => {
   afterEach(async () => {
     cleanup();
     await i18n.changeLanguage("en");
+  });
+
+  it("retired public practice URL redirects to the personal deck library without launching or changing saved decks", async () => {
+    renderAt("", { path: "/jaws" });
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/my-decks\|$/));
+    expect(screen.getByRole("button", { name: "Create New" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /practice deck/i })).toBeNull();
+    expect(screen.queryByPlaceholderText(/Paste deck list here/i)).toBeNull();
+    expect(launchAiGame).not.toHaveBeenCalled();
+    expect(storedDeckKeys()).toEqual(seededKeys);
+    expect(localStorage.getItem(ACTIVE_DECK_KEY)).toBe("Other Deck");
+  });
+
+  it("still accepts a player-supplied Commander list of exactly 100 cards without saving", async () => {
+    const list = "Name: Player deck\nCommander\n1 Isamaru, Hound of Konda\nDeck\n99 Plains";
+    const parsed = detectAndParseDeck(list);
+    expect(parsed.commander).toEqual(["Isamaru, Hound of Konda"]);
+    expect(parsed.main.reduce((count, entry) => count + entry.count, 0)).toBe(99);
+    renderAt(`#import=${encodeURIComponent(list)}&play=ai&format=Commander&start=now`);
+    const state = await routeState();
+    expect(loadActiveGame()?.formatConfig?.format).toBe("Commander");
+    expect(state.launchDeck.parsedDeck.commander).toEqual(["Isamaru, Hound of Konda"]);
+    expect(storedDeckKeys()).toEqual(seededKeys);
   });
 
   it("opens the prefilled import dialog once and clears the hash", async () => {

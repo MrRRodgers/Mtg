@@ -700,6 +700,7 @@ fn scan_target_selection_constraint(c: &TargetSelectionConstraint, mode: ScanMod
         TargetSelectionConstraint::DifferentTargetPlayers => Axes::NONE,
         TargetSelectionConstraint::ObjectControllers { relation: _ } => Axes::NONE,
         TargetSelectionConstraint::SameZoneOwner { zone: _ } => Axes::NONE,
+        TargetSelectionConstraint::ControllerOwnsZone { .. } => Axes::NONE,
         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => Axes::NONE,
         TargetSelectionConstraint::Total {
             property,
@@ -1560,7 +1561,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             visibility: _,
         } => {
             let subject = match subject {
-                VoteSubject::Named => Axes::NONE,
+                VoteSubject::Named | VoteSubject::OtherPlayers => Axes::NONE,
                 VoteSubject::Objects {
                     candidate_filter,
                     outcome_template,
@@ -1650,6 +1651,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             source_filter,
             count,
             extra_keywords,
+            attachment_hosts,
             additional_modifications,
             enters_attacking: _,
             attack_destination,
@@ -1671,6 +1673,14 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
                         mode,
                     ));
                 }
+                if let Some(filter) = attachment_hosts {
+                    acc = acc.or(scan_target_filter(
+                        filter,
+                        FilterReadContext::LiveBoardCensus,
+                        mode,
+                    ));
+                }
+
                 acc = acc.or(scan_quantity_expr(count, mode));
                 for kw in extra_keywords {
                     acc = acc.or(scan_keyword(kw, mode));
@@ -2006,6 +2016,7 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             // Source zones, reveal flag and the destination split (zones + fixed
             // count/tap selector) are leaf values.
             source_zones: _,
+            zone_selection: _,
             filter,
             count,
             reveal: _,
@@ -2927,7 +2938,8 @@ fn scan_effect(x: &Effect, mode: ScanMode) -> Axes<'_> {
             acc = acc.or(scan_target_filter(target, target_ctx, mode));
             acc
         }
-        Effect::ExchangeControl { target_a, target_b } => {
+        Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b } => {
             let mut acc = Axes::NONE;
             acc = acc.or(scan_target_filter(target_a, target_ctx, mode));
             acc = acc.or(scan_target_filter(target_b, target_ctx, mode));
@@ -3518,6 +3530,7 @@ fn scan_choice_type(choice: &ChoiceType, mode: ScanMode) -> Axes<'_> {
         | ChoiceType::CardPredicate { options: _ }
         | ChoiceType::CardPredicateGuess { options: _ }
         | ChoiceType::Player { distinctness: _ }
+        | ChoiceType::SecretLinkedOpponent
         | ChoiceType::TwoColors
         | ChoiceType::Word
         | ChoiceType::Artist
@@ -3786,6 +3799,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             ));
             acc
         }
+        QuantityRef::AllPlayerAndPermanentCounters => Axes::CONSERVATIVE,
         QuantityRef::PlayerCounter { scope, kind: _ } => {
             let mut acc = Axes {
                 event: false,
@@ -4556,7 +4570,8 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             | CastManaSpentMetric::OfColor { color: _ } => Axes::CONSERVATIVE,
         },
         QuantityRef::ColorsInCommandersColorIdentity => Axes::NONE,
-        QuantityRef::CommanderCastFromCommandZoneCount => Axes::NONE,
+        QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => Axes::NONE,
         QuantityRef::CommanderManaValue { owner, zones: _ } => {
             // CR 903.3d / CR 903.3e: the owner axis is the scanned
             // `ControllerRef`; `zones` widens the census extent, not its axis
@@ -4638,6 +4653,7 @@ fn scan_quantity_ref(x: &QuantityRef, mode: ScanMode) -> Axes<'_> {
             acc
         }
         QuantityRef::VoteCount { choice_index: _ } => Axes::NONE,
+        QuantityRef::DieResultAtIndex { .. } => Axes::NONE,
         QuantityRef::DieResultCount {
             filter: _,
             tally: _,
@@ -4984,7 +5000,8 @@ fn scan_ability_condition(x: &AbilityCondition, mode: ScanMode) -> Axes<'_> {
             acc = acc.or(scan_player_scope(defender));
             acc
         }
-        AbilityCondition::SpellCastWithVariantThisTurn { variant: _ } => Axes {
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
+        | AbilityCondition::SpellCastWithVariantThisTurn { variant: _ } => Axes {
             event: false,
             sibling: SiblingReads::None,
             projected: true,
@@ -6692,7 +6709,9 @@ fn scan_duration(x: &Duration, mode: ScanMode) -> Axes<'_> {
         // CR 611.2b + CR 702.26f: presence-bound sibling, likewise payload-free.
         Duration::WhileHostOnBattlefield => Axes::NONE,
         Duration::UntilSourceExilesAnotherCard => Axes::NONE,
-        Duration::UntilOpponentBecomesMonarch => Axes::NONE,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => {
+            Axes::NONE
+        }
         // CR 611.2a: the event is a trigger description, scanned as the
         // `WhenNextEvent` delayed-trigger payload is.
         Duration::UntilEvent { event } => {
@@ -6814,6 +6833,12 @@ fn scan_static_condition(x: &StaticCondition, mode: ScanMode) -> Axes<'_> {
         // CR 122.1f: the poison predicate reads the scoped player's poison
         // total, a projected player resource — same axes as the
         // `TriggerCondition::IsPoisoned` sibling.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            scan_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE).or(Axes {
+                projected: true,
+                ..Axes::NONE
+            })
+        }
         StaticCondition::PlayerIsPoisoned { player } => scan_player_scope(player).or(Axes {
             projected: true,
             ..Axes::NONE
@@ -7083,6 +7108,7 @@ fn scan_filter_prop(x: &FilterProp, mode: ScanMode) -> Axes<'_> {
         | FilterProp::InAnyZone { .. }
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::FaceDown
@@ -7090,6 +7116,7 @@ fn scan_filter_prop(x: &FilterProp, mode: ScanMode) -> Axes<'_> {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -7601,7 +7628,8 @@ fn scan_replacement_condition(x: &ReplacementCondition, mode: ScanMode) -> Axes<
         // CR 614.16: reads only the event's own `CounterCause` (carried on the
         // placement) — event-scoped like `EffectCausedDiscard`'s flag, no board
         // census and no projected player resource.
-        ReplacementCondition::EffectCausedPlacement => Axes::NONE,
+        ReplacementCondition::EffectCausedPlacement
+        | ReplacementCondition::LifeLossFromRadiation => Axes::NONE,
         // CR 614.1a: reads only the event's own placement origin — event-scoped like EffectCausedPlacement, no board census and no projected player resource.
         ReplacementCondition::PlacementByTaggedAbility { tag: _ } => Axes::NONE,
         ReplacementCondition::OnlyExtraTurn => Axes::NONE,
@@ -8047,6 +8075,7 @@ pub(crate) fn ability_reads_event_target(ability: &ResolvedAbility) -> bool {
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -8530,6 +8559,7 @@ pub(crate) fn quantity_ref_references_projected_resource(qty: &QuantityRef) -> b
 fn scan_ability_cost(cost: &AbilityCost, mode: ScanMode) -> Axes<'_> {
     use crate::types::ability::{SacrificeCost, SacrificeRequirement, TapCreaturesRequirement};
     match cost {
+        AbilityCost::RevealChosenOpponent => Axes::CONSERVATIVE,
         AbilityCost::ManaDynamic {
             quantity,
             printed: _,
@@ -8582,6 +8612,7 @@ fn scan_ability_cost(cost: &AbilityCost, mode: ScanMode) -> Axes<'_> {
             // enums and scalars.
             match requirement {
                 SacrificeRequirement::ObjectCount { bounds: _ }
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Variable
                 | SacrificeRequirement::Aggregate {
                     stat: _,
@@ -11391,6 +11422,7 @@ fn effect_target_ctx(e: &Effect, mode: ScanMode) -> FilterReadContext {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -11817,6 +11849,7 @@ fn effect_census_role(e: &Effect) -> CensusRole {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -12138,6 +12171,7 @@ pub(crate) fn static_condition_comparators(
             minimum,
             maximum,
         } => source_counters(out, counters, *minimum, *maximum),
+        StaticCondition::DefendingPlayerHasRadCounter => out.push(ComparatorRead::Unstated),
         StaticCondition::PlayerIsPoisoned { player } => poisoned(out, player),
         StaticCondition::And { conditions } | StaticCondition::Or { conditions } => {
             for condition in conditions {
@@ -12413,6 +12447,7 @@ fn ability_condition_comparators(condition: &AbilityCondition, out: &mut Vec<Com
         | AbilityCondition::ControllerControlledMatchingAsCast { .. }
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
@@ -12530,6 +12565,7 @@ fn replacement_condition_comparators(
         | ReplacementCondition::DealtDamageThisTurnBySource { .. }
         | ReplacementCondition::EventSourceControlledBy { .. }
         | ReplacementCondition::EffectCausedDiscard
+        | ReplacementCondition::LifeLossFromRadiation
         | ReplacementCondition::EffectCausedPlacement
         | ReplacementCondition::PlacementByTaggedAbility { .. }
         | ReplacementCondition::OnlyExtraTurn
@@ -14226,6 +14262,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -14288,6 +14325,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -18322,6 +18360,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         }
     }

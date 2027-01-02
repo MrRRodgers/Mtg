@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { carryFaceRect, springAtSpeed } from "../../animation/cardCarry.ts";
 import { SLIM_HAND_SPRING } from "../hand/handFanPresentation.ts";
 
-import type { AttackTarget, CardPrinting, ChosenAttribute, GameObject, Keyword, ManaCost, PlayerId, Zone } from "../../adapter/types.ts";
+import type { AttackTarget, CardPrinting, CounterRowView, ChosenAttribute, GameObject, Keyword, KeywordView, ManaCost, PermanentStatusView, PlayerId, Zone } from "../../adapter/types.ts";
 import { ABILITY_BLOCK_REASON_KEY } from "../../viewmodel/abilityBlockReason.ts";
 import { collectObjectActions } from "../../viewmodel/cardActionChoice.ts";
 import { abilityLabel, loyaltyBadge, spellCostDisplay, stripLoyaltyCostPrefix } from "../../viewmodel/costLabel.ts";
@@ -54,6 +54,7 @@ import { ReportCardButton, type CardReportContext } from "./ReportCardButton.tsx
 import { GameplayTooltip } from "../ui/GameplayTooltip.tsx";
 import { LoyaltyBadge } from "../ui/LoyaltyBadge.tsx";
 import { CounterTooltip } from "../ui/CounterTooltip.tsx";
+import { BattlefieldPreviewStatusRail } from "./BattlefieldPreviewStatusRail.tsx";
 import { computePTDisplay, formatCounterType, formatTypeLine, toRoman } from "../../viewmodel/cardProps.ts";
 import {
   compareKeywords,
@@ -478,6 +479,7 @@ function useLivePreviewGameReads(obj: GameObject | null, printedBackFaceCost: Ma
     transientContinuousEffects: useGameStore((s) => s.gameState?.transient_continuous_effects),
     keywordMarkers: useGameStore((s) => getKeywordRows(s.gameState?.derived, objectId)),
     previewOnlyKeywords: useGameStore((s) => getKeywordRows(s.gameState?.derived, objectId, "preview_only_keywords")),
+    battlefieldStatuses: useGameStore((s) => objectId == null ? undefined : s.gameState?.derived?.battlefield_statuses?.[objectId]),
     battlefieldClassLevel: useGameStore((s) => objectId == null ? undefined
       : s.gameState?.derived?.battlefield_statuses?.[objectId]?.find((row) => row.kind === "class_level")?.level),
     counterDisplay: useCounterDisplay(objectId ?? -1),
@@ -1493,6 +1495,12 @@ function CardPreviewInner({
         onSwitchFace={onSwitchFace
           ?? (canTapToSwitchFaces ? () => setMobileOtherFace((other) => !other) : undefined)}
         report={reportContext}
+        counterRows={obj?.zone === "Battlefield" ? [
+          ...pillsOf(gameReads.counterDisplay),
+          ...(gameReads.counterDisplay.loyalty ? [gameReads.counterDisplay.loyalty] : []),
+        ] : undefined}
+        keywordRows={obj?.zone === "Battlefield" ? [...(gameReads.keywordMarkers ?? []), ...(gameReads.previewOnlyKeywords ?? [])] : undefined}
+        statusRows={obj?.zone === "Battlefield" ? gameReads.battlefieldStatuses : undefined}
       />
     );
   }
@@ -1672,6 +1680,17 @@ const MOBILE_PREVIEW_FRAME_CLASS = {
   ].join(" "),
 };
 
+// The live panel gets up to 10rem in portrait. Keep the entire face visible
+// without shrinking it on landscape, where the existing side lane owns the panel.
+const MOBILE_PREVIEW_SHORT_STATUS_FRAME_CLASS = {
+  upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
+  rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
+};
+const MOBILE_PREVIEW_STATUS_FRAME_CLASS = {
+  upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_16rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
+  rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_16rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
+};
+
 /** A rotated card's art is upright art turned a quarter inside the 680:488
  *  frame: as wide as the frame is tall and as tall as it is wide, centered
  *  before the turn. */
@@ -1728,6 +1747,9 @@ function MobilePreviewOverlay({
   layout = "modal",
   onSwitchFace,
   report,
+  counterRows,
+  keywordRows,
+  statusRows,
 }: {
   cardName: string;
   /** The parent's RESOLVED art state (marker / generic back / peek already
@@ -1751,6 +1773,10 @@ function MobilePreviewOverlay({
   /** In-game report context; absent in the deck builder. Only the full modal
    *  layout hosts the button. */
   report?: CardReportContext;
+  /** Public engine counter rows, retained with the inspected object. */
+  counterRows?: readonly CounterRowView[];
+  keywordRows?: readonly KeywordView[];
+  statusRows?: readonly PermanentStatusView[];
 }) {
   const { t } = useTranslation("game");
   const src = art.kind === "face" ? art.src : null;
@@ -1850,6 +1876,10 @@ function MobilePreviewOverlay({
   }
 
   const passive = layout === "passive";
+  const hasStatusSummary = Boolean(counterRows?.length || keywordRows?.length || statusRows?.length);
+  const lightSummary = (counterRows?.length ?? 0) + (keywordRows?.length ?? 0) + (statusRows?.length ?? 0) <= 2;
+  const frameClasses = !hasStatusSummary ? MOBILE_PREVIEW_FRAME_CLASS : lightSummary
+    ? MOBILE_PREVIEW_SHORT_STATUS_FRAME_CLASS : MOBILE_PREVIEW_STATUS_FRAME_CLASS;
   const hasActions = !passive && (isFlip || onSwitchFace != null || report != null || reloadOtherSurfaces != null);
 
   // pointerdown (not click): the touch-release that opened this overlay fires
@@ -1875,7 +1905,7 @@ function MobilePreviewOverlay({
             height the browser might not treat as definite. */}
         <div
           className={`${passive ? "" : "pointer-events-auto"} relative shrink-0 overflow-hidden rounded-lg shadow-2xl ${
-            isRotated ? MOBILE_PREVIEW_FRAME_CLASS.rotated : MOBILE_PREVIEW_FRAME_CLASS.upright
+            isRotated ? frameClasses.rotated : frameClasses.upright
           }`}
         >
           {art.kind === "back" ? (
@@ -1908,37 +1938,42 @@ function MobilePreviewOverlay({
             />
           )}
         </div>
-        {hasActions && (
-          // `-m-2 p-2` widens the strip's tap area by 8px on every side
-          // without moving the pills, so a near miss lands on the strip.
-          <div
-            className="pointer-events-auto -m-2 flex items-center gap-2 p-2 landscape:flex-col landscape:items-end"
-            data-card-preview-actions
-          >
-            {(isFlip || onSwitchFace) && (
-              <button
-                type="button"
-                onClick={onSwitchFace ?? (() => setFlipped((isFlipped) => !isFlipped))}
-                className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+        {(hasActions || hasStatusSummary) && (
+          <div className="pointer-events-none flex min-h-0 min-w-0 flex-col items-center gap-2 landscape:max-h-[calc(100dvh-3rem)] landscape:max-w-[min(42vw,15rem)] landscape:items-end">
+            {hasStatusSummary && <BattlefieldPreviewStatusRail counters={counterRows} keywords={keywordRows} statuses={statusRows} passive={passive} compact={lightSummary} />}
+            {hasActions && (
+              // `-m-2 p-2` widens the strip's tap area by 8px on every side
+              // without moving the pills, so a near miss lands on the strip.
+              <div
+                className="pointer-events-auto -m-2 flex shrink-0 items-center gap-2 p-2 landscape:flex-col landscape:items-end"
+                data-card-preview-actions
               >
-                ⟳ {t("preview.flip")}
-              </button>
-            )}
-            {reloadOtherSurfaces && (
-              <button
-                type="button"
-                onClick={reloadOtherSurfaces}
-                className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
-              >
-                {t("preview.reloadArt")}
-              </button>
-            )}
-            {report && (
-              <ReportCardButton
-                key={report.oracleId || report.name}
-                className={MOBILE_ACTION_PILL_CLASS}
-                {...report}
-              />
+                {(isFlip || onSwitchFace) && (
+                  <button
+                    type="button"
+                    onClick={onSwitchFace ?? (() => setFlipped((isFlipped) => !isFlipped))}
+                    className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+                  >
+                    ⟳ {t("preview.flip")}
+                  </button>
+                )}
+                {reloadOtherSurfaces && (
+                  <button
+                    type="button"
+                    onClick={reloadOtherSurfaces}
+                    className={`${MOBILE_ACTION_PILL_CLASS} text-white`}
+                  >
+                    {t("preview.reloadArt")}
+                  </button>
+                )}
+                {report && (
+                  <ReportCardButton
+                    key={report.oracleId || report.name}
+                    className={MOBILE_ACTION_PILL_CLASS}
+                    {...report}
+                  />
+                )}
+              </div>
             )}
           </div>
         )}
@@ -2795,6 +2830,40 @@ function CardInfoPanel({
           {t("preview.colors", { colors: obj.color.length > 0 ? obj.color.join(", ") : t("preview.colorless") })}
         </div>
       )}
+
+      {!spectating && obj.secret_linked_opponent?.chooser === myId && (
+        <div className="mt-1 text-gray-400">
+          {t("preview.chosen.secretOpponent", {
+            player: getOpponentDisplayName(obj.secret_linked_opponent.opponent),
+            defaultValue: "Secret opponent (only you): {{player}}",
+          })}
+        </div>
+      )}
+
+      {!spectating && obj.additional_secret_linked_opponents?.filter(choice => choice.chooser === myId).map((choice,index) => (
+        <div key={index} className="mt-1 text-gray-400">
+          {t("preview.chosen.secretOpponent", { player: getOpponentDisplayName(choice.opponent) })}
+        </div>
+      ))}
+      {obj.linked_opponent_house_rule_applies && (
+        <div className="mt-1 text-amber-300">
+          {t("preview.chosen.repeatedSecretHouseRule")}
+        </div>
+      )}
+
+      {obj.revealed_linked_opponent && (
+        <div className="mt-1 text-gray-400">
+          {t("preview.chosen.revealedOpponent", {
+            player: getOpponentDisplayName(obj.revealed_linked_opponent.opponent),
+          })}
+        </div>
+      )}
+
+      {obj.additional_revealed_linked_opponents?.map((choice,index) => (
+        <div key={index} className="mt-1 text-gray-400">
+          {t("preview.chosen.revealedOpponent", { player: getOpponentDisplayName(choice.opponent) })}
+        </div>
+      ))}
 
       {chosenAttributes.length > 0 && (
         <div className="mt-1 text-gray-400">

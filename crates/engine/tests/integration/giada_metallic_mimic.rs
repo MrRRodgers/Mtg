@@ -45,6 +45,8 @@ This creature is the chosen type in addition to its other types.\n\
 Each other creature you control of the chosen type enters with an additional \
 +1/+1 counter on it.";
 
+const RUKARUMEL: &str = "As Rukarumel enters, choose a creature type.\nSlivers you control and nontoken creatures you control are the chosen type in addition to their other creature types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.\n{3}, {T}: Create a 1/1 colorless Sliver creature token.";
+
 /// Cast `id` from hand (zero-cost scenario card), resolve it, and answer every
 /// as-enters creature-type prompt with `chosen`. Returns how many such prompts
 /// the engine raised.
@@ -97,6 +99,153 @@ fn giada_board() -> GameScenario {
         .add_creature_from_oracle(P0, "Giada, Font of Hope", 2, 2, GIADA)
         .with_subtypes(vec!["Angel"]);
     scenario
+}
+
+/// CR 614.12: Rukarumel's chosen type applies to its own entry, so an
+/// existing chosen-type replacement sees it before the first live layer pass.
+#[test]
+fn rukarumel_choosing_angel_gets_giadas_counter_and_changes_other_creatures() {
+    for (chosen, expected_counter) in [("Angel", 1), ("Sliver", 0)] {
+        let mut scenario = giada_board();
+        let rukarumel = scenario
+            .add_creature_to_hand_from_oracle(P0, "Rukarumel, Biologist", 3, 3, RUKARUMEL)
+            .as_legendary()
+            .with_subtypes(vec!["Human", "Wizard"])
+            .id();
+        let bear = scenario
+            .add_creature_to_hand(P0, "Runeclaw Bear", 2, 2)
+            .with_subtypes(vec!["Bear"])
+            .id();
+        let own_card = scenario
+            .add_creature_to_library_top(P0, "Own Elf card", 2, 2)
+            .with_subtypes(vec!["Elf"])
+            .id();
+        let enemy = scenario
+            .add_creature(P1, "Opponent Bear", 2, 2)
+            .with_subtypes(vec!["Bear"])
+            .id();
+        let sliver_spell = scenario
+            .add_spell_to_hand_from_oracle(
+                P0,
+                "Make Sliver",
+                false,
+                "Create a 1/1 colorless Sliver creature token.",
+            )
+            .id();
+        let bear_spell = scenario
+            .add_spell_to_hand_from_oracle(
+                P0,
+                "Make Bear",
+                false,
+                "Create a 2/2 green Bear creature token.",
+            )
+            .id();
+        let mut runner = scenario.build();
+        runner.state_mut().all_creature_types =
+            ["Angel", "Sliver", "Human", "Wizard", "Bear", "Elf"]
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+
+        let prompts = cast_and_choose(&mut runner, rukarumel, chosen);
+        assert!(prompts > 0, "the real pre-entry choice must be made");
+        let obj = &runner.state().objects[&rukarumel];
+        assert_eq!(obj.zone, Zone::Battlefield);
+        assert_eq!(obj.chosen_creature_type(), Some(chosen));
+        assert!(obj.card_types.subtypes.iter().any(|s| s == chosen));
+        assert!(obj.card_types.subtypes.iter().any(|s| s == "Human"));
+        assert_eq!(p1p1(&runner, rukarumel), expected_counter);
+        let has_type = |id| {
+            runner.state().objects[&id]
+                .card_types
+                .subtypes
+                .iter()
+                .any(|s| s == chosen)
+        };
+        assert!(has_type(own_card));
+        assert!(!has_type(enemy));
+        assert!(has_type(bear));
+        runner.cast(bear).resolve();
+        assert_eq!(runner.state().objects[&bear].zone, Zone::Battlefield);
+        assert!(runner.state().objects[&bear]
+            .card_types
+            .subtypes
+            .iter()
+            .any(|s| s == chosen));
+        assert_eq!(p1p1(&runner, bear), 2 * expected_counter);
+        runner.cast(sliver_spell).resolve();
+        runner.cast(bear_spell).resolve();
+        let token = |subtype: &str| {
+            runner
+                .state()
+                .objects
+                .values()
+                .find(|obj| {
+                    obj.zone == Zone::Battlefield
+                        && obj.is_token
+                        && obj.card_types.subtypes.iter().any(|s| s == subtype)
+                })
+                .map(|obj| obj.id)
+                .expect("the named token entered")
+        };
+        let sliver = token("Sliver");
+        let bear_token = token("Bear");
+        assert!(runner.state().objects[&sliver]
+            .card_types
+            .subtypes
+            .iter()
+            .any(|s| s == chosen));
+        assert!(!runner.state().objects[&bear_token]
+            .card_types
+            .subtypes
+            .iter()
+            .any(|s| s == chosen));
+        assert_eq!(p1p1(&runner, sliver), 3 * expected_counter);
+        assert_eq!(p1p1(&runner, bear_token), 0);
+    }
+}
+
+/// Actual full-export Commander deck verdict: three scoped additive type
+/// writers are covered, but the unrelated replacement-type Conspiracy is
+/// still rejected by the same entry-projection guard.
+#[test]
+fn rukarumel_commander_coverage_preserves_unproven_conspiracy() {
+    use engine::game::coverage::ENTRY_PROJECTION_GAP;
+    use engine::game::deck_validation::{evaluate_deck_compatibility, DeckCompatibilityRequest};
+    let db = crate::support::shared_card_db().expect("real card database required");
+    for negative in [false, true] {
+        let mut main = vec![
+            "Arcane Adaptation".to_string(),
+            "Leyline of Transformation".to_string(),
+        ];
+        if negative {
+            main.push("Conspiracy".to_string());
+        }
+        main.resize(99, "Island".to_string());
+        let req: DeckCompatibilityRequest = serde_json::from_value(serde_json::json!({
+            "commander": ["Rukarumel, Biologist"],
+            "main_deck": main, "sideboard": [],
+            "selected_format": "Commander", "selected_match_type": "Bo1", "player_count": 4,
+            "summary_only": false
+        }))
+        .expect("actual Commander request");
+        let result = evaluate_deck_compatibility(db, &req);
+        assert_eq!(result.selected_format_compatible, Some(true));
+        assert!(result.unknown_cards.is_empty());
+        let coverage = result.coverage.expect("detailed coverage");
+        assert_eq!(coverage.total_unique, if negative { 5 } else { 4 });
+        assert_eq!(coverage.supported_unique, 4);
+        if negative {
+            assert_eq!(coverage.unsupported_cards.len(), 1);
+            assert_eq!(coverage.unsupported_cards[0].name, "Conspiracy");
+            assert_eq!(
+                coverage.unsupported_cards[0].gaps,
+                vec![ENTRY_PROJECTION_GAP.to_string()]
+            );
+        } else {
+            assert!(coverage.unsupported_cards.is_empty());
+        }
+    }
 }
 
 #[test]
@@ -1293,7 +1442,6 @@ fn entry_projection_coverage_over_the_export() {
     assert_eq!(
         named(ENTRY_PROJECTION_GAP),
         [
-            "Arcane Adaptation",
             "Ashes of the Fallen",
             "Ashling's Prerogative",
             "Bicycle Elemental",
@@ -1306,7 +1454,6 @@ fn entry_projection_coverage_over_the_export() {
             "Greymond, Avacyn's Stalwart",
             "Kindred Boon",
             "Lavabrink Venturer",
-            "Leyline of Transformation",
             "Lifecraft Engine",
             "Order of the Stars",
             "Painter's Servant",
@@ -1314,7 +1461,6 @@ fn entry_projection_coverage_over_the_export() {
             "Primal Plasma",
             "Realmwright",
             "Riders of Gavony",
-            "Rukarumel, Biologist",
             "Serra's Emissary",
             "Shifting Sky",
             "Shimmer",

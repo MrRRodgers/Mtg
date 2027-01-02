@@ -10,7 +10,7 @@ use nom::combinator::{
 };
 use nom::error::ParseError;
 use nom::multi::{many0, many1, many_till, separated_list0};
-use nom::sequence::{pair, preceded, terminated};
+use nom::sequence::{delimited, pair, preceded, terminated};
 use nom::Parser;
 
 use super::counter::{
@@ -1441,6 +1441,7 @@ pub(super) fn lower_delayed_player_instruction(
             | Effect::Detain { .. }
             | Effect::SetRoomDoorLock { .. }
             | Effect::ExchangeControl { .. }
+            | Effect::SacrificeAndReturn { .. }
             | Effect::ChangeTargets { .. }
             | Effect::Manifest { .. }
             | Effect::ManifestDread
@@ -4901,9 +4902,9 @@ pub(super) fn parse_search_and_creation_ast(
         .is_some()
     {
         let details = super::parse_search_library_details(lower, ctx);
-        let source_zones = match details.source_zones {
-            SearchZoneList::Unlisted => vec![Zone::Library],
-            SearchZoneList::Zones(zones) => zones,
+        let (source_zones, zone_selection) = match details.source_zones {
+            SearchZoneList::Unlisted => (vec![Zone::Library], Default::default()),
+            SearchZoneList::Zones { zones, selection } => (zones, selection),
             // CR 701.23a: a zone list naming a zone the engine can't search
             // ("search your library, graveyard, and/or outside the game" —
             // Invasion of Arcavios). Searching only the readable zones would
@@ -4928,6 +4929,7 @@ pub(super) fn parse_search_and_creation_ast(
             multi_enter_tapped: details.multi_enter_tapped,
             split: details.split,
             source_zones,
+            zone_selection,
         });
     }
     // CR 701.20e + CR 701.20a: "look at the top N" (private) and "reveal the top N" (public)
@@ -5365,6 +5367,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
             multi_enter_tapped: _,
             split,
             source_zones,
+            zone_selection,
         } => Effect::SearchLibrary {
             filter,
             // CR 107.1c + CR 701.23d: Lower the AST `up_to: bool` into the
@@ -5379,6 +5382,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
             selection_constraint,
             split,
             source_zones,
+            zone_selection,
         },
         SearchCreationImperativeAst::SearchOutsideGame {
             filter,
@@ -5454,6 +5458,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
             tapped,
             count,
             extra_keywords,
+            attachment_hosts: None,
             additional_modifications,
         },
         SearchCreationImperativeAst::Token { token } => Effect::Token {
@@ -5544,6 +5549,7 @@ pub(super) fn lower_search_and_creation_ast(ast: SearchCreationImperativeAst) ->
             };
             Effect::SearchLibrary {
                 source_zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                zone_selection: Default::default(),
                 filter: TargetFilter::Typed(TypedFilter::default().properties(vec![
                     crate::types::ability::FilterProp::SameNameAsParentTarget,
                 ])),
@@ -5578,9 +5584,13 @@ pub(super) fn parse_possessive_hand_look(
 /// CR 608.2d + CR 701.20a: "a [type] card from your hand" as a revealed card.
 /// Its controller privately picks one card matching `filter` (`None` is any
 /// card), then reveals only that card, which stays in hand (CR 701.20b).
-fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinition) {
+fn own_hand_card_reveal(
+    filter: Option<TargetFilter>,
+    count: u32,
+    up_to: bool,
+) -> (Effect, AbilityDefinition) {
     let pick = Effect::ChooseFromZone {
-        count: 1,
+        count,
         zone: Zone::Hand,
         additional_zones: vec![],
         zone_owner: ZoneOwner::Controller,
@@ -5589,14 +5599,22 @@ fn own_hand_card_reveal(filter: Option<TargetFilter>) -> (Effect, AbilityDefinit
         candidate_source: ZoneChoiceCandidateSource::Direct,
         reciprocal_role: None,
         gather_role: None,
-        up_to: false,
+        up_to,
         selection: CardSelectionMode::Chosen,
         constraint: None,
     };
     let reveal = AbilityDefinition::new(
         AbilityKind::Spell,
         Effect::Reveal {
-            target: TargetFilter::ParentTarget,
+            target: if up_to {
+                // The private choice publishes this exact set, including an
+                // empty chosen set. Empty ParentTarget falls back to source.
+                TargetFilter::TrackedSet {
+                    id: crate::types::identifiers::TrackedSetId(0),
+                }
+            } else {
+                TargetFilter::ParentTarget
+            },
         },
     );
     (pick, reveal)
@@ -5638,7 +5656,7 @@ pub(super) fn hand_or_top_reveal(
             tp.original,
         )));
     }
-    let (pick, reveal) = own_hand_card_reveal(None);
+    let (pick, reveal) = own_hand_card_reveal(None, 1, false);
     let hand = AbilityDefinition::new(AbilityKind::Spell, pick)
         .description(tp.slice(start, end).original.to_owned())
         .sub_ability(reveal);
@@ -5772,6 +5790,31 @@ pub(super) fn parse_hand_reveal_ast(
     // "reveal the top N" is now handled by parse_search_and_creation_ast → Dig path.
     // This function only handles hand-related reveals.
 
+    // CR 107.1c + CR 701.20a: bounded private self-hand selection.
+    // Reveal only the submitted nonland cards, not the whole hand, and
+    // preserve the printed zero-to-N bound (Vault 21: House Gambit).
+    if let Ok((_, count)) = all_consuming(delimited(
+        tag::<_, _, OracleError<'_>>("up to "),
+        nom_primitives::parse_number,
+        terminated(tag(" nonland cards from your hand"), opt(tag("."))),
+    ))
+    .parse(after_reveal_lower.trim())
+    {
+        let (filter, rest) =
+            parse_type_phrase_folding_with_ctx("nonland card", &mut ctx.clone_player_antecedents());
+        if rest.trim().is_empty() && matches!(filter, TargetFilter::Typed(_)) {
+            return Some(HandRevealImperativeAst::RevealChosen {
+                filter: Some(filter),
+                count,
+                up_to: true,
+            });
+        }
+        return Some(HandRevealImperativeAst::UnreadableCardFilter {
+            gap: "bounded_nonland_reveal",
+            fragment: text.to_string(),
+        });
+    }
+
     if let Some(ast) = parse_own_hand_single_reveal(after_reveal_lower.trim(), text, ctx) {
         return Some(ast);
     }
@@ -5873,7 +5916,11 @@ fn parse_own_hand_single_reveal(
         });
     }
     if descriptor.is_empty() {
-        return Some(HandRevealImperativeAst::RevealChosen { filter: None });
+        return Some(HandRevealImperativeAst::RevealChosen {
+            filter: None,
+            count: 1,
+            up_to: false,
+        });
     }
     let singular = format!("{} card", descriptor.trim());
     let (filter, rem) =
@@ -5884,6 +5931,8 @@ fn parse_own_hand_single_reveal(
         {
             HandRevealImperativeAst::RevealChosen {
                 filter: Some(filter),
+                count: 1,
+                up_to: false,
             }
         } else {
             gap()
@@ -6187,7 +6236,7 @@ pub(super) fn lower_hand_reveal_ast(ast: HandRevealImperativeAst) -> Effect {
         }
         // A bare `Effect` cannot hold both the pick and the reveal of it, so
         // this entry point fails closed; the chain lowering emits both.
-        HandRevealImperativeAst::RevealChosen { filter: _ } => {
+        HandRevealImperativeAst::RevealChosen { .. } => {
             Effect::unimplemented("reveal_chosen_hand_card", "reveal a card from your hand")
         }
     }
@@ -6969,9 +7018,15 @@ pub(super) fn parse_choose_ast(
     );
     // CR 201.4: `text` is the un-lowercased clause. It is what lets the closed
     // card-name domain (Garth One-Eye's six names) come out in printed case.
-    if let Some(choice_type) =
-        super::try_parse_named_choice_with_text(lower, Some(text), has_number_choice)
-    {
+    // This linked-choice runtime handles the triggered entrant. The distinct
+    // as-enters replacement family is not admitted by this recognizer.
+    let named_choice =
+        if ctx.in_trigger && lower.trim().trim_end_matches('.') == "secretly choose an opponent" {
+            Some(ChoiceType::SecretLinkedOpponent)
+        } else {
+            super::try_parse_named_choice_with_text(lower, Some(text), has_number_choice)
+        };
+    if let Some(choice_type) = named_choice {
         // CR 608.2d (override) + CR 701.9b (analogous): "choose a player at
         // random" (Strax) — the game selects the referent, not the controller.
         let selection = if nom_primitives::scan_contains(lower, "at random") {
@@ -9435,7 +9490,8 @@ pub(super) fn lower_choose_ast(ast: ChooseImperativeAst) -> Effect {
             // number within that resolution (CR 608.2c; The Toymaker's Trap).
             persist: matches!(
                 choice_type,
-                ChoiceType::CardName { .. }
+                ChoiceType::SecretLinkedOpponent
+                    | ChoiceType::CardName { .. }
                     | ChoiceType::CreatureType { .. }
                     | ChoiceType::CardType { .. }
                     | ChoiceType::Labeled { .. }
@@ -9870,6 +9926,17 @@ pub(super) fn parse_utility_imperative_ast(
                         // regression for non-Taigam "copy it" cards.
                         parse_target_with_ctx(rest, ctx)
                     }
+                };
+                // CR 608.2c + CR 707.10: a resolving instruction's "that
+                // spell" names the earlier announced stack target, while a
+                // triggered instruction names the triggering spell. Use the
+                // same context authority as Counter and ChangeTargets. The
+                // context-sensitive bare pronoun ("copy it") has already been
+                // resolved above and must not be rebound here.
+                let target = if parse_word_bounded(rest_lower, "that spell").is_ok() {
+                    crate::parser::oracle_target::bind_spell_anaphor_to_context(ctx, target)
+                } else {
+                    target
                 };
                 let retarget = if super::sequence::recognize_copy_retarget_clause(_rem.trim()) {
                     // CR 707.10c: "copy that spell and may choose new targets for the
@@ -13574,6 +13641,7 @@ pub(super) fn lower_multi_filter_search_library(
             selection_constraint: SearchSelectionConstraint::MatchEachFilter { filters },
             split: None,
             source_zones: vec![crate::types::zones::Zone::Library],
+            zone_selection: Default::default(),
         });
     }
 
@@ -13621,6 +13689,7 @@ pub(super) fn lower_multi_filter_search_library(
                 selection_constraint: selection_constraint.clone(),
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
         );
         search_def.sub_ability = tail;
@@ -13640,6 +13709,7 @@ pub(super) fn lower_multi_filter_search_library(
         selection_constraint,
         split: None,
         source_zones: vec![crate::types::zones::Zone::Library],
+        zone_selection: Default::default(),
     });
     clause.sub_ability = tail;
     clause
@@ -13706,6 +13776,7 @@ fn lower_target_referenced_search_library(
             selection_constraint,
             split: None,
             source_zones: vec![crate::types::zones::Zone::Library],
+            zone_selection: Default::default(),
         })
     } else {
         lower_multi_filter_search_library(
@@ -19501,7 +19572,10 @@ fn try_parse_exchange_control_targets(
     {
         let (filter, remainder) = parse_target(span);
         if remainder.trim().is_empty() && !matches!(filter, TargetFilter::Any) {
-            return Some((filter.clone(), filter, None));
+            // CR 115.3: one printed instance of "two target" requires two
+            // distinct targets, unlike two independent "target ... and target"
+            // clauses. Carry the count so both paired slots share one instance.
+            return Some((filter.clone(), filter, Some(MultiTargetSpec::fixed(2, 2))));
         }
     }
 
@@ -19782,6 +19856,16 @@ pub(super) fn try_parse_player_counter(lower: &str) -> Option<ImperativeFamilyAs
         return Some(ast);
     }
 
+    // CR 107.1a: Contaminated Drink prints the rounding modifier after the
+    // player-counter noun, rather than immediately after the fraction. Only an
+    // exact standalone suffix can be consumed, and it must modify a fractional
+    // count below. Other trailing instructions remain rejected.
+    let (rest, trailing_rounding) = match rest.rfind(',') {
+        Some(index) if parse_rounding_suffix_only(&rest[index..]).is_some() => {
+            (&rest[..index], parse_rounding_suffix_only(&rest[index..]))
+        }
+        _ => (rest, None),
+    };
     // Must end with "counter" or "counters"
     let (before_counter, plural) = if let Some(s) = rest.strip_suffix(" counters") {
         (s, true)
@@ -19811,10 +19895,16 @@ pub(super) fn try_parse_player_counter(lower: &str) -> Option<ImperativeFamilyAs
     //
     // The reverse `" counter[s]"` suffix strip ABOVE is what bounds this
     // widening: only a clause that already ends in the counter noun reaches
-    // here, so no trailing-material clause (e.g. "…rad counters, rounded up",
-    // "…poison counter at the beginning of their next upkeep") is newly
-    // accepted.
-    let (count, counter_kind) = parse_count_expr(before_counter).ok()??;
+    // here. The bounded standalone rounding modifier above is allowed only
+    // for a true fractional count; other trailing-material clauses remain
+    // rejected.
+    let (mut count, counter_kind) = parse_count_expr(before_counter).ok()??;
+    if let Some(mode) = trailing_rounding {
+        let QuantityExpr::DivideRounded { rounding, .. } = &mut count else {
+            return None;
+        };
+        *rounding = mode;
+    }
     let counter_kind = counter_kind.trim();
 
     // "additional" is a printed adjective after the quantity, not part of the
@@ -21018,9 +21108,13 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
         // the head, and only the picked card is revealed (CR 701.20b: it stays
         // in hand, so later instructions still name it).
         ImperativeFamilyAst::Structured(ImperativeAst::HandReveal(
-            HandRevealImperativeAst::RevealChosen { filter },
+            HandRevealImperativeAst::RevealChosen {
+                filter,
+                count,
+                up_to,
+            },
         )) => {
-            let (pick, reveal) = own_hand_card_reveal(filter);
+            let (pick, reveal) = own_hand_card_reveal(filter, count, up_to);
             let mut clause = parsed_clause(pick);
             clause.sub_ability = Some(Box::new(reveal));
             clause
@@ -21063,6 +21157,7 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
                 split: _,
                 // Reference-target searches are library-only (default).
                 source_zones: _,
+                zone_selection: _,
             },
         )) => lower_target_referenced_search_library(
             reference_target,
@@ -21097,6 +21192,7 @@ fn lower_imperative_family_clause(ast: ImperativeFamilyAst) -> ParsedEffectClaus
                 split: _,
                 // Multi-filter searches are library-only (default).
                 source_zones: _,
+                zone_selection: _,
             },
         )) if !extra_filters.is_empty() => lower_multi_filter_search_library(
             filter,
@@ -22914,7 +23010,10 @@ pub(super) fn try_parse_attack_if_able(
             // is the single place that classifies which kind a filter denotes.
             alt((
                 value(TargetFilter::Controller, tag("you")),
-                value(that_player_defender, tag("that player")),
+                value(
+                    that_player_defender,
+                    alt((tag("that player"), tag("that opponent"))),
+                ),
                 // CR 108.3 + CR 508.1d: "its owner" names the owner of each
                 // affected object, resolved per member at install — "Each of
                 // them attacks its owner" (My Crushing Masterstroke), "Each
@@ -28265,6 +28364,50 @@ mod tests {
     }
 
     #[test]
+    fn parse_player_counter_fraction_with_trailing_rounding() {
+        use crate::types::ability::RoundingMode;
+        for (text, expected) in [
+            ("get half x rad counters, rounded up", RoundingMode::Up),
+            ("get half x rad counters, rounded down", RoundingMode::Down),
+        ] {
+            let Some(ImperativeFamilyAst::GivePlayerCounter {
+                counter_kind,
+                count,
+            }) = try_parse_player_counter(text)
+            else {
+                panic!("fractional player counter must parse: {text}");
+            };
+            assert_eq!(counter_kind, PlayerCounterKind::Rad);
+            let QuantityExpr::DivideRounded {
+                inner,
+                divisor,
+                rounding,
+            } = count
+            else {
+                panic!("expected fractional quantity, got {count:?}");
+            };
+            assert_eq!(divisor, 2);
+            assert_eq!(rounding, expected);
+            assert!(matches!(
+                *inner,
+                QuantityExpr::Ref {
+                    qty: QuantityRef::Variable { .. }
+                }
+            ));
+        }
+        for text in [
+            "get two rad counters, rounded up",
+            "get half x rad counters, rounded up and draw a card",
+            "get half x rad counters at the beginning of your upkeep",
+        ] {
+            assert!(
+                try_parse_player_counter(text).is_none(),
+                "must not drop tail: {text}"
+            );
+        }
+    }
+
+    #[test]
     fn parse_get_an_experience_counter() {
         let result = try_parse_player_counter("get an experience counter");
         assert!(result.is_some(), "Should parse 'get an experience counter'");
@@ -32666,6 +32809,68 @@ mod tests {
         assert!(
             saw_force_attack,
             "the damage trigger must carry a ForceAttack"
+        );
+    }
+
+    #[test]
+    fn territorial_hellkite_keeps_random_exclusion_attack_and_failure_tap() {
+        use crate::types::ability::{
+            AbilityCondition, ChoiceType, PlayerChoiceDistinctness, TapStateChange,
+            TargetSelectionMode,
+        };
+        let parsed = crate::parser::oracle::parse_oracle_text(
+            "At the beginning of combat on your turn, choose an opponent at random that this creature didn't attack during your last combat. This creature attacks that opponent this combat if able. If you can't choose an opponent this way, tap this creature.",
+            "Territorial Hellkite", &[], &["Creature".to_string()], &[],
+        );
+        assert_eq!(parsed.triggers.len(), 1);
+        let head = parsed.triggers[0].execute.as_deref().unwrap();
+        assert!(
+            matches!(
+                head.effect.as_ref(),
+                Effect::Choose {
+                    choice_type: ChoiceType::Opponent {
+                        distinctness: PlayerChoiceDistinctness::NotAttackedBySourceDuringLastCombat,
+                        ..
+                    },
+                    selection: TargetSelectionMode::Random,
+                    ..
+                }
+            ),
+            "{:?}",
+            head.effect
+        );
+        let attack = head.sub_ability.as_deref().unwrap();
+        match attack.effect.as_ref() {
+            Effect::ForceAttack {
+                target,
+                required_defender,
+                duration,
+                ..
+            } => {
+                assert_eq!(*target, TargetFilter::SelfRef);
+                assert_eq!(required_defender.chosen_player_index(), Some(0));
+                assert_eq!(*duration, Duration::UntilEndOfCombat);
+            }
+            other => panic!("force attack required, got {other:?}"),
+        }
+        let tap = attack.sub_ability.as_deref().unwrap();
+        assert!(
+            matches!(
+                tap.effect.as_ref(),
+                Effect::SetTapState {
+                    target: TargetFilter::SelfRef,
+                    state: TapStateChange::Tap,
+                    ..
+                }
+            ),
+            "{:?}",
+            tap.effect
+        );
+        assert_eq!(
+            tap.condition,
+            Some(AbilityCondition::Not {
+                condition: Box::new(AbilityCondition::current_scope_succeeded())
+            })
         );
     }
 

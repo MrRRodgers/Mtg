@@ -805,7 +805,7 @@ fn permission_duration_expires_at(
         Duration::UntilSourceExilesAnotherCard => false,
         // CR 610.3: ended by the monarch zone-change duration in
         // `zone_pipeline`, not by a turn boundary.
-        Duration::UntilOpponentBecomesMonarch => false,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
         // `casting_costs`, not by a turn boundary.
         Duration::UntilEvent { .. } => false,
@@ -871,7 +871,7 @@ pub(crate) fn casting_permission_duration_is_enforceable(
         // (`zone_pipeline::ExileLinkKind::UntilOpponentBecomesMonarch`), not for
         // casting permissions — no pass revokes a permission when an opponent
         // becomes the monarch.
-        Duration::UntilOpponentBecomesMonarch => false,
+        Duration::UntilOpponentBecomesMonarch | Duration::UntilTargetLeavesPlay { .. } => false,
         // CR 611.2a + CR 601.2i: the spell-cast expiry in `casting_costs` ends
         // transient continuous effects only — no pass revokes a casting
         // permission when a spell becomes cast.
@@ -1294,6 +1294,7 @@ pub(crate) fn prune_lapsed_host_bound_casting_permissions(state: &mut GameState)
                 | Duration::ForAsLongAs { .. }
                 | Duration::UntilSourceExilesAnotherCard
                 | Duration::UntilOpponentBecomesMonarch
+                | Duration::UntilTargetLeavesPlay { .. }
                 | Duration::UntilEvent { .. }
                 | Duration::Permanent => continue,
             };
@@ -2353,7 +2354,8 @@ fn condition_uses_recipient_context(condition: &StaticCondition) -> bool {
         // CR 508.5: the defending player is resolved from the RECIPIENT (the attacking
         // creature this static applies to), not the source, so this condition is
         // recipient-relative regardless of what its filter reads.
-        StaticCondition::DefendingPlayerControls { .. } => true,
+        StaticCondition::DefendingPlayerControls { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter => true,
         // CR 508.5: the identity anchor resolves from the recipient attacker
         // exactly like `DefendingPlayerControls`' — recipient-relative
         // regardless of the subject scope.
@@ -2486,6 +2488,7 @@ fn static_condition_uses_object_population(condition: &StaticCondition) -> bool 
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: poison counters are player state, never a layer-writable
         // object characteristic or a board population.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -2603,7 +2606,7 @@ fn static_condition_characteristic_reads_at(
         // CR 508.5: the identity anchor reads the attack target's controller
         // (planeswalker/battle targets), like `DefendingPlayerControls`' —
         // CONTROLLER, not EMPTY.
-        StaticCondition::IsDefendingPlayer { .. } => CharacteristicKinds::CONTROLLER,
+        StaticCondition::IsDefendingPlayer { .. } | StaticCondition::DefendingPlayerHasRadCounter => CharacteristicKinds::CONTROLLER,
         // CR 903.3 + CR 613.1b: commander designation is fixed at deck
         // construction; only the control scope is layer-writable.
         StaticCondition::ControlsCommander { .. }
@@ -2808,6 +2811,7 @@ fn entered_object_perturbs_static_condition(
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: poison counters are player state, never a layer-writable
         // object characteristic or a board population.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -3430,6 +3434,22 @@ fn evaluate_condition_inner(
         //
         // No anchor bindable => no defending player => false. A `Not` wrapper inverting
         // this is the printed "unless" and is correct.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            let attacking = context.recipient.unwrap_or(source_id);
+            let defending = match context.declared_attack {
+                Some(target) => crate::game::combat::defending_player_for_target(state, target),
+                None => crate::game::combat::defending_player_for_attacker(state, attacking),
+            };
+            defending.is_some_and(|defending| {
+                state
+                    .players
+                    .iter()
+                    .find(|p| p.id == defending)
+                    .is_some_and(|p| {
+                        p.player_counter(&crate::types::player::PlayerCounterKind::Rad) > 0
+                    })
+            })
+        }
         StaticCondition::DefendingPlayerControls { filter } => {
             let attacking = context.recipient.unwrap_or(source_id);
             let defending = match context.declared_attack {
@@ -5134,6 +5154,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
         // Direct graveyard card count (CR 404). `player` scope is irrelevant to
         // the zone identity — any player's graveyard is still the graveyard.
         QuantityRef::GraveyardSize { .. } => zone == Zone::Graveyard,
+        QuantityRef::AllPlayerAndPermanentCounters => zone == Zone::Battlefield,
         // Turtle Team-Up: the deployed-Boss census reads the command-zone
         // pile — a membership change there (deploy/clear) perturbs it.
         QuantityRef::DeployedBossCount => zone == Zone::Command,
@@ -5256,7 +5277,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
         | QuantityRef::PlayerChosenNumber { .. }
         | QuantityRef::NotedNumber
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { .. }
         | QuantityRef::CostXPaid
@@ -5274,6 +5295,7 @@ fn quantity_ref_reads_zone(qty: &QuantityRef, zone: Zone) -> bool {
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::TokensCreatedThisTurn { .. }
         | QuantityRef::TurnsTaken
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. }
@@ -5551,6 +5573,7 @@ fn quantity_ref_reads_player_state(
         } => dimension == LayerInvalidationDimension::LifeTotal,
         // CR 122.1 + CR 107.14: player counters, energy included, are player state.
         QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::EnergyPaidOrLostThisTurn => {
             dimension == LayerInvalidationDimension::PlayerCounters
@@ -5722,7 +5745,9 @@ fn quantity_ref_reads_player_state(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -5939,6 +5964,7 @@ fn filter_prop_reads_player_state(
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -5948,6 +5974,7 @@ fn filter_prop_reads_player_state(
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -6093,7 +6120,8 @@ fn static_condition_reads_player_state(
             .iter()
             .any(|condition| static_condition_reads_player_state(condition, dimension)),
         // CR 122.1f: "poisoned" reads a player's poison counters.
-        StaticCondition::PlayerIsPoisoned { .. }
+        StaticCondition::DefendingPlayerHasRadCounter
+        | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. } => {
             dimension == LayerInvalidationDimension::PlayerCounters
         }
@@ -6276,6 +6304,7 @@ fn static_condition_reads_monarch(condition: &StaticCondition) -> bool {
         | StaticCondition::SpellCastWithVariantThisTurn { .. }
         | StaticCondition::AnyPlayerAttackedYouLastTurn { .. }
         | StaticCondition::OpponentPoisonAtLeast { .. }
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::UnlessPay { .. }
         | StaticCondition::Unrecognized { .. }
@@ -10837,6 +10866,7 @@ fn host_bound_duration_holds(
         | Duration::ForAsLongAs { .. }
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         // CR 611.2a + CR 601.2i: ended by the spell-cast expiry in
         // `casting_costs`, not by a host lapse.
         | Duration::UntilEvent { .. }
@@ -11128,6 +11158,54 @@ fn apply_combat_assignment_rule_effects_filtered(
     }
 }
 
+/// CR 113.11 + CR 702.11e: plain hexproof denial also covers every
+/// "hexproof from [quality]" variant. Other typed denials remain exact.
+fn keyword_denial_matches(denied: &Keyword, candidate: &Keyword) -> bool {
+    denied == candidate
+        || (denied == &Keyword::Hexproof
+            && candidate.kind() == crate::types::keywords::KeywordKind::Hexproof)
+}
+
+/// Shared population/condition check for the Layer 6 denial and a later
+/// resolution-created grant's admission gate.
+fn keyword_denial_applies(
+    state: &GameState,
+    source: &GameObject,
+    def: &StaticDefinition,
+    id: ObjectId,
+    ctx: &FilterContext,
+) -> bool {
+    let affected = match def.affected.as_ref() {
+        None => id == source.id,
+        Some(filter) => matches_target_filter(state, id, filter, ctx),
+    };
+    affected
+        && def.condition.as_ref().is_none_or(|condition| {
+            evaluate_condition_with_recipient(state, condition, source.controller, source.id, id)
+        })
+}
+
+/// CR 113.11: no resolution-created effect granting a forbidden keyword
+/// starts on this recipient. A later expiration of the prohibition cannot
+/// resurrect the attempted grant, but static grants are re-derived.
+pub(crate) fn keyword_denied_for_object(
+    state: &GameState,
+    id: ObjectId,
+    keyword: &Keyword,
+) -> bool {
+    if !state
+        .objects
+        .get(&id)
+        .is_some_and(|obj| obj.zone == Zone::Battlefield)
+    {
+        return false;
+    }
+    super::functioning_abilities::battlefield_functioning_statics(state).any(|(source, def)| {
+        matches!(&def.mode, StaticMode::CantHaveKeyword { keyword: denied } if keyword_denial_matches(denied, keyword))
+            && keyword_denial_applies(state, source, def, id, &FilterContext::from_source(state, source.id))
+    })
+}
+
 /// CR 613.1f: Layer 6 applies "effects that say an object can't have an ability."
 /// `StaticMode::CantHaveKeyword { keyword }` (Theros Archetype cycle, Arcane
 /// Lighthouse: "... can't have or gain [keyword]") denies the keyword to its
@@ -11150,31 +11228,14 @@ fn apply_cant_have_keyword_denials(
             if restrict_to.is_some_and(|ids| !ids.contains(&id)) {
                 continue;
             }
-            // CR 604.1: a static with no `affected` filter is intrinsically SelfRef.
-            let affected = match def.affected.as_ref() {
-                None => id == source.id,
-                Some(filter) => matches_target_filter(state, id, filter, &ctx),
-            };
-            if !affected {
-                continue;
+            if keyword_denial_applies(state, source, def, id, &ctx) {
+                denials.push((id, keyword.clone()));
             }
-            if let Some(condition) = def.condition.as_ref() {
-                if !evaluate_condition_with_recipient(
-                    state,
-                    condition,
-                    source.controller,
-                    source.id,
-                    id,
-                ) {
-                    continue;
-                }
-            }
-            denials.push((id, keyword.clone()));
         }
     }
     for (id, keyword) in denials {
         if let Some(obj) = state.objects.get_mut(&id) {
-            obj.retain_keywords(|k| k != &keyword);
+            obj.retain_keywords(|candidate| !keyword_denial_matches(&keyword, candidate));
         }
     }
 }
@@ -11714,6 +11775,7 @@ impl<'a> FilterTypeLineReads<'a> {
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -11725,6 +11787,7 @@ impl<'a> FilterTypeLineReads<'a> {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }

@@ -208,10 +208,10 @@ export async function openScene(page: Page, scene: PhoneScene, seats: number, la
 }
 
 /** Load a saved game through the same UI. */
-export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}): Promise<void> {
+export async function openSave(page: Page, save: string, layout: "auto" | "split" = "auto", preferences: object = {}, cardData: object | null = database, artData: object = {}): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/card-data.json", (route) => route.fulfill({ json: database }));
-  await page.route("**/scryfall-data.json", (route) => route.fulfill({ json: {} }));
+  if (cardData !== null) await page.route(/\/card-data(?:-[0-9a-f]+)?\.json(?:\?.*)?$/, (route) => route.fulfill({ json: cardData }));
+  await page.route("**/scryfall-data.json", (route) => route.fulfill({ json: artData }));
   await page.route("**/scryfall-sets.json", (route) => route.fulfill({ json: {} }));
   await page.route("https://api.scryfall.com/**", (route) => route.fulfill({ json: { object: "list", total_cards: 0, has_more: false, data: [] } }));
   await page.addInitScript(([multiplayerBoardLayout, preferences]) => {
@@ -225,7 +225,7 @@ export async function openSave(page: Page, save: string, layout: "auto" | "split
       },
     }));
   }, [layout, preferences] as const);
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Load Game State", exact: true }).click();
   await page.getByRole("textbox").fill(save);
   // The loaded game's id seeds the opponent names, and they decide how the target buttons wrap. With this one they

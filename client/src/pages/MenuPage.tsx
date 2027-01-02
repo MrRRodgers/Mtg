@@ -13,6 +13,7 @@ import { buildLegalAiDeckCatalog } from "../services/aiDeckCatalog";
 import { saveActiveGame, saveGame, useGameStore } from "../stores/gameStore";
 import { useCardDataStore } from "../stores/cardDataStore";
 import { usePreferencesStore } from "../stores/preferencesStore";
+import { isMemoryConstrainedDevice } from "../utils/device";
 
 /**
  * Home route. The persistent app shell owns the scene + chrome; this page runs
@@ -32,13 +33,13 @@ export function MenuPage() {
   // Warm the shared engine worker's card DB immediately so compat checks and
   // game start are instant by the time a deck-requiring action is clicked.
   useEffect(() => {
-    void useCardDataStore.getState().warm();
+    if (!isMemoryConstrainedDevice()) void useCardDataStore.getState().warm();
   }, []);
 
   // Once warm, pre-run summary compatibility for the saved-deck + AI catalog on
   // the last-used format so the setup page's checks become cache hits.
   useEffect(() => {
-    if (cardStatus !== "ready" || !lastFormat || deckPrewarmStarted.current) return;
+    if (isMemoryConstrainedDevice() || cardStatus !== "ready" || !lastFormat || deckPrewarmStarted.current) return;
     deckPrewarmStarted.current = true;
     void buildLegalAiDeckCatalog({
       selectedFormat: lastFormat,
@@ -100,7 +101,7 @@ export function MenuPage() {
           {t("shell.disclaimer")}
         </p>
 
-        <p className="text-[11px] tracking-wide text-slate-600">made with ❤️ by matt evans :: 2026</p>
+        <p className="text-[11px] tracking-wide text-slate-500">Commander Table is a community fan project. Rules engine and original client by <a href="https://github.com/phase-rs/phase" className="underline" target="_blank" rel="noreferrer">Matt Evans / phase.rs</a> (MIT or Apache 2.0).</p>
       </div>
 
       <LoadGameStateModal

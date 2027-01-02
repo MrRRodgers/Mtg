@@ -1,3 +1,4 @@
+import { isMemoryConstrainedDevice } from "../../utils/device";
 import { AI_BASE_DELAY_MS, AI_DELAY_VARIANCE_MS, PLAYER_ID } from "../../constants/game";
 import { getLocalGameBinding, isAuthorityRemote, useGameStore } from "../../stores/gameStore";
 import {
@@ -632,7 +633,7 @@ export function createAIController(config: AIControllerConfig): AIController {
   }
 
   function checkAndSchedule() {
-    if (!active || pending) return;
+    if (!active || pending || (typeof document !== "undefined" && isMemoryConstrainedDevice() && document.hidden)) return;
 
     const { gameState: state, pendingUndoId } = useGameStore.getState();
     // Nothing starts while engine recovery restores a save; the subscription
@@ -995,11 +996,13 @@ export function createAIController(config: AIControllerConfig): AIController {
         }
       },
     );
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", checkAndSchedule);
     checkAndSchedule();
   }
 
   function stop() {
     active = false;
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", checkAndSchedule);
     invalidateAttempt();
     clearAiDecisionDiagnostic();
   }

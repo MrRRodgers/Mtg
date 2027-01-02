@@ -4,6 +4,8 @@ import { useGameStore } from "../../stores/gameStore.ts";
 import { useUiStore } from "../../stores/uiStore.ts";
 import { usePerspectivePlayerId } from "../../hooks/usePlayerId.ts";
 import { useHandArea } from "../../hooks/useHandArea.ts";
+import { useIsMobile } from "../../hooks/useIsMobile.ts";
+import { useHandOpenPressGuard } from "../../hooks/useHandOpenPressGuard.ts";
 
 /**
  * Hand-size chip that opens the full hand. `compact` (short landscape screens)
@@ -22,6 +24,8 @@ export function HandBadge({
   const handSize = useGameStore((s) => s.gameState?.players[playerId]?.hand.length ?? 0);
   const outOfGame = useGameStore((s) => s.gameState?.players[playerId]?.is_eliminated ?? false);
   const setMobileHandOpen = useUiStore((s) => s.setMobileHandOpen);
+  const isMobile = useIsMobile();
+  const canOpenMobileHand = useHandOpenPressGuard(isMobile);
   // The drawer also lists the castable wings and the companion, so an empty hand with any of them still needs the way in.
   const { hand: _hand, ...others } = useHandArea(playerId);
 
@@ -33,12 +37,13 @@ export function HandBadge({
 
   return (
     <button
+      data-hand-open-control
       // "+N" is the castable graveyard and exile cards and the companion, which the drawer also lists.
       aria-label={wingCount > 0 ? `${label} +${wingCount}` : label}
       // On a phone on its side the status controls sit 6px under this one, so its
       // tap area reaches mostly upward and leaves them their own taps.
       className={`phone-hit touch-phone:landscape:before:!-top-[16px] touch-phone:landscape:before:!-bottom-[6px] touch-phone:relative flex items-center justify-center gap-1.5 rounded-full border border-cyan-400/20 bg-slate-950/64 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-300 ring-1 ring-cyan-400/15 backdrop-blur-xl hover:border-cyan-300/40 hover:text-white hover:ring-cyan-300/30 lg:px-3.5 lg:py-1.5 lg:text-[11px] touch-tablet:min-h-11 ${compact ? "px-2" : "px-3"} ${empty ? "invisible" : "transition-all duration-200"} ${className ?? ""}`}
-      onClick={() => setMobileHandOpen(true)}
+      onClick={(event) => { if (canOpenMobileHand(event)) setMobileHandOpen(true); }}
     >
       <svg
         aria-hidden="true"

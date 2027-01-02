@@ -621,6 +621,39 @@ export function loadGameForRecovery(gameId: string): Promise<PersistedGameState 
   return loadGameStrict(gameId).catch(() => loadGameStrict(gameId));
 }
 
+/**
+ * Read a resumable solo match without treating a transient read failure as
+ * absence. Only a confirmed missing primary may fall back to the latest
+ * durable turn checkpoint; never resurrect a discarded/finished match.
+ */
+export async function loadResumableLocalGame(gameId: string): Promise<PersistedGameState | null> {
+  const primary = await loadGameStrict(gameId).catch((error) => {
+    if (error instanceof GameDiscarded) throw error;
+    return loadGameStrict(gameId);
+  });
+  if (primary) {
+    if (isTerminalPersistedState(primary)) {
+      await retireCompletedLocalGame(gameId);
+      throw new GameDiscarded();
+    }
+    return primary;
+  }
+  if (await blocksLocalSave(gameId)) throw new GameDiscarded();
+  const history = await loadCheckpoints(gameId);
+  if (await blocksLocalSave(gameId)) throw new GameDiscarded();
+  const latest = history.at(-1);
+  return latest && !isTerminalPersistedState(latest) ? latest : null;
+}
+
+/** A completed local match must never resume its last nonterminal autosave.
+ * Fence synchronously before waiting for the exclusive cleanup write, so a
+ * menu lookup (or older queued autosave) cannot race terminal retirement.
+ * The existing durable discard protocol is shared with local concession. */
+export function retireCompletedLocalGame(gameId: string): Promise<void> {
+  markConceded(gameId);
+  return clearGame(gameId);
+}
+
 /** Best-effort callers still need the pointer if cleanup did not commit. */
 export async function clearGame(gameId: string): Promise<void> {
   try {

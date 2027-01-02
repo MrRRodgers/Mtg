@@ -91,6 +91,15 @@ describe("BattlefieldBackground", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toContain("molten-topdown.webp");
   });
 
+  it("keeps the arena art on Android without starting the full-screen animation loop", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 7)");
+    usePreferencesStore.setState({ boardBackground: "fire_molten", vfxQuality: "full" });
+    const { container } = render(<BattlefieldBackground />);
+    await vi.dynamicImportSettled();
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("molten-topdown.webp");
+    expect(scene.create).not.toHaveBeenCalled();
+  });
+
   it("keeps the locked playmat across later game-state renders under StrictMode", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const library = buildGameObject({

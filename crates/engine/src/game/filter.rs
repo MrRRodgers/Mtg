@@ -399,6 +399,7 @@ fn filter_prop_uses_object_population(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -406,6 +407,7 @@ fn filter_prop_uses_object_population(prop: &FilterProp) -> bool {
         | FilterProp::Transformed
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasXInActivationCost
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
@@ -1061,6 +1063,7 @@ fn filter_prop_characteristic_reads_at(
         | FilterProp::Foretold
         | FilterProp::HasAdventure
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::InZone { .. }
         | FilterProp::AttachedTo { to: AttachmentReferent::Source }
         | FilterProp::AttachedTo { to: AttachmentReferent::Recipient }
@@ -1078,6 +1081,7 @@ fn filter_prop_characteristic_reads_at(
         | FilterProp::EnteredThisTurn
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::HasSingleTarget
@@ -1347,6 +1351,7 @@ fn entered_object_perturbs_filter_prop(
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -1354,6 +1359,7 @@ fn entered_object_perturbs_filter_prop(
         | FilterProp::Transformed
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasXInActivationCost
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
@@ -2660,6 +2666,49 @@ fn attached_to_host_filter<'a>(
         "AttachmentReferent::Host never carries a declared-slot referent: a \
          slot-indexed host phrase lowers to DeclaredTarget (parser invariant)"
     );
+    // CR 400.7 + CR 603.10a: a death-trigger's historical attachment
+    // referent is the exact departure event, not the source permanent and
+    // not a later incarnation of the host. Equipment remains the original
+    // battlefield object; an Aura card may be the direct graveyard successor
+    // of that attached permanent. Prove the latter's actual battlefield-to-
+    // graveyard move and immediate incarnation, never just ObjectId.
+    if matches!(filter, TargetFilter::TriggeringSource) {
+        if let Some(crate::types::events::GameEvent::ZoneChanged {
+            from: Some(Zone::Battlefield),
+            to: Zone::Graveyard,
+            record,
+            ..
+        }) = state.current_trigger_event.as_ref()
+        {
+            let current = ObjectIncarnationRef::from_object(candidate);
+            return record.attachments.iter().any(|attachment| {
+                let Some(prior) = attachment.identity else {
+                    return false;
+                };
+                if prior.object_id != candidate_id {
+                    return false;
+                }
+                match attachment.kind {
+                    AttachmentKind::Equipment => {
+                        candidate.zone == Zone::Battlefield && prior == current
+                    }
+                    AttachmentKind::Aura => {
+                        (candidate.zone == Zone::Battlefield && prior == current)
+                            || (candidate.zone == Zone::Graveyard
+                                && prior.incarnation.checked_add(1) == Some(current.incarnation)
+                                && state.zone_changes_this_turn.iter().any(|change| {
+                                    change.object_id == candidate_id
+                                        && change.from_zone == Some(Zone::Battlefield)
+                                        && change.to_zone == Zone::Graveyard
+                                        && change.trigger_source_context.as_ref().is_some_and(
+                                            |context| context.identity.reference == prior,
+                                        )
+                                }))
+                    }
+                }
+            });
+        }
+    }
     match filter {
         TargetFilter::ParentTarget => {
             let mut produced_referent = false;
@@ -3509,6 +3558,7 @@ fn filter_prop_contains_input(
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -3518,6 +3568,7 @@ fn filter_prop_contains_input(
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -3886,6 +3937,7 @@ fn quantity_ref_contains_input(
         | QuantityRef::TriggeringScryBottomCount
         | QuantityRef::CountersOn { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -3946,7 +3998,9 @@ fn quantity_ref_contains_input(
         | QuantityRef::TimesCostPaidThisResolution
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => false,
@@ -4327,6 +4381,7 @@ fn declared_group_controller(prop: &mut FilterProp) -> Option<&mut ControllerRef
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -4338,6 +4393,7 @@ fn declared_group_controller(prop: &mut FilterProp) -> Option<&mut ControllerRef
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -4575,6 +4631,7 @@ pub(crate) fn rebind_declared_groups_in_condition(
         | AbilityCondition::TargetHasKeywordInstead { .. }
         | AbilityCondition::HasObjectTarget
         | AbilityCondition::IsYourTurn
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -4991,6 +5048,7 @@ fn absent_search_property_truth(prop: &FilterProp) -> Option<bool> {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -5002,6 +5060,7 @@ fn absent_search_property_truth(prop: &FilterProp) -> Option<bool> {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -6459,7 +6518,7 @@ fn stored_entrant_under_entry_controller(
 ///   counter" path that reads it before the layer pass runs.
 ///
 /// Both apply only the entrant's allowlisted own statics
-/// ([`entry_projection_allowlisted`]) through the layer pass's own applier.
+/// ([`entry_projection_allowlisted_for`]) through the layer pass's own applier.
 /// A projection exists only when it is proven for the consumer
 /// ([`entry_projection_proven_for`]); otherwise there is none and the consumer
 /// reads the entrant as staged. Other entrants are not projected.
@@ -7393,6 +7452,80 @@ fn entry_projection_allowlisted(def: &crate::types::ability::StaticDefinition) -
         })
 }
 
+/// A zone-scoped recipient selector whose verdict on the detached entrant is
+/// decidable from its own type line, zone, controller, owner and token status.
+/// Only positive type tests are admitted; no opaque references, conditions,
+/// counters, quantities, or other-object reads can affect this verdict.
+fn entry_projection_zone_recipient(filter: &TargetFilter) -> bool {
+    match filter {
+        TargetFilter::Or { filters } => {
+            !filters.is_empty() && filters.iter().all(entry_projection_zone_recipient)
+        }
+        TargetFilter::Typed(typed) => {
+            matches!(typed.controller, None | Some(ControllerRef::You))
+                && !typed.type_filters.is_empty()
+                && typed
+                    .type_filters
+                    .iter()
+                    .all(|ty| matches!(ty, TypeFilter::Creature | TypeFilter::Subtype(_)))
+                && typed.properties.iter().any(|prop| {
+                    matches!(
+                        prop,
+                        FilterProp::InZone { .. } | FilterProp::InAnyZone { .. }
+                    )
+                })
+                && typed.properties.iter().all(|prop| {
+                    matches!(
+                        prop,
+                        FilterProp::InZone { .. }
+                            | FilterProp::InAnyZone { .. }
+                            | FilterProp::NonToken
+                            | FilterProp::RepresentedByCard
+                            | FilterProp::Owned {
+                                controller: ControllerRef::You,
+                            }
+                    )
+                })
+        }
+        _ => false,
+    }
+}
+
+/// CR 614.12 + CR 613.8: a single additive chosen-creature-type writer with
+/// zone-scoped recipients can also be evaluated exactly. The entrant's other
+/// admitted own type writers must be self-only, whose unconditional writes
+/// can be applied first. A second recipient-dependent write could introduce
+/// layer-4 dependency ordering, so that combination remains unproven.
+fn entry_projection_zone_type_static(def: &crate::types::ability::StaticDefinition) -> bool {
+    def.mode == StaticMode::Continuous
+        && def.condition.is_none()
+        && !def.characteristic_defining
+        && matches!(&def.affected, Some(TargetFilter::Or { .. }))
+        && def
+            .affected
+            .as_ref()
+            .is_some_and(entry_projection_zone_recipient)
+        && matches!(
+            def.modifications.as_slice(),
+            [ContinuousModification::AddChosenSubtype {
+                kind: crate::types::ability::ChosenSubtypeKind::CreatureType,
+            }]
+        )
+}
+
+fn entry_projection_allowlisted_for(
+    def: &crate::types::ability::StaticDefinition,
+    statics: &[crate::types::ability::StaticDefinition],
+) -> bool {
+    entry_projection_allowlisted(def)
+        || (entry_projection_zone_type_static(def)
+            && statics
+                .iter()
+                .filter(|def| entry_projection_zone_type_static(def))
+                .count()
+                == 1)
+}
+
 /// Whether an own static can apply to the entrant itself. An "other" filter
 /// excludes its source, and "enchanted/equipped" names the object an Aura or
 /// Equipment is attached to (CR 303.4 + CR 301.5), never the attachment;
@@ -7417,7 +7550,9 @@ pub(crate) fn entry_projection_unprojected_writes(
 ) -> CharacteristicKinds {
     statics
         .iter()
-        .filter(|def| static_can_apply_to_entrant(def) && !entry_projection_allowlisted(def))
+        .filter(|def| {
+            static_can_apply_to_entrant(def) && !entry_projection_allowlisted_for(def, statics)
+        })
         .flat_map(|def| def.modifications.iter())
         .fold(CharacteristicKinds::EMPTY, |writes, modification| {
             writes.union(crate::game::layers::modification_characteristic_writes(
@@ -7458,7 +7593,7 @@ pub(crate) fn entry_projection_reads_choices(
     entrant: &crate::game::game_object::GameObject,
 ) -> bool {
     entrant.static_definitions.as_slice().iter().any(|def| {
-        entry_projection_allowlisted(def)
+        entry_projection_allowlisted_for(def, entrant.static_definitions.as_slice())
             && def.modifications.iter().any(|modification| {
                 matches!(
                     modification,
@@ -7480,12 +7615,12 @@ fn is_color_modification(modification: &ContinuousModification) -> bool {
 }
 
 /// CR 614.12: apply the entrant's allowlisted own statics
-/// ([`entry_projection_allowlisted`]) that function on the battlefield, types
+/// ([`entry_projection_allowlisted_for`]) that function on the battlefield, types
 /// (CR 613.1d) before colours (CR 613.1e), then derive the intrinsic mana
 /// abilities of its basic land types (CR 305.6) as the layer pass does. Each
-/// writes only the chosen subtype, the chosen colour or every creature type and
-/// reads no characteristic, so their order within a layer doesn't change the
-/// result.
+/// writes only the chosen subtype, the chosen colour or every creature type.
+/// The scoped additive creature-type writer is evaluated on the detached
+/// entrant after the unconditional self-only type writers.
 fn apply_entrant_own_statics(
     state: &GameState,
     entrant: &mut crate::game::game_object::GameObject,
@@ -7497,12 +7632,33 @@ fn apply_entrant_own_statics(
         .as_slice()
         .iter()
         .filter(|def| {
-            entry_projection_allowlisted(def)
+            entry_projection_allowlisted_for(def, statics.as_slice())
                 && crate::game::functioning_abilities::static_functions_in_zone(entrant, def)
         })
         .collect();
+    // Self-only additive effects cannot depend on the selected static. A
+    // recipient that does read subtype membership must see their writes.
+    let ctx = FilterContext::from_source_with_controller(entrant.id, entrant.controller);
     for color_layer in [false, true] {
-        for def in &applicable {
+        for def in applicable
+            .iter()
+            .filter(|def| entry_projection_allowlisted(def))
+            .chain(
+                applicable
+                    .iter()
+                    .filter(|def| entry_projection_zone_type_static(def)),
+            )
+        {
+            if entry_projection_zone_type_static(def)
+                && !matches_target_filter_on_object(
+                    state,
+                    entrant,
+                    def.affected.as_ref().expect("zone-scoped recipient"),
+                    &ctx,
+                )
+            {
+                continue;
+            }
             for modification in &def.modifications {
                 if is_color_modification(modification) != color_layer {
                     continue;
@@ -8068,6 +8224,7 @@ fn record_property_threshold_reads_candidate(prop: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -8079,6 +8236,7 @@ fn record_property_threshold_reads_candidate(prop: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -8480,6 +8638,30 @@ pub(crate) fn source_subject_matches_filter(
                 source.identity.reference.object_id,
                 source.identity.reference.incarnation,
             );
+            // An exact modified-source predicate needs the snapshot's
+            // counter map as well as its attachment list. The synthesized
+            // generic LKI record has no embedded departure context and
+            // cannot correctly answer this counter-bearing property.
+            if *filter
+                == TargetFilter::Typed(
+                    TypedFilter::creature().properties(vec![FilterProp::Modified]),
+                )
+            {
+                let lki = exit_lki.unwrap_or(&source.lki);
+                return lki.card_types.contains(&CoreType::Creature)
+                    && (lki
+                        .counters
+                        .read(Reader::Ability)
+                        .values()
+                        .any(|&count| count > 0)
+                        || lki.attachments.iter().any(|attachment| {
+                            attachment_modifies_permanent(
+                                &attachment.kind,
+                                attachment.controller,
+                                lki.controller,
+                            )
+                        }));
+            }
             match exit_lki {
                 Some(lki) => matches_target_filter_on_lki_snapshot_for_incarnation(
                     state,
@@ -11124,6 +11306,7 @@ pub(super) fn spell_object_matches_filter_with_view(
             state,
             source_id,
             source_controller: source_obj.controller,
+            caster,
             // CR 109.1 is cited as the identity foundation here (an object
             // is uniquely the object that it is) because the Comprehensive
             // Rules have no dedicated entry defining "another" — the
@@ -11166,6 +11349,9 @@ struct SpellFilterContext<'a> {
     state: &'a GameState,
     source_id: ObjectId,
     source_controller: PlayerId,
+    /// CR 601.3: the individual player whose proposed spell is being
+    /// filtered. Distinct from the source controller for opponent restrictions.
+    caster: PlayerId,
     /// CR 109.1 (cited as identity foundation — CR has no dedicated
     /// "another" entry): ObjectId of the spell being filtered. `None` when
     /// the caller reaches this helper matching a historical `SpellCastRecord`
@@ -11456,6 +11642,7 @@ pub(super) fn filter_reads_pt(filter: &TargetFilter) -> bool {
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::AttackedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -11467,6 +11654,7 @@ pub(super) fn filter_reads_pt(filter: &TargetFilter) -> bool {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -11625,11 +11813,17 @@ fn spell_object_matches_property(
                     let Some(context) = context else {
                         return false;
                     };
-                    resolve_quantity(
+                    // Keep source-relative quantities anchored on their
+                    // source, while "that player" inside a live spell filter
+                    // reads the caster (Lavinia's land-count threshold).
+                    resolve_quantity_with_ctx(
                         context.state,
                         value,
                         context.source_controller,
-                        context.source_id,
+                        QuantityContext {
+                            scoped_player: Some(context.caster),
+                            ..QuantityContext::new(context.source_id)
+                        },
                     )
                 }
             };
@@ -11913,6 +12107,7 @@ fn spell_record_matches_property(record: &SpellCastRecord, prop: &FilterProp) ->
         // the stack; this is distinct from casting the Adventure face.
         FilterProp::HasAdventure => record.has_adventure,
         FilterProp::WasKicked => record.was_kicked,
+        FilterProp::PaidWithTreasureMana => record.paid_with_treasure_mana,
         // CR 708.4: A face-down spell is a real spell on the stack, not a
         // battlefield-only state — a morph/megamorph/disguise card cast face down
         // IS a face-down 2/2 creature spell (CR 702.37c / CR 702.168b). The record
@@ -12051,6 +12246,7 @@ fn spell_record_matches_property(record: &SpellCastRecord, prop: &FilterProp) ->
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         // CR 122.6: A spell on the stack hasn't received counters as a
@@ -13522,6 +13718,14 @@ fn matches_filter_prop(
         // (obj.controller as the candidate; source controller/id for opponent-relative
         // inner filters like OpponentDealtDamage).
         FilterProp::ControllerMatches { player } => {
+            // CR 608.2b/c: plural declared player targets are local to the
+            // resolving ability, not the trigger event. Never widen an absent
+            // or empty declaration to all opponents.
+            if let PlayerFilter::DeclaredPlayers { group } = player.as_ref() {
+                return source.ability.is_some_and(|ability|
+                    crate::game::targeting::live_declared_group_players(state, ability, *group)
+                        .contains(&obj.controller));
+            }
             crate::game::effects::matches_player_scope_in_trigger_context(
                 state,
                 obj.controller,
@@ -13753,6 +13957,9 @@ fn matches_filter_prop(
         // bound before evaluation); an unbound read names no activation.
         FilterProp::HasXInActivationCost => false,
         FilterProp::WasKicked => crate::game::casting::spell_was_kicked(state, object_id),
+        FilterProp::PaidWithTreasureMana => {
+            crate::game::restrictions::spell_was_paid_with_treasure_mana(obj)
+        }
         // CR 605.1: both mana-ability categories — an activated one (CR 605.1a,
         // via the single activated classifier) or a triggered one (CR 605.1b,
         // via the static definition classifier over the live trigger list).
@@ -14426,6 +14633,9 @@ fn matches_filter_prop(
         // CR 509.1a: Creature was declared as a blocker this turn.
         FilterProp::BlockedThisTurn => state.creatures_blocked_this_turn.contains(&object_id),
         // CR 701.14a + CR 400.7: fought this turn, keyed by exact incarnation.
+        FilterProp::MilledThisTurn => {
+            obj.zone == Zone::Graveyard && obj.milled_turn == Some(state.turn_number)
+        }
         FilterProp::FoughtThisTurn => state
             .creatures_fought_this_turn
             .contains(&ObjectIncarnationRef::from_object(obj)),
@@ -15212,6 +15422,7 @@ fn zone_change_record_matches_property(
         FilterProp::BlockedThisTurn => state.creatures_blocked_this_turn.contains(&record.object_id),
         // CR 701.14a + CR 608.2h: answer from the record's own departing
         // incarnation; a record without one fails closed.
+        FilterProp::MilledThisTurn => false,
         FilterProp::FoughtThisTurn => record
             .trigger_source_context()
             .map(|context| context.identity.reference)
@@ -15367,6 +15578,7 @@ fn zone_change_record_matches_property(
         // or never was a spell). Fail closed — the snapshot carries no such info.
         | FilterProp::HasXInManaCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         // CR 602.1a: a fact of an activation, not of an object. An activation
         // trigger's matcher binds it from its `AbilityActivated` event before
         // the departed-source branch (`bind_activation_cost_x`), so this record
@@ -18305,6 +18517,7 @@ mod tests {
                 source_id: copied,
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor.
+                required_host: None,
                 donor: None,
             }));
         }
@@ -21113,6 +21326,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -21232,6 +21446,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -21417,6 +21632,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -24096,6 +24312,7 @@ mod tests {
                 selection_constraint: crate::types::ability::SearchSelectionConstraint::None,
                 split: None,
                 source_zones: vec![crate::types::zones::Zone::Library],
+                zone_selection: Default::default(),
             },
             vec![TargetRef::Object(entered)],
             source,
@@ -28943,6 +29160,7 @@ mod tests {
             selection_constraint: crate::types::ability::SearchSelectionConstraint::None,
             split: None,
             source_zones: vec![crate::types::zones::Zone::Library],
+            zone_selection: Default::default(),
         };
         let json = serde_json::to_string(&search).unwrap();
         let restored: Effect = serde_json::from_str(&json).unwrap();
@@ -30306,6 +30524,7 @@ mod tests {
                 from_zone: Zone::Hand,
                 cast_variant: crate::types::game_state::CastingVariant::Normal,
                 was_kicked: false,
+                paid_with_treasure_mana: false,
                 spell_object_id: None,
                 from_outside_game: false,
                 prepared_copy_source: None,
@@ -30974,6 +31193,7 @@ mod tests {
             from_zone: Zone::Hand,
             cast_variant: crate::types::game_state::CastingVariant::Normal,
             was_kicked: false,
+            paid_with_treasure_mana: false,
             spell_object_id: None,
             from_outside_game: false,
             prepared_copy_source: None,
@@ -32245,6 +32465,7 @@ mod tests {
                 source_id: ObjectId(0),
                 controller: PlayerId(0),
                 // Test-only enter-as-copy fixture stages no donor; empty mods are stamp-proof.
+                required_host: None,
                 donor: None,
                 // Single-faced fixture values: no other face to carry.
                 double_faced: None,
@@ -32710,6 +32931,7 @@ mod characteristic_read_classification_tests {
             | FilterProp::ControlledContinuouslySinceTurnBegan
             | FilterProp::ZoneChangedThisTurn { .. }
             | FilterProp::BlockedThisTurn
+            | FilterProp::MilledThisTurn
             | FilterProp::FoughtThisTurn
             | FilterProp::AttackedOrBlockedThisTurn
             | FilterProp::CountersPutOnThisTurn { .. }
@@ -32721,6 +32943,7 @@ mod characteristic_read_classification_tests {
             | FilterProp::HasXInManaCost
             | FilterProp::HasXInActivationCost
             | FilterProp::WasKicked
+            | FilterProp::PaidWithTreasureMana
             | FilterProp::HasManaAbility
             | FilterProp::HasNoAbilities
             | FilterProp::Named { .. }
@@ -34259,6 +34482,85 @@ mod entry_projection_tests {
         })
     }
 
+    /// The compound zone recipient is matched on the detached battlefield
+    /// entrant, not on the old-zone live object. In particular, a token copy
+    /// of a source with this ability only qualifies if it is already a Sliver.
+    #[test]
+    fn entry_projection_zone_recipients_respect_token_status_and_subtype() {
+        use crate::game::scenario_db::GameScenarioDbExt;
+
+        let db = crate::test_support::shared_card_db();
+        let mut scenario = GameScenario::new_n_player(2, 9783);
+        let id = scenario.add_real_card(P0, "Rukarumel, Biologist", Zone::Hand, db);
+        let mut state = scenario.state;
+        state.all_creature_types = ["Human", "Wizard", "Sliver", "Angel"]
+            .map(str::to_string)
+            .to_vec();
+        let source = &state.objects[&id];
+        assert!(crate::game::replacement::object_has_pre_entry_choice(
+            source
+        ));
+        assert!(entry_projection_proven_for(
+            source.static_definitions.as_slice(),
+            ENTRY_CONSUMER_READS,
+        ));
+        let consumer = TargetFilter::Typed(TypedFilter::creature().subtype("Angel".to_string()));
+        let choices = [ChosenAttribute::CreatureType("Angel".to_string())];
+        for (is_token, sliver, expected) in [
+            (false, false, true),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let mut staged = source.clone();
+            staged.is_token = is_token;
+            if sliver {
+                staged.card_types.subtypes.push("Sliver".to_string());
+            }
+            let projected =
+                EntryProjection::proposed(&state, staged, &choices, Some(P1), &consumer)
+                    .expect("the zone-scoped additive chosen-type projection must be proven");
+            assert_eq!(
+                projected.controller, P1,
+                "entry controller, not stored controller"
+            );
+            assert_eq!(projected.zone, Zone::Battlefield);
+            assert_eq!(
+                projected.card_types.subtypes.iter().any(|s| s == "Angel"),
+                expected,
+                "token={is_token}, Sliver={sliver}",
+            );
+        }
+
+        // More than one recipient-dependent subtype writer is not admitted by
+        // this bounded proof; neither is a negative subtype selector.
+        let static_def = source
+            .static_definitions
+            .as_slice()
+            .iter()
+            .find(|def| entry_projection_zone_type_static(def))
+            .expect("actual printed Rukarumel static is the newly covered shape");
+        assert!(!entry_projection_proven_for(
+            &[static_def.clone(), static_def.clone()],
+            ENTRY_CONSUMER_READS,
+        ));
+        let mut negative = static_def.clone();
+        negative.affected = Some(TargetFilter::Or {
+            filters: vec![TargetFilter::Typed(
+                TypedFilter::default()
+                    .with_type(TypeFilter::Non(Box::new(TypeFilter::Subtype(
+                        "Angel".to_string(),
+                    ))))
+                    .properties(vec![FilterProp::InZone {
+                        zone: Zone::Battlefield,
+                    }]),
+            )],
+        });
+        assert!(!entry_projection_proven_for(
+            &[negative],
+            ENTRY_CONSUMER_READS
+        ));
+    }
+
     /// CR 614.12 allowlist: the entrant's own unconditional SelfRef add-chosen
     /// subtype / add-chosen colour / add-every-creature-type statics are projected
     /// exactly; every other own static that can apply to the entrant is an
@@ -34555,6 +34857,7 @@ mod entry_projection_tests {
                             sacrifice_at: None,
                             source_id: card,
                             controller: P0,
+                            required_host: None,
                             donor: None,
                             double_faced: None,
                         }));

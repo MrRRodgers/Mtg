@@ -1474,7 +1474,7 @@ fn stamp_effect_printed_slot(effect: &mut Effect, slot: usize, kind: PrintedItem
         Effect::GoadAll { .. } => {}
         Effect::Detain { .. } => {}
         Effect::SetRoomDoorLock { .. } => {}
-        Effect::ExchangeControl { .. } => {}
+        Effect::ExchangeControl { .. } | Effect::SacrificeAndReturn { .. } => {}
         Effect::ChangeTargets { .. } => {}
         Effect::Manifest { .. } => {}
         Effect::ManifestDread => {}

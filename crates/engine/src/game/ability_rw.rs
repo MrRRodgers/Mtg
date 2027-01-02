@@ -2023,6 +2023,7 @@ fn legacy_target_constraint(c: &TargetSelectionConstraint) -> bool {
         TargetSelectionConstraint::DifferentTargetPlayers
         | TargetSelectionConstraint::ObjectControllers { relation: _ }
         | TargetSelectionConstraint::SameZoneOwner { .. }
+        | TargetSelectionConstraint::ControllerOwnsZone { .. }
         | TargetSelectionConstraint::DistinctCardTypes { categories: _ } => false,
     }
 }
@@ -2188,6 +2189,7 @@ fn legacy_ability_condition(x: &AbilityCondition) -> bool {
         | AbilityCondition::EventOutcomeWon
         | AbilityCondition::CoinFlipOutcome { .. }
         | AbilityCondition::ChosenLabelIs { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::AbilityUseCountThisTurn { .. }
         | AbilityCondition::RevealedHasCardType { .. }
@@ -2297,6 +2299,7 @@ fn legacy_static_condition(x: &StaticCondition) -> bool {
         | StaticCondition::HasBoon { .. }
         // CR 122.1f: no `legacy_player_scope` classifier exists — same
         // reasoning as the monarch arm above.
+        | StaticCondition::DefendingPlayerHasRadCounter
         | StaticCondition::PlayerIsPoisoned { .. }
         | StaticCondition::IsInitiative
         | StaticCondition::NoMonarch
@@ -2333,6 +2336,7 @@ fn legacy_duration(x: &Duration) -> bool {
         | Duration::WhileHostOnBattlefield
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         | Duration::Permanent
         | Duration::UntilNextTurnOf { .. }
         | Duration::UntilEndOfNextTurnOf { .. }
@@ -2403,6 +2407,7 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::EventContextPlayerCount { .. }
         | QuantityRef::TargetObjectManaValue { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::SelfManaValue
@@ -2448,9 +2453,10 @@ fn legacy_quantity_ref(x: &QuantityRef) -> bool {
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { relation: _ }
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::Speed { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }
@@ -2823,6 +2829,7 @@ fn legacy_filter_prop(p: &FilterProp) -> bool {
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -2831,6 +2838,7 @@ fn legacy_filter_prop(p: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -3172,6 +3180,7 @@ fn member_bound_filter_prop(p: &FilterProp) -> bool {
         | FilterProp::ControlledContinuouslySinceTurnBegan
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -3180,6 +3189,7 @@ fn member_bound_filter_prop(p: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -3672,6 +3682,7 @@ fn legacy_effect(x: &Effect) -> bool {
             legacy_target_filter(attachment) || legacy_target_filter(target)
         }
         Effect::ExchangeControl { target_a, target_b }
+        | Effect::SacrificeAndReturn { target_a, target_b }
         | Effect::ExchangeLifeTotals {
             player_a: target_a,
             player_b: target_b,
@@ -4175,6 +4186,7 @@ fn legacy_choice_type(choice_type: &crate::types::ability::ChoiceType) -> bool {
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -4713,6 +4725,7 @@ fn filter_prop_operand_reads(prop: &FilterProp) -> RwProfile {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -4722,6 +4735,7 @@ fn filter_prop_operand_reads(prop: &FilterProp) -> RwProfile {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -5235,6 +5249,7 @@ fn rw_target_constraint(c: &TargetSelectionConstraint) -> RwProfile {
         TargetSelectionConstraint::DifferentTargetPlayers => RwProfile::empty(),
         TargetSelectionConstraint::ObjectControllers { relation: _ } => RwProfile::empty(),
         TargetSelectionConstraint::SameZoneOwner { zone: _ } => RwProfile::empty(),
+        TargetSelectionConstraint::ControllerOwnsZone { .. } => RwProfile::empty(),
         TargetSelectionConstraint::DistinctCardTypes { categories: _ } => RwProfile::empty(),
         TargetSelectionConstraint::Total {
             property,
@@ -5265,6 +5280,7 @@ fn rw_duration(x: &Duration) -> RwProfile {
         | Duration::WhileHostOnBattlefield
         | Duration::UntilSourceExilesAnotherCard
         | Duration::UntilOpponentBecomesMonarch
+        | Duration::UntilTargetLeavesPlay { .. }
         // CR 611.2a: the event payload is a `TriggerDefinition`, which this
         // module has no read/write walker for (delayed-trigger conditions are
         // not walked either).
@@ -5906,6 +5922,13 @@ fn rw_effect(
             }
             (p, sc)
         }
+        // CR 701.21a: both named targets write zone membership.
+        Effect::SacrificeAndReturn { target_a, target_b } => {
+            let (mut p, _) = mem(target_a, Some(Zone::Battlefield), Zone::Graveyard);
+            let (return_profile, _) = mem(target_b, Some(Zone::Graveyard), Zone::Battlefield);
+            p.merge(return_profile);
+            (p, Some(WriteScope::External))
+        }
         Effect::Bounce {
             target,
             destination,
@@ -6146,6 +6169,7 @@ fn rw_effect(
         }
         Effect::SearchLibrary {
             source_zones: _,
+            zone_selection: _,
             filter: _,
             count,
             reveal: _,
@@ -6418,6 +6442,7 @@ fn rw_effect(
             tapped: _,
             count,
             extra_keywords: _,
+            attachment_hosts: _,
             additional_modifications: _,
         } => {
             let mut p = RwProfile::empty();
@@ -7424,6 +7449,7 @@ fn rw_choice_type(choice_type: &crate::types::ability::ChoiceType) -> RwProfile 
         | crate::types::ability::ChoiceType::CardPredicate { .. }
         | crate::types::ability::ChoiceType::CardPredicateGuess { .. }
         | crate::types::ability::ChoiceType::Player { .. }
+        | crate::types::ability::ChoiceType::SecretLinkedOpponent
         | crate::types::ability::ChoiceType::TwoColors
         | crate::types::ability::ChoiceType::Word
         | crate::types::ability::ChoiceType::Artist
@@ -7555,6 +7581,12 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
             read_object_scope(scope, StateKind::ObjectPt)
         }
         QuantityRef::TargetObjectManaValue { filter: _ } => reads_board_of(StateKind::ObjectPt),
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            let mut profile = reads_zone_membership();
+            profile.merge(reads_board_of(StateKind::ObjectCounters));
+            profile.merge(reads_player_of(StateKind::PlayerLife));
+            profile
+        }
         QuantityRef::PlayerCounter { scope: _, kind: _ } => reads_player_of(StateKind::PlayerLife),
         // CR 122.1f: the target's controller's player-counter total (poison ==
         // "poisoned"). A target-relative player-mutable read — same proxy as the
@@ -7629,6 +7661,7 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
         | QuantityRef::AdditionalCostPaymentCountFor { .. }
         | QuantityRef::ConvokedCreatureCount
         | QuantityRef::CrewHistoryCount { relation: _ }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { filter: _, tally: _ }
         | QuantityRef::CoinFlipCount { filter: _ }
         | QuantityRef::VoteCount { .. }
@@ -7658,7 +7691,7 @@ fn rw_quantity_ref(x: &QuantityRef) -> RwProfile {
         | QuantityRef::LandsPlayedThisTurn { .. }
         | QuantityRef::DungeonsCompleted
         | QuantityRef::ColorsInCommandersColorIdentity
-        | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::CommanderCastFromCommandZoneCount | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::Speed { .. } => RwProfile::empty(),
         QuantityRef::ZoneCardCount {
@@ -7935,7 +7968,8 @@ fn rw_ability_condition(x: &AbilityCondition) -> RwProfile {
         // different KIND or SCOPE of state, so the profile is unchanged by the
         // tally axis; both are destructured without `..` so a future field
         // forces re-classification.
-        AbilityCondition::SpellCastWithVariantThisTurn { variant: _ }
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
+        | AbilityCondition::SpellCastWithVariantThisTurn { variant: _ }
         | AbilityCondition::AbilityUseCountThisTurn {
             tally: _,
             comparator: _,
@@ -8211,6 +8245,11 @@ fn rw_static_condition(x: &StaticCondition) -> RwProfile {
         // CR 122.1f: the poison predicate reads the scoped player's poison
         // total (the sibling-mutable `PlayerLife` row), exactly like the
         // `TriggerCondition::IsPoisoned` sibling — never a designation.
+        StaticCondition::DefendingPlayerHasRadCounter => {
+            let mut p = reads_player_of(StateKind::PlayerLife);
+            p.merge(rw_player_scope(&crate::types::ability::DEFENDING_PLAYER_SCOPE));
+            p
+        }
         StaticCondition::PlayerIsPoisoned { player } => {
             let mut p = reads_player_of(StateKind::PlayerLife);
             p.merge(rw_player_scope(player));
@@ -9448,6 +9487,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -9506,6 +9546,7 @@ mod tests {
             tapped: false,
             count: qfix(1),
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -11793,6 +11834,7 @@ mod tests {
     fn search_own() -> Effect {
         Effect::SearchLibrary {
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             filter: creature(),
             count: qfix(1),
             reveal: false,

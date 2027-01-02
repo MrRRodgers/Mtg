@@ -6151,6 +6151,7 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::CountersOn { .. }
         | Q::CountersOnObjects { .. }
         | Q::PlayerCounter { .. }
+        | Q::AllPlayerAndPermanentCounters
         | Q::TargetControllerCounter { .. }
         | Q::Power { .. }
         | Q::BasePower { .. }
@@ -6202,6 +6203,9 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::TokensCreatedThisTurn { .. }
         | Q::PlayerActionsThisTurn { .. }
         | Q::CommanderCastFromCommandZoneCount => true,
+        // A specific paid commander is a live count, but conservatively do
+        // not certify loop arithmetic for this newly bound quantity.
+        Q::PaidCommanderCastFromCommandZoneCount { .. } => false,
         Q::StartingLifeTotal { .. }
         | Q::StartingDeckSize { .. }
         | Q::TriggeringDiscoverValue
@@ -6246,6 +6250,7 @@ fn in_class(qty: &crate::types::ability::QuantityRef) -> bool {
         | Q::ManaSpentToCast { .. }
         | Q::ColorsInCommandersColorIdentity
         | Q::CommanderManaValue { .. }
+        | Q::DieResultAtIndex { .. }
         | Q::DieResultCount { .. }
         | Q::CoinFlipCount { .. }
         | Q::VoteCount { .. } => false,

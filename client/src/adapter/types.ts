@@ -2226,6 +2226,13 @@ export interface GameObject {
   is_suspected?: boolean;
   case_state?: { is_solved: boolean; solve_condition?: unknown } | null;
   chosen_attributes?: ChosenAttribute[];
+  /** Filtered by engine to the original chooser, until the linked reveal cost is paid. */
+  secret_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+  additional_secret_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
+  linked_opponent_house_rule_applies?: boolean;
+  /** Public only after the linked cost was paid; not a generic choice rule. */
+  revealed_linked_opponent?: { chooser: PlayerId; opponent: PlayerId; incarnation: number };
+  additional_revealed_linked_opponents?: { chooser: PlayerId; opponent: PlayerId; incarnation: number }[];
   class_level?: number;
   devotion?: number;
   available_mana_pips?: ManaPip[];
@@ -3086,6 +3093,8 @@ export type TargetSelectionConstraint =
   // CR 115.1 + CR 601.2c + CR 400.1: object targets must come from the same
   // player-owned zone of the given kind.
   | { type: "SameZoneOwner"; zone: Zone }
+  // Ordered linked targets: the controller of target one owns target two in this zone.
+  | { type: "ControllerOwnsZone"; zone: Zone }
   // CR 601.2c: the engine checks the chosen targets' property total against
   // `value` with `comparator`. Mana value follows CR 202.3; power follows
   // CR 208.1, with negative values summed as CR 107.1b allows. `value` is an
@@ -3577,7 +3586,7 @@ export type WaitingFor =
         ignore_count: number;
       };
     }
-  | { type: "DigChoice"; data: { mode: "Select" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
+  | { type: "DigChoice"; data: { mode: "Select" | "SelectAndReveal" | "ReorderAllToLibraryTop"; player: PlayerId; source_id?: ObjectId | null; cards: ObjectId[]; keep_count: number; up_to?: boolean; selectable_cards?: ObjectId[]; kept_destination?: Zone | null; rest_destination?: Zone | null; constraint?: ChooseFromZoneConstraint | null } }
   | { type: "DigRestSplitChoice"; data: { player: PlayerId; library_owner: PlayerId; cards: ObjectId[]; top_count: number; bottom_count: number; scope: DigRestSplitScope; source_id?: ObjectId | null } }
   | { type: "SurveilChoice"; data: { player: PlayerId; cards: ObjectId[] } }
   | { type: "RevealChoice"; data: { player: PlayerId; cards: ObjectId[]; filter: unknown; optional?: boolean; decline_runs_continuation?: boolean; cardinality?: ObjectSelectionCardinality; pending_mana_ability?: unknown } }
@@ -4463,6 +4472,7 @@ export type GameEvent =
   | { type: "PriorityPassed"; data: { player_id: PlayerId } }
   | { type: "SpellCast"; data: { card_id: CardId; controller: PlayerId; object_id: ObjectId; cast_mana_value?: number; cast_mana_spent?: number; cast_incarnation?: number } }
   | { type: "XValueChosen"; data: { player: PlayerId; object_id: ObjectId; value: number } }
+  | { type: "ChosenOpponentRevealed"; data: { player: PlayerId; opponent: PlayerId } }
   // `kind` is the engine's activated-ability kind (CR 605.1a / 606.1); it is
   // omitted by legacy payloads, which mean "Normal". `stack_entry` identifies
   // the stack object the activation created, when there is one.
@@ -5763,6 +5773,7 @@ export type ExileLinkKind =
   | "CraftMaterial"
   | "CastCost"
   | { UntilSourceLeaves: { return_zone: Zone } }
+  | { UntilTargetLeaves: { return_zone: Zone; anchor: { object_id: ObjectId; incarnation: number } } }
   | { UntilOpponentBecomesMonarch: { return_zone: Zone; controller: PlayerId } }
   | { ParadigmSource: { player: PlayerId } };
 
@@ -6117,9 +6128,14 @@ export function runLocalMutationInline(
     try {
       const capture = engine.capture(before.position);
       if (capture.kind === "captured" && capture.context.position === before.position
-        && capture.context.scope === before.scope
-        && persistedGameStateView(JSON.parse(capture.json) as PersistedGameState).stack.length === 0) {
-        checkpoint = capture;
+        && capture.context.scope === before.scope) {
+        const state = persistedGameStateView(JSON.parse(capture.json) as PersistedGameState);
+        // A priority window with earlier stack entries is a valid checkpoint.
+        // Preserve those entries when undoing a response; never checkpoint
+        // halfway through the response itself or a resolving instruction.
+        if (!state.has_pending_cast && !state.resolving_stack_entry) {
+          checkpoint = capture;
+        }
       }
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) throw error;

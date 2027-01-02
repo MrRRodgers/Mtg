@@ -9005,6 +9005,32 @@ fn named_damage_source_multi_recipient_chain_keeps_cant_block_rider() {
     );
 }
 
+/// CR 702.33g: a separately announced kicked damage target is needed only
+/// when the additional cost is paid; its amount reads the other target.
+#[test]
+fn kicked_destroy_damage_keeps_independent_creature_target() {
+    let parsed = parse_oracle_text(
+        "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nDestroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+        "Orim's Thunder", &[], &["Instant".to_string()], &[],
+    );
+    let root = &parsed.abilities[0];
+    assert!(matches!(root.effect.as_ref(), Effect::Destroy { .. }));
+    let damage = root
+        .sub_ability
+        .as_deref()
+        .expect("kicked damage instruction");
+    assert!(matches!(damage.effect.as_ref(), Effect::DealDamage {
+        amount: QuantityExpr::Ref { qty: QuantityRef::ObjectManaValue { scope: ObjectScope::Demonstrative } },
+        target: TargetFilter::Typed(filter), ..
+    } if filter.type_filters == vec![TypeFilter::Creature]));
+    assert_eq!(
+        damage.multi_target,
+        Some(MultiTargetSpec::exact(QuantityExpr::Ref {
+            qty: QuantityRef::KickerCount
+        }))
+    );
+}
+
 /// SHAPE: Volcanic Vision's demonstrative names the returned card only for its
 /// mana-value amount; the printed spell remains the damage source.
 #[test]
@@ -14116,20 +14142,12 @@ fn for_each_of_those_artifacts_after_choosing_creatures_stays_a_gap() {
 }
 
 /// Verbatim Oracle. Each sentence restates the chosen objects, but its
-/// instruction is not a token copy: Feather copies a spell, Winter's Chill
+/// instruction is not a token copy: Winter's Chill
 /// offers a payment and Clarion Ultimatum searches. Those do not act once for
 /// each object by themselves, so the sentence stays a reported gap.
 #[test]
 fn for_each_of_those_chosen_objects_claims_only_a_token_copy() {
     for (name, keywords, types, text, chosen, sentence) in [
-        (
-            "Feather, Radiant Arbiter",
-            &["Flying", "Lifelink"][..],
-            &["Legendary", "Creature"][..],
-            "Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)",
-            TypeFilter::Creature,
-            "for each of those creatures, copy that spell",
-        ),
         (
             "Winter's Chill",
             &[][..],
@@ -40362,6 +40380,31 @@ fn parse_put_on_top_or_bottom_owner_of() {
 }
 
 #[test]
+fn parse_endless_detour_keeps_three_independent_target_zones() {
+    let parsed = parse_oracle_text(
+        "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+        "Endless Detour", &[], &["Instant".into()], &[],
+    );
+    assert_eq!(parsed.abilities.len(), 1);
+    let def = &parsed.abilities[0];
+    let Effect::PutOnTopOrBottom { target, chooser, .. } = &*def.effect else {
+        panic!("expected PutOnTopOrBottom, got {:?}", def.effect);
+    };
+    assert_eq!(*chooser, TargetFilter::ParentTargetOwner);
+    assert_eq!(*target, TargetFilter::Or {
+        filters: vec![
+            TargetFilter::StackSpell,
+            TargetFilter::Typed(
+                TypedFilter::permanent().with_type(TypeFilter::Non(Box::new(TypeFilter::Land))),
+            ),
+            TargetFilter::Typed(
+                TypedFilter::default().properties(vec![FilterProp::InZone { zone: Zone::Graveyard }]),
+            ),
+        ],
+    });
+}
+
+#[test]
 fn parse_put_on_top_or_bottom_with_continuation() {
     // "Target nonland permanent's owner puts it on their choice of the top or bottom of their library. Surveil 1."
     let def = parse_effect_chain(
@@ -40697,6 +40740,66 @@ fn graveyard_arrival_return_binds_unique_destroy_all_at_resolution() {
     assert!(matches!(*targeted.effect, Effect::ChangeZone { .. }));
     assert_eq!(targeted.target_choice_timing, TargetChoiceTiming::Stack);
     assert!(targeted.reads_return_result.is_none());
+}
+
+#[test]
+fn graveyard_arrival_return_without_owner_scope_binds_result_and_entry_rider() {
+    let chain = parse_effect_chain(
+        "Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control. It's a black Zombie in addition to its other colors and types. Exile ~.",
+        AbilityKind::Spell,
+    );
+    assert!(!ability_chain_has_unimplemented(&chain));
+    let result = chain.declares_return_result.expect("wipe result").id();
+    let reader = chain.sub_ability.as_deref().expect("return");
+    let (read_id, crate::types::ability::InstructionResultRead::ZoneChanges(spec)) =
+        reader.reads_return_result.as_ref().expect("bound result")
+    else {
+        panic!("expected zone changes reader");
+    };
+    assert_eq!(*read_id, result);
+    assert_eq!(
+        spec.noun,
+        TypedFilter::creature()
+            .properties(vec![FilterProp::InZone {
+                zone: Zone::Graveyard,
+            }])
+            .into(),
+    );
+    assert_eq!(reader.target_choice_timing, TargetChoiceTiming::Resolution);
+    assert!(matches!(
+        *reader.effect,
+        Effect::ChangeZone {
+            origin: Some(Zone::Graveyard),
+            destination: Zone::Battlefield,
+            enters_under: Some(ControllerRef::You),
+            ..
+        }
+    ));
+    let rider = reader.sub_ability.as_deref().expect("entry rider");
+    assert_eq!(rider.entry_onset, ContinuousEffectOnset::WithEntry);
+    assert!(matches!(
+        &*rider.effect,
+        Effect::GenericEffect { static_abilities, .. }
+            if static_abilities.iter().any(|def|
+                def.modifications.contains(&ContinuousModification::AddColor { color: ManaColor::Black })
+                && def.modifications.contains(&ContinuousModification::AddSubtype { subtype: "Zombie".to_string() })
+            )
+    ));
+    let exile = rider.sub_ability.as_deref().expect("exile the spell");
+    assert!(matches!(
+        *exile.effect,
+        Effect::ChangeZone {
+            destination: Zone::Exile,
+            target: TargetFilter::SelfRef,
+            ..
+        }
+    ));
+    // CR 608.2c: this way must not degrade to an arbitrary graveyard pick.
+    let unbound = parse_effect_chain(
+        "Return a creature card put into a graveyard this way to the battlefield under your control.",
+        AbilityKind::Spell,
+    );
+    assert!(ability_chain_has_unimplemented(&unbound));
 }
 
 #[test]
@@ -58839,6 +58942,31 @@ fn one_sided_fight_guard_skips_pronoun_only_rider() {
 }
 
 // ── RevealUntil tests ──
+
+#[test]
+fn empty_the_laboratory_reveals_actual_zombies_sacrificed() {
+    let parsed = parse_oracle_text(
+        "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+        "Empty the Laboratory", &[], &["Sorcery".into()], &[],
+    );
+    assert_eq!(parsed.abilities.len(), 1);
+    let root = &parsed.abilities[0];
+    assert!(matches!(&*root.effect, Effect::Sacrifice {
+        count: crate::types::ability::SacrificeSelection::Count(QuantityExpr::Ref { qty: QuantityRef::Variable { name } }), ..
+    } if name == "X"));
+    let reveal = root.sub_ability.as_deref().expect("reveal follow-up");
+    assert!(matches!(&*reveal.effect, Effect::RevealUntil {
+        player: TargetFilter::Controller,
+        filter: TargetFilter::Typed(TypedFilter { type_filters, .. }),
+        count: QuantityExpr::Ref { qty: QuantityRef::PreviousEffectCount },
+        kept_destination: Zone::Battlefield,
+        rest_destination: Zone::Library,
+        rest_order: DigRestOrder::Random,
+        ..
+    } if type_filters.contains(&TypeFilter::Creature) &&
+         type_filters.contains(&TypeFilter::Subtype("Zombie".to_string()))),
+        "wrong reveal count/filter/destination: {:?}", reveal.effect);
+}
 
 #[test]
 fn reveal_until_creature_to_hand_rest_to_library() {
@@ -88448,6 +88576,7 @@ fn prop_has_chosen_color(p: &FilterProp) -> bool {
         | FilterProp::ZoneChangedThisTurn { .. }
         | FilterProp::AttackedThisTurn { .. }
         | FilterProp::BlockedThisTurn
+        | FilterProp::MilledThisTurn
         | FilterProp::FoughtThisTurn
         | FilterProp::AttackedOrBlockedThisTurn
         | FilterProp::CountersPutOnThisTurn { .. }
@@ -88457,6 +88586,7 @@ fn prop_has_chosen_color(p: &FilterProp) -> bool {
         | FilterProp::HasXInManaCost
         | FilterProp::HasXInActivationCost
         | FilterProp::WasKicked
+        | FilterProp::PaidWithTreasureMana
         | FilterProp::HasManaAbility
         | FilterProp::HasNoAbilities
         | FilterProp::Named { .. }
@@ -88900,6 +89030,7 @@ fn effect_filter_has_chosen_color(effect: &Effect) -> bool {
         | Effect::Detain { .. }
         | Effect::SetRoomDoorLock { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::ChangeTargets { .. }
         | Effect::Manifest { .. }
         | Effect::ManifestDread
@@ -113013,6 +113144,7 @@ mod carried_player_reference_tests {
     fn search(target_player: TargetFilter) -> Effect {
         Effect::SearchLibrary {
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             filter: TargetFilter::Any,
             count: QuantityExpr::Fixed { value: 1 },
             reveal: false,
@@ -117859,6 +117991,41 @@ fn forge_of_heroes_full_oracle_preserves_properties_only_target() {
     assert_eq!(filter.controller, None);
     assert!(filter.properties.contains(&FilterProp::IsCommander));
     assert!(filter.properties.contains(&FilterProp::EnteredThisTurn));
+
+    // Each printed counter instruction must keep its independent condition.
+    // A creature planeswalker qualifies for both, not an either/or choice.
+    let creature_counter = declaration.sub_ability.as_ref().expect("creature counter");
+    let walker_counter = creature_counter
+        .sub_ability
+        .as_ref()
+        .expect("walker counter");
+    for (def, kind, typ) in [
+        (
+            creature_counter,
+            CounterType::Plus1Plus1,
+            TypeFilter::Creature,
+        ),
+        (
+            walker_counter,
+            CounterType::Loyalty,
+            TypeFilter::Planeswalker,
+        ),
+    ] {
+        assert!(
+            matches!(&*def.effect, Effect::PutCounter { counter_type, count: QuantityExpr::Fixed { value: 1 }, .. } if *counter_type == kind),
+            "{def:?}"
+        );
+        assert!(
+            matches!(&def.condition, Some(AbilityCondition::TargetMatchesFilter { filter: TargetFilter::Typed(filter), .. }) if filter.type_filters == vec![typ]),
+            "{def:?}"
+        );
+    }
+    assert!(walker_counter.sub_ability.is_none());
+    assert_eq!(walker_counter.sub_link, SubAbilityLink::SequentialSibling);
+    assert_eq!(
+        walker_counter.sibling_condition,
+        SiblingCondition::ReplicatedOrBranch
+    );
 
     // Synthetic counted sibling exercises the separate clause-level guard.
     let counted = parse_effect_clause(
@@ -127647,6 +127814,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: true,
             target_player: None,
             source_zones: vec![],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },
@@ -127671,6 +127839,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: false,
             target_player: None,
             source_zones: vec![Zone::Library],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },
@@ -127697,6 +127866,7 @@ fn destinationless_search_library_pending_tracked_set_provenance_positive_and_ne
             reveal: false,
             target_player: None,
             source_zones: vec![Zone::Graveyard, Zone::Library],
+            zone_selection: Default::default(),
             selection_constraint: SearchSelectionConstraint::default(),
             split: None,
         },
@@ -132783,4 +132953,80 @@ fn targeted_tap_and_for_each_sacrifice_keep_their_readings() {
         ),
         "{sacrifice:#?}"
     );
+}
+
+
+#[test]
+fn druidic_satchel_independent_reveal_type_gates_and_subject() {
+    let body = "Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.";
+    let def = parse_effect_chain(body, AbilityKind::Activated);
+    assert!(matches!(&*def.effect, Effect::RevealTop { player: TargetFilter::Controller, count: 1 }));
+    let creature = def.sub_ability.as_ref().expect("creature gate");
+    assert!(matches!(&*creature.effect, Effect::Token { name, .. } if name == "Saproling"));
+    assert!(matches!(&creature.condition, Some(AbilityCondition::RevealedHasCardType { card_types, .. }) if card_types == &[CoreType::Creature]));
+    let land = creature.sub_ability.as_ref().expect("independent land gate");
+    assert!(matches!(&*land.effect, Effect::ChangeZone {
+        origin: Some(Zone::Library), destination: Zone::Battlefield,
+        target: TargetFilter::LastRevealed, enters_under: Some(ControllerRef::You), ..
+    }));
+    assert!(matches!(&land.condition, Some(AbilityCondition::RevealedHasCardType { card_types, .. }) if card_types == &[CoreType::Land]));
+    assert_eq!(land.sub_link, SubAbilityLink::SequentialSibling);
+    let life = land.sub_ability.as_ref().expect("life gate");
+    assert!(matches!(&*life.effect, Effect::GainLife { amount: QuantityExpr::Fixed { value: 2 }, player: TargetFilter::Controller }));
+    assert!(matches!(&life.condition, Some(AbilityCondition::Not { condition })
+        if matches!(condition.as_ref(), AbilityCondition::RevealedHasCardType { card_types, .. } if card_types == &[CoreType::Creature, CoreType::Land])));
+    assert_eq!(life.sub_link, SubAbilityLink::SequentialSibling);
+    assert!(life.sub_ability.is_none());
+}
+
+#[test]
+fn stitcher_geralf_binds_milled_creatures_then_exiled_power_sum() {
+    let body = "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.";
+    let def = parse_effect_chain(body, AbilityKind::Activated);
+    assert!(matches!(&*def.effect, Effect::Mill {
+        count: QuantityExpr::Fixed { value: 3 }, target: TargetFilter::Controller,
+        destination: Zone::Graveyard, ..
+    }));
+    assert_eq!(def.player_scope, Some(PlayerFilter::All));
+    let exile = def.sub_ability.as_deref().expect("exile up to two");
+    assert!(matches!(&*exile.effect, Effect::ChangeZone {
+        origin: Some(Zone::Graveyard), destination: Zone::Exile, up_to: true,
+        target: TargetFilter::TrackedSetFiltered { id, filter, caused_by: Some(ThisWayCause::Milled) }, ..
+    } if id.0 == 0 && matches!(filter.as_ref(), TargetFilter::Typed(f) if f.type_filters == vec![TypeFilter::Creature] && f.properties.contains(&FilterProp::InZone { zone: Zone::Graveyard }))));
+    assert_eq!(exile.target_choice_timing, crate::types::ability::TargetChoiceTiming::Resolution);
+    assert_eq!(exile.multi_target.as_ref().expect("up to two").min, QuantityExpr::Fixed { value: 0 });
+    assert_eq!(exile.multi_target.as_ref().unwrap().max, Some(QuantityExpr::Fixed { value: 2 }));
+    let token = exile.sub_ability.as_deref().expect("Zombie token");
+    let Effect::Token { power, toughness, .. } = &*token.effect else { panic!("not token"); };
+    assert_eq!(power, toughness);
+    assert!(matches!(power, PtValue::Quantity(QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(agg) })
+        if agg.function() == AggregateFunction::Sum && agg.property() == ObjectProperty::Power
+        && matches!(agg.source(), CardTypeSetSource::TrackedSet { caused_by: Some(ThisWayCause::Exiled), .. })));
+    let mut unrelated = def.clone();
+    let prior = unrelated.clone();
+    bind_milled_graveyard_exile_power_token(&mut unrelated, "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X artifact creature token.");
+    assert_eq!(unrelated, prior);
+}
+
+#[test]
+fn coppercoats_counts_live_creatures_of_declared_opponent_group() {
+    let parsed = parse_oracle_text(
+        "Strive — This spell costs {1}{W} more to cast for each target beyond the first.\nChoose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        "Call the Coppercoats", &[], &["Instant".to_string()], &[],
+    );
+    let def = &parsed.abilities[0];
+    let group = def.declares_chosen_group.expect("declared opponent group");
+    let token = def.sub_ability.as_ref().expect("token instruction");
+    assert!(matches!(&*token.effect, Effect::Token { count: QuantityExpr::Ref {
+        qty: QuantityRef::ObjectCount { filter: TargetFilter::Typed(filter) },
+    }, .. } if filter.type_filters == vec![TypeFilter::Creature]
+        && filter.controller.is_none()
+        && filter.properties == vec![FilterProp::ControllerMatches {
+            player: Box::new(PlayerFilter::DeclaredPlayers { group }),
+        }]));
+    let unbound = parse_effect_chain(
+        "Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.",
+        AbilityKind::Spell,
+    );
+    assert!(matches!(&*unbound.effect, Effect::Unimplemented { .. }));
 }

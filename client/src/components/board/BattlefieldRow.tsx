@@ -58,9 +58,15 @@ interface BattlefieldRowProps {
   /** Creatures: fit whole painted footprints to the lane, else show one front
    *  card beside the counted pile (`overflow`). */
   fitted?: boolean;
+  /** Reserve margin for the painted cards in an inline landscape opponent lane. */
+  compactOpponentLane?: boolean;
   /** What a fitted row shows instead of a counted pile when no size fits. */
   scrollFallback?: ReactNode;
   overflow?: ReactNode;
+  /** Open the full-size drawer for a miniature support token stack. */
+  onOpenCompactSupportGroup?: (representative: ObjectId) => void;
+  /** A drawer opened from a count badge starts with that exact group expanded. */
+  initialExpandedGroupId?: ObjectId;
 }
 
 // "safe" alignment: a row narrower than its content (a narrow split pane) starts at its inline start instead of centring or end-aligning
@@ -126,8 +132,11 @@ export function BattlefieldRow({
   reserveBlock = true,
   opponentCards = false,
   fitted = false,
+  compactOpponentLane = false,
   scrollFallback,
   overflow,
+  onOpenCompactSupportGroup,
+  initialExpandedGroupId,
 }: BattlefieldRowProps) {
   const { t } = useTranslation("game");
   const battlefieldCardDisplay = usePreferencesStore((s) => s.battlefieldCardDisplay);
@@ -156,7 +165,7 @@ export function BattlefieldRow({
   const derivedAttackTargets = useGameStore((s) => s.gameState?.derived?.attack_targets);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number; besideRail: boolean } | null>(null);
-  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set());
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set(initialExpandedGroupId === undefined ? [] : [initialExpandedGroupId]));
 
   // groups.length in deps ensures the observer is set up after the first
   // non-empty render (the early return below means the ref is null when empty).
@@ -237,6 +246,14 @@ export function BattlefieldRow({
   useLayoutEffect(() => {
     const row = containerRef.current;
     const parent = row?.parentElement;
+    // The nowrap creature strip grows horizontally and scrolls. Measuring its
+    // intrinsic width to fit a wrapped line feeds our own gap changes back
+    // into this layout effect. Every tilt has room without shrinking gaps.
+    if (rowType === "creatures" && fixedSize && parent?.hasAttribute("data-creature-scroll-x")) {
+      setTapGapPx(null);
+      setLineHasRoom(true);
+      return;
+    }
     const face = row?.querySelector<HTMLElement>("[data-permanent-card]");
     if ((rowType === "creatures" && !fixedSize) || !row || !parent || !face || face.offsetWidth === 0) return;
     const { slots, extraPx, pileGaps, items, angle, artCrop, uniform } = lineRef.current;
@@ -364,9 +381,11 @@ export function BattlefieldRow({
     const renderMode: GroupRenderMode = forcedExpanded ? "expanded" : getGroupRenderMode(group, {
       manualExpanded,
       containsBlockableAttackerDuringBlockers,
+      compactTokenPile: isPhone && rowType === "support" && !fixedSize
+        && group.ids.every(id => gameObjects?.[id]?.is_token === true),
     });
     return { group, manualExpanded, renderMode, forcedExpanded };
-  }), [orderedGroups, expandedGroupIds, rowType, combatMode, blockableAttackerIds, committedAttackerIds, selectedAttackers, derivedAttackTargets, attackTargetAssignments]);
+  }), [orderedGroups, expandedGroupIds, rowType, combatMode, blockableAttackerIds, committedAttackerIds, selectedAttackers, derivedAttackTargets, attackTargetAssignments, isPhone, fixedSize, gameObjects]);
 
   if (!hasGroups) return null;
   const totalVisibleCardSlots = renderedGroups.reduce(
@@ -615,7 +634,7 @@ export function BattlefieldRow({
     </div>
   ) : null;
   if (rowType === "creatures" && fitted && !fixedSize) {
-    return <FittedCreatures entries={renderedGroups} splitOverview={splitOverview} opponent={opponentCards}
+    return <FittedCreatures entries={renderedGroups} splitOverview={splitOverview} opponent={opponentCards} compactOpponentLane={compactOpponentLane}
       className={className} overflow={overflow} regroup={regroup} onExpand={toggleGroup} heldTapIds={heldIds} combatParticipants={combatParticipants}
       solvePlain={solveCreatureRow} scrollFallback={scrollFallback} lineSpillPerHeight={lineSpillPerHeight} tallestCardScale={tallestCardScale}
       frontEntry={renderedGroups.find(entry => entry.group.ids.some(id => combatParticipants.has(id))) ?? renderedGroups[0]} />;
@@ -690,7 +709,14 @@ export function BattlefieldRow({
             renderMode={renderMode}
             canCollapse={manualExpanded && !forcedExpanded}
             showExpandedPileCount={showExpandedPileCount}
-            onExpand={() => toggleGroup(group.ids[0])}
+            onExpand={() => {
+              if (onOpenCompactSupportGroup && isPhone && rowType === "support"
+                && renderMode === "collapsed" && group.ids.every(id => gameObjects?.[id]?.is_token === true)) {
+                onOpenCompactSupportGroup(group.ids[0]);
+              } else {
+                toggleGroup(group.ids[0]);
+              }
+            }}
           />
         </Fragment>
       ))}
@@ -833,11 +859,12 @@ function useGroupOutsets(probe: React.RefObject<HTMLSpanElement | null>, entries
   return ink;
 }
 
-function FittedCreatures({ entries, frontEntry, splitOverview, opponent, className, overflow, regroup, onExpand, heldTapIds, combatParticipants, solvePlain, scrollFallback, lineSpillPerHeight, tallestCardScale }: {
+function FittedCreatures({ entries, frontEntry, splitOverview, opponent, compactOpponentLane, className, overflow, regroup, onExpand, heldTapIds, combatParticipants, solvePlain, scrollFallback, lineSpillPerHeight, tallestCardScale }: {
   entries: RowEntry[];
   frontEntry: RowEntry;
   splitOverview: boolean;
   opponent: boolean;
+  compactOpponentLane: boolean;
   className?: string;
   overflow: ReactNode;
   regroup: ReactNode;
@@ -847,7 +874,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
   combatParticipants: ReadonlySet<number>;
   lineSpillPerHeight: number;
   tallestCardScale: number;
-  solvePlain(width: number, height: number, besideRail: boolean): { height: number; scrolls: boolean; exact: boolean; tapRoom: boolean; railTargets: boolean; columnGap?: number };
+  solvePlain(width: number, height: number, besideRail: boolean): { height: number; wraps: boolean; scrolls: boolean; exact: boolean; tapRoom: boolean; railTargets: boolean; columnGap?: number };
 }) {
   const displayMode = usePreferencesStore(s => s.battlefieldCardDisplay);
   const cardSize = usePreferencesStore(s => s.cardSize);
@@ -873,7 +900,8 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
       // compensating for a seat's zoom would grow its cards and keep it zoomed forever.
       let zoom = 1;
       for (let node: Element | null = cell; node; node = node.parentElement) zoom *= Number(getComputedStyle(node).zoom) || 1;
-      const width = (cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight)) * zoom;
+      const width = Math.max(0, (cell.clientWidth - px(css.paddingLeft) - px(css.paddingRight)) * zoom
+        - (compactOpponentLane ? 20 : 0));
       const scale = screenScale();
       // Above 1080p, the split lane's existing inter-row gap is extra room the
       // ordinary row's observer spends before shrinking a width-bound creature
@@ -897,7 +925,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
     observer.observe(cell);
     const stop = observeViewportSize(measure);
     return () => { observer.disconnect(); stop(); };
-  }, [hasRegroup, splitOverview]);
+  }, [hasRegroup, splitOverview, compactOpponentLane]);
   // The launcher's own zoom cancels the seat and row zoom (`KEEP_TAP_SIZE`), so its painted width is the
   // full-size width the lane arithmetic subtracts. Measure it after every render that mounts it: a
   // translated label or a narrower pane can change its natural width while the lane stays the same.
@@ -960,7 +988,10 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
   const tilted = units.map(unit => unit.spill > 0);
   const solveFitAt = (height: number) => {
     const limit = Math.min(demand, height);
-    const floor = Math.min(limit, singleFront ? 0 : MIN_FITTED_FACE_PX);
+    // A compact landscape wing is deliberately a short, one-line lane.
+    // Let a whole miniature face fit rather than forcing the 44px desktop
+    // face floor and then introducing a header that consumes the lane.
+    const floor = Math.min(limit, singleFront ? 0 : compactOpponentLane ? RAIL_CARD_H : MIN_FITTED_FACE_PX);
     if (!lane || limit <= 0) return { twoSided: null, rowGapFactor: 0, fit: null };
     const solveLines = (gapFactor: number, apart?: boolean[]) =>
       fitBattlefieldLines(units, lane.width, height, limit, floor, ROW_GAP_PX, CREATURE_ROW_GAP_PX, gapFactor, apart, lineSpillPerHeight);
@@ -1023,7 +1054,7 @@ function FittedCreatures({ entries, frontEntry, splitOverview, opponent, classNa
       ...(ordinary.scrolls ? { maxHeight: height, overflowY: "auto" } : {}),
     };
     return <TapRoomContext.Provider value={ordinary.tapRoom}>{ruler}<div ref={rowRef} data-rail-targets={ordinary.railTargets ? "" : undefined} data-expanded-groups={expandedCount} data-regroup={regroupMark} data-battlefield-row="creatures" data-opponent-cards={opponent ? "" : undefined}
-      className={`relative flex w-full min-w-0 flex-wrap ${ordinary.scrolls ? "content-start" : "content-end"} items-end justify-center gap-x-2 gap-y-3 ${className ?? ""}`} style={size}>
+      className={`relative flex w-full min-w-0 ${compactOpponentLane && !ordinary.wraps && !ordinary.scrolls ? "flex-nowrap [justify-content:safe_center]" : "flex-wrap justify-center"} ${ordinary.scrolls ? "content-start" : "content-end"} items-end gap-x-2 gap-y-3 ${className ?? ""}`} style={size}>
       {regroup}
       {withTurnedNeighbours(entries.map(entry => <div key={entry.group.ids[0]} data-row-unit={entry.group.ids[0]} className={`flex items-end ${entry.renderMode === "expanded" ? "min-w-0 max-w-full" : "shrink-0"}`}>{display(entry)}</div>))}
     </div></TapRoomContext.Provider>;

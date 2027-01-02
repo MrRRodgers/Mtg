@@ -703,3 +703,137 @@ fn tamiyos_compleation_leaves_a_creatures_equipment_alone() {
         "the enchanted permanent is not an Equipment, so nothing is unattached"
     );
 }
+
+const SILVER_SHROUD_COSTUME: &str = "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains shroud until end of turn. (It can't be the target of spells or abilities.)\nEquipped creature can't be blocked.\nEquip {3}";
+
+/// The real Equipment enters, targets only its own controller's creature,
+/// attaches itself, grants that creature temporary shroud, and transfers the
+/// continuous blocking restriction when equipped to another creature.
+#[test]
+fn silver_shroud_costume_real_four_player_attachment_and_equip() {
+    use engine::game::combat::has_cant_be_blocked_static;
+    use engine::types::mana::{ManaType, ManaUnit};
+    let mut s = GameScenario::new_n_player(4, 42);
+    s.at_phase(Phase::PreCombatMain);
+    s.with_mana_pool(
+        P0,
+        (0..5)
+            .map(|_| ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]))
+            .collect(),
+    );
+    let first = s.add_vanilla(P0, 2, 2);
+    let second = s.add_vanilla(P0, 3, 3);
+    let opposing = s.add_vanilla(P1, 4, 4);
+    let costume = s
+        .add_artifact_to_hand_from_oracle(P0, "Silver Shroud Costume", SILVER_SHROUD_COSTUME)
+        .with_subtypes(vec!["Equipment"])
+        .with_mana_cost(ManaCost::generic(2))
+        .from_oracle_text_with_keywords(&["flash"], SILVER_SHROUD_COSTUME)
+        .id();
+    let mut r = s.build();
+    r.cast(costume).target_object(first).resolve();
+    assert_eq!(host_of(&r, costume), Some(AttachTarget::Object(first)));
+    assert!(r.state().objects[&first].has_keyword(&Keyword::Shroud));
+    assert!(!r.state().objects[&second].has_keyword(&Keyword::Shroud));
+    assert!(!r.state().objects[&opposing].has_keyword(&Keyword::Shroud));
+    assert!(has_cant_be_blocked_static(r.state(), first));
+    assert!(!has_cant_be_blocked_static(r.state(), second));
+    r.activate(costume, 0).target_object(second).resolve();
+    assert_eq!(host_of(&r, costume), Some(AttachTarget::Object(second)));
+    assert!(r.state().objects[&first].has_keyword(&Keyword::Shroud));
+    assert!(!r.state().objects[&second].has_keyword(&Keyword::Shroud));
+    assert!(!has_cant_be_blocked_static(r.state(), first));
+    assert!(has_cant_be_blocked_static(r.state(), second));
+    r.advance_to_end_step();
+    if matches!(r.state().waiting_for, WaitingFor::DeclareAttackers { .. }) {
+        r.declare_attackers(&[]).expect("declare no attackers");
+        r.advance_to_end_step();
+    }
+    assert_eq!(r.state().phase, Phase::End);
+    assert!(r.state().objects[&first].has_keyword(&Keyword::Shroud));
+    r.advance_to_phase(Phase::Upkeep);
+    assert_eq!(r.state().phase, Phase::Upkeep);
+    assert!(!r.state().objects[&first].has_keyword(&Keyword::Shroud));
+    assert!(has_cant_be_blocked_static(r.state(), second));
+}
+
+/// Flash permits the artifact to be cast in the end step, and an opponent's
+/// creature is not an eligible target of its enters trigger.
+#[test]
+fn silver_shroud_costume_flash_and_target_restrictions() {
+    use engine::types::mana::{ManaType, ManaUnit};
+    let mut s = GameScenario::new_n_player(4, 42);
+    s.at_phase(Phase::End);
+    s.with_mana_pool(
+        P0,
+        (0..2)
+            .map(|_| ManaUnit::new(ManaType::Colorless, ObjectId(0), false, vec![]))
+            .collect(),
+    );
+    let mine = s.add_vanilla(P0, 2, 2);
+    let alternate = s.add_vanilla(P0, 3, 3);
+    let opposing = s.add_vanilla(P1, 4, 4);
+    let costume = s
+        .add_artifact_to_hand_from_oracle(P0, "Silver Shroud Costume", SILVER_SHROUD_COSTUME)
+        .with_subtypes(vec!["Equipment"])
+        .with_mana_cost(ManaCost::generic(2))
+        .from_oracle_text_with_keywords(&["flash"], SILVER_SHROUD_COSTUME)
+        .id();
+    let mut r = s.build();
+    r.cast(costume).commit();
+    let mut saw_target_prompt = false;
+    for _ in 0..24 {
+        if r.state()
+            .stack
+            .iter()
+            .any(|entry| is_bow_trigger(entry, costume))
+            && matches!(r.state().waiting_for, WaitingFor::Priority { .. })
+        {
+            break;
+        }
+        match r.state().waiting_for.clone() {
+            WaitingFor::TriggerTargetSelection {
+                player,
+                target_slots,
+                source_id,
+                ..
+            } => {
+                assert_eq!(player, P0);
+                assert_eq!(source_id, Some(costume));
+                assert_eq!(target_slots.len(), 1);
+                let legal = &target_slots[0].legal_targets;
+                assert!(legal.contains(&TargetRef::Object(mine)));
+                assert!(legal.contains(&TargetRef::Object(alternate)));
+                assert!(!legal.contains(&TargetRef::Object(opposing)));
+                r.act(GameAction::ChooseTarget {
+                    target: Some(TargetRef::Object(mine)),
+                })
+                .expect("own creature legal");
+                saw_target_prompt = true;
+            }
+            WaitingFor::Priority { .. } => {
+                r.act(GameAction::PassPriority).expect("pass");
+            }
+            other => panic!("unexpected prompt {other:?}"),
+        }
+    }
+    assert!(
+        saw_target_prompt,
+        "actual ETB offered target choices: {:?}",
+        r.state().waiting_for
+    );
+    let entry = r
+        .state()
+        .stack
+        .iter()
+        .find(|entry| is_bow_trigger(entry, costume))
+        .expect("actual ETB targets");
+    assert_eq!(
+        entry.ability().map(|ability| ability.targets.clone()),
+        Some(vec![TargetRef::Object(mine)])
+    );
+    let mut seen = Seen::default();
+    drive(&mut r, DECLINE, &mut seen);
+    assert_eq!(host_of(&r, costume), Some(AttachTarget::Object(mine)));
+    assert!(r.state().objects[&mine].has_keyword(&Keyword::Shroud));
+}

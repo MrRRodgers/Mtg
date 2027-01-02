@@ -7,8 +7,8 @@
 //! Regrowth row is the production sibling-legality control (it keeps a legal
 //! target, so it reaches no empty-target guard). The zero-result branch with a
 //! legal sibling (`ParentTargetSlot`) has no printed card with a count
-//! follower: the printed `ParentTargetSlot` producers are Goblin Welder
-//! (Unimplemented step), Cloak and Dagger, Entwined, and Fiery Annihilation;
+//! follower: the printed `ParentTargetSlot` producers include Cloak and Dagger,
+//! Entwined, and Fiery Annihilation;
 //! none of them reads "that many" / "this way".
 //!
 //! Printed cards (Oracle text verbatim, data/card-data.json):
@@ -33,9 +33,9 @@
 //!   Cloudshift — "Exile target creature you control, then return that card to
 //!     the battlefield under your control."
 //!
-//! The former hand-built `ParentTargetSlot` row is gone: the only printed
-//! `ChangeZone` with a `ParentTargetSlot` target is Goblin Welder, whose chain
-//! carries an `Unimplemented` "unbound_subject" step and no count follower.
+//! The former hand-built `ParentTargetSlot` row is gone: Goblin Welder now uses
+//! the dedicated simultaneous sacrifice-and-return node, not a partial
+//! `ChangeZone` chain with an unresolved subject.
 
 use engine::game::combat::AttackTarget;
 use engine::game::scenario::{GameRunner, GameScenario, P0, P1};

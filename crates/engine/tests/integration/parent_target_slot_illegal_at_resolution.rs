@@ -4,7 +4,7 @@
 //! affected by parts of a resolving spell's effect for which they're illegal."
 //!
 //! One card per effect that binds a slot this way: Tail Swipe's pump (Pump),
-//! Goblin Welder's return (ChangeZone), and Stolen Uniform's gain of control
+//! a synthetic two-target return (ChangeZone), and Stolen Uniform's gain of control
 //! and attach (GainControl, Attach). Each target is made illegal by an
 //! opponent's instant cast in response.
 
@@ -26,10 +26,10 @@ const TAIL_SWIPE: &str =
 If you cast this spell during your main phase, the creature you control gets +1/+1 until end of \
 turn. Then those creatures fight each other. (Each deals damage equal to its power to the other.)";
 
-const GOBLIN_WELDER: &str =
-    "{T}: Choose target artifact a player controls and target artifact card \
-in that player's graveyard. If both targets are still legal as this ability resolves, that player \
-simultaneously sacrifices the artifact and returns the artifact card to the battlefield.";
+// Goblin Welder now parses as the complete atomic sacrifice-and-return node.
+// Keep the original slot-binding failure mode reachable independently.
+const SLOT_RETURN: &str = "{T}: Choose target artifact a player controls and target artifact card \
+in that player's graveyard. Return the artifact card to the battlefield.";
 
 const STOLEN_UNIFORM: &str = "Choose target creature you control and target Equipment. Gain \
 control of that Equipment until end of turn. Attach it to the chosen creature. When you lose \
@@ -172,17 +172,15 @@ fn tail_swipe_stolen_creature_gets_no_pump_and_nothing_fights() {
     );
 }
 
-/// Goblin Welder's return names its second target by slot. The artifact card
-/// is exiled from the graveyard in response, so it is an illegal target (CR
-/// 608.2b; ruling: "If either one or both has become illegal, nothing gets
-/// sacrificed and nothing gets returned to the battlefield") and the ability
-/// must not return it from exile.
+/// The independent return names its second declared target by slot. The
+/// artifact card is exiled from the graveyard in response, so CR 608.2b
+/// prevents it from returning even though the first target remains legal.
 #[test]
-fn goblin_welder_does_not_return_an_artifact_card_exiled_in_response() {
+fn parent_slot_return_does_not_return_an_artifact_card_exiled_in_response() {
     let mut scenario = GameScenario::new();
     scenario.at_phase(Phase::PreCombatMain);
     let welder = scenario
-        .add_creature_from_oracle(P0, "Goblin Welder", 1, 1, GOBLIN_WELDER)
+        .add_creature_from_oracle(P0, "Slot Return Fixture", 1, 1, SLOT_RETURN)
         .id();
     let relic = scenario.add_creature(P1, "Relic", 0, 1).as_artifact().id();
     let scrap = scenario
@@ -210,7 +208,7 @@ fn goblin_welder_does_not_return_an_artifact_card_exiled_in_response() {
     assert_eq!(
         return_origin,
         Some(None),
-        "reach guard: Goblin Welder's return parses as a ChangeZone with no origin zone"
+        "reach guard: the synthetic slot return parses as a ChangeZone with no origin zone"
     );
 
     let events = drive_with_response(

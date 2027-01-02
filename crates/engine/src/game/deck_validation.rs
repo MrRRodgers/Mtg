@@ -12783,17 +12783,18 @@ mod tests {
     }
 
     /// The one intentional report/deck divergence, exercised with printed card
-    /// data: Arcane Adaptation's "As this enchantment enters, choose a creature
-    /// type" is a CR 614.12 entry projection whose own static reads the chosen
-    /// type outside the entry-consumer allowlist, so the deck verdict fails
+    /// data: Conspiracy's "As this enchantment enters, choose a creature
+    /// type" is a CR 614.12 entry projection whose own static replaces the creature type
+    /// outside the entry-consumer allowlist, so the deck verdict fails
     /// closed while the published report keeps its historical policy and passes
     /// the card (issue #9972). Metallic Mimic, the same shape on the allowlist,
     /// passes both surfaces.
     #[test]
-    fn printed_arcane_adaptation_entry_gap_splits_deck_and_report() {
+    fn printed_conspiracy_entry_gap_splits_deck_and_report() {
         use crate::game::coverage::ENTRY_PROJECTION_GAP;
-        const ARCANE: &str = "Arcane Adaptation";
+        const CONSPIRACY: &str = "Conspiracy";
         const ALLOWLISTED: &str = "Metallic Mimic";
+        const SCOPED: &str = "Rukarumel, Biologist";
         let shared = crate::test_support::shared_card_db();
         let printed = |name: &str| {
             let face = shared
@@ -12801,49 +12802,51 @@ mod tests {
                 .unwrap_or_else(|| panic!("integration fixture carries {name}"));
             serde_json::to_value(face).expect("printed face serializes")
         };
-        let arcane: crate::types::card::CardFace =
-            serde_json::from_value(printed(ARCANE)).expect("printed face deserializes");
+        let conspiracy: crate::types::card::CardFace =
+            serde_json::from_value(printed(CONSPIRACY)).expect("printed face deserializes");
         assert!(
-            arcane
+            conspiracy
                 .replacements
                 .iter()
                 .any(|def| crate::game::replacement::as_enters_choice_type(def).is_some()),
-            "reach: {ARCANE}'s printed as-enters choice is the entry projection"
+            "reach: {CONSPIRACY}'s printed as-enters choice is the entry projection"
         );
 
         let mut cards = Map::new();
         insert_planechase_card(&mut cards, "Plains", &["Basic"], &["Land"]);
-        cards.insert(ARCANE.to_lowercase(), printed(ARCANE));
+        cards.insert(CONSPIRACY.to_lowercase(), printed(CONSPIRACY));
         cards.insert(ALLOWLISTED.to_lowercase(), printed(ALLOWLISTED));
+        cards.insert(SCOPED.to_lowercase(), printed(SCOPED));
         let db = CardDatabase::from_json_str(&Value::Object(cards).to_string()).unwrap();
 
         let request = DeckCompatibilityRequest {
             main_deck: vec![
                 "Plains".to_string(),
-                ARCANE.to_string(),
+                CONSPIRACY.to_string(),
                 ALLOWLISTED.to_string(),
+                SCOPED.to_string(),
             ],
             ..Default::default()
         };
         let coverage = evaluate_deck_compatibility(&db, &request)
             .coverage
             .expect("coverage present");
-        assert_eq!(coverage.total_unique, 3);
+        assert_eq!(coverage.total_unique, 4);
         assert_eq!(
-            coverage.supported_unique, 2,
+            coverage.supported_unique, 3,
             "the allowlisted printed face passes the deck verdict"
         );
         assert_eq!(coverage.unsupported_cards.len(), 1);
         let unsupported = &coverage.unsupported_cards[0];
-        assert_eq!(unsupported.name, ARCANE);
+        assert_eq!(unsupported.name, CONSPIRACY);
         assert_eq!(unsupported.gaps, vec![ENTRY_PROJECTION_GAP.to_string()]);
 
         let report = crate::game::coverage::analyze_coverage(&db);
         let report_card = report
             .cards
             .iter()
-            .find(|card| card.card_name == ARCANE)
-            .expect("printed Arcane Adaptation in the published report");
+            .find(|card| card.card_name == CONSPIRACY)
+            .expect("printed Conspiracy in the published report");
         assert!(
             report_card.supported,
             "the report excludes the entry-projection check: {:?}",

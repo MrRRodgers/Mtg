@@ -3359,7 +3359,39 @@ fn resolve_source_attached_to(
 /// - Every other event names an object, read through
 ///   `last_known_permanent_controller` (live on the battlefield, else as it
 ///   last existed there).
+pub(crate) fn combat_damage_source_controller(
+    state: &GameState,
+    id: ObjectId,
+    pin: Option<&ObjectIncarnationRef>,
+) -> Option<PlayerId> {
+    if let Some(pin) = pin {
+        crate::game::ability_utils::incarnation_controller(state, id, pin.incarnation)
+    } else {
+        crate::game::ability_utils::last_known_permanent_controller(state, id)
+    }
+}
+
 pub(crate) fn event_referent_controller(state: &GameState, event: &GameEvent) -> Option<PlayerId> {
+    // Controller-grouped combat damage carries only matching sources controlled
+    // by one opponent. Do not invent a player for a heterogeneous group.
+    if let GameEvent::CombatDamageDealtToPlayer {
+        source_amounts,
+        source_incarnations,
+        ..
+    } = event
+    {
+        let mut controllers = source_amounts.iter().map(|(id, _)| {
+            combat_damage_source_controller(
+                state,
+                *id,
+                source_incarnations.iter().find(|pin| pin.object_id == *id),
+            )
+        });
+        let first = controllers.next().flatten()?;
+        return controllers
+            .all(|controller| controller == Some(first))
+            .then_some(first);
+    }
     use crate::types::events::Targeter;
     if let GameEvent::BecomesTarget {
         source_id,
@@ -4524,6 +4556,7 @@ pub(crate) fn extract_target_object_from_event(
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::PlayerEliminated { .. }
@@ -4583,6 +4616,7 @@ pub(crate) fn extract_target_object_from_event(
         | GameEvent::VoteCast { .. }
         | GameEvent::CardNamed { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::PowerToughnessChanged { .. }
         | GameEvent::CascadeMissed { .. }
         | GameEvent::DebugActionUsed { .. }

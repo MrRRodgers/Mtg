@@ -21,11 +21,13 @@ export function groupStaggerPx(rowType: BattlefieldRowType): number {
 interface GroupRenderOptions {
   manualExpanded: boolean;
   containsBlockableAttackerDuringBlockers: boolean;
+  /** Identical noncreature tokens may use one counted face on a phone. */
+  compactTokenPile?: boolean;
 }
 
 export function getGroupRenderMode(
   group: GroupedPermanent,
-  { manualExpanded, containsBlockableAttackerDuringBlockers }: GroupRenderOptions,
+  { manualExpanded, containsBlockableAttackerDuringBlockers, compactTokenPile }: GroupRenderOptions,
 ): GroupRenderMode {
   if (group.count <= 1) return "single";
   if (manualExpanded) return "expanded";
@@ -33,7 +35,7 @@ export function getGroupRenderMode(
   // blockable attacker: its members are reached through the collapsed-group
   // picker (GroupedPermanent.tsx::BlockTargetGroupControls) instead of a
   // mount per member.
-  if (group.count >= GROUP_COLLAPSE_THRESHOLD) return "collapsed";
+  if (group.count >= GROUP_COLLAPSE_THRESHOLD || compactTokenPile) return "collapsed";
   if (containsBlockableAttackerDuringBlockers) return "expanded";
   return "staggered";
 }

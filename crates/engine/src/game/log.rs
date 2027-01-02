@@ -617,6 +617,7 @@ fn importance(event: &GameEvent) -> LogImportance {
         | GameEvent::Discarded { .. }
         | GameEvent::Cycled { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::BecomesTarget { .. }
         | GameEvent::ReplacementApplied { .. }
@@ -756,7 +757,8 @@ fn importance(event: &GameEvent) -> LogImportance {
         | GameEvent::PhysicalContestStarted { .. }
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
-        | GameEvent::VoteResolved { .. } => LogImportance::Detail,
+        | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. } => LogImportance::Detail,
     }
 }
 
@@ -817,7 +819,8 @@ fn tone(event: &GameEvent) -> LogTone {
         | GameEvent::PhysicalContestStarted { .. }
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
-        | GameEvent::VoteResolved { .. } => LogTone::Informational,
+        | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. } => LogTone::Informational,
         // CR 701.17a + CR 701.17c: never narrated, because the paired `ZoneChanged`
         // already names the milled card and this event exists for mill triggers.
         GameEvent::Milled { .. }
@@ -889,6 +892,7 @@ fn tone(event: &GameEvent) -> LogTone {
         | GameEvent::TurnedFaceUp { .. }
         | GameEvent::TurnedFaceDown { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::CombatDamageDealtToPlayer { .. }
         | GameEvent::CrimeCommitted { .. }
@@ -1410,6 +1414,7 @@ fn categorize(event: &GameEvent) -> LogCategory {
         | GameEvent::Discarded { .. }
         | GameEvent::Cycled { .. }
         | GameEvent::CardsRevealed { .. }
+        | GameEvent::ChosenOpponentRevealed { .. }
         | GameEvent::ChosenNumbersRevealed { .. }
         | GameEvent::Foretold { .. }
         | GameEvent::BecameForetold { .. } => LogCategory::Zone,
@@ -1534,6 +1539,7 @@ fn categorize(event: &GameEvent) -> LogCategory {
         | GameEvent::PhysicalContestResolved { .. }
         | GameEvent::VoteCast { .. }
         | GameEvent::VoteResolved { .. }
+        | GameEvent::SecretChoicesRevealed { .. }
         | GameEvent::XValueChosen { .. } => LogCategory::Special,
         GameEvent::CombatTaxPaid { .. } | GameEvent::CombatTaxDeclined { .. } => {
             LogCategory::Combat
@@ -1994,6 +2000,11 @@ fn format_segments_inner(
         // CR 101.4: one line for the whole simultaneous reveal — the numbers
         // become public together, so rendering them per-player would imply an
         // ordering the rules do not have.
+        GameEvent::ChosenOpponentRevealed { player, opponent } => vec![
+            player_seg(state, *player),
+            text(" reveals their chosen opponent: "),
+            player_seg(state, *opponent),
+        ],
         GameEvent::ChosenNumbersRevealed { numbers } => {
             let mut segments = vec![text("Chosen numbers revealed: ")];
             for (index, (player, value)) in numbers.iter().enumerate() {
@@ -2974,6 +2985,18 @@ fn format_segments_inner(
 
         GameEvent::VoteCast { voter, choice, .. } => {
             vec![player_seg(state, *voter), text(" voted "), text(choice)]
+        }
+        GameEvent::SecretChoicesRevealed { choices, .. } => {
+            let mut segs = vec![text("Secret choices revealed: ")];
+            for (i, (player, label)) in choices.iter().enumerate() {
+                if i > 0 {
+                    segs.push(text(", "));
+                }
+                segs.push(player_seg(state, *player));
+                segs.push(text(": "));
+                segs.push(text(label));
+            }
+            segs
         }
         GameEvent::VoteResolved { tallies, .. } => {
             let mut segs = vec![text("Vote resolved: ")];

@@ -38,6 +38,13 @@ describe("getGroupRenderMode", () => {
     }
   });
 
+  it("keeps identical noncreature tokens compact on phones without losing manual expansion", () => {
+    const options = { manualExpanded: false, containsBlockableAttackerDuringBlockers: false, compactTokenPile: true };
+    expect(getGroupRenderMode(group(1), options)).toBe("single");
+    expect(getGroupRenderMode(group(4), options)).toBe("collapsed");
+    expect(getGroupRenderMode(group(4), { ...options, manualExpanded: true })).toBe("expanded");
+  });
+
   it("collapses five or more matching permanents", () => {
     for (const count of [5, 8, 20]) {
       expect(getGroupRenderMode(group(count), {

@@ -355,6 +355,14 @@ fn zone_exit_bookkeeping(
         state.exile_links.retain(|link| link.exiled_id != object_id);
     }
     if from == Zone::Battlefield {
+        // CR 400.7: a secret choice has no existence outside its original battlefield incarnation.
+        if let Some(object) = state.objects.get_mut(&object_id) {
+            object.secret_linked_opponent = None;
+            object.additional_secret_linked_opponents.clear();
+            object.linked_opponent_house_rule_applies = false;
+            object.revealed_linked_opponent = None;
+            object.additional_revealed_linked_opponents.clear();
+        }
         // CR 730.2d + CR 400.7: restore the surviving card's token identity
         // before the object is reset.
         super::merge::restore_pre_merge_tokenness_for_leave(state, object_id);
@@ -411,6 +419,7 @@ fn zone_exit_bookkeeping(
                     link.kind,
                     crate::types::game_state::ExileLinkKind::UntilSourceLeaves { .. }
                         | crate::types::game_state::ExileLinkKind::UntilOpponentBecomesMonarch { .. }
+                        | crate::types::game_state::ExileLinkKind::UntilTargetLeaves { .. }
                         | crate::types::game_state::ExileLinkKind::Haunt
                         | crate::types::game_state::ExileLinkKind::CraftMaterial
                         | crate::types::game_state::ExileLinkKind::HideawayLookable { .. }
@@ -714,6 +723,7 @@ fn reset_departing_object(state: &mut GameState, object_id: ObjectId, from: Zone
     // discard pipeline re-stamps it after the move-to-graveyard completes.
     if let Some(obj) = state.objects.get_mut(&object_id) {
         obj.discarded_turn = None;
+        obj.milled_turn = None;
         // CR 400.7 + CR 601.2i: A cast occurrence belongs to the spell object
         // represented on the stack, never to the new object after it leaves.
         if from == Zone::Stack && to != Zone::Stack {
@@ -2814,6 +2824,7 @@ fn list_slot_verb(kind: EffectKind) -> EffectKind {
         | EffectKind::Detain
         | EffectKind::SetRoomDoorLock
         | EffectKind::ExchangeControl
+        | EffectKind::SacrificeAndReturn
         | EffectKind::ChangeTargets
         | EffectKind::Incubate
         | EffectKind::Amass
@@ -4769,6 +4780,12 @@ pub fn apply_resolved_object_provenance(
                 return Err(mismatch());
             }
             object.played_from_zone = *new;
+        }
+        ObjectProvenanceEdit::Milled { old, new } => {
+            if object.milled_turn != *old {
+                return Err(mismatch());
+            }
+            object.milled_turn = *new;
         }
         ObjectProvenanceEdit::Discarded { old, new } => {
             if object.discarded_turn != *old {

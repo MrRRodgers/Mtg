@@ -97,6 +97,19 @@ pub fn resolve(
         }
     };
 
+    let max = match &eligibility {
+        Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member }) => {
+            let ceiling = super::pay::resolution_mana_per_unit_max(
+                state,
+                chooser,
+                ability.source_id,
+                mana_per_member,
+            );
+            Some(max.unwrap_or(eligible.len() as u32).min(ceiling))
+        }
+        _ => max,
+    };
+
     // CR 608.2c: Surface the interactive selection. Even with an empty
     // `eligible` set the prompt is raised — the player's act of submitting an
     // empty selection IS a legal resolution-time choice (CR 608.2d: choosing
@@ -133,6 +146,9 @@ fn eligible_targets(
         .filter(|&&obj_id| matches_target_filter(state, obj_id, filter, ctx))
         .filter(|&&obj_id| match eligibility {
             None => true,
+            Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { .. }) => {
+                super::copy_spell::can_copy_triggering_spell_to(state, obj_id)
+            }
             Some(ObjectSelectionEligibility::RemovableCounter { counter_type }) => {
                 state.objects.get(&obj_id).is_some_and(|object| {
                     object

@@ -277,6 +277,7 @@ function pressZ(): void {
 describe("work in flight when Undo is pressed", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
     // A real animation window, which is where an in-flight play waits.
     usePreferencesStore.setState({ animationSpeedMultiplier: 1, confirmActivations: false });
     useAppNotificationStore.getState().clearNotification();
@@ -288,6 +289,7 @@ describe("work in flight when Undo is pressed", () => {
     cleanup();
     useGameStore.getState().reset();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     usePreferencesStore.setState({ confirmActivations: false });
     vi.useRealTimers();
   });
@@ -308,8 +310,10 @@ describe("work in flight when Undo is pressed", () => {
     expect(isDispatchIdle()).toBe(false);
 
     // Undo takes back the first pass, the one on the ring.
+    const confirmRewind = vi.mocked(window.confirm);
     render(<UndoButton />);
     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
+    expect(confirmRewind).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(0);
     expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
     expect(useGameStore.getState().gameState).toEqual(BEFORE_FIRST_PASS);
@@ -470,8 +474,10 @@ describe("work in flight when Undo is pressed", () => {
     expect(isDispatchIdle()).toBe(false);
     expect(useGameStore.getState().waitingFor?.type).toBe("Priority");
 
+    const confirmRewind = vi.mocked(window.confirm);
     render(<UndoButton />);
     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
+    expect(confirmRewind).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(0);
     expect(adapter.undoToCheckpoint).toHaveBeenCalledOnce();
 

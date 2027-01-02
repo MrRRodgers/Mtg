@@ -15176,6 +15176,27 @@ fn trigger_opponent_casts_from_anywhere_other_than_hand() {
     );
 }
 
+/// Aerial Extortionist: another player is any player other than the
+/// controller, including a teammate. The cast must originate outside hand.
+#[test]
+fn trigger_another_player_casts_from_anywhere_other_than_hand() {
+    let def = parse_trigger_line(
+        "Whenever another player casts a spell from anywhere other than their hand, draw a card.",
+        "Aerial Extortionist",
+    );
+    assert_eq!(def.mode, TriggerMode::SpellCast);
+    assert_eq!(
+        def.valid_target,
+        Some(TargetFilter::Not {
+            filter: Box::new(TargetFilter::Controller),
+        })
+    );
+    assert_eq!(
+        def.spell_cast_origin,
+        OriginConstraint::NotEquals(Zone::Hand)
+    );
+}
+
 /// CR 601.2a — positive cast-origin form. Snapcaster-class triggers
 /// must parse as `Equals(Graveyard)`.
 #[test]
@@ -44800,6 +44821,31 @@ fn didnt_attack_with_a_creature_intervening_if_hoists_as_zero_attack_tally() {
     }
 }
 
+/// CR 603.4 + CR 708.8: the object that turns face up has to be a creature
+/// both when the trigger fires and when it resolves. The grant is untargeted
+/// and affects the exact flipped object, never the enchantment or another.
+#[test]
+fn trail_of_mystery_turn_face_up_creature_intervening_guard() {
+    let text = "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.";
+    let def = parse_trigger_line(text, "Trail of Mystery");
+    assert_eq!(def.mode, TriggerMode::TurnFaceUp);
+    assert_eq!(def.description.as_deref(), Some(text));
+    assert_eq!(def.valid_card, Some(TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature).controller(ControllerRef::You))));
+    let execute = def.execute.as_deref().expect("face-up pump");
+    assert!(matches!(execute.effect.as_ref(), Effect::Pump {
+        target: TargetFilter::TriggeringSource,
+        power: crate::types::ability::PtValue::Fixed(2),
+        toughness: crate::types::ability::PtValue::Fixed(2),
+    }));
+    assert_eq!(execute.duration, Some(Duration::UntilEndOfTurn));
+    assert_eq!(execute.condition, Some(AbilityCondition::TargetMatchesFilter {
+        filter: TargetFilter::Typed(TypedFilter::new(TypeFilter::Creature).properties(vec![FilterProp::InZone { zone: Zone::Battlefield }])),
+        use_lki: false,
+        subject_slot: None,
+        subject: ObjectScope::EventSource,
+    }));
+}
+
 /// CR 603.4 + CR 608.2c: a LEADING guard has no earlier instruction to refer to.
 /// When the effect parser lowers it to a prior-instruction back-reference
 /// ("if you didn't" -> not-performed, "if it's a creature" -> revealed card type)
@@ -54947,5 +54993,118 @@ fn other_group_and_singular_trigger_bodies_are_not_event_batch_picks() {
         for def in &defs {
             assert!(event_batch_pick(def).is_none(), "{name}");
         }
+    }
+}
+
+
+#[test]
+fn desert_warfare_phase_threshold_binds_actual_population() {
+    let trigger = the_only_trigger(
+        "At the beginning of combat on your turn, if you control five or more Deserts, create that many 1/1 red, green, and white Sand Warrior creature tokens. They gain haste.",
+        "Desert Warfare",
+        &["Enchantment"],
+        &[],
+    );
+    let Some(condition @ TriggerCondition::QuantityComparison {
+        lhs, comparator: Comparator::GE, rhs: QuantityExpr::Fixed { value: 5 }
+    }) = trigger.condition.as_ref() else {
+        panic!("expected a positive threshold, got {:?}", trigger.condition);
+    };
+    let QuantityExpr::Ref { qty: qty @ QuantityRef::ObjectCount { .. } } = lhs else {
+        panic!("expected object count, got {lhs:?}");
+    };
+    assert_eq!(positive_phase_object_threshold_qty(condition), Some(qty.clone()));
+    let execute = trigger.execute.as_deref().expect("trigger body");
+    assert!(matches!(&*execute.effect, Effect::Token { count, .. } if count == lhs));
+    assert_eq!(positive_phase_object_threshold_qty(&TriggerCondition::QuantityComparison {
+        lhs: lhs.clone(), comparator: Comparator::LE,
+        rhs: QuantityExpr::Fixed { value: 5 },
+    }), None);
+    assert_eq!(positive_phase_object_threshold_qty(&TriggerCondition::QuantityComparison {
+        lhs: lhs.clone(), comparator: Comparator::GE,
+        rhs: QuantityExpr::Fixed { value: 0 },
+    }), None);
+}
+
+#[test]
+fn each_player_hidden_land_choice_batch_then_declining_opponents_draw() {
+    use crate::types::ability::{PerPlayerScope, PossessionAxis, ThisWayCause, ZoneChoiceChooser, ZoneOwner};
+    let t = the_only_trigger(
+        "At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card.",
+        "Kynaios and Tiro of Meletis", &["Creature"], &["Human", "Soldier"],
+    );
+    let root = t.execute.as_deref().expect("draw");
+    assert!(matches!(&*root.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller }));
+    let choice = root.sub_ability.as_deref().expect("collect private choices");
+    assert!(matches!(&*choice.effect, Effect::ChooseFromZone {
+        count: 1, zone: Zone::Hand, zone_owner: ZoneOwner::Each(PerPlayerScope::AllPlayers),
+        chooser: ZoneChoiceChooser::OwningPlayer, candidate_source: ZoneChoiceCandidateSource::Direct,
+        up_to: true, filter: Some(TargetFilter::Typed(filter)), ..
+    } if filter.type_filters == vec![TypeFilter::Land]));
+    let batch = choice.sub_ability.as_deref().expect("simultaneous move");
+    assert!(matches!(&*batch.effect, Effect::ChangeZoneAll {
+        origin: Some(Zone::Hand), destination: Zone::Battlefield,
+        target: TargetFilter::TrackedSet { .. }, enters_under: None, ..
+    }));
+    let draw = batch.sub_ability.as_deref().expect("decliners draw");
+    assert!(matches!(&*draw.effect, Effect::Draw { count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller }));
+    assert!(matches!(draw.player_scope.as_ref(), Some(PlayerFilter::AllExcept {
+        relation: PlayerRelation::Opponent, exclude,
+    }) if matches!(exclude.as_ref(), PlayerFilter::TrackedSetPossessor {
+        relation: PlayerRelation::All, possession: PossessionAxis::Owner,
+        caused_by: Some(ThisWayCause::Returned), filter: TargetFilter::Typed(filter),
+    } if filter.properties.contains(&FilterProp::InZone { zone: Zone::Battlefield }))));
+    let mut unrelated = AbilityDefinition::new(AbilityKind::Spell, Effect::Draw {
+        count: QuantityExpr::Fixed { value: 1 }, target: TargetFilter::Controller,
+    });
+    lower_optional_land_choice_batch(&mut unrelated, "draw a card. each player may put a land card from their hand onto the battlefield, then each opponent who didn't loses life");
+    assert!(unrelated.sub_ability.is_none(), "do not bind ambiguous or unrelated text");
+}
+
+#[test]
+fn scythe_specter_binds_private_discard_receipt_maximum_and_all_tied_players() {
+    use crate::types::ability::{AggregateFunction, ObjectProperty, ThisWayCause, SubAbilityLink};
+    let trigger = the_only_trigger(
+        "Whenever this creature deals combat damage to a player, each opponent discards a card. Each player who discarded a card with the greatest mana value among cards discarded this way loses life equal to that mana value.",
+        "Scythe Specter", &["Creature"], &["Specter"],
+    );
+    let discard = trigger.execute.as_deref().expect("discard head");
+    assert_eq!(discard.player_scope, Some(PlayerFilter::Opponent));
+    let lose = discard.sub_ability.as_deref().expect("life loss tail");
+    assert_eq!(lose.player_scope, Some(PlayerFilter::Opponent));
+    assert_eq!(lose.sub_link, SubAbilityLink::SequentialSibling);
+    let Effect::LoseLife { amount, target: Some(TargetFilter::ScopedPlayer) } = &*lose.effect else { panic!("missing scoped life loss"); };
+    assert!(matches!(amount, QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(a) }
+        if a.function() == AggregateFunction::Max && a.property() == ObjectProperty::ManaValue
+        && matches!(a.source(), CardTypeSetSource::TrackedSet { caused_by: Some(ThisWayCause::Discarded), filter: None, .. })));
+    let Some(AbilityCondition::And { conditions }) = &lose.condition else { panic!("missing actual discard and tie checks"); };
+    assert_eq!(conditions.len(), 2);
+    assert!(matches!(&conditions[0], AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::FilteredTrackedSetSize {
+            filter, caused_by: Some(ThisWayCause::Discarded), destination: None,
+        }}, comparator: Comparator::GE, rhs: QuantityExpr::Fixed { value: 1 },
+    } if matches!(filter.as_ref(), TargetFilter::Typed(f) if f.properties.contains(&FilterProp::Owned { controller: ControllerRef::ScopedPlayer }))));
+    assert!(matches!(&conditions[1], AbilityCondition::QuantityCheck {
+        lhs: QuantityExpr::Ref { qty: QuantityRef::PropertyAggregate(a) },
+        comparator: Comparator::EQ, rhs,
+    } if rhs == amount && matches!(a.source(), CardTypeSetSource::TrackedSet {
+        caused_by: Some(ThisWayCause::Discarded), filter: Some(TargetFilter::Typed(f)), ..
+    } if f.properties.contains(&FilterProp::Owned { controller: ControllerRef::ScopedPlayer }))));
+}
+
+#[test]
+fn wildfire_devils_explicitly_binds_random_players_graveyard_choice() {
+    let source = "When this creature enters and at the beginning of your upkeep, choose a player at random. That player exiles an instant or sorcery card from their graveyard. Copy that card. You may cast the copy without paying its mana cost.";
+    let parsed = parse_oracle_text(source, "Wildfire Devils", &[], &["Creature".to_string()], &["Devil".to_string()]);
+    assert!(parsed.parse_warnings.is_empty(), "{:?}", parsed.parse_warnings);
+    assert_eq!(parsed.triggers.len(), 2);
+    for trigger in parsed.triggers {
+        let root = trigger.execute.as_deref().expect("random choice");
+        let exile = root.sub_ability.as_deref().expect("exile");
+        assert_eq!(exile.target_choice_timing, TargetChoiceTiming::Resolution);
+        assert!(exile.target_chooser.as_ref().is_some_and(|r| r.chosen_player_index() == Some(0)));
+        let copy = exile.sub_ability.as_deref().expect("cast copy");
+        assert!(matches!(&*copy.effect, Effect::CastCopyOfCard { .. }));
+        assert!(copy.target_chooser.is_none());
     }
 }

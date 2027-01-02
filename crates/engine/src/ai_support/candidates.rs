@@ -2230,10 +2230,12 @@ pub fn candidate_actions_broad_with_probe(
         } => {
             let actor = actor.resolve(*player);
             if candidate_objects.is_empty() {
-                // CR 701.38: named vote — each option is a legal ballot.
+                // Named/player ballots: only non-withdrawn options are legal.
                 options
                     .iter()
-                    .map(|opt| {
+                    .enumerate()
+                    .filter(|(index, _)| !withdrawn_candidates.contains(&(*index as u32)))
+                    .map(|(_, opt)| {
                         candidate(
                             GameAction::ChooseOption {
                                 choice: opt.clone(),
@@ -6179,6 +6181,29 @@ fn pay_cost_select_card_candidates(
     cards: &[ObjectId],
     sizes: impl IntoIterator<Item = usize>,
 ) -> Vec<CandidateAction> {
+    if matches!(kind, PayCostKind::Sacrifice) {
+        if let CostResume::Spell { spell } | CostResume::SpellCost { spell, .. } = resume {
+            if let Some(count) = crate::game::casting_costs::pending_distinct_sacrifice_count(spell)
+            {
+                let mut offered = filtered_select_card_candidates(player, cards, sizes, |chosen| {
+                    chosen.len() == count
+                        && crate::game::casting::sacrifice_names_are_distinct(state, chosen)
+                });
+                if offered.is_empty() {
+                    if let Some(witness) =
+                        crate::game::casting::distinct_sacrifice_names_witness(state, cards, count)
+                    {
+                        offered.push(candidate(
+                            GameAction::SelectCards { cards: witness },
+                            TacticalClass::Selection,
+                            Some(player),
+                        ));
+                    }
+                }
+                return offered;
+            }
+        }
+    }
     let check = match resume {
         CostResume::Spell { spell } | CostResume::SpellCost { spell, .. } => {
             match crate::game::casting_costs::SpellSelectionCheck::new(state, player, kind, spell) {

@@ -724,6 +724,7 @@ impl ResolutionCostProjection<'_> {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::Exile { .. }
@@ -843,6 +844,7 @@ fn resolution_target_payment_is_shareable(cost: &AbilityCost) -> bool {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::PayLife { .. }
         | AbilityCost::Discard { .. }
@@ -929,6 +931,7 @@ fn resolution_target_payment_can_read_order(cost: &AbilityCost) -> bool {
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(_)
             | AbilityCost::PayLife { .. }
@@ -4496,6 +4499,7 @@ fn fixed_declaration_cost(cost: &AbilityCost) -> Option<&ManaCost> {
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -5772,6 +5776,7 @@ fn replicate_declaration_is_offerable(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(..)
         | AbilityCost::PayLife { .. }
@@ -5821,6 +5826,7 @@ fn remaining_required_cast_energy(
             | AbilityCost::Tap
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Sacrifice(..)
             | AbilityCost::PayLife { .. }
@@ -9280,6 +9286,16 @@ pub(crate) struct SpellCostPayment<'a> {
     pub(crate) source: SpellCostSource,
 }
 
+pub(crate) fn pending_distinct_sacrifice_count(pending: &PendingCast) -> Option<usize> {
+    pending.activation_ability_index?;
+    let sacrifice =
+        super::casting::find_non_self_sacrifice_cost(pending.activation_cost.as_ref()?)?;
+    match sacrifice.requirement {
+        SacrificeRequirement::DistinctNames { count } => Some(count as usize),
+        _ => None,
+    }
+}
+
 pub(crate) struct CostSelection<'a> {
     pub(crate) min_count: usize,
     pub(crate) count: usize,
@@ -10968,6 +10984,14 @@ pub(crate) fn handle_sacrifice_for_cost(
             EngineError::InvalidAction("sacrifice payment has no selected non-self cost".into())
         })?;
     let requirement = sacrifice.requirement.clone();
+    if selected_cost.is_some_and(|cost| {
+        activation_has_target_count_sacrifice_x(&pending.ability, cost)
+    }) && pending.ability.chosen_x.is_some_and(|x| chosen.len() != x as usize)
+    {
+        return Err(EngineError::InvalidAction(
+            "Sacrifice count must equal the announced X".to_string(),
+        ));
+    }
     let determined_set = matches!(requirement, SacrificeRequirement::All);
     let arranged_set;
     let chosen = if determined_set {
@@ -11002,6 +11026,17 @@ pub(crate) fn handle_sacrifice_for_cost(
         }
         chosen
     };
+
+    if let SacrificeRequirement::DistinctNames { count } = requirement {
+        if pending.activation_ability_index.is_none()
+            || chosen.len() != count as usize
+            || !super::casting::sacrifice_names_are_distinct(state, chosen)
+        {
+            return Err(EngineError::InvalidAction(format!(
+                "Must sacrifice {count} permanents with different names"
+            )));
+        }
+    }
 
     // CR 601.2h + CR 602.2b: choose the legal source-{T}/{Q}-first order,
     // including when the selected sacrifice removes an observer, not the source.
@@ -11138,6 +11173,7 @@ pub(crate) fn handle_sacrifice_for_cost(
             bounds: CostObjectCount::Exactly { count: 0 },
         } => min_count == 0,
         SacrificeRequirement::ObjectCount { .. }
+        | SacrificeRequirement::DistinctNames { .. }
         | SacrificeRequirement::Aggregate { .. }
         | SacrificeRequirement::All => false,
     };
@@ -13506,6 +13542,7 @@ fn surface_next_interactive_activation_cost_leg(
             SacrificeRequirement::ObjectCount {
                 bounds: CostObjectCount::Exactly { .. },
             }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Variable => {}
             SacrificeRequirement::All => {
                 let set = super::casting::find_determined_sacrifice_set(
@@ -13565,8 +13602,20 @@ fn surface_next_interactive_activation_cost_leg(
             granting_object,
             &sacrifice.target,
         );
+        if let SacrificeRequirement::DistinctNames { count } = sacrifice.requirement {
+            if super::casting::distinct_sacrifice_names_witness(state, &eligible, count as usize)
+                .is_none()
+            {
+                return Err(EngineError::ActionNotAllowed(format!(
+                    "Not enough eligible permanents with different names (need {count})"
+                )));
+            }
+        }
+        let announced_x = activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            .then_some(pending.ability.chosen_x)
+            .flatten();
         let (min_count, max_count) =
-            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), None)
+            sacrifice_cost_bounds(&sacrifice.requirement, eligible.len(), announced_x)
                 .expect("exact and variable sacrifices have selection bounds");
         if eligible.len() < min_count {
             return Err(EngineError::ActionNotAllowed(
@@ -14531,6 +14580,7 @@ fn graveyard_exile_leg(cost: &AbilityCost) -> Option<GraveyardExileLeg> {
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -14576,6 +14626,7 @@ fn for_each_joint_cost_leg<'a>(cost: &'a AbilityCost, visit: &mut impl FnMut(&'a
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -14649,6 +14700,7 @@ fn validate_x_mana_interactive_residual(
             AbilityCost::Sacrifice(_)
             | AbilityCost::Mana { .. }
             | AbilityCost::ManaDynamic { .. }
+            | AbilityCost::RevealChosenOpponent
             | AbilityCost::SayPhrase { .. }
             | AbilityCost::Untap
             | AbilityCost::Loyalty { .. }
@@ -15163,6 +15215,7 @@ pub(super) fn bind_announced_x_activation_legs(cost: &AbilityCost, chosen_x: u32
         | AbilityCost::ManaDynamic { .. }
         | AbilityCost::Tap
         | AbilityCost::Untap
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Loyalty { .. }
         | AbilityCost::Sacrifice(_)
@@ -15382,6 +15435,7 @@ pub(crate) fn concretize_spell_mana_value_cost(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice { .. }
         | AbilityCost::Discard { .. }
@@ -15483,6 +15537,47 @@ pub(super) fn push_ability_entry(
     // CR 602.2 + CR 601.2c: the record captured before payment is required to
     // place the ability (see `record_activated_ability_placed`).
     let record = super::casting::take_activation_record(&mut resolved, player)?;
+    if let Some(opponent) = resolved.context.revealed_linked_opponent {
+        let mut opponents = vec![opponent];
+        opponents.extend(
+            resolved
+                .context
+                .additional_revealed_linked_opponents
+                .iter()
+                .copied(),
+        );
+        resolved.set_chosen_players_recursive(&opponents);
+        if opponents.len() > 1 {
+            // Explicit Commander Table house rule. Only an activation which
+            // actually paid the typed reveal cost may lower its existing
+            // linked-player condition to a union of the paid opponents.
+            // This stays on the stack even if the source leaves or changes
+            // controller; it is never a generic chosen-player rewrite.
+            if let Some(AbilityCondition::TargetMatchesFilter { filter, .. }) =
+                &mut resolved.condition
+            {
+                if let TargetFilter::Typed(typed) = filter {
+                    if matches!(
+                        typed.controller,
+                        Some(crate::types::ability::ControllerRef::ChosenPlayer { index: 0 })
+                    ) {
+                        let filters = opponents
+                            .iter()
+                            .map(|id| {
+                                let mut member = typed.clone();
+                                member.controller =
+                                    Some(crate::types::ability::ControllerRef::SpecificPlayer {
+                                        id: *id,
+                                    });
+                                TargetFilter::Typed(member)
+                            })
+                            .collect();
+                        *filter = TargetFilter::Or { filters };
+                    }
+                }
+            }
+        }
+    }
     let entry_id = ObjectId(state.next_object_id);
     state.next_object_id += 1;
 
@@ -18876,6 +18971,7 @@ fn pay_additional_cost_with_source(
                 } if pending.activation_ability_index.is_none()
                     && !matches!(target, TargetFilter::SelfRef) => {}
                 SacrificeRequirement::ObjectCount { .. }
+                | SacrificeRequirement::DistinctNames { .. }
                 | SacrificeRequirement::Aggregate { .. } => {
                     return Err(EngineError::ActionNotAllowed(
                         "Unsupported sacrifice cost requirement for spell payment".into(),
@@ -20129,6 +20225,7 @@ fn additional_cost_x_max(
                 )
             }
             SacrificeRequirement::ObjectCount { .. }
+            | SacrificeRequirement::DistinctNames { .. }
             | SacrificeRequirement::Aggregate { .. }
             | SacrificeRequirement::All => None,
         },
@@ -20268,6 +20365,7 @@ pub(super) fn bounded_blight_cost_max(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -20319,6 +20417,7 @@ pub(super) fn bounded_blight_x_can_be_paid(
         | AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::Sacrifice(_)
         | AbilityCost::PayLife { .. }
@@ -20384,7 +20483,22 @@ pub(super) fn activation_cost_needs_x_choice(
     ability: &ResolvedAbility,
     cost: &AbilityCost,
 ) -> bool {
-    ability.chosen_x.is_none() && cost_needs_activation_x_announcement(cost)
+    ability.chosen_x.is_none()
+        && (cost_needs_activation_x_announcement(cost)
+            || activation_has_target_count_sacrifice_x(ability, cost))
+}
+
+/// CR 601.2b-c + 602.2b: when the same X determines an exact target count
+/// and the number of other permanents sacrificed, choose it before targets.
+/// Leave the legacy "sacrifice any number" payment-choice paths alone.
+fn activation_has_target_count_sacrifice_x(
+    ability: &ResolvedAbility,
+    cost: &AbilityCost,
+) -> bool {
+    ability.multi_target.as_ref().is_some_and(|spec| {
+        is_bare_x_count(&spec.min) && spec.max.as_ref().is_some_and(is_bare_x_count)
+    }) && super::casting::find_non_self_sacrifice_cost(cost)
+        .is_some_and(|sacrifice| sacrifice.requirement == SacrificeRequirement::Variable)
 }
 
 /// True when an activated ability's cost carries a symbolic X that must be
@@ -20441,6 +20555,18 @@ pub(crate) fn activation_cost_is_payable_after_x_choice(
     ability: &ResolvedAbility,
     unpaid_mana: &ManaCost,
 ) -> bool {
+    if activation_has_target_count_sacrifice_x(ability, cost) {
+        if let (Some(x), Some(sacrifice)) = (
+            ability.chosen_x,
+            super::casting::find_non_self_sacrifice_cost(cost),
+        ) {
+            if super::casting::find_eligible_sacrifice_targets(
+                state, player, source_id, ability.context.granting_object, &sacrifice.target,
+            ).len() < x as usize {
+                return false;
+            }
+        }
+    }
     match cost {
         AbilityCost::Discard {
             count,
@@ -27093,7 +27219,8 @@ fn choose_auto_tap_plan(
 /// unused sources fund all sub-costs, and execute that proven payment first.
 /// Otherwise use the former scalar estimate for counted rows in every phase;
 /// the resolver still produces their live full output. Fixed/filter-only plans
-/// retain their existing accounting and activation order.
+/// retain their existing accounting; a mixed generic payment may use the
+/// existing independent-funding proof to avoid double-spending reserved pips.
 fn plan_all_auto_tap_rows(
     state: &GameState,
     mana_trigger_sources: &[ObjectId],
@@ -27112,15 +27239,51 @@ fn plan_all_auto_tap_rows(
         AutoTapFunding::Conservative,
         output_projection,
     );
-    if !plan
+    let has_counted_bundle = plan
         .to_tap
         .iter()
-        .any(|option| counted_single_color_bundle(state, option, output_projection))
-        || !plan
-            .to_tap
-            .iter()
-            .any(|option| mana_source_has_mana_sub_cost(state, option))
-    {
+        .any(|option| counted_single_color_bundle(state, option, output_projection));
+    let has_mana_sub_cost = plan
+        .to_tap
+        .iter()
+        .any(|option| mana_source_has_mana_sub_cost(state, option));
+    if !has_counted_bundle || !has_mana_sub_cost {
+        // CR 118.10: a fixed two-color Signet plus a free colorless rock
+        // can plan exactly enough outer mana, but free-source-first execution
+        // spends the rock's already-reserved generic pip on the Signet.
+        // For an empty pool and a mixed generic obligation, choose the
+        // existing independent-funding proof and execute the proven sub-cost
+        // first. The proof reserves every outer source. Unproven shapes keep
+        // the old policy unless a complete, sub-cost-free plan is available.
+        if !has_counted_bundle && has_mana_sub_cost && !floating_mana
+            && requirements.generic_units > 0 && plan.covers_cost
+        {
+            if planned_mana_sub_costs_fundable(
+                state,
+                mana_trigger_sources,
+                available,
+                &plan,
+                &mut plan.used_sources.clone(),
+                floating_mana,
+                AutoTapRowPolicy::AllRows,
+                output_projection,
+            ) {
+                let mut funded = plan;
+                funded.activation_order = AutoTapActivationOrder::ManaCostsFirst;
+                return funded;
+            }
+            let free_rows: Vec<_> = available.iter()
+                .filter(|option| !mana_source_has_mana_sub_cost(state, option))
+                .cloned()
+                .collect();
+            let free_plan = plan_auto_tap_rows(
+                state, mana_trigger_sources, &free_rows, requirements, payment_context,
+                AutoTapFunding::Conservative, output_projection,
+            );
+            if free_plan.covers_cost {
+                return free_plan;
+            }
+        }
         return plan;
     }
     let mut expanded = plan_auto_tap_rows(
@@ -28349,6 +28512,25 @@ pub fn enter_payment_step(
             let max = tap_x_max.map_or(max, |tap_max| max.min(tap_max));
             let max =
                 tighten_activation_tap_x_max(state, player, pending, &excluded_sources, min, max);
+            // CR 601.2b-c + 602.2b: the announced sacrifice X also requires
+            // X distinct legal targets at announcement. Do not advertise a
+            // value payable with creatures but impossible to target.
+            let max = if pending.activation_cost.as_ref().is_some_and(|cost| {
+                activation_has_target_count_sacrifice_x(&pending.ability, cost)
+            }) {
+                (min..=max).rev().find(|&x| {
+                    let mut trial = pending.as_ref().clone();
+                    trial.ability.chosen_x = Some(x);
+                    let constraints = if trial.target_constraints.is_empty() {
+                        trial.ability.target_constraints.as_slice()
+                    } else {
+                        trial.target_constraints.as_slice()
+                    };
+                    target_declaration_is_feasible(state, player, &trial, constraints)
+                }).unwrap_or(0)
+            } else {
+                max
+            };
             let ((min, max), searched) = graveyard_exile_x_range_once(
                 state,
                 pending,
@@ -30333,6 +30515,7 @@ pub fn ability_cost_has_x(cost: &crate::types::ability::AbilityCost) -> bool {
         | AbilityCost::Reveal { .. }
         | AbilityCost::Behold { .. }
         | AbilityCost::GetPlayerCounters { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. } => false,
     }
 }
@@ -30386,6 +30569,7 @@ pub(super) fn ability_cost_includes_x(
         AbilityCost::Tap
         | AbilityCost::Untap
         | AbilityCost::Loyalty { .. }
+        | AbilityCost::RevealChosenOpponent
         | AbilityCost::SayPhrase { .. }
         | AbilityCost::ExileMaterials { .. }
         | AbilityCost::CollectEvidence { .. }
@@ -35976,6 +36160,32 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, GameEvent::PermanentTapped { .. })));
+    }
+
+    #[test]
+    fn commander_auto_payment_reserves_generic_mana_with_rakdos_signet_and_mind_stone() {
+        use crate::game::scenario::GameScenario;
+        use crate::types::mana::parse_mtgjson_mana_cost;
+        let player = PlayerId(0);
+        for temple_present in [true, false] {
+            let mut scenario = GameScenario::new();
+            scenario.add_basic_land(player, ManaColor::Red);
+            scenario.add_basic_land(player, ManaColor::Black);
+            scenario.add_basic_land(player, ManaColor::Black);
+            scenario.add_artifact_from_oracle(player, "Mind Stone", "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.");
+            if temple_present {
+                scenario.add_land_from_oracle(player, "Temple of Malice", "{T}: Add {B} or {R}.");
+            }
+            scenario.add_artifact_from_oracle(player, "Rakdos Signet", "{1}, {T}: Add {B}{R}.");
+            let mut runner = scenario.build();
+            let cost = parse_mtgjson_mana_cost("{2}{B}{R}");
+            let mut events = Vec::new();
+            auto_tap_mana_sources(runner.state_mut(), player, &cost, &mut events, None);
+            let pool = &runner.state().players[0].mana_pool;
+            assert!(pool.total() >= 4, "Signet must not consume a reserved generic pip: {pool:?}");
+            assert!(pool.count_color(ManaType::Black) >= 1);
+            assert!(pool.count_color(ManaType::Red) >= 1);
+        }
     }
 
     #[test]

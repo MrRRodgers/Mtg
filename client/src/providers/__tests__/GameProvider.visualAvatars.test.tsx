@@ -1,5 +1,5 @@
 import { act } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../services/serverDetection.ts", () => ({
@@ -9,13 +9,14 @@ vi.mock("../../services/serverDetection.ts", () => ({
 import { assignRandomAvatars } from "../../services/playerAvatars.ts";
 import { useGameStore } from "../../stores/gameStore.ts";
 import { useMultiplayerDraftStore } from "../../stores/multiplayerDraftStore.ts";
-import { useMultiplayerStore } from "../../stores/multiplayerStore.ts";
+import { getOpponentDisplayName, useMultiplayerStore } from "../../stores/multiplayerStore.ts";
 import {
   buildCommanderFormatConfig,
   buildGameState,
   buildPlayers,
 } from "../../test/factories/gameStateFactory.ts";
 import { GameProvider } from "../GameProvider.tsx";
+import { OpponentSeatHeader } from "../../components/board/OpponentSeatHeader.tsx";
 
 function expectedRandom(playerCount: number, seed: string) {
   return new Map(
@@ -134,6 +135,85 @@ describe("GameProvider semantic visual avatars", () => {
       [0, { kind: "card", cardName: "Atraxa, Praetors' Voice" }],
       [1, { kind: "card", cardName: "Muldrotha, the Gravetide" }],
     ]));
+  });
+
+  it("uses a generic seat label after a hidden commander reload, learns only public names and retains them in the same session", () => {
+    const gameId = "avatar-hidden-commander";
+    render(<GameProvider gameId={gameId} mode="ai" playerCount={4}><div /></GameProvider>);
+    const state = (objects: Record<number, unknown>) => ({
+      ...buildGameState({ players: buildPlayers([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }]) }),
+      command_zone: [40],
+      objects,
+    }) as never;
+    const initial = {
+      40: { name: "Atraxa, Praetors' Voice", owner: 0, is_commander: true, zone: "Command" },
+      52: { name: "Hidden Card 52", owner: 1, is_commander: true, zone: "Hand", face_down: true, display_visible_to_viewer: false },
+      // Even a privately visible name must never become a public seat label.
+      53: { name: "Private Commander", owner: 2, is_commander: true, zone: "Library", display_visible_to_viewer: true },
+      54: { name: "Secret Face Down", owner: 3, is_commander: true, zone: "Battlefield", face_down: true },
+      55: { name: "Private Noncommander", owner: 1, zone: "Hand", display_visible_to_viewer: true },
+      56: { name: "Secret Face Down Exile", owner: 3, is_commander: true, zone: "Exile", face_down: true, display_visible_to_viewer: true },
+    };
+    act(() => useGameStore.setState({ gameId, gameState: state(initial) }));
+    expect(useMultiplayerStore.getState().playerNames).toEqual(new Map([[0, "Atraxa"]]));
+    expect(useMultiplayerStore.getState().playerAvatars).toEqual(new Map([
+      [0, { kind: "card", cardName: "Atraxa, Praetors' Voice" }],
+    ]));
+    for (const seat of [1, 2, 3]) {
+      expect(getOpponentDisplayName(seat)).toBe(`Opp ${seat + 1}`);
+      expect(getOpponentDisplayName(seat)).not.toMatch(/hidden|private|secret/i);
+    }
+
+    render(<OpponentSeatHeader playerId={1} />);
+    const plate = screen.getByTestId("opponent-seat-header-1");
+    expect(within(plate).getByText(getOpponentDisplayName(1))).toBeInTheDocument();
+    expect(plate).not.toHaveTextContent(/Hidden Card 52|Private Commander|Secret Face Down/i);
+
+    // A real public reveal may teach the identity; returning to a hidden
+    // zone cannot overwrite what this game already publicly revealed.
+    act(() => useGameStore.setState({
+      gameState: state({
+        ...initial,
+        52: { name: "Muldrotha, the Gravetide", owner: 1, is_commander: true, zone: "Battlefield", face_down: false, display_visible_to_viewer: true },
+      }),
+    }));
+    expect(getOpponentDisplayName(1)).toBe("Muldrotha");
+    expect(within(plate).getByText("Muldrotha")).toBeInTheDocument();
+    act(() => useGameStore.setState({ gameState: state(initial) }));
+    expect(getOpponentDisplayName(1)).toBe("Muldrotha");
+    expect(within(plate).getByText("Muldrotha")).toBeInTheDocument();
+    expect(useMultiplayerStore.getState().playerAvatars.get(1)).toEqual({
+      kind: "card", cardName: "Muldrotha, the Gravetide",
+    });
+    // Same route, different restored/imported session: no prior game's
+    // public identity may leak onto a currently unknown commander.
+    act(() => useGameStore.setState({
+      gameSessionGeneration: useGameStore.getState().gameSessionGeneration + 1,
+      gameState: state(initial),
+    }));
+    expect(getOpponentDisplayName(1)).toBe("Opp 2");
+    expect(useMultiplayerStore.getState().playerAvatars.has(1)).toBe(false);
+    expect(within(plate).getByText(getOpponentDisplayName(1))).toBeInTheDocument();
+    expect(plate).not.toHaveTextContent(/Hidden Card 52|Muldrotha/i);
+  });
+
+  it("rejects a numbered hidden placeholder even in a public zone", () => {
+    const gameId = "avatar-redacted-public";
+    render(<GameProvider gameId={gameId} mode="ai" playerCount={2}><div /></GameProvider>);
+    act(() => useGameStore.setState({
+      gameId,
+      gameState: {
+        ...buildGameState({ players: buildPlayers([{ id: 0 }, { id: 1 }]) }),
+        command_zone: [],
+        objects: {
+          60: { name: "Hidden Card", owner: 0, is_commander: true, zone: "Exile" },
+          61: { name: "Hidden Card 52", owner: 1, is_commander: true, zone: "Battlefield" },
+        },
+      } as never,
+    }));
+    expect(useMultiplayerStore.getState().playerNames.size).toBe(0);
+    expect(useMultiplayerStore.getState().playerAvatars.size).toBe(0);
+    expect(getOpponentDisplayName(1)).toBe("Opp 2");
   });
 
   it("does not wipe the seeded identities for a state that carries no commander", () => {

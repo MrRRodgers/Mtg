@@ -1,0 +1,42 @@
+Bronzebeak Foragers genuine Commander engine export (not an edited game state, not a player's save).
+
+Generated from four legal synthetic 100-card decks with commanders Isamaru, Hound
+of Konda; Zurgo Bellstriker; Skrelv, Defector Mite; and Kytheon, Hero of Akros.
+The test decks contain basic lands and Bronzebeak Foragers, Impact Tremors,
+Flame Slash and Sol Ring. See scripts/commander-bronzebeak-regression.mjs for the
+precise submitted decks and sequence of legal actions, seed 593. The saved
+position is the first pending Bronzebeak target after its actual resolution
+to the battlefield, turn 13: source object 60, first opponent binder Player 1,
+legal Object 398 (Zurgo) and Object 110 (Impact Tremors). The engine then
+offers the other opponents separately. No part of the game state was patched.
+
+Production artifacts used for the regression, available in the prepared checkout:
+  client/src/wasm/engine_wasm.js
+  client/src/wasm/engine_wasm_bg.wasm
+  client/public/card-data-73415627265698f4.json
+
+SHA-256 of packaged WASM:
+  edd5a635b0427fc18aa2576fa000e05e400ed4d286d213d9379bc146fb9cbba8
+SHA-256 of packaged card database:
+  73415627265698f42fd7f11afc53c105544a1ff7244b1165b6ff28bfc2ab2eff
+
+Regenerate from repository root:
+  node scripts/commander-bronzebeak-regression.mjs client/src/wasm/engine_wasm.js client/src/wasm/engine_wasm_bg.wasm client/public/card-data-73415627265698f4.json /tmp/bronzebeak-regenerated.json
+  gzip -n -9 -c /tmp/bronzebeak-regenerated.json > client/e2e/fixtures/bronzebeakTargetSave.json.gz
+
+The scripted replay completes with 568 accepted actions, exiles Impact Tremors
+and Sol Ring, skips the third opponent, consumes Sol Ring for one life, and
+returns the linked Impact Tremors when the Foragers leave. Regeneration may
+differ in engine-generated interaction_session_id and active_interaction_slots.
+
+Original saved-state SHA-256:
+  57eec4ca6c19378dc0d17e4374a2c7f651e335c66ba3c01284ac7d410429bfb4
+Compressed fixture SHA-256:
+  f5ea69b0975a71532a799418fb5d9c7ef2c15dfb08360758c513f42c16bd402b
+
+Browser regression: from client, pnpm exec playwright test --config
+playwright.commander-stable-rail.config.ts commander-mobile-target-overlay.spec.ts
+(after producing the normal Vite build and installing Playwright Chromium).
+The browser loads the exact compressed save through the site's Load Game State
+UI, validates the manually revealed callout, and verifies the legal enchantment
+tap actually commits Object 110 in the engine's autosaved selected slots.

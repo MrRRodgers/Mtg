@@ -369,6 +369,8 @@ pub enum ItemGap {
     FanOutControlBoundary,
     /// CR 601.2c / CR 608.2d: the GiveControl player recipient is never bound (`GIVE_CONTROL_UNBOUND_RECIPIENT_GAP`).
     UnboundControlRecipient,
+    /// The single choice follows official rules; repeated linked choices use a disclosed house rule.
+    RepeatedSecretLinkedOpponentChoice,
 }
 
 impl ItemGap {
@@ -377,6 +379,7 @@ impl ItemGap {
         match self {
             ItemGap::FanOutControlBoundary => PLAYER_SCOPE_CONTROL_BOUNDARY_GAP,
             ItemGap::UnboundControlRecipient => GIVE_CONTROL_UNBOUND_RECIPIENT_GAP,
+            ItemGap::RepeatedSecretLinkedOpponentChoice => REPEATED_SECRET_LINKED_OPPONENT_GAP,
         }
     }
 }
@@ -1380,6 +1383,7 @@ fn fmt_typed_filter(tf: &TypedFilter) -> String {
                 Some(_) => parts.push("attacked scoped player this turn".into()),
             },
             FilterProp::BlockedThisTurn => parts.push("blocked this turn".into()),
+            FilterProp::MilledThisTurn => parts.push("milled this turn".into()),
             FilterProp::FoughtThisTurn => parts.push("fought this turn".into()),
             FilterProp::AttackedOrBlockedThisTurn => {
                 parts.push("attacked or blocked this turn".into());
@@ -1441,6 +1445,7 @@ fn fmt_typed_filter(tf: &TypedFilter) -> String {
             FilterProp::HasXInManaCost => parts.push("with {X} in cost".into()),
             FilterProp::HasAdventure => parts.push("with an Adventure".into()),
             FilterProp::WasKicked => parts.push("kicked".into()),
+            FilterProp::PaidWithTreasureMana => parts.push("paid with Treasure mana".into()),
             FilterProp::HasXInActivationCost => parts.push("with {X} in activation cost".into()),
             FilterProp::HasManaAbility => parts.push("with a mana ability".into()),
             FilterProp::HasNoAbilities => parts.push("with no abilities".into()),
@@ -1640,6 +1645,9 @@ fn fmt_duration(d: &Duration) -> String {
         Duration::WhileHostOnBattlefield => "while it remains on the battlefield".to_string(),
         Duration::WhileControllingHost => "while its controller controls the source".to_string(),
         Duration::UntilSourceExilesAnotherCard => "until source exiles another card".to_string(),
+        Duration::UntilTargetLeavesPlay { .. } => {
+            "until the declared target leaves the battlefield".to_string()
+        }
         Duration::UntilOpponentBecomesMonarch => {
             "until an opponent becomes the monarch".to_string()
         }
@@ -2199,6 +2207,7 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
             format!("# of counter kinds among {}", fmt_target(filter))
         }
         QuantityRef::VoteCount { choice_index } => format!("# of votes for choice {choice_index}"),
+        QuantityRef::DieResultAtIndex { index } => format!("kept die result {}", index + 1),
         QuantityRef::DieResultCount { filter, tally } => {
             let noun = match tally {
                 DieResultTally::EveryResult => "die results",
@@ -2486,6 +2495,9 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
         QuantityRef::CommanderCastFromCommandZoneCount => {
             "# of commander casts from command zone".into()
         }
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => {
+            "# of casts of the commander this mana paid for".into()
+        }
         QuantityRef::CommanderManaValue { .. } => "mana value of a commander".into(),
         QuantityRef::AttachmentsOnLeavingObject { kind, controller } => {
             let kind_s = match kind {
@@ -2496,6 +2508,9 @@ fn fmt_quantity_ref(qty: &QuantityRef) -> String {
                 None => format!("# of {kind_s} attached at ltb"),
                 Some(c) => format!("# of {kind_s} ({}) attached at ltb", fmt_controller(c)),
             }
+        }
+        QuantityRef::AllPlayerAndPermanentCounters => {
+            "counters among all players and permanents".into()
         }
         QuantityRef::PlayerCounter { kind, scope } => {
             let scope_s = match scope {
@@ -2900,6 +2915,7 @@ fn fmt_choice_type(ct: &ChoiceType) -> String {
         ChoiceType::CardPredicate { .. } => "card predicate",
         ChoiceType::CardPredicateGuess { .. } => "card predicate guess",
         ChoiceType::Opponent { .. } => "opponent",
+        ChoiceType::SecretLinkedOpponent => "secret linked opponent",
         ChoiceType::Player { .. } => "player",
         ChoiceType::TwoColors => "two colors",
         ChoiceType::Word => "word",
@@ -4594,6 +4610,9 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
                 }
                 None => {}
             }
+            if let Some(ObjectSelectionEligibility::TriggeringSpellAllTargets { mana_per_member }) = eligibility {
+                d.push(("eligibility".into(), format!("all source spell target slots, mana per member {mana_per_member:?}")));
+            }
             if let Some(ObjectSelectionEligibility::RemovableCounter { counter_type }) = eligibility
             {
                 d.push((
@@ -4984,9 +5003,12 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
             enters_attacking,
             attack_destination,
             count,
+            attachment_hosts,
             ..
         } => {
             d.push(("copies".into(), fmt_target(target)));
+            if let Some(hosts)=attachment_hosts { d.push(("attachment_hosts".into(),fmt_target(hosts))); }
+
             if !matches!(count, QuantityExpr::Fixed { value: 1 }) {
                 d.push(("count".into(), fmt_quantity(count)));
             }
@@ -5104,6 +5126,7 @@ fn effect_details(effect: &Effect) -> Vec<(String, String)> {
         | Effect::RuntimeHandled { .. }
         | Effect::ChangeTargets { .. }
         | Effect::ExchangeControl { .. }
+        | Effect::SacrificeAndReturn { .. }
         | Effect::Forage
         | Effect::CompletePlayerAction { .. }
         | Effect::Harness
@@ -5328,6 +5351,12 @@ fn trigger_details(trig: &TriggerDefinition) -> Vec<(String, String)> {
         crate::types::ability::DamageReceivedGrouping::PerEvent => {}
         crate::types::ability::DamageReceivedGrouping::PerRecipient => {
             d.push(("damage received grouping".into(), "per recipient".into()));
+        }
+        crate::types::ability::DamageReceivedGrouping::PerSourceController => {
+            d.push((
+                "damage received grouping".into(),
+                "per source controller".into(),
+            ));
         }
         crate::types::ability::DamageReceivedGrouping::WholeBatch => {
             d.push(("damage received grouping".into(), "whole batch".into()));
@@ -5571,6 +5600,9 @@ fn fmt_ability_condition(cond: &AbilityCondition) -> String {
         }
         AbilityCondition::IsYourTurn => "is your turn".into(),
         AbilityCondition::WasStartingPlayer { .. } => "was the starting player".into(),
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn => {
+            "you cast a spell or activated a card ability from a graveyard this turn".into()
+        }
         AbilityCondition::SpellCastWithVariantThisTurn { .. } => {
             "a spell was cast with this variant this turn".into()
         }
@@ -6026,6 +6058,7 @@ fn fmt_static_condition(cond: &StaticCondition) -> String {
             player: PlayerScope::Controller,
         } => "is monarch".into(),
         SC::IsMonarch { .. } => "that player is monarch".into(),
+        SC::DefendingPlayerHasRadCounter => "defending player has a rad counter".into(),
         SC::PlayerIsPoisoned { player } => fmt_player_is_poisoned(player),
         // CR 508.5 + CR 109.5: mirrors the monarch pair above.
         SC::IsDefendingPlayer {
@@ -6900,15 +6933,23 @@ fn build_ability_item(
                 supported = false;
                 gap = Some(ItemGap::UnboundControlRecipient);
             }
+            AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                supported = false;
+                gap = Some(ItemGap::RepeatedSecretLinkedOpponentChoice);
+            }
         }
     }
     if unimplemented_effect {
         gap = None;
     }
-    let source_text = def.description.clone().or_else(|| match &*def.effect {
-        Effect::Unimplemented { description, .. } => description.clone(),
-        _ => None,
-    });
+    let source_text = if gap == Some(ItemGap::RepeatedSecretLinkedOpponentChoice) {
+        Some("Ordinary choice follows official rules. Commander Table house rule for repeated secret choices: reveal all linked choices once; exile one direct attacker if its controller matches any revealed choice. Not an official ruling.".to_string())
+    } else {
+        def.description.clone().or_else(|| match &*def.effect {
+            Effect::Unimplemented { description, .. } => description.clone(),
+            _ => None,
+        })
+    };
     // A clause gap's verdict is re-derived from the node's own description, never from
     // `source_text` or the ability's `description`: the recorded name came from this text.
     let diagnoses = match &*def.effect {
@@ -7916,6 +7957,9 @@ pub fn unimplemented_mechanics(obj: &GameObject) -> Vec<String> {
                         }
                         AbilityNodeGap::UnboundControlRecipient => {
                             "Effect: give_control_unbound_recipient".to_string()
+                        }
+                        AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                            "House rule: repeated secret opponent choices reveal together; one matching direct attacker is exiled".to_string()
                         }
                     };
                     if !missing.contains(&label) {
@@ -9266,6 +9310,9 @@ enum AbilityNodeGap<'a> {
     UnobservableFanOutControl,
     /// CR 601.2c / CR 608.2d: a player-population GiveControl recipient (`give_control_recipient_is_unbound`).
     UnboundControlRecipient,
+    /// Repeated linked opponent choices are playable using an explicitly
+    /// labeled house rule, not a verified official ruling.
+    RepeatedSecretLinkedOpponentChoice,
 }
 
 /// The coverage label for a GiveControl whose player recipient ("an opponent") is
@@ -9274,6 +9321,10 @@ enum AbilityNodeGap<'a> {
 /// Declared recipients ("target player", "target opponent") announce via slots
 /// and retired from this gap; the label key stays stable.
 pub const GIVE_CONTROL_UNBOUND_RECIPIENT_GAP: &str = "Effect:give_control_unbound_recipient";
+
+/// A doubled or copied secret-opponent producer uses the site's approved
+/// reveal-all house rule. Keep official-rules coverage partial, not a silent claim.
+pub const REPEATED_SECRET_LINKED_OPPONENT_GAP: &str = "HouseRule:secret_linked_opponent_reveal_all";
 
 /// CR 601.2c / CR 608.2d: a still-unbound GiveControl recipient — bare
 /// `TargetFilter::Opponent` ("an opponent"), or a declared-target shape the
@@ -9300,6 +9351,14 @@ fn ability_node_gaps(def: &AbilityDefinition) -> impl Iterator<Item = AbilityNod
         .then_some(AbilityNodeGap::UnobservableFanOutControl);
     let recipient = give_control_recipient_is_unbound(&def.effect)
         .then_some(AbilityNodeGap::UnboundControlRecipient);
+    let repeated_secret = matches!(
+        def.effect.as_ref(),
+        Effect::Choose {
+            choice_type: ChoiceType::SecretLinkedOpponent,
+            ..
+        }
+    )
+    .then_some(AbilityNodeGap::RepeatedSecretLinkedOpponentChoice);
     let cost = def
         .cost
         .as_ref()
@@ -9309,6 +9368,7 @@ fn ability_node_gaps(def: &AbilityDefinition) -> impl Iterator<Item = AbilityNod
         .into_iter()
         .chain(boundary)
         .chain(recipient)
+        .chain(repeated_secret)
         .chain(cost)
 }
 
@@ -10630,6 +10690,9 @@ fn collect_ability_missing_parts(
             AbilityNodeGap::UnboundControlRecipient => {
                 GIVE_CONTROL_UNBOUND_RECIPIENT_GAP.to_string()
             }
+            AbilityNodeGap::RepeatedSecretLinkedOpponentChoice => {
+                REPEATED_SECRET_LINKED_OPPONENT_GAP.to_string()
+            }
             // Labelled per cost node below, after the delayed-trigger modes.
             AbilityNodeGap::UnimplementedCost(cost) => {
                 unimplemented_cost = Some(cost);
@@ -11842,7 +11905,24 @@ fn extract_card_features(face: &CardFace, features: &mut HashMap<String, Feature
         extract_trigger_features(trig, features, TokenStaticTraversal::Include);
     }
     for repl in &face.replacements {
-        extract_replacement_features(repl, features);
+        if exact_read_ahead_lore_replacement(face, repl) {
+            // The synthesized bounded choice persists on this entering Saga
+            // before the single lore-counter consumer runs. Isolate this one
+            // payload's proved ChosenNumber use, then merge normally so a
+            // different unproved ChosenNumber elsewhere on the face still
+            // wins as Unhandled.
+            let mut local = HashMap::new();
+            extract_replacement_features(repl, &mut local);
+            let key = ResolverFeatureFamily::QuantityRef.key("ChosenNumber");
+            if let Some(support) = local.get_mut(&key) {
+                *support = FeatureSupport::Handled;
+            }
+            for (key, support) in local {
+                record_feature(features, key, support);
+            }
+        } else {
+            extract_replacement_features(repl, features);
+        }
     }
     // Static abilities and all definitions they grant.
     for stat in &face.static_abilities {
@@ -11866,6 +11946,20 @@ fn extract_card_features(face: &CardFace, features: &mut HashMap<String, Feature
     if face.modal.is_some() {
         emit_structural(features, StructuralFeature::SpellModal);
     }
+}
+
+/// Recognize only the exact CR 702.155b replacement generated by synthesis.
+/// No card name, prose description, or generic ChosenNumber allowlist.
+fn exact_read_ahead_lore_replacement(face: &CardFace, replacement: &ReplacementDefinition) -> bool {
+    if !face.keywords.contains(&Keyword::ReadAhead)
+        || !face.card_type.subtypes.iter().any(|s| s == "Saga")
+    {
+        return false;
+    }
+    let Some(final_chapter) = face.triggers.iter().filter_map(|t| t.saga_chapter).max() else {
+        return false;
+    };
+    crate::game::replacement::read_ahead_lore_max(replacement) == Some(final_chapter)
 }
 
 fn extract_replacement_features(
@@ -12536,6 +12630,7 @@ fn extract_ability_condition_features(
         | AbilityCondition::IsYourTurn
         | AbilityCondition::WasStartingPlayer { .. }
         | AbilityCondition::PlayerAttackedPlayer { .. }
+        | AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn
         | AbilityCondition::SpellCastWithVariantThisTurn { .. }
         | AbilityCondition::FirstCombatPhaseOfTurn
         | AbilityCondition::FirstEndStepOfTurn
@@ -12722,7 +12817,7 @@ fn extract_quantity_features(qty: &QuantityExpr, features: &mut HashMap<String, 
 
 /// Coverage for the windowed history families read by
 /// `effects::candidate_player_scalar`. Both life-loss windows are readable.
-/// A this-turn spell attr, a filtered last-turn spell attr, `CardsCycled`, and
+/// Filtered spell attrs in either window, `CardsCycled`, and
 /// `DamageDealtThisTurn` (both windows) fail closed in that reader and must
 /// remain `Unhandled`. Other attrs are unchanged.
 fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
@@ -12772,6 +12867,7 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::CountersOn { .. }
         | QuantityRef::CountersOnObjects { .. }
         | QuantityRef::PlayerCounter { .. }
+        | QuantityRef::AllPlayerAndPermanentCounters
         | QuantityRef::TargetControllerCounter { .. }
         | QuantityRef::Variable { .. }
         | QuantityRef::Power { .. }
@@ -12850,9 +12946,11 @@ fn window_attr_support(attr: &QuantityRef) -> FeatureSupport {
         | QuantityRef::ManaSpentToCast { .. }
         | QuantityRef::ColorsInCommandersColorIdentity
         | QuantityRef::CommanderCastFromCommandZoneCount
+        | QuantityRef::PaidCommanderCastFromCommandZoneCount { .. }
         | QuantityRef::CommanderManaValue { .. }
         | QuantityRef::DistinctColorsAmong { .. }
         | QuantityRef::DistinctCounterKindsAmong { .. }
+        | QuantityRef::DieResultAtIndex { .. }
         | QuantityRef::DieResultCount { .. }
         | QuantityRef::CoinFlipCount { .. }
         | QuantityRef::VoteCount { .. } => Handled,
@@ -12985,6 +13083,9 @@ fn condition_feature(cond: &AbilityCondition) -> (&'static str, FeatureSupport) 
         AbilityCondition::WasStartingPlayer { .. } => ("WasStartingPlayer", Handled),
         // CR 702.185c: "a spell was warped this turn"; handled by
         // `evaluate_condition` (effects/mod.rs).
+        AbilityCondition::ControllerCastOrActivatedFromGraveyardThisTurn => {
+            ("ControllerCastOrActivatedFromGraveyardThisTurn", Handled)
+        }
         AbilityCondition::SpellCastWithVariantThisTurn { .. } => {
             ("SpellCastWithVariantThisTurn", Handled)
         }
@@ -13348,6 +13449,7 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         }
         QuantityRef::DistinctCounterKindsAmong { .. } => ("DistinctCounterKindsAmong", Handled),
         QuantityRef::VoteCount { .. } => ("VoteCount", Handled),
+        QuantityRef::DieResultAtIndex { .. } => ("DieResultAtIndex", Handled),
         QuantityRef::DieResultCount { .. } => ("DieResultCount", Handled),
         QuantityRef::CoinFlipCount { .. } => ("CoinFlipCount", Handled),
         QuantityRef::PreviousEffectAmount { .. } => ("PreviousEffectAmount", Handled),
@@ -13484,8 +13586,12 @@ fn quantity_ref_feature(qref: &QuantityRef) -> (&'static str, FeatureSupport) {
         QuantityRef::CommanderCastFromCommandZoneCount => {
             ("CommanderCastFromCommandZoneCount", Handled)
         }
+        QuantityRef::PaidCommanderCastFromCommandZoneCount { .. } => {
+            ("PaidCommanderCastFromCommandZoneCount", Handled)
+        }
         QuantityRef::CommanderManaValue { .. } => ("CommanderManaValue", Handled),
         QuantityRef::AttachmentsOnLeavingObject { .. } => ("AttachmentsOnLeavingObject", Handled),
+        QuantityRef::AllPlayerAndPermanentCounters => ("AllPlayerAndPermanentCounters", Handled),
         QuantityRef::PlayerCounter { .. } => ("PlayerCounter", Handled),
         QuantityRef::TargetControllerCounter { .. } => ("TargetControllerCounter", Handled),
         QuantityRef::PartySize { .. } => ("PartySize", Handled),
@@ -13669,6 +13775,7 @@ fn static_condition_feature(cond: &StaticCondition) -> (&'static str, FeatureSup
                     aggregate: AggregateFunction::Max,
                 },
         } => ("PlayerIsPoisoned", Handled),
+        StaticCondition::DefendingPlayerHasRadCounter => ("DefendingPlayerHasRadCounter", Handled),
         StaticCondition::PlayerIsPoisoned { .. } => ("PlayerIsPoisonedUnboundScope", Unhandled),
         // CR 508.5: same scope rule as the monarch — the layers subject
         // resolver (`designation_player`) only binds these two; the anchor
@@ -20142,6 +20249,7 @@ mod tests {
             tapped: false,
             count: QuantityExpr::Fixed { value: 1 },
             extra_keywords: vec![],
+            attachment_hosts: None,
             additional_modifications: vec![],
         };
 
@@ -28378,7 +28486,11 @@ have been revealed, Aggressive Detective deals 2 damage to each opponent.";
             Some(TargetFilter::Typed(TypedFilter::creature())),
             TurnWindow::LastTurn
         )));
-        assert!(!supported_with(spell_attr(None, TurnWindow::ThisTurn)));
+        assert!(supported_with(spell_attr(None, TurnWindow::ThisTurn)));
+        assert!(!supported_with(spell_attr(
+            Some(TargetFilter::Typed(TypedFilter::creature())),
+            TurnWindow::ThisTurn
+        )));
         // Top-level filtered last-turn spell count: no per-spell data survives.
         assert!(!supported_with(TriggerCondition::QuantityComparison {
             lhs: QuantityExpr::Ref {

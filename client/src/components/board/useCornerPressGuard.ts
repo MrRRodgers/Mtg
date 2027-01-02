@@ -45,21 +45,36 @@ const coveredByFading = (event: PointerEvent, button: HTMLElement | null) => {
  * - it is the fast second click of a double click, and the first one landed on another action (End turn turns into
  *   Stop passing in the same place, and Attack with None into its confirmation: the second click would act on words
  *   the player had not read). On a combat confirmation (`data-corner-confirmation`) only one click is spent this way: the
- *   next one confirms, however fast, once the words show. Elsewhere the whole run of fast clicks is dropped, so clicking
- *   End turn three times does not stop the passing.
+ *   next one confirms once the words show. A deliberate second touch already on the visible matching combat
+ *   confirmation is also accepted after a short reading window, even if the browser labels it a double click.
+ *   Elsewhere the whole run of fast clicks is dropped, so clicking End turn three times does not stop the passing.
  * Any other press acts at once: during the rest of the movement, and whenever no crossfade runs (the panel's first
  * buttons, a change of screen size, no animations). Actions are told apart by `data-corner-press`.
  */
+// A short safety interval also protects reduced-motion mode, where the new label
+// may be visible immediately. It is measured to the start of the next contact.
+const TOUCH_CONFIRM_READ_MS = 180;
+
+const confirmsCombatNone = (first: string | null, next: string | null) =>
+  (first === "attackNone" && next === "attackNoneConfirm") ||
+  (first === "blockNone" && next === "blockNoneConfirm");
+
 export function useCornerPressGuard() {
-  const down = useRef<{ press: string | null; early: boolean } | null>(null);
+  const down = useRef<{ press: string | null; early: boolean; pointerType: string; at: number } | null>(null);
   const clicked = useRef<string | null>(null);
+  const clickedAt = useRef(0);
   /** Whether a confirmation has dropped a click since the last pointer click that acted. */
   const spent = useRef(false);
 
   return {
     onPointerDownCapture: (event: PointerEvent) => {
       const button = buttonOf(event.target);
-      down.current = { press: button?.dataset.cornerPress ?? null, early: !!button && (wordsHidden(button) || coveredByFading(event, button)) };
+      down.current = {
+        press: button?.dataset.cornerPress ?? null,
+        early: !!button && (wordsHidden(button) || coveredByFading(event, button)),
+        pointerType: event.pointerType,
+        at: performance.now(),
+      };
     },
     onClickCapture: (event: MouseEvent) => {
       const button = buttonOf(event.target);
@@ -75,10 +90,19 @@ export function useCornerPressGuard() {
       const began = down.current, previous = clicked.current;
       down.current = null;
       const confirmation = button?.hasAttribute("data-corner-confirmation") ?? false;
+      // Chromium can report detail=2 for touches over 300ms apart. On these two
+      // deliberate confirmations alone, the new contact and read window tell
+      // us more than click detail. Do not relax the crossfade or action-change
+      // guard, nor let an early touch through because a click was spent.
+      const touchCombatConfirmation = began?.pointerType === "touch" && confirmation
+        && confirmsCombatNone(previous, press);
       const dropped = (began !== null && (began.early || began.press !== press))
-        || (event.detail > 1 && previous !== null && previous !== press && !(confirmation && spent.current));
+        || (touchCombatConfirmation
+          ? began.at - clickedAt.current < TOUCH_CONFIRM_READ_MS
+          : event.detail > 1 && previous !== null && previous !== press && !(confirmation && spent.current));
       if (!dropped) {
         clicked.current = press;
+        clickedAt.current = performance.now();
         spent.current = false;
         return;
       }

@@ -12,7 +12,8 @@
   "priorZoneChoices": {
     "heading": "Escolhas anteriores",
     "declined": "Não escolheu nenhum",
-    "object": "Objeto nº {{id}}"
+    "object": "Objeto nº {{id}}",
+    "chosenBy": "Escolhido por {{count}}"
   },
   "playerLatency": {
     "host": "Anfitrião",
@@ -222,6 +223,9 @@
       "title": "Escolhido",
       "entry": "{{kind}}: {{value}}",
       "playerValue": "Jogador {{id}}",
+      "secretOpponent": "Oponente secreto (só você): {{player}}",
+      "revealedOpponent": "Oponente revelado: {{player}}",
+      "repeatedSecretHouseRule": "Regra da casa para escolhas secretas repetidas (não oficial): revele todas as suas escolhas uma vez; exile uma criatura que esteja atacando você se algum oponente escolhido a controlar.",
       "twoColorsValue": "{{first}}, {{second}}",
       "unknown": "Desconhecido",
       "kind": {
@@ -2669,6 +2673,7 @@
       "cardName": "Nomeie uma Carta",
       "landType": "Escolha um Tipo de Terreno",
       "opponent": "Escolha um Oponente",
+      "secretOpponent": "Escolha secretamente um oponente",
       "player": "Escolha um Jogador",
       "twoColors": "Escolha Duas Cores",
       "numberRange": "Escolha um Número",
@@ -2719,6 +2724,7 @@
     "replacementChoices": "Escolhas de substituição ({{count, number}})"
   },
   "choiceModal": {
+    "viewFullCard": "Ver carta completa",
     "holdForFullCard": "Mantenha pressionado para ver a carta inteira"
   },
   "entryPayment": {

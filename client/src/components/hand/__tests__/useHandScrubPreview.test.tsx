@@ -10,7 +10,8 @@ import type { DispatchOutcome } from "../../../game/dispatch.ts";
 import { useGameStore } from "../../../stores/gameStore.ts";
 import { usePreferencesStore } from "../../../stores/preferencesStore.ts";
 import { hoverOwner, useUiStore, isCardGestureHeld } from "../../../stores/uiStore.ts";
-import { buildGameObject } from "../../../test/factories/gameObjectFactory.ts";
+import { buildGameObject, gameObjectFactory } from "../../../test/factories/gameObjectFactory.ts";
+import { gameStateFactory, waitingForFactory } from "../../../test/factories/gameStateFactory.ts";
 import { MobileHeldHandCard } from "../MobileHeldHandCard.tsx";
 import { useHandScrubPreview } from "../useHandScrubPreview.ts";
 
@@ -168,7 +169,7 @@ afterEach(() => {
     cardReturnPreviewOwners: new Set(),
     mobileHandGesture: null,
   });
-  useGameStore.setState({ pendingUndoId: null, waitingFor: null });
+  useGameStore.setState({ pendingUndoId: null, waitingFor: null, gameState: null, gameMode: null });
 });
 
 describe("useHandScrubPreview", () => {
@@ -321,6 +322,174 @@ describe("useHandScrubPreview", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("keeps a 249ms tap as drawer activation and opens a 250ms held card preview", () => {
+    vi.useFakeTimers();
+    const onOpen = vi.fn(), onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={onOpen} isPlayable={() => true}
+      canReleaseToCast={() => true} onReleaseToCast={onReleaseToCast} />);
+    const hand = screen.getByTestId("hand");
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    const touch = { button: 0, pointerId: 79, pointerType: "touch", isPrimary: true, clientX: 45, clientY: 100 };
+    fireEvent.pointerDown(card, touch);
+    act(() => vi.advanceTimersByTime(249));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    fireEvent.pointerUp(hand, touch);
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(card, { ...touch, pointerId: 80 });
+    act(() => vi.advanceTimersByTime(249));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    fireEvent.pointerUp(hand, { ...touch, pointerId: 80 });
+    fireEvent.click(hand, { detail: 1 });
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSource: "closedHand", previewSticky: true });
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stationary closed-hand hold as a readable sticky preview without opening or casting", () => {
+    vi.useFakeTimers();
+    const onOpen = vi.fn();
+    const onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={onOpen} isPlayable={() => true}
+      canReleaseToCast={() => true} onReleaseToCast={onReleaseToCast} />);
+    const hand = screen.getByTestId("hand");
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    screen.getByTestId("card-12").getBoundingClientRect = () => rect(70, 170);
+    const contact = { button: 0, clientX: 45, clientY: 100, isPrimary: true, pointerId: 61, pointerType: "touch" };
+    fireEvent.pointerDown(card, contact);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSticky: true, touchHoldObjectId: 11 });
+    fireEvent.pointerUp(hand, { ...contact, clientX: 48, clientY: 102 });
+    expect(useUiStore.getState()).toMatchObject({
+      inspectedObjectId: 11, previewSticky: true, touchHoldObjectId: null,
+      previewSource: "closedHand", mobileHandGesture: null,
+    });
+    expect(isCardGestureHeld(useUiStore.getState())).toBe(false);
+    expect(card).not.toHaveAttribute("data-hand-touch-active");
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    act(() => useUiStore.getState().dismissPreview());
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    fireEvent.pointerDown(card, { ...contact, pointerId: 62 });
+    fireEvent.pointerUp(hand, { ...contact, pointerId: 62 });
+    fireEvent.click(hand, { detail: 1 });
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
+  function opponentReadState() {
+    const card = gameObjectFactory.withId(11).ownedBy(0).inHand().named("Read me").build();
+    return gameStateFactory.withPlayers({ id: 0, hand: [11] }, 1).withObjects(card)
+      .activePlayer(1).inPhase("PostCombatMain").priority(0).build();
+  }
+
+  it("keeps the pending closed-hand hold across ordinary opponent priority updates", () => {
+    vi.useFakeTimers();
+    const st = opponentReadState();
+    useGameStore.setState({ gameMode: "local", gameState: st, waitingFor: st.waiting_for });
+    render(<ScrubHarness onOpen={vi.fn()} />);
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    const hand = screen.getByTestId("hand");
+    const finger = { button: 0, pointerId: 70, pointerType: "touch", isPrimary: true, clientX: 45, clientY: 100 };
+    fireEvent.pointerDown(card, finger);
+    act(() => vi.advanceTimersByTime(150));
+    const wait = waitingForFactory.priority(1).build();
+    act(() => useGameStore.setState({ gameState: { ...st, phase: "End", waiting_for: wait }, waitingFor: wait }));
+    // Phase reflow can move the visible card without changing its identity.
+    card.getBoundingClientRect = () => rect(100, 200);
+    act(() => vi.advanceTimersByTime(100));
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    fireEvent.pointerUp(hand, finger);
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSource: "closedHand", previewSticky: true });
+  });
+
+  it("keeps a held and released reading preview through opponent phase and decision updates, but closes on a local prompt", () => {
+    vi.useFakeTimers();
+    const st = opponentReadState();
+    useGameStore.setState({ gameMode: "local", gameState: st, waitingFor: st.waiting_for });
+    const onOpen = vi.fn(), onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={onOpen} onReleaseToCast={onReleaseToCast} />);
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    const hand = screen.getByTestId("hand");
+    const finger = { button: 0, pointerId: 71, pointerType: "touch", isPrimary: true, clientX: 45, clientY: 100 };
+    fireEvent.pointerDown(card, finger);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useUiStore.getState().touchHoldObjectId).toBe(11);
+    const nextPriority = waitingForFactory.priority(1).build();
+    act(() => useGameStore.setState({ gameState: { ...st, phase: "End", waiting_for: nextPriority }, waitingFor: nextPriority }));
+    expect(useUiStore.getState().touchHoldObjectId).toBe(11);
+    const otherChoice = waitingForFactory.declareAttackers({ player: 1 }).build();
+    act(() => useGameStore.setState({ gameState: { ...st, phase: "DeclareAttackers", waiting_for: otherChoice }, waitingFor: otherChoice }));
+    expect(useUiStore.getState().touchHoldObjectId).toBe(11);
+    fireEvent.pointerUp(hand, finger);
+    fireEvent.click(hand, { detail: 1 });
+    expect(useUiStore.getState()).toMatchObject({ inspectedObjectId: 11, previewSource: "closedHand", previewSticky: true, touchHoldObjectId: null });
+    const afterLift = waitingForFactory.priority(0).build();
+    act(() => useGameStore.setState({ gameState: { ...st, phase: "PostCombatMain", waiting_for: afterLift }, waitingFor: afterLift }));
+    expect(useUiStore.getState().inspectedObjectId).toBe(11);
+    const localChoice = waitingForFactory.targetSelection({ player: 0 }).build();
+    act(() => useGameStore.setState({ gameState: { ...st, waiting_for: localChoice }, waitingFor: localChoice }));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
+  it.each(["removed", "hidden", "armed drag"])("retires an obsolete held preview after a priority update: %s", cause => {
+    vi.useFakeTimers();
+    const st = opponentReadState();
+    useGameStore.setState({ gameMode: "local", gameState: st, waitingFor: st.waiting_for });
+    const onReleaseToCast = vi.fn();
+    render(<ScrubHarness onOpen={vi.fn()} isPlayable={() => true}
+      canReleaseToCast={() => true} onReleaseToCast={onReleaseToCast} />);
+    const card = screen.getByTestId("card-11");
+    card.getBoundingClientRect = () => rect(0, 100);
+    const hand = screen.getByTestId("hand");
+    hand.getBoundingClientRect = () => rect(0, 200);
+    const finger = { button: 0, pointerId: 72, pointerType: "touch", isPrimary: true, clientX: 45, clientY: 100 };
+    fireEvent.pointerDown(card, finger);
+    act(() => vi.advanceTimersByTime(400));
+    if (cause === "armed drag") {
+      fireEvent.pointerMove(hand, { ...finger, clientY: 0 });
+      expect(useUiStore.getState().mobileHandGesture?.phase).toBe("drag");
+    }
+    const wait = waitingForFactory.priority(1).build();
+    const next = cause === "removed" ? { ...st, objects: { ...st.objects, 11: { ...st.objects[11], zone: "Graveyard" as const } } }
+      : cause === "hidden" ? { ...st, objects: { ...st.objects, 11: { ...st.objects[11], face_down: true, display_visible_to_viewer: false } } } : st;
+    act(() => useGameStore.setState({ gameState: { ...next, waiting_for: wait }, waitingFor: wait }));
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    expect(useUiStore.getState().mobileHandGesture).toBeNull();
+    fireEvent.pointerUp(hand, { ...finger, clientY: 0 });
+    expect(onReleaseToCast).not.toHaveBeenCalled();
+  });
+
+  it("holds the original hit-tested visible face rather than its covered neighbour", () => {
+    vi.useFakeTimers();
+    render(<ScrubHarness onOpen={vi.fn()} />);
+    const hand = screen.getByTestId("hand");
+    const first = screen.getByTestId("card-11");
+    const front = screen.getByTestId("card-12");
+    first.getBoundingClientRect = () => rect(0, 100);
+    front.getBoundingClientRect = () => rect(50, 150);
+    // At x=60 the first card's centre is nearer, but the actual visible
+    // hit-tested DOM target is card 12. That's the face the user held.
+    const touch = { button: 0, clientX: 60, clientY: 100, isPrimary: true, pointerId: 63, pointerType: "touch" };
+    fireEvent.pointerDown(front, touch);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useUiStore.getState().inspectedObjectId).toBe(12);
+    fireEvent.pointerCancel(hand, touch);
+    expect(useUiStore.getState().inspectedObjectId).toBeNull();
+    expect(useUiStore.getState().mobileHandGesture).toBeNull();
+  });
+
   it("publishes the centred touch hold across a scrub and clears it on lift", () => {
     vi.useFakeTimers();
     render(<ScrubHarness onOpen={vi.fn()} />);
@@ -338,7 +507,7 @@ describe("useHandScrubPreview", () => {
       pointerId: 31,
       pointerType: "touch",
     });
-    act(() => vi.advanceTimersByTime(399));
+    act(() => vi.advanceTimersByTime(249));
     expect(useUiStore.getState().touchHoldObjectId).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(useUiStore.getState().touchHoldObjectId).toBe(11);
