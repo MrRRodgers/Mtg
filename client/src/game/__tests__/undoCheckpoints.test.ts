@@ -96,6 +96,25 @@ describe("undo checkpoints", () => {
     expect(useGameStore.getState().stateHistory).toHaveLength(0);
   });
 
+  it.each([
+    { name: "human", actor: 0, ai: [1, 2, 3], automated: false, expected: 1 },
+    { name: "bot", actor: 1, ai: [1, 2, 3], automated: false, expected: 0 },
+    { name: "automated", actor: 0, ai: [1, 2, 3], automated: true, expected: 0 },
+  ])("$name trigger target checkpoint preserves the exact pending offer", async ({ actor, ai, automated, expected }) => {
+    const state = gameStateFactory.withPlayers(0, 1, 2, 3).withObjects(source).onTurn(27)
+      .triggerTargetSelection({ player: actor, source_id: source.id }).build();
+    const envelope = { state, precast_shortcut_runtime: null };
+    const exportPersistenceState = vi.fn().mockResolvedValue(JSON.stringify(envelope));
+    const adapter = buildEngineAdapterMock(state, { exportPersistenceState });
+    seedStore(state, adapter, ai);
+    useGameStore.setState({ waitingFor: state.waiting_for });
+    await dispatchAction({ type: "ChooseTarget", data: { target: { Player: 2 } } }, actor, { automated });
+    expect(adapter.submitAction).toHaveBeenCalledOnce();
+    expect(exportPersistenceState).toHaveBeenCalledTimes(expected);
+    expect(useGameStore.getState().stateHistory).toHaveLength(expected);
+    if (expected) expect(useGameStore.getState().stateHistory[0].state).toEqual(envelope);
+  });
+
   it("missing trusted export degrades to no checkpoint without failing the action", async () => {
     const state = buildGameState({ turn_number: 1, stack: [] });
     const adapter = buildEngineAdapterMock(state);

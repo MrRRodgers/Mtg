@@ -1,0 +1,66 @@
+name: Commander triggered-target undo nonpublishing proof
+on:
+  push:
+    branches: [proof/commander-trigger-target-undo-20270102]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VITE_BASE_PATH: /Mtg/
+      CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53237683164
+          name: jaws-browser-wasm
+          path: client/src/wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53237683164
+          name: jaws-playable-web
+          path: ${{ runner.temp }}/prior-pages
+      - name: Verify exact previously tested engine and data
+        run: |
+          echo 'f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b  client/src/wasm/engine_wasm_bg.wasm' | sha256sum -c -
+          cd "$RUNNER_TEMP/prior-pages"
+          echo 'cb79328a56c90e8e3f264cedf0656f9726029507084d1cd816c4892e3860c143  card-data-cb79328a56c90e8e.json' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/prior-pages/card-data-cb79328a56c90e8e.json" client/public/
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Install and verify unit tests
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run --coverage.enabled=false src/game/__tests__/undoCheckpoints.test.ts src/stores/__tests__/gameStoreUndoLog.test.ts src/game/__tests__/undoInFlightWork.test.tsx
+      - name: Build tested app with exact WASM
+        working-directory: client
+        run: |
+          pnpm exec vite build
+          sha256sum dist/assets/engine_wasm_bg*.wasm
+          test "$(sha256sum dist/assets/engine_wasm_bg*.wasm | cut -d' ' -f1)" = f1c95d69b730b8f65c2dc9e4b19d1adc00c095cab922f05d157db0e86b66601b
+      - name: Real mobile Chromium regressions
+        working-directory: client
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config playwright.commander-trigger-target-undo.config.ts
+      - name: Preserve failures
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trigger-target-undo-browser-failure
+          path: client/test-results
+          if-no-files-found: ignore
