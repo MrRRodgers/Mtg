@@ -1,0 +1,202 @@
+/// <reference lib="dom" />
+import { readFileSync } from "node:fs";
+import { devices, expect, test, type Page, type Locator } from "@playwright/test";
+import { database, openSave, savedGame, sceneState } from "./phoneLayoutState";
+
+test.use({ ...devices["Pixel 7"], serviceWorkers: "block" });
+const hostId = 104;
+const gearId = 990;
+const auraId = 991;
+const tempId = 992;
+const printed = (key: string) => {
+  const shard = key[0];
+  const source = readFileSync(new URL(`../../crates/engine/tests/fixtures/integration_cards/${shard}.jsonl`, import.meta.url), "utf8");
+  const row = source.split("\n").find(line => line.startsWith(`{"key":"${key}",`));
+  if (!row) throw Error("Missing exact card fixture: " + key);
+  return JSON.parse(row).card;
+};
+const gear = printed("basilisk collar");
+const aura = printed("benevolent blessing");
+const mom = printed("mother of runes");
+const cardDb = { ...database, "basilisk collar": gear, "benevolent blessing": aura, "mother of runes": mom };
+
+function board() {
+  const state = sceneState("board", 4);
+  const objects = state.objects as Record<number, Record<string, unknown>>;
+  const host = objects[hostId];
+  // A real printed Serra Angel with two equipped/enchanted grants, a
+  // separately chosen temporary protection and counters from previous action.
+  Object.assign(host, {
+    keywords: ["Flying", "Vigilance"], base_keywords: ["Flying", "Vigilance"],
+    counters: { shield: 1, P1P1: 2 }, power: 6, toughness: 6,
+    attachments: [gearId, auraId], base_characteristics_initialized: true,
+    base_controller: 0, color: ["White"], base_color: ["White"],
+  });
+  const add = (id: number, card: ReturnType<typeof printed>, extra: Record<string, unknown>) => {
+    objects[id] = {
+      ...objects[103], id, card_id: id, name: card.name, base_name: card.name,
+      card_types: card.card_type, base_card_types: card.card_type,
+      mana_cost: card.mana_cost, base_mana_cost: card.mana_cost,
+      power: card.power?.value ?? null, base_power: card.power?.value ?? null,
+      toughness: card.toughness?.value ?? null, base_toughness: card.toughness?.value ?? null,
+      keywords: card.keywords, base_keywords: card.keywords,
+      abilities: card.abilities, base_abilities: card.abilities,
+      trigger_definitions: card.triggers, base_trigger_definitions: card.triggers,
+      static_definitions: card.static_abilities, base_static_definitions: card.static_abilities,
+      replacement_definitions: card.replacements, base_replacement_definitions: card.replacements,
+      base_characteristics_initialized: true, base_controller: 0, timestamp: id,
+      counters: {}, attachments: [], ...extra,
+    };
+    (state.battlefield as number[]).push(id);
+  };
+  add(gearId, gear, { attached_to: {type:"Object",data:hostId} });
+  add(auraId, aura, { attached_to: {type:"Object",data:hostId}, chosen_attributes: [{type:"Color",value:"Black"}], color:["White"],base_color:["White"] });
+  add(tempId, mom, { tapped:true, color:["White"],base_color:["White"] });
+  // Mother of Runes' exact live until-end-of-turn grant (same projection
+  // fixture shape used by the core keyword-marker browser suite).
+  Object.assign(state, {
+    transient_continuous_effects: [{
+      id: 1, source_id: tempId, source_name: mom.name, public_source_name: mom.name,
+      controller: 0, timestamp: 993, duration: "UntilEndOfTurn",
+      affected: { type:"SpecificObject", id:hostId },
+      affected_recipient: { object_id:hostId, incarnation:0 },
+      modifications: [{type:"AddKeyword", keyword:{Protection:{Color:"Red"}}}],
+    }],
+    next_continuous_effect_id: 2, next_object_id: 1000, next_timestamp: 994,
+    phase: "End", ring_bearer: {0:hostId},
+  });
+  // Sparse lanes so a compact landscape hold selects the painted host rather
+  // than an unrelated card; each opponent has ordinary live library cards.
+  const keep = new Set([100,101,102,103,104,105,110,114,120,124,130,134,gearId,auraId,tempId]);
+  const old = state.battlefield as number[];
+  state.battlefield = old.filter(id => keep.has(id));
+  for (const id of old) if (!keep.has(id)) delete objects[id];
+  const players = state.players as {id:number;library:number[];hand:number[]}[];
+  for (const other of players.slice(1)) {
+    for (let i=0;i<5;i++) {
+      const id=1100+other.id*10+i;
+      objects[id]={...objects[950],id,card_id:id,owner:other.id,controller:other.id,base_controller:other.id,zone:"Library"};
+      other.library.push(id);
+    }
+  }
+  state.next_object_id=1150;
+  return state;
+}
+
+async function hold(page: Page, tile: Locator) {
+  await tile.scrollIntoViewIfNeeded();
+  const r = await tile.boundingBox();
+  if (!r) throw Error("No host painted bounds");
+  // Make sure the touch lands on the actual host, not the attached mini card.
+  const point = await tile.evaluate(el => {
+    const r=el.getBoundingClientRect();
+    for (const x of [0.5,0.7,0.35]) for (const y of [0.45,0.3,0.6]) {
+      const hit=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);
+      if (hit?.closest("[data-permanent-card]")===el && !hit.closest("button")) return {x:r.x+r.width*x,y:r.y+r.height*y};
+    }
+    return {x:r.x+r.width/2,y:r.y+r.height/2};
+  });
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await page.waitForTimeout(850);
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await cdp.detach();
+}
+
+type Box={x:number;y:number;width:number;height:number};
+function overlaps(a:Box,b:Box) {
+  return Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1
+    && Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
+}
+async function checkGeometry(page:Page, preview:Locator) {
+  const rail=preview.locator("[data-card-preview-status-rail]");
+  const frame=preview.locator("div.relative.shrink-0.overflow-hidden.rounded-lg");
+  const report=preview.getByRole("button",{name:"Report a problem",exact:true});
+  for (const [name,el] of [["rail",rail],["frame",frame],["report",report]] as const) {
+    await expect(el).toBeVisible();
+    const r=(await el.boundingBox())!;
+    const v=page.viewportSize()!;
+    expect(r.x,`${name} must stay onscreen`).toBeGreaterThanOrEqual(-1);
+    expect(r.y,`${name} must stay onscreen`).toBeGreaterThanOrEqual(-1);
+    expect(r.x+r.width,`${name} must stay onscreen`).toBeLessThanOrEqual(v.width+1);
+    expect(r.y+r.height,`${name} must stay onscreen`).toBeLessThanOrEqual(v.height+1);
+  }
+  expect(overlaps((await rail.boundingBox())!,(await frame.boundingBox())!)).toBe(false);
+  expect(overlaps((await rail.boundingBox())!,(await report.boundingBox())!)).toBe(false);
+  expect(overlaps((await report.boundingBox())!,(await frame.boundingBox())!)).toBe(false);
+  return rail;
+}
+
+for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,height:320}]) {
+  test.describe(`live equipped preview ${viewport.width}×${viewport.height}`,()=>{
+    test.use({viewport});
+    test("actual engine status projection, no overlay of card or actions, attachment inspection and dismissal remain usable",async({page})=>{
+      await page.route("**/audio/**",route=>route.abort());
+      await openSave(page,JSON.stringify(board()),"auto",{battlefieldCardDisplay:"art_crop",collapseLands:"off",collapseSupport:"off",priorityPassingMode:"FullControl"},cardDb);
+      const before=await savedGame(page);
+      expect(before.objects[hostId].attachments).toContain(gearId);
+      expect(before.objects[hostId].attachments).toContain(auraId);
+      const host=page.locator(`[data-permanent-card="${hostId}"]`);
+      await expect(host).toBeVisible();
+      await hold(page,host);
+      const preview=page.locator("[data-card-preview]");
+      await expect(preview).toBeVisible();
+      const rail=await checkGeometry(page,preview);
+      const flying=rail.locator('[data-preview-keyword="Flying"]');
+      await expect(flying.locator('[data-keyword-icon="Flying"]')).toBeVisible();
+      await expect(flying.locator('[data-marker-shape="circle"]')).toBeVisible();
+      for (const word of ["Deathtouch","Lifelink"]) {
+        const row=rail.locator(`[data-preview-keyword="${word}"]`);
+        await expect(row).toHaveAttribute("data-keyword-origin","granted");
+        await expect(row).toContainText("Basilisk Collar");
+        await expect(row.locator('[data-marker-shape="diamond"]')).toHaveCount(1);
+      }
+      await expect(rail.locator('[data-preview-keyword="Protection from black"]')).toContainText("Benevolent Blessing");
+      await expect(rail.locator('[data-preview-keyword="Protection from red"]')).toContainText("Mother of Runes");
+      await expect(rail.locator('[data-preview-counter="shield"]')).toHaveText("shield ×1");
+      await expect(rail.locator('[data-preview-counter="P1P1"]')).toHaveText("+1/+1 ×2");
+      await expect(rail.locator("[data-preview-counter]")).toHaveCount(2);
+      await expect(rail.locator('[data-preview-status="ring_bearer"]')).toHaveText("Ring-bearer");
+      await expect(rail.locator("button")).toHaveCount(0);
+      // Crowded rail can scroll its own contents and stops the touch context
+      // menu without intercepting its separate action strip.
+      expect(await rail.evaluate(el=>el.scrollHeight >= el.clientHeight)).toBe(true);
+      expect(await flying.evaluate(el=>{
+        const ev=new PointerEvent("contextmenu",{bubbles:true,cancelable:true,pointerType:"touch"});
+        el.dispatchEvent(ev); return ev.defaultPrevented;
+      })).toBe(true);
+      await page.screenshot({path:`test-results/equipped-preview-${viewport.width}.png`});
+      await page.touchscreen.tap(3,3);
+      await expect(preview).not.toBeVisible();
+      const badge=host.getByRole("button",{name:/view Serra Angel.s attached card/i});
+      await expect(badge).toBeVisible();
+      await badge.tap();
+      const fan=page.locator("[data-attachment-fan]");
+      await expect(fan).toBeVisible();
+      await expect(fan.locator(`[data-object-id="${gearId}"]`)).toBeVisible();
+      await expect(fan.locator(`[data-object-id="${auraId}"]`)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(fan).toHaveCount(0);
+      // On ordinary landscape, really pass the engine's end step. Mother of
+      // Runes' temporary keyword expires; the attached grants and counters
+      // stay. No test-only derived-state injection.
+      if(viewport.width===852) {
+        for(let i=0;i<24;i++) {
+          const live=await savedGame(page);
+          if(!live.objects[hostId].keywords.some(k=>typeof k==="object" && "Protection" in k && JSON.stringify(k).includes('"Red"'))) break;
+          const pass=page.getByRole("button",{name:/^(End turn|Pass All|Pass Priority|Go to (?:Next Turn|Untap|Upkeep|Draw|Main Phase 1|Combat|Attackers|Blockers|Damage|End of Combat|Main Phase 2|End Step|Cleanup)|Pass|Resolve)$/i}).filter({visible:true});
+          if(await pass.count() && await pass.first().isEnabled()) await pass.first().tap();
+          await page.waitForTimeout(750);
+        }
+        const after=await savedGame(page);
+        expect(JSON.stringify(after.objects[hostId].keywords)).not.toContain('"Red"');
+        expect(after.objects[hostId].attachments).toContain(gearId);
+        expect(after.objects[hostId].counters).toEqual(before.objects[hostId].counters);
+        await hold(page,host);
+        await expect(preview.locator('[data-preview-keyword="Protection from red"]')).toHaveCount(0);
+        await expect(preview.locator('[data-preview-keyword="Protection from black"]')).toContainText("Benevolent Blessing");
+        await expect(preview.locator('[data-preview-keyword="Deathtouch"]')).toContainText("Basilisk Collar");
+      }
+    });
+  });
+}
