@@ -293,7 +293,17 @@ pub(crate) fn parse_typed_you_control(
                 );
             }
             let typed_filter = if extra_props.is_empty() {
-                if let Some(filter) = parse_modified_creature_subject_filter(full_subject) {
+                // CR 109.2 + CR 205.3m: bare "Cats you control" includes
+                // Kindred Cat permanents, not only creatures. Keep the
+                // explicit "Cat creatures" branch above creature-constrained.
+                // Scope this correction to the reviewed Cat subject.
+                if descriptor.eq_ignore_ascii_case("cats") {
+                    TargetFilter::Typed(
+                        TypedFilter::default()
+                            .subtype("Cat".to_string())
+                            .controller(ControllerRef::You),
+                    )
+                } else if let Some(filter) = parse_modified_creature_subject_filter(full_subject) {
                     filter
                 } else if let Some(color) = parse_named_color(descriptor) {
                     TargetFilter::Typed(
