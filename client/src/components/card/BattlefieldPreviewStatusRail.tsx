@@ -50,7 +50,7 @@ export function BattlefieldPreviewStatusRail({ keywords = [], counters = [], sta
   if (!ordered.length && !counters.length && !statuses.length) return null;
   return (
     <div data-card-preview-status-rail
-      className={`${passive ? "" : "pointer-events-auto"} thin-scrollbar min-h-0 ${compact ? "max-h-[min(5rem,23dvh)]" : "max-h-[min(8rem,23dvh)]"} w-max max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-slate-950/95 p-2 shadow-xl landscape:max-h-full landscape:max-w-[min(42vw,15rem)]`}
+      className={`${passive ? "" : "pointer-events-auto"} thin-scrollbar min-h-0 ${compact ? "max-h-[min(5rem,23dvh)]" : "max-h-[min(10rem,24dvh)]"} w-max max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-slate-950/95 p-2 shadow-xl landscape:max-h-full landscape:max-w-[min(42vw,15rem)]`}
     >
       {counters.length > 0 && (
         // Preserve the sole counter summary (including both identifiers used by
@@ -67,7 +67,7 @@ export function BattlefieldPreviewStatusRail({ keywords = [], counters = [], sta
         </div>
       )}
       {ordered.length > 0 && (
-        <ul data-card-preview-keywords className={`flex list-none flex-wrap gap-1 p-0 ${counters.length ? "mt-2" : "m-0"}`}>
+        <ul data-card-preview-keywords className={`${ordered.length > 2 ? "grid grid-cols-2" : "flex flex-wrap"} list-none gap-1 p-0 ${counters.length ? "mt-1.5" : "m-0"}`}>
           {ordered.map(({ keyword, origin }, index) => {
             const label = getKeywordDisplayText(keyword);
             const originText = getKeywordOriginText(origin);
@@ -75,12 +75,12 @@ export function BattlefieldPreviewStatusRail({ keywords = [], counters = [], sta
             return (
               <li key={index} data-preview-keyword={label} data-keyword-origin={origin.kind}
                 aria-label={detail ? `${label}, ${detail}` : label}
-                className={`flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 py-1 text-xs font-semibold leading-tight ${origin.kind === "printed" ? "border-white/20 bg-slate-800 text-white" : "border-amber-300/45 bg-amber-950/30 text-amber-100"}`}
+                className={`flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1 py-0.5 text-[11px] font-semibold leading-tight ${origin.kind === "printed" ? "border-white/20 bg-slate-800 text-white" : "border-amber-300/45 bg-amber-950/30 text-amber-100"}`}
               >
-                <span aria-hidden="true" className="block h-6 w-6 shrink-0 text-base"><KeywordMarker keyword={keyword} diamond={origin.kind !== "printed"} /></span>
+                <span aria-hidden="true" className="block h-5 w-5 shrink-0 text-sm"><KeywordMarker keyword={keyword} diamond={origin.kind !== "printed"} /></span>
                 <span className="min-w-0 break-words">
                   <RichLabel text={label} size="xs" />
-                  {detail && <span className="block text-[10px] font-normal text-amber-200/90">{detail}</span>}
+                  {detail && <span className="block text-[10px] font-normal leading-tight text-amber-200/90">{detail}</span>}
                 </span>
               </li>
             );
@@ -88,7 +88,7 @@ export function BattlefieldPreviewStatusRail({ keywords = [], counters = [], sta
         </ul>
       )}
       {statuses.length > 0 && (
-        <ul data-card-preview-statuses className={`flex list-none flex-wrap gap-1 p-0 ${counters.length || ordered.length ? "mt-2" : "m-0"}`}>
+        <ul data-card-preview-statuses className={`flex list-none flex-wrap gap-1 p-0 ${counters.length || ordered.length ? "mt-1.5" : "m-0"}`}>
           {statuses.map((row, index) => {
             const art = statusArt[row.kind];
             const label = statusName(row);
@@ -101,7 +101,7 @@ export function BattlefieldPreviewStatusRail({ keywords = [], counters = [], sta
                   fill={art ? "currentColor" : "none"} stroke={art ? "none" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d={art?.path ?? statusPaths[row.kind]} fillRule={art?.evenOdd ? "evenodd" : "nonzero"} />
                 </svg>
-                <span className="min-w-0 break-words">{label}{detail && <span className="block text-[10px] font-normal text-amber-200/90">{detail}</span>}</span>
+                <span className="min-w-0 break-words">{label}{detail && <span className="block text-[10px] font-normal leading-tight text-amber-200/90">{detail}</span>}</span>
               </li>
             );
           })}

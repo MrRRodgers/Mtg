@@ -179,9 +179,16 @@ for(const viewport of [{width:393,height:852},{width:852,height:393},{width:568,
         el.dispatchEvent(ev); return ev.defaultPrevented;
       })).toBe(true);
       await page.screenshot({path:`test-results/equipped-preview-${viewport.width}.png`});
+      const ring=rail.locator('[data-preview-status="ring_bearer"]');
+      await ring.scrollIntoViewIfNeeded();
+      const ringBox=(await ring.boundingBox())!, railBox=(await rail.boundingBox())!;
+      expect(ringBox.y).toBeGreaterThanOrEqual(railBox.y-1);
+      expect(ringBox.y+ringBox.height).toBeLessThanOrEqual(railBox.y+railBox.height+1);
       await page.touchscreen.tap(3,3);
       await expect(preview).not.toBeVisible();
-      const badge=host.getByRole("button",{name:/view Serra Angel.s attached card/i});
+      // At this density one attachment remains visible, and the second
+      // is represented by the existing collapsed +1 control.
+      const badge=page.getByTestId("player-area-0").getByRole("button",{name:"Show 1 hidden attached card",exact:true});
       await expect(badge).toBeVisible();
       await badge.tap();
       const fan=page.locator("[data-attachment-fan]");

@@ -1680,15 +1680,15 @@ const MOBILE_PREVIEW_FRAME_CLASS = {
   ].join(" "),
 };
 
-// The live panel gets up to 8rem in portrait. Keep the entire face visible
+// The live panel gets up to 10rem in portrait. Keep the entire face visible
 // without shrinking it on landscape, where the existing side lane owns the panel.
 const MOBILE_PREVIEW_SHORT_STATUS_FRAME_CLASS = {
   upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
   rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_11rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
 };
 const MOBILE_PREVIEW_STATUS_FRAME_CLASS = {
-  upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_14rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
-  rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_14rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
+  upright: "aspect-[488/680] w-[min(488px,calc(100vw_-_2rem),calc((100dvh_-_16rem)*488/680))] landscape:w-[min(488px,45vw,calc((100dvh_-_3rem)*488/680))]",
+  rotated: "aspect-[680/488] w-[min(420px,calc(100vw_-_2rem),calc((100dvh_-_16rem)*680/488))] landscape:w-[min(420px,45vw,calc((100dvh_-_3rem)*680/488))]",
 };
 
 /** A rotated card's art is upright art turned a quarter inside the 680:488
