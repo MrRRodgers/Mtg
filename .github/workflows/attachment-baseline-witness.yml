@@ -1,0 +1,60 @@
+name: Crown compact attachment route witness
+on:
+  push:
+    branches: [crown-attachment-access-witness]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jaws-playable-web
+          run-id: 53257613361
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: client/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: commander-dist-checksums
+          run-id: 53257613361
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/verified-crown-checksums
+      - name: Verify exact already published Crown package
+        run: |
+          set -euo pipefail
+          cd client/dist
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/crown-observed"
+          diff -u "$RUNNER_TEMP/verified-crown-checksums/commander-dist.sha256" "$RUNNER_TEMP/crown-observed"
+          grep -Fx "Commander Table browser build from 87d9564f5c37eeb84ca34e5d76b360b834fde8d7" jaws-build.txt
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Test actual published package (no rebuild)
+        working-directory: client
+        env:
+          CARD_DATA_FILENAME: card-data-cb79328a56c90e8e.json
+          CARD_DATA_URL: /Mtg/card-data-cb79328a56c90e8e.json
+          VITE_BASE_PATH: /Mtg/
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps webkit chromium
+          sed 's/testMatch: \[/testMatch: ["commander-attachment-baseline-witness.spec.ts", /' playwright.commander-stable-rail.config.ts > playwright.crown-proof.config.ts
+          sed 's/browserName: "chromium"/browserName: "webkit"/' playwright.crown-proof.config.ts > playwright.crown-proof-webkit.config.ts
+          PREVIEW_WEBKIT_PROFILE=1 pnpm exec playwright test --config playwright.crown-proof-webkit.config.ts --output test-results/webkit --trace on commander-attachment-baseline-witness.spec.ts
+          pnpm exec playwright test --config playwright.crown-proof.config.ts --output test-results/chromium commander-attachment-baseline-witness.spec.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: crown-attachment-route-evidence
+          path: client/test-results/
+          if-no-files-found: ignore
